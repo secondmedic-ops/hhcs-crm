@@ -46,7 +46,9 @@ jobs:
       - name: 2. Lint migrations, placeholders and security rules
         env:
           BEFORE_SHA: ${{ github.event.before }}
-        run: node scripts/lint.mjs
+        run: |
+          node scripts/lint.mjs
+          node --test scripts/migrate.test.mjs
 
       - name: 3a. Local database built from all migrations
         run: supabase db start
@@ -75,7 +77,9 @@ jobs:
         if: ${{ !inputs.skip_db }}
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-        run: supabase db push --db-url "$SUPABASE_DB_URL"
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/migrate.mjs
 
       - name: 5. Deploy frontend + API together (one Worker, Cloudflare free plan)
         env:
