@@ -191,6 +191,7 @@ function WorkspaceTab() {
     discount_band_pct: workspace?.discount_band_pct ?? 10, allow_cash: !!s.allow_cash, collection_model: s.collection_model || 'A',
     idle_logout_minutes: s.idle_logout_minutes ?? 30,
     feedback_expiry_hours: s.feedback_expiry_hours ?? 168, feedback_auto_email: s.feedback_auto_email !== false,
+    patient_followup_days: s.patient_followup_days ?? 3, patient_followup_auto_message: s.patient_followup_auto_message !== false,
     feedback_reply_to: s.feedback_reply_to || '',
     did_lines: (s.did_numbers || []).map((n) => (s.did_labels?.[n] ? `${n} = ${s.did_labels[n]}` : n)).join('\n'),
   });
@@ -201,7 +202,8 @@ function WorkspaceTab() {
     if (f.feedback_reply_to && !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(f.feedback_reply_to.trim())) throw new Error('Enter a valid feedback reply email address');
     const patch = {
       brand_name: f.brand_name.trim(), support_number: f.support_number.trim() || null, support_email: f.support_email.trim() || null,
-      settings: { ...s, allow_cash: f.allow_cash, collection_model: f.collection_model, idle_logout_minutes: Math.max(0, Number(f.idle_logout_minutes) || 0), feedback_expiry_hours: Math.max(1, Math.min(720, Math.trunc(Number(f.feedback_expiry_hours) || 168))), feedback_auto_email: f.feedback_auto_email, feedback_reply_to: f.feedback_reply_to.trim() || null, ...parseLines(f.did_lines) },
+      settings: { ...s, allow_cash: f.allow_cash, collection_model: f.collection_model, idle_logout_minutes: Math.max(0, Number(f.idle_logout_minutes) || 0), feedback_expiry_hours: Math.max(1, Math.min(720, Math.trunc(Number(f.feedback_expiry_hours) || 168))), feedback_auto_email: f.feedback_auto_email, feedback_reply_to: f.feedback_reply_to.trim() || null,
+        patient_followup_days: Math.max(1, Math.min(30, Math.trunc(Number(f.patient_followup_days) || 3))), patient_followup_auto_message: f.patient_followup_auto_message, ...parseLines(f.did_lines) },
     };
     if (cm) patch.discount_band_pct = band;
     await q(db.from('workspaces').update(patch).eq('id', workspace.id));
@@ -232,6 +234,10 @@ function WorkspaceTab() {
           <Field label="Feedback link expiry (hours)" hint="1â€“720 hours Â· applies to new requests and replacement links"><Input type="number" min="1" max="720" step="1" value={f.feedback_expiry_hours} onChange={set('feedback_expiry_hours')} /></Field>
           <Field label="Feedback reply email" hint="Mailbox routed to CareDesk through Cloudflare Email Routing. Incoming replies cannot update CareDesk until that routing is connected."><Input type="email" value={f.feedback_reply_to} onChange={set('feedback_reply_to')} /></Field>
           <div className="span2"><Check label="Automatically email call feedback links when the sender and customer email are configured" checked={f.feedback_auto_email} onChange={set('feedback_auto_email')} /></div>
+          <Field label="Post-service patient follow-up delay (days)" hint="1–30 days · triggers coordinator callback & recovery check-in message after service completion">
+            <Input type="number" min="1" max="30" step="1" value={f.patient_followup_days} onChange={set('patient_followup_days')} />
+          </Field>
+          <div className="span2"><Check label="Automatically dispatch post-service message (WhatsApp/Email) when 3-day follow-up triggers" checked={f.patient_followup_auto_message} onChange={set('patient_followup_auto_message')} /></div>
         </div>
         <div className="row mt-16"><Button kind="primary" onClick={save} disabled={busy || !f.brand_name.trim() || !(band >= 0 && band <= 100)}>Save workspace</Button></div>
       </Panel>
@@ -977,14 +983,14 @@ function AiSummaries({ onSaved }) {
   const runTest = () => run(async () => setTest(await testAi()));
   const st = d?.stats || {};
   return (
-    <Panel title="AI call summaries" sub="Speech-to-text and call intelligence via Google Gemini (1,500 free/day on gemini-1.5-flash) or Groq (14,400 free/day on llama-3.3-70b + whisper-large-v3-turbo). Live microphone transcription uses Gemini; finished recordings use the summary provider."
+    <Panel title="AI call summaries" sub="Speech-to-text and call intelligence via Cloudflare Workers AI (lifetime free built-in), Groq (14,400 free/day), or Google Gemini. If Google Gemini free tier exceeds quota, CareDesk falls back to built-in free AI automatically."
       actions={<Button size="sm" kind="ghost" icon="refresh" onClick={runTest} disabled={busy || !d?.key?.set}>Test key</Button>}>
       <ErrorNote error={s.error} />
       {s.loading ? <Skeleton lines={4} /> : d && (
         <div className="col gap-12">
           {d.demo && <div className="small muted">Demo mode: summaries are simulated in the browser. The key is entered on the live site.</div>}
           <div className="row wrap gap-8">
-            {d.key.set ? <Badge kind="ok" dot>Key set ({d.key.value}, {d.provider === 'groq' ? 'Groq lifetime free' : d.key.source === 'app' ? 'saved here' : 'Worker secret'})</Badge> : <Badge kind="warn" dot>No AI key: summaries are off</Badge>}
+            {d.provider === 'cloudflare' ? <Badge kind="ok" dot>Cloudflare Workers AI (Lifetime Free Built-in)</Badge> : d.provider === 'groq' ? <Badge kind="ok" dot>Groq Lifetime Free ({d.key.value}, 14,400/day)</Badge> : d.key.set ? <Badge kind="info" dot>Google Gemini ({d.key.value}, {d.key.source === 'app' ? 'saved here' : 'Worker secret'})</Badge> : <Badge kind="warn" dot>No AI key: summaries are off</Badge>}
             {d.key.set && (d.auto ? <Badge kind="ok" dot>Automatic after each call</Badge> : <Badge kind="info" dot>On request only</Badge>)}
             <Badge kind="outline">Live speech: {d.live_model}</Badge>
             <Badge kind="outline">Summary: {d.model}</Badge>
@@ -992,17 +998,17 @@ function AiSummaries({ onSaved }) {
           {test && <div className="row gap-8">{okBadge(test)}<span className="small">{test.message}</span></div>}
           {d.paused && <div className="small danger-text">Automatic summaries paused until {dateTime(d.paused.paused_until)}: {d.paused.reason}</div>}
           <div className="grid g2" style={{ gap: 12 }}>
-            <Field label={d.key.set ? 'Replace AI API key' : 'AI API key'} hint="Google AI Studio (AIza…) for 1,500/day, or Groq (gsk_…) from console.groq.com/keys for 14,400/day lifetime free">
-              <Input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder="AIza… or gsk_…" disabled={d.demo} />
+            <Field label={d.key.set ? 'Replace AI API key' : 'AI API key'} hint="Groq (gsk_…) from console.groq.com/keys for 14,400/day lifetime free · Or Google AI Studio (AIza…) · Clear key to use Cloudflare Workers AI built-in">
+              <Input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder="gsk_… (Groq) or AIza… (Gemini)" disabled={d.demo} />
             </Field>
-            <Field label="Summary model" hint="for Gemini: leave empty for gemini-1.5-flash (1,500/day free); ignored for Groq">
-              <Input value={model ?? (d.model_source === 'app' ? d.model : '')} onChange={(e) => setModel(e.target.value)} placeholder="gemini-1.5-flash" disabled={d.demo} />
+            <Field label="Summary model" hint="for Gemini: gemini-2.5-flash; ignored for Groq and Cloudflare Workers AI">
+              <Input value={model ?? (d.model_source === 'app' ? d.model : '')} onChange={(e) => setModel(e.target.value)} placeholder="gemini-2.5-flash" disabled={d.demo} />
             </Field>
           </div>
           <div className="row wrap gap-8">
             <Button kind="primary" disabled={busy || d.demo || (!key.trim() && model == null)} onClick={() => save({ ...(key.trim() ? { api_key: key.trim() } : {}), ...(model != null ? { model: model.trim() } : {}) }, 'AI settings saved')}>Save</Button>
             {d.key.set && <Check label="Summarise finished calls automatically" checked={d.auto} disabled={busy || d.demo} onChange={(e) => save({ auto: e.target.checked }, e.target.checked ? 'Automatic summaries on' : 'Summaries only on request')} />}
-            {d.key.source === 'app' && <Button kind="ghost" disabled={busy} onClick={() => save({ api_key: '' }, 'Key removed')}>Remove saved key</Button>}
+            {d.key.source === 'app' && <Button kind="ghost" disabled={busy} onClick={() => save({ api_key: '', retry_failed: true }, 'Switched to Built-in Free AI')}>Switch to Built-in Free AI</Button>}
           </div>
           <div className="small">
             Last 14 days of calls with audio or a live transcript: <strong>{st.done ?? 0}</strong> summarised Â· <strong>{st.waiting ?? 0}</strong> waiting Â· <strong className={st.failed ? 'danger-text' : ''}>{st.failed ?? 0}</strong> failed Â· {st.skipped ?? 0} too short.

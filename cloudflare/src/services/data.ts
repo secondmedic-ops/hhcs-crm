@@ -73,7 +73,7 @@ export const RPC: Record<string, readonly Role[]> = {
   customer_feedback_summary: ['agent', 'coordinator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'],
   create_enquiry: OPS, advance_case: OPS, advance_stage: OPS, cancel_case: OPS, reopen_case: OPS, set_discount: OPS, confirm_booking: OPS,
   record_consent: OPS, callback_update: OPS, callback_close: OPS, set_my_availability: OPS,
-  set_autodial: ['supervisor', 'admin', 'client_manager'], set_webhook_alert_hours: ['supervisor'], autodial_settings: [...OPS, 'admin', 'client_manager'], capture_feedback: OPS, set_report_status: [...OPS, 'lab_staff'],
+  set_autodial: ['supervisor', 'admin', 'client_manager'], set_webhook_alert_hours: ['supervisor'], autodial_settings: [...OPS, 'admin', 'client_manager'], capture_feedback: OPS, trigger_patient_followup: OPS, set_report_status: [...OPS, 'lab_staff'],
   cleanup_whatsapp_autogen: ['admin', 'supervisor'],
   assign_staff: ['coordinator', 'supervisor'],
   reassign_staff: ['coordinator', 'supervisor'],

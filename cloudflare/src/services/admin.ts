@@ -330,7 +330,16 @@ export async function saveAiSettings(c: Ctx, b: J) {
 /** One small request to Gemini with the saved key and model (no patient data). */
 export async function testAi(c: Ctx) {
   const env = await aiEnv(c.env, c.sql);
-  if (!env.GEMINI_API_KEY) return { ok: false, message: 'No Gemini API key yet' };
+  if (!env.GEMINI_API_KEY && env.AI) {
+    try {
+      const r = await gemini(env, [{ text: 'Reply with the JSON {"ok": true}.' }], { temperature: 0 });
+      if (r?.ok !== true) return { ok: false, message: 'Cloudflare Workers AI answered, but not as expected' };
+      return { ok: true, message: 'Cloudflare Workers AI connected successfully (@cf/meta/llama-3.1-8b-instruct + @cf/openai/whisper). Lifetime free built-in.' };
+    } catch (e) {
+      return { ok: false, message: 'Cloudflare Workers AI error: ' + String((e as Error).message || e).slice(0, 300) };
+    }
+  }
+  if (!env.GEMINI_API_KEY) return { ok: false, message: 'No AI key configured' };
   try {
     const r = await gemini(env, [{ text: 'Reply with the JSON {"ok": true}.' }], { temperature: 0 });
     if (r?.ok !== true) return { ok: false, message: 'Gemini answered, but not as expected' };

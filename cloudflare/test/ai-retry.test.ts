@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { gemini, transcribeToken, GeminiLimitError, groqTranscribe } from '../src/services/ai';
+import { gemini, transcribeToken, GeminiLimitError, groqTranscribe, cfAiTranscribe, cfAiChat } from '../src/services/ai';
 import type { Env } from '../src/env';
 
 vi.mock('../src/services/live', () => ({ notifyLive: vi.fn() }));
@@ -79,7 +79,7 @@ test('gemini-2.5-flash sets thinkingBudget: 0 to disable slow dynamic thinking',
   const sentBody = JSON.parse(send.mock.calls[0][1].body);
   expect(sentBody.generationConfig?.thinkingConfig).toEqual({ thinkingBudget: 0 });
 });
-test('gemini-2.5-flash automatically falls back to high-quota gemini-1.5-flash on 429 quota exhaustion', async () => {
+test('gemini-2.5-flash automatically falls back to high-quota gemini-2.5-flash-lite on 429 quota exhaustion', async () => {
   const env25 = { GEMINI_API_KEY: 'test-key', GEMINI_MODEL: 'gemini-2.5-flash' } as Env;
   const send = vi.fn()
     .mockResolvedValueOnce(Response.json({ error: { message: 'Quota exceeded for metric: GenerateRequestsPerDayPerProjectPerModel-FreeTier, limit 20', status: 'RESOURCE_EXHAUSTED' } }, { status: 429 }))
@@ -89,7 +89,7 @@ test('gemini-2.5-flash automatically falls back to high-quota gemini-1.5-flash o
   expect(result).toEqual({ summary: 'fallback success' });
   expect(send).toHaveBeenCalledTimes(2);
   expect(send.mock.calls[0][0]).toContain('/gemini-2.5-flash:generateContent');
-  expect(send.mock.calls[1][0]).toContain('/gemini-1.5-flash:generateContent');
+  expect(send.mock.calls[1][0]).toContain('/gemini-2.5-flash-lite:generateContent');
 });
 
 
@@ -117,4 +117,31 @@ test('Groq Whisper audio transcription sends multipart audio to Groq Whisper end
   expect(send).toHaveBeenCalledTimes(1);
   expect(send.mock.calls[0][0]).toBe('https://api.groq.com/openai/v1/audio/transcriptions');
   expect(send.mock.calls[0][1].headers.Authorization).toBe('Bearer gsk_test_groq_key');
+});
+
+test('Cloudflare Workers AI (env.AI) is used directly when no external key is configured', async () => {
+  const mockAi = {
+    run: vi.fn().mockResolvedValue({ response: '{"summary":"Cloudflare Workers AI success","qa":{"greeting":5}}' }),
+  };
+  const cfEnv = { AI: mockAi } as unknown as Env;
+  const result = await gemini(cfEnv, [{ text: 'Test prompt' }]);
+  expect(result).toEqual({ summary: 'Cloudflare Workers AI success', qa: { greeting: 5 } });
+  expect(mockAi.run).toHaveBeenCalledTimes(1);
+  expect(mockAi.run.mock.calls[0][0]).toBe('@cf/meta/llama-3.1-8b-instruct');
+});
+
+test('cfAiTranscribe and cfAiChat invoke Cloudflare Workers AI models properly', async () => {
+  const mockAi = {
+    run: vi.fn()
+      .mockResolvedValueOnce({ text: 'Patient needs home nurse' })
+      .mockResolvedValueOnce({ response: '{"summary":"Nurse required"}' }),
+  };
+  const buf = new Uint8Array([5, 6, 7, 8]).buffer;
+  const text = await cfAiTranscribe(mockAi, buf);
+  expect(text).toBe('Patient needs home nurse');
+  expect(mockAi.run.mock.calls[0][0]).toBe('@cf/openai/whisper');
+
+  const chat = await cfAiChat(mockAi, 'System prompt', 'User question', true);
+  expect(chat).toEqual({ summary: 'Nurse required' });
+  expect(mockAi.run.mock.calls[1][0]).toBe('@cf/meta/llama-3.1-8b-instruct');
 });

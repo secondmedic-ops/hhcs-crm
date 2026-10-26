@@ -358,6 +358,10 @@
 | referral_subtype | text | YES |
 | action_taken | text | YES |
 | order_status | text | NO |
+| patient_followup_due_at | timestamp with time zone | YES |
+| patient_followup_sent_at | timestamp with time zone | YES |
+| patient_followup_status | text | NO |
+| patient_followup_callback_id | uuid | YES |
 
 ## complaints
 | column | type | nullable |
@@ -1240,6 +1244,9 @@
 | referral_subtype | text | YES |
 | action_taken | text | YES |
 | order_status | text | YES |
+| patient_followup_status | text | YES |
+| patient_followup_due_at | timestamp with time zone | YES |
+| patient_followup_sent_at | timestamp with time zone | YES |
 
 ## v_complaints
 | column | type | nullable |

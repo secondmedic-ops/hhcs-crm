@@ -226,6 +226,7 @@ export default function CaseDetail() {
           {(phase >= 3 || (samples.data || []).length > 0) && <LabPanel c={c} samples={samples} canAct={canAct && open} />}
           {(phase >= 2 || (pays.data || []).length > 0) && <PaymentPanel c={c} pays={pays} canAct={canAct && open} canReconcile={can('supervisor', 'coordinator')} allowCash={!!workspace?.settings?.allow_cash} templates={tpl} />}
           {(c.stage === 'closure' || c.feedback_rating != null) && <Feedback c={c} canAct={canAct && c.stage === 'closure'} />}
+          {(c.service_completed_at || ['pending', 'triggered'].includes(c.patient_followup_status)) && <PatientFollowup c={c} canAct={canAct && open} reload={cs.reload} />}
           <BottomTabs c={c} inter={inter} calls={calls} escs={escs} cmps={cmps} ids={[...(pays.data || []), ...(asg.data || []), ...(samples.data || []), ...(escs.data || []), ...(cmps.data || []), ...(appr.data || [])].map((x) => x.id)} canNote={canAct || can('provider')} templates={tpl} />
         </div>
 
@@ -1467,6 +1468,71 @@ function Feedback({ c, canAct }) {
           {Number(rating) > 0 && Number(rating) <= 2 && <div className="tiny warn-text">Low rating: consider logging a complaint so it is tracked to resolution.</div>}
         </div>
       ) : c.feedback_rating != null ? <p className="small">{c.feedback_text || <span className="muted">No comment</span>}</p> : <Empty title="No feedback yet" />}
+    </Panel>
+  );
+}
+
+/* =========================================================== patient follow-up */
+
+function PatientFollowup({ c, canAct, reload }) {
+  const [run, busy] = useAction();
+  const status = c.patient_followup_status;
+  const isTriggered = status === 'triggered';
+  const isPending = status === 'pending';
+  const due = c.patient_followup_due_at;
+  const sent = c.patient_followup_sent_at;
+
+  const handleTrigger = () => run(async () => {
+    await rpc('trigger_patient_followup', { p_case: c.id });
+    if (reload) await reload();
+  }, 'Post-service follow-up triggered immediately');
+
+  return (
+    <Panel
+      title="Patient post-service follow-up"
+      sub="Automated 3-day recovery check-in & coordinator callback"
+      actions={
+        <Badge kind={isTriggered ? 'ok' : isPending ? 'warn' : ''}>
+          {isTriggered ? 'Follow-up triggered' : isPending ? 'Follow-up pending' : 'Not scheduled'}
+        </Badge>
+      }
+    >
+      <div className="small">
+        {isTriggered ? (
+          <div>
+            <p>
+              Triggered on <strong>{dateTime(sent)}</strong>. Coordinator callback was created in the queue and recovery check-in communication (T-11) was dispatched.
+            </p>
+            {c.patient_followup_callback_id && (
+              <p className="tiny muted mt-4">
+                Callback reference: <span className="mono">{c.patient_followup_callback_id.slice(0, 8)}</span> (tracked on Callbacks page)
+              </p>
+            )}
+          </div>
+        ) : isPending ? (
+          <div>
+            <p>
+              Scheduled for <strong>{dateTime(due)}</strong> (3 days after service completion).
+            </p>
+            <p className="tiny muted mt-4">
+              When due, CareDesk automatically assigns a callback to the care coordinator and dispatches recovery check-in template <strong>T-11</strong> via WhatsApp/Email.
+            </p>
+            {canAct && (
+              <div className="mt-8">
+                <Button
+                  kind="primary"
+                  disabled={busy}
+                  onClick={handleTrigger}
+                >
+                  Trigger follow-up now
+                </Button>
+              </div>
+            )}
+          </div>
+        ) : (
+          <p className="muted">Follow-up will schedule automatically upon service completion.</p>
+        )}
+      </div>
     </Panel>
   );
 }

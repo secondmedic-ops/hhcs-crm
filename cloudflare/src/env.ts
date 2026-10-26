@@ -42,6 +42,8 @@ export interface Env {
   /** Gemini API base URL (rehearsal points it at a local stand-in). */
   GEMINI_API_URL?: string;
   AI_AUTO_PROCESS_CALLS?: string;
+  /** Cloudflare Workers AI binding (optional). */
+  AI?: any;
   /** Outbound e-mail through Gmail SMTP (services/smtp.ts): smtp.gmail.com:465, implicit TLS. */
   SMTP_USERNAME?: string;
   SMTP_FROM?: string;

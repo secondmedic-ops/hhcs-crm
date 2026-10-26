@@ -12,6 +12,7 @@ import { runAutodial, type Claim } from './autodial';
 import { missingCallingSettings, moEnv } from './myoperator-config';
 import { safeSmtpError, sendMail, smtpReady, SmtpError } from './smtp';
 import { deliverFeedbackEmail, type FeedbackEmailClaim } from './feedback';
+import { deliverPatientFollowup, type PatientFollowupClaim } from './patient-followup';
 
 const istDate = (offsetDays = 0) => new Date(Date.now() + 5.5 * 3600e3 + offsetDays * 86400e3).toISOString().slice(0, 10);
 
@@ -30,12 +31,14 @@ export async function runScheduled(cron: string, env: Env, exec: ExecutionContex
       const changed: string[] = [];
       let claims: Claim[] = [];
       let feedbackClaim: FeedbackEmailClaim | null = null;
+      let followupClaim: PatientFollowupClaim | null = null;
       try {
         const r = await asSystem(sql, (tx) => tx`select cron_minute(${missingCallingSettings(mo).length === 0}, ${smtpReady(env) && !!env.APP_URL}) as r`);
-        const out = (r.result[0]?.r || {}) as { swept?: number; silence?: number; claims?: Claim[]; feedback_email?: FeedbackEmailClaim; errors?: Record<string, string> };
+        const out = (r.result[0]?.r || {}) as { swept?: number; silence?: number; claims?: Claim[]; feedback_email?: FeedbackEmailClaim; patient_followup?: PatientFollowupClaim; errors?: Record<string, string> };
         changed.push(...r.changed);
         claims = out.claims || [];
         feedbackClaim = out.feedback_email || null;
+        followupClaim = out.patient_followup || null;
         if (out.swept) console.log('missed-call sweep', out.swept);
         if (out.silence) console.log('webhook silence alert', out.silence);
         for (const [step, msg] of Object.entries(out.errors || {})) console.log('cron ' + step, msg);
@@ -56,6 +59,10 @@ export async function runScheduled(cron: string, env: Env, exec: ExecutionContex
       if (feedbackClaim) {
         try { const sent = await deliverFeedbackEmail(env, sql, feedbackClaim); changed.push(...sent.changed); }
         catch { console.log('feedback email outcome could not be saved'); }
+      }
+      if (followupClaim) {
+        try { const sent = await deliverPatientFollowup(env, sql, followupClaim); changed.push(...sent.changed); }
+        catch (e) { console.log('patient followup delivery failed', (e as Error).message); }
       }
       notifyLive(env, exec, [...new Set(changed)]);
       // last, so it never delays the SLA scan: one recorded call without an AI summary (webhook missed it, synced call, retry)

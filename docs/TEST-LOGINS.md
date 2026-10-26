@@ -3,10 +3,9 @@
 This document lists test accounts configured in demo and local test environments for Hinduja Home Care Services (CareDesk CRM).
 Do not share customer or patient credentials here.
 
-## 1. Field Staff Roles (Mobile OTP & App Login)
+## 1. Field Staff Roles
 
-Field staff can sign in using **Mobile OTP** with their 10-digit registered number.
-In demo/local mode, the test verification OTP is `123456`.
+Field staff can sign in using **Department & Staff** selection (in demo/local mode) or **Email & Password** with their corporate email.
 Field staff access is strictly scoped under DPDP Act 2023: technicians can view and update **only** the cases and tasks assigned to them.
 
 | Role | Name | Mobile (OTP) | Email | Skills | Covered Area & Pincodes | Shift |

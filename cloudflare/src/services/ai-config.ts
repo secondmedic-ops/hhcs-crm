@@ -7,7 +7,7 @@ import type { Env } from '../env';
 
 type J = Record<string, any>;
 
-export const AI_DEFAULT_MODEL = 'gemini-1.5-flash';
+export const AI_DEFAULT_MODEL = 'gemini-2.5-flash';
 
 const TTL = 30_000;
 let cache: { at: number; values: J } | null = null;
@@ -35,7 +35,7 @@ export async function aiEnv(env: Env, sql: Sql): Promise<Env> {
   if (text(s.api_key)) out.GEMINI_API_KEY = text(s.api_key);
   const model = text(s.model);
   if (model) {
-    out.GEMINI_MODEL = (model === 'gemini-2.5-flash' || model === 'gemini-2.5-flash-lite') ? AI_DEFAULT_MODEL : model;
+    out.GEMINI_MODEL = model;
   } else if (!out.GEMINI_MODEL) {
     out.GEMINI_MODEL = AI_DEFAULT_MODEL;
   }
@@ -64,7 +64,7 @@ export async function clearAiPause(sql: Sql) {
 }
 
 /** Summaries run by themselves after each recorded call (webhook + cron sweep). */
-export const autoSummaries = (env: Env) => !!env.GEMINI_API_KEY && env.AI_AUTO_PROCESS_CALLS !== 'false';
+export const autoSummaries = (env: Env) => (!!env.GEMINI_API_KEY || !!env.AI) && env.AI_AUTO_PROCESS_CALLS !== 'false';
 
 /** For the settings screen: never the key itself, only its last 4 characters and where it comes from. */
 export async function describeAi(env: Env, sql: Sql) {
@@ -72,11 +72,15 @@ export async function describeAi(env: Env, sql: Sql) {
   const e = await aiEnv(env, sql);
   const key = text(e.GEMINI_API_KEY);
   const isGroq = key.startsWith('gsk_');
+  const hasWorkersAi = !!e.AI;
+  const isCf = !key && hasWorkersAi;
+  const provider = isGroq ? 'groq' : isCf ? 'cloudflare' : key ? 'gemini' : (hasWorkersAi ? 'cloudflare' : 'none');
+  const keySet = !!key || hasWorkersAi;
   return {
-    provider: isGroq ? 'groq' : 'gemini',
-    key: { set: !!key, source: text(s.api_key) ? 'app' : key ? 'secret' : null, value: key ? '…' + key.slice(-4) : null },
-    model: isGroq ? 'llama-3.3-70b-versatile (Groq)' : (e.GEMINI_MODEL || AI_DEFAULT_MODEL),
-    model_source: text(s.model) ? 'app' : 'default',
+    provider,
+    key: { set: keySet, source: text(s.api_key) ? 'app' : key ? 'secret' : (hasWorkersAi ? 'builtin' : null), value: key ? '…' + key.slice(-4) : (hasWorkersAi ? 'Built-in (Zero Config)' : null) },
+    model: isGroq ? 'llama-3.3-70b-versatile (Groq Free Tier)' : isCf ? '@cf/meta/llama-3.1-8b-instruct (Cloudflare Free)' : (e.GEMINI_MODEL || AI_DEFAULT_MODEL),
+    model_source: text(s.model) ? 'app' : (isCf ? 'builtin' : 'default'),
     auto: e.AI_AUTO_PROCESS_CALLS !== 'false',
   };
 }

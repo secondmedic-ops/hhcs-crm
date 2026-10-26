@@ -2276,6 +2276,13 @@
       "supervisor",
       "medical_desk"
     ],
+    "trigger_patient_followup": [
+      "agent",
+      "telecaller",
+      "coordinator",
+      "supervisor",
+      "medical_desk"
+    ],
     "set_report_status": [
       "agent",
       "telecaller",
