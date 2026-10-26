@@ -246,7 +246,7 @@ export function afterCallEvent(o: J, source = 'myoperator'): J {
 
 /** The CRM call for a provider session: by session id, else by our click-to-call reference, else a new one. */
 export async function findOrCreateCall(tx: Tx, a: { ws: string; session: string; refId?: unknown; customer: string | null; direction: string;
-  did: string | null; startedAt: string | null; providerCallId?: string | null; first: J; adoptRecent?: boolean }): Promise<J> {
+  did: string | null; startedAt: string | null; providerCallId?: string | null; first: J; adoptRecent?: boolean; adoptDial?: boolean }): Promise<J> {
   const refStr = a.refId != null && String(a.refId).trim() ? String(a.refId).trim() : null;
   await tx`select pg_advisory_xact_lock(hashtextextended(${a.ws + ':' + (refStr || a.session)}, 0))`;
   let [call] = await tx`select * from calls where provider = 'myoperator' and workspace_id = ${a.ws}::uuid
@@ -272,6 +272,15 @@ export async function findOrCreateCall(tx: Tx, a: { ws: string; session: string;
       and workspace_id = ${a.ws}::uuid and direction = ${a.direction} and click_to_call_ref is null
       and customer_number = ${a.customer} and status in ('ringing','answered')
       and started_at > now() - interval '3 hours' order by started_at desc limit 1) returning *`;
+  }
+  if (!call && a.adoptDial && a.customer && a.startedAt) {
+    // without webhooks the call log is the only record of a CareDesk click-to-call, and it carries no reference (and may
+    // say "incoming"): take over our own dial to the same number placed up to 3 minutes before, never matched yet
+    [call] = await tx`update calls set session_id = ${a.session}${a.providerCallId ? tx`, provider_call_id = ${a.providerCallId}` : tx``}
+      where id = (select id from calls where workspace_id = ${a.ws}::uuid and direction = 'outbound' and customer_number = ${a.customer}
+        and click_to_call_ref is not null and session_id = click_to_call_ref and status in ('ringing','failed')
+        and started_at between ${a.startedAt}::timestamptz - interval '3 minutes' and ${a.startedAt}::timestamptz + interval '30 seconds'
+        order by abs(extract(epoch from started_at - ${a.startedAt}::timestamptz)) limit 1) returning *`;
   }
   if (!call) {
     const [patient] = a.customer ? await tx`select id from patients where workspace_id = ${a.ws}::uuid and mobile = ${a.customer} limit 1` : [];
@@ -345,13 +354,14 @@ async function onAfterCall(tx: Tx, env: Env, o: J): Promise<{ aiCallId?: string 
   if (Number(o._ty || 1) === 2) return null; // SMS log
   const ws = await resolveWorkspace(tx, env, o._did || o._vn || null);
   const customer = normMobile(o._cl || o._cr);
-  const direction = Number(o._ev) === 2 ? 'outbound' : 'inbound';
+  const logged = Number(o._ev) === 2 ? 'outbound' : 'inbound';
   const uid = (o._pm || []).find((x: J) => x?.ky === 'ui')?.vl;
   const session = String(uid || o._ai);
   const did = normMobile(o._did || o._vn) || (await soleLine(tx, ws));
   const refId = o._cri || o._ri || o.reference_id || o.client_ref_id || o.ref_id || o.client_reference_id || o.click_to_call_ref;
-  let call = await findOrCreateCall(tx, { ws, session, refId, customer, direction, did, startedAt: toIso(o._st),
-    providerCallId: o._ai ? String(o._ai) : null, first: o, adoptRecent: true });
+  let call = await findOrCreateCall(tx, { ws, session, refId, customer, direction: logged, did, startedAt: toIso(o._st),
+    providerCallId: o._ai ? String(o._ai) : null, first: o, adoptRecent: true, adoptDial: true });
+  const direction: string = call.direction; // a CareDesk dial stays outbound whatever the log says
 
   const legs: J[] = Array.isArray(o._ld) ? o._ld : [];
   const agents: J[] = legs.flatMap((l) => (Array.isArray(l._rr) ? l._rr : l._rr ? [l._rr] : []));
@@ -388,6 +398,7 @@ async function onAfterCall(tx: Tx, env: Env, o: J): Promise<{ aiCallId?: string 
       : 'Agent unavailable or call not connected; customer reachability not verified' });
   if (o._fn) patch.recording_filename = String(o._fn);
   if (o._dn) patch.department = String(o._dn);
+  if (connected && /^Provider outcome unconfirmed/.test(call.notes || '')) patch.notes = null; // swept before the log came
   if (agent && !call.agent_id) { patch.agent_id = agent.id; patch.agent_name = agent.full_name; }
   else if (!call.agent_name && pick[0]?._na) patch.agent_name = String(pick[0]._na);
   [call] = await tx`update calls set ${tx(patch)} where id = ${call.id} returning *`;
@@ -582,6 +593,8 @@ async function onCallEvent(tx: Tx, env: Env, ev: J): Promise<{ aiCallId?: string
 }
 
 async function afterCallEnded(tx: Tx, call: J): Promise<{ aiCallId?: string }> {
+  // tell the case owner (existing caller) or the agents and coordinators (new caller), and supervisors / admins, once
+  if (call.direction === 'inbound') await tx`select route_incoming_call(${call.id}::uuid)`;
   // missed / abandoned inbound -> callback queue with the SLA timer (trigger starts it), exactly once per call.
   // queue_missed_callback also records why when it cannot (no caller number) or merges into a live callback.
   if (['missed', 'abandoned'].includes(call.status) && call.direction === 'inbound') {
