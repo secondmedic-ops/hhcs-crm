@@ -394,7 +394,7 @@ const [{ r: so }] = await as('coord', `select record_signoff($1, $2::jsonb) r`, 
 const split = await refs(pd.case_id);
 const smR = split.find((r) => r.code === 'SM'); const bmR = split.find((r) => r.code === 'BMM');
 so.signoff_at && smR?.status === 'new' && bmR?.status === 'new' && smR.categories.sort().join() === 'lab,xray'
-  && ['beds', 'eldercare', 'equipment', 'icu', 'nursing'].every((c) => bmR.categories.includes(c)) && !bmR.categories.includes('lab')
+  && ['beds', 'caretaker_attendant', 'equipment', 'icu', 'nursing'].every((c) => bmR.categories.includes(c)) && !bmR.categories.includes('lab')
   ? ok('sign-off → diagnostics to SecondMedic, manpower + equipment to Book My Medicare') : fail(JSON.stringify(split));
 const [{ g: g1 }] = await as('coord', `select case_gates($1) g`, [pd.case_id]);
 g1.ready ? ok('pricing gate met: quote sent + family sign-off') : fail(JSON.stringify(g1));
