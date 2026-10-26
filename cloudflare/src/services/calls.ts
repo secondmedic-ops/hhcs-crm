@@ -284,9 +284,12 @@ export async function sendWhatsAppChat(c: Ctx, body: J) {
 
   let delivery: J;
   try {
-    const [target] = await c.sql`
+    const target = await readAsUser(c.sql, c.user.id, async (tx) => {
+      const [row] = await tx`
       select p.mobile, (select caller_mobile from cases where id = ${m.caseId} limit 1) as caller_mobile
-      from patients p where p.id = ${m.patientId} and p.workspace_id = ${m.wsId}`;
+      from patients p where p.id = ${m.patientId} and p.workspace_id = ${m.wsId}`; // RLS decides visibility
+      return row;
+    }).catch(wrap);
     const to = target?.mobile || target?.caller_mobile;
     if (!to) delivery = { skipped: 'No mobile number on the patient' };
     else delivery = await sendWhatsApp(c.env, { to, text: m.text, templateName: m.t?.provider_template_name }, c.sql);

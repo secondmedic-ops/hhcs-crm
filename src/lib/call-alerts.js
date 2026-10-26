@@ -28,20 +28,39 @@ function tone() {
 /** Ask for the notification permission (once a browser is signed in), so an alert can reach a background tab. */
 export function prepareCallAlerts() {
   try {
-    if (permAsked || typeof Notification === 'undefined') return;
+    if (permAsked) return;
     permAsked = true;
-    if (Notification.permission === 'default') Notification.requestPermission().catch(() => {});
+    import('@capacitor/local-notifications').then(({ LocalNotifications }) => {
+      LocalNotifications.requestPermissions();
+    }).catch(() => {
+      if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+        Notification.requestPermission().catch(() => {});
+      }
+    });
   } catch { /* unsupported */ }
 }
 export function alertIncomingCall(call, onOpen) {
   tone();
   try { navigator.vibrate?.([300, 150, 300]); } catch { /* no motor */ }
   try {
-    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return () => {};
-    // Desktop notifications can appear on a locked or shared screen. Keep patient details inside the CRM.
-    const n = new Notification('Incoming call on the helpline', { body: 'Open CareDesk to view the call. Answer on your registered phone.', tag: `call-${call.id}`, renotify: true });
-    n.onclick = () => { window.focus(); onOpen?.(); n.close(); };
-    return () => n.close();
+    let cancel = () => {};
+    import('@capacitor/local-notifications').then(({ LocalNotifications }) => {
+      const id = call.id ? (call.id.charCodeAt(0) || 1) : Math.floor(Math.random() * 10000);
+      LocalNotifications.schedule({
+        notifications: [{
+          title: 'Incoming call on the helpline',
+          body: 'Open CareDesk to view the call. Answer on your registered phone.',
+          id,
+        }]
+      });
+      cancel = () => LocalNotifications.cancel({ notifications: [{ id }] });
+    }).catch(() => {
+      if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+      const n = new Notification('Incoming call on the helpline', { body: 'Open CareDesk to view the call. Answer on your registered phone.', tag: `call-${call.id}`, renotify: true });
+      n.onclick = () => { window.focus(); onOpen?.(); n.close(); };
+      cancel = () => n.close();
+    });
+    return () => cancel();
   } catch { /* notifications blocked */ }
   return () => {};
 }
@@ -50,9 +69,20 @@ export function alertIncomingCall(call, onOpen) {
 export function alertNotification(n, onOpen) {
   try { navigator.vibrate?.([200, 100, 200]); } catch { /* no motor */ }
   try {
-    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
-    const sys = new Notification(n.title, { body: n.body || '', tag: `note-${n.id}` });
-    sys.onclick = () => { window.focus(); onOpen?.(); sys.close(); };
+    import('@capacitor/local-notifications').then(({ LocalNotifications }) => {
+      const id = n.id ? (n.id.charCodeAt(0) || 1) : Math.floor(Math.random() * 10000);
+      LocalNotifications.schedule({
+        notifications: [{
+          title: n.title,
+          body: n.body || '',
+          id,
+        }]
+      });
+    }).catch(() => {
+      if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+      const sys = new Notification(n.title, { body: n.body || '', tag: `note-${n.id}` });
+      sys.onclick = () => { window.focus(); onOpen?.(); sys.close(); };
+    });
   } catch { /* notifications blocked */ }
 }
 

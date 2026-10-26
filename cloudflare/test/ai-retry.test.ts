@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { gemini, transcribeToken, GeminiLimitError, groqTranscribe, cfAiTranscribe, cfAiChat } from '../src/services/ai';
+import { gemini, transcribeToken, GeminiLimitError, groqTranscribe, AudioTooShortError, cfAiTranscribe, cfAiChat } from '../src/services/ai';
 import type { Env } from '../src/env';
 
 vi.mock('../src/services/live', () => ({ notifyLive: vi.fn() }));
@@ -118,6 +118,15 @@ test('Groq Whisper audio transcription sends multipart audio to Groq Whisper end
   expect(send).toHaveBeenCalledTimes(1);
   expect(send.mock.calls[0][0]).toBe('https://api.groq.com/openai/v1/audio/transcriptions');
   expect(send.mock.calls[0][1].headers.Authorization).toBe('Bearer gsk_test_groq_key');
+});
+
+test('Groq Whisper audio transcription throws AudioTooShortError on HTTP 400 audio_too_short', async () => {
+  const send = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+    error: { message: 'Audio file is too short. Minimum audio length is 0.01 seconds.', type: 'invalid_request_error', code: 'audio_too_short' }
+  }), { status: 400 }));
+  vi.stubGlobal('fetch', send);
+  const buf = new Uint8Array([1, 2, 3, 4]).buffer;
+  await expect(groqTranscribe('gsk_test_groq_key', buf, 'audio/mpeg')).rejects.toThrow(AudioTooShortError);
 });
 
 test('Cloudflare Workers AI (env.AI) is used directly when no external key is configured', async () => {

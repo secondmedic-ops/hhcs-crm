@@ -138,6 +138,10 @@ async function geminiError(res: Response, what: string): Promise<Error> {
 }
 
 /** One Gemini call. The key goes in a header, never in the URL (URLs end up in logs). */
+export class AudioTooShortError extends Error {
+  constructor(message = 'Audio file is too short to transcribe') { super(message); }
+}
+
 export const isGroqKey = (key: string | undefined): boolean => !!key && key.trim().startsWith('gsk_');
 
 export async function groqTranscribe(key: string, buf: ArrayBuffer, mime: string): Promise<string> {
@@ -159,6 +163,9 @@ export async function groqTranscribe(key: string, buf: ArrayBuffer, mime: string
       return j.text || '';
     }
     const t = await res.text().catch(() => '');
+    if (res.status === 400 && /audio_too_short|audio.*too short/i.test(t)) {
+      throw new AudioTooShortError('Audio file is too short to transcribe');
+    }
     lastErr = new Error(`Groq Whisper transcription failed (HTTP ${res.status}): ${t.slice(0, 160)}`);
     if (res.status === 404 || /model_not_found/i.test(t)) {
       continue;
@@ -401,6 +408,12 @@ export async function processCall(env0: Env, callId: string, exec?: ExecutionCon
       throw new ApiError(409, 'This call is already being summarised');
     }
     live();
+    if (call.talk_seconds != null && call.talk_seconds < SHORT_CALL_S && !call.live_transcript) {
+      const skipped = await asSystem(sql, (tx) => tx`update calls set ai_status = 'skipped',
+        ai_error = ${'Under ' + SHORT_CALL_S + ' seconds of talk time'} where id = ${callId}`);
+      skipped.changed.forEach((t) => changed.add(t));
+      return { skipped: 'Under ' + SHORT_CALL_S + ' seconds of talk time' };
+    }
     try {
       let liveTranscript = call.live_transcript_completed_at && String(call.live_transcript || '').trim() ? String(call.live_transcript) : '';
       const isGroq = isGroqKey(env.GEMINI_API_KEY);
@@ -415,7 +428,12 @@ export async function processCall(env0: Env, callId: string, exec?: ExecutionCon
         const type = audio.headers.get('content-type')?.split(';')[0]?.trim() || '';
         const mime = type.startsWith('audio/') ? type : 'audio/mpeg';
         buf = await audio.arrayBuffer();
-        if (!buf.byteLength) throw new Error('The recording file is empty');
+        if (!buf.byteLength || buf.byteLength < 500) {
+          const skipped = await asSystem(sql, (tx) => tx`update calls set ai_status = 'skipped',
+            ai_error = 'Audio recording is too short' where id = ${callId}`);
+          skipped.changed.forEach((t) => changed.add(t));
+          return { skipped: 'Audio recording is too short' };
+        }
         if (buf.byteLength > MAX_AUDIO) throw new Error('Recording too large to summarise (over 60 MB)');
         if (isGroq) {
           liveTranscript = await groqTranscribe(env.GEMINI_API_KEY!, buf, mime);
@@ -504,6 +522,13 @@ qa_notes (one sentence of coaching for the agent).`;
       return out;
     } catch (e) {
       const msg = String((e as Error).message || e).slice(0, 300);
+      const isShort = e instanceof AudioTooShortError || /audio_too_short|audio.*too short/i.test(msg);
+      if (isShort) {
+        const skipped = await asSystem(sql, (tx) => tx`update calls set ai_status = 'skipped',
+          ai_error = 'Call audio is too short to summarise' where id = ${callId}`).catch(() => null);
+        skipped?.changed.forEach((t) => changed.add(t));
+        return { skipped: 'Call audio is too short to summarise' };
+      }
       // a quota / billing / key problem is not the call's fault: it keeps its attempt, and automatic summaries pause
       const limit = e instanceof GeminiLimitError;
       const failed = await asSystem(sql, (tx) => tx`update calls set ai_status = 'failed', ai_error = ${msg},
@@ -556,6 +581,8 @@ export async function summariseBacklog(env0: Env, sql: Sql, exec: ExecutionConte
   if (!autoSummaries(env)) return { skipped: env.GEMINI_API_KEY ? 'Auto-summaries off' : 'No Gemini key' };
   const pause = await aiPause(sql);
   if (pause) return { skipped: 'Paused until ' + pause.paused_until };
+  await asSystem(sql, (tx) => tx`update calls set ai_status = 'skipped', ai_error = 'Call audio is too short'
+    where ai_status = 'failed' and ai_error ilike '%audio_too_short%'`).catch(() => {});
   const short = await asSystem(sql, (tx) => tx`update calls set ai_status = 'skipped',
         ai_error = case when talk_seconds < ${SHORT_CALL_S} then ${`Under ${SHORT_CALL_S} seconds of talk time`}
           else ${`Over ${LONG_CALL_S / 3600} hours of talk time: check the call length, then use Summarise now if it is right`} end

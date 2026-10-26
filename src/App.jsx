@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { initDb, isDemo } from './lib/db.js';
 import { AuthProvider, homeFor, NAV, roleAllows, useAuth } from './lib/auth.jsx';
 import { ToastProvider, Skeleton } from './components/ui.jsx';
@@ -104,6 +104,30 @@ function Guard({ path, children }) {
 function Routed() {
   const { profile, loading } = useAuth();
   const loc = useLocation();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    let listener;
+    Promise.all([import('@capacitor/app'), import('@capacitor/dialog')]).then(([{ App: CapApp }, { Dialog }]) => {
+      CapApp.addListener('backButton', async () => {
+        if (loc.pathname === '/' || (profile && loc.pathname === homeFor(profile.role, profile.provider_id))) {
+          const { value } = await Dialog.confirm({
+            title: 'Exit',
+            message: 'Are you sure you want to exit CareDesk?',
+          });
+          if (value) {
+            CapApp.exitApp();
+          }
+        } else {
+          navigate(-1);
+        }
+      }).then(l => { listener = l; });
+    }).catch(() => {}); // Ignore if not running in Capacitor or missing
+    return () => {
+      if (listener) listener.remove();
+    };
+  }, [loc.pathname, navigate, profile]);
+
   if (loading) return <div className="page"><Skeleton lines={6} /></div>;
   if (!profile) return <Login next={loc.pathname + loc.search} />;
   const g = (path, el) => <Guard path={path}><Suspense fallback={<Skeleton lines={8} />}>{el}</Suspense></Guard>;
