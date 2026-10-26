@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { gemini, transcribeToken, GeminiLimitError } from '../src/services/ai';
+import { gemini, transcribeToken, GeminiLimitError, groqTranscribe } from '../src/services/ai';
 import type { Env } from '../src/env';
 
 vi.mock('../src/services/live', () => ({ notifyLive: vi.fn() }));
@@ -79,7 +79,7 @@ test('gemini-2.5-flash sets thinkingBudget: 0 to disable slow dynamic thinking',
   const sentBody = JSON.parse(send.mock.calls[0][1].body);
   expect(sentBody.generationConfig?.thinkingConfig).toEqual({ thinkingBudget: 0 });
 });
-test('gemini-2.5-flash automatically falls back to high-quota gemini-2.5-flash-lite on 429 quota exhaustion', async () => {
+test('gemini-2.5-flash automatically falls back to high-quota gemini-1.5-flash on 429 quota exhaustion', async () => {
   const env25 = { GEMINI_API_KEY: 'test-key', GEMINI_MODEL: 'gemini-2.5-flash' } as Env;
   const send = vi.fn()
     .mockResolvedValueOnce(Response.json({ error: { message: 'Quota exceeded for metric: GenerateRequestsPerDayPerProjectPerModel-FreeTier, limit 20', status: 'RESOURCE_EXHAUSTED' } }, { status: 429 }))
@@ -89,5 +89,32 @@ test('gemini-2.5-flash automatically falls back to high-quota gemini-2.5-flash-l
   expect(result).toEqual({ summary: 'fallback success' });
   expect(send).toHaveBeenCalledTimes(2);
   expect(send.mock.calls[0][0]).toContain('/gemini-2.5-flash:generateContent');
-  expect(send.mock.calls[1][0]).toContain('/gemini-2.5-flash-lite:generateContent');
+  expect(send.mock.calls[1][0]).toContain('/gemini-1.5-flash:generateContent');
+});
+
+
+test('Groq API key routing (gsk_...) uses Groq chat completions with llama-3.3-70b-versatile', async () => {
+  const groqEnv = { GEMINI_API_KEY: 'gsk_test_groq_key_12345', GEMINI_MODEL: 'gemini-1.5-flash' } as Env;
+  const send = vi.fn().mockResolvedValue(Response.json({
+    choices: [{ message: { content: '{"summary":"Groq success","qa":{"greeting":5}}' } }],
+  }));
+  vi.stubGlobal('fetch', send);
+  const result = await gemini(groqEnv, [{ text: 'Test prompt' }]);
+  expect(result).toEqual({ summary: 'Groq success', qa: { greeting: 5 } });
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(send.mock.calls[0][0]).toBe('https://api.groq.com/openai/v1/chat/completions');
+  const body = JSON.parse(send.mock.calls[0][1].body);
+  expect(body.model).toBe('llama-3.3-70b-versatile');
+  expect(send.mock.calls[0][1].headers.Authorization).toBe('Bearer gsk_test_groq_key_12345');
+});
+
+test('Groq Whisper audio transcription sends multipart audio to Groq Whisper endpoint', async () => {
+  const send = vi.fn().mockResolvedValue(Response.json({ text: 'Caller asked for doctor home visit' }));
+  vi.stubGlobal('fetch', send);
+  const buf = new Uint8Array([1, 2, 3, 4]).buffer;
+  const transcript = await groqTranscribe('gsk_test_groq_key', buf, 'audio/mpeg');
+  expect(transcript).toBe('Caller asked for doctor home visit');
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(send.mock.calls[0][0]).toBe('https://api.groq.com/openai/v1/audio/transcriptions');
+  expect(send.mock.calls[0][1].headers.Authorization).toBe('Bearer gsk_test_groq_key');
 });

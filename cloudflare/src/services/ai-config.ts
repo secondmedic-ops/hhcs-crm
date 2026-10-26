@@ -7,7 +7,7 @@ import type { Env } from '../env';
 
 type J = Record<string, any>;
 
-export const AI_DEFAULT_MODEL = 'gemini-2.5-flash-lite';
+export const AI_DEFAULT_MODEL = 'gemini-1.5-flash';
 
 const TTL = 30_000;
 let cache: { at: number; values: J } | null = null;
@@ -33,7 +33,12 @@ export async function aiEnv(env: Env, sql: Sql): Promise<Env> {
   const s = await loadAiSettings(sql);
   const out: J = { ...env };
   if (text(s.api_key)) out.GEMINI_API_KEY = text(s.api_key);
-  if (text(s.model)) out.GEMINI_MODEL = text(s.model);
+  const model = text(s.model);
+  if (model) {
+    out.GEMINI_MODEL = (model === 'gemini-2.5-flash' || model === 'gemini-2.5-flash-lite') ? AI_DEFAULT_MODEL : model;
+  } else if (!out.GEMINI_MODEL) {
+    out.GEMINI_MODEL = AI_DEFAULT_MODEL;
+  }
   if (s.auto === 'on' || s.auto === 'off') out.AI_AUTO_PROCESS_CALLS = s.auto === 'on' ? 'true' : 'false';
   return out as Env;
 }
@@ -66,9 +71,11 @@ export async function describeAi(env: Env, sql: Sql) {
   const s = await loadAiSettings(sql);
   const e = await aiEnv(env, sql);
   const key = text(e.GEMINI_API_KEY);
+  const isGroq = key.startsWith('gsk_');
   return {
+    provider: isGroq ? 'groq' : 'gemini',
     key: { set: !!key, source: text(s.api_key) ? 'app' : key ? 'secret' : null, value: key ? '…' + key.slice(-4) : null },
-    model: e.GEMINI_MODEL || AI_DEFAULT_MODEL,
+    model: isGroq ? 'llama-3.3-70b-versatile (Groq)' : (e.GEMINI_MODEL || AI_DEFAULT_MODEL),
     model_source: text(s.model) ? 'app' : 'default',
     auto: e.AI_AUTO_PROCESS_CALLS !== 'false',
   };

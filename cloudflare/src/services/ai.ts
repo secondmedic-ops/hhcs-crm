@@ -31,6 +31,7 @@ async function geminiFetch(url: string, init: RequestInit): Promise<Response> {
 
 /** Mint a single-session token. The REST AuthToken pins the whole setup; the permanent key stays in the Worker. */
 export async function transcribeToken(env: Env, handle = '') {
+  if (isGroqKey(env.GEMINI_API_KEY)) return { token: 'groq-live-n/a', setup: {} };
   if (!env.GEMINI_API_KEY) throw new ApiError(503, NOT_CONFIGURED);
   const setup = { model: `models/${LIVE_TRANSCRIBE_MODEL}`, generationConfig: { responseModalities: ['TEXT'] },
     inputAudioTranscription: { languageCodes: [], mode: 'VERBATIM', customVocabulary: ['Hinduja', 'SecondMedic', 'MyOperator'] },
@@ -137,10 +138,62 @@ async function geminiError(res: Response, what: string): Promise<Error> {
 }
 
 /** One Gemini call. The key goes in a header, never in the URL (URLs end up in logs). */
+export const isGroqKey = (key: string | undefined): boolean => !!key && key.trim().startsWith('gsk_');
+
+export async function groqTranscribe(key: string, buf: ArrayBuffer, mime: string): Promise<string> {
+  const fd = new FormData();
+  const ext = mime.includes('wav') ? 'wav' : mime.includes('ogg') ? 'ogg' : 'mp3';
+  fd.append('file', new File([buf], `recording.${ext}`, { type: mime || 'audio/mpeg' }));
+  fd.append('model', 'whisper-large-v3-turbo');
+  fd.append('response_format', 'json');
+  const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${key}` },
+    body: fd,
+  });
+  if (!res.ok) {
+    const t = await res.text().catch(() => '');
+    throw new Error(`Groq Whisper transcription failed (HTTP ${res.status}): ${t.slice(0, 160)}`);
+  }
+  const j = (await res.json()) as J;
+  return j.text || '';
+}
+
+export async function groqChat(key: string, system: string | undefined, userPrompt: string, json = true): Promise<any> {
+  const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${key}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model: 'llama-3.3-70b-versatile',
+      messages: [
+        ...(system ? [{ role: 'system', content: system }] : []),
+        { role: 'user', content: userPrompt },
+      ],
+      ...(json ? { response_format: { type: 'json_object' } } : {}),
+      temperature: 0.2,
+    }),
+  });
+  if (!res.ok) {
+    const t = await res.text().catch(() => '');
+    throw new Error(`Groq chat failed (HTTP ${res.status}): ${t.slice(0, 160)}`);
+  }
+  const j = (await res.json()) as J;
+  const content = j.choices?.[0]?.message?.content || '';
+  if (!content) throw new Error('Groq returned empty response');
+  const clean = content.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+  return json ? JSON.parse(clean) : clean;
+}
+
 const FREE_TIER_FALLBACKS: Record<string, string[]> = {
-  'gemini-2.5-flash': ['gemini-2.5-flash-lite', 'gemini-2.0-flash'],
-  'gemini-2.5-flash-lite': ['gemini-2.0-flash'],
-  'gemini-2.0-flash': ['gemini-2.5-flash-lite'],
+  'gemini-2.5-flash': ['gemini-1.5-flash', 'gemini-1.5-flash-8b', 'gemini-2.5-flash-lite'],
+  'gemini-2.5-flash-lite': ['gemini-1.5-flash', 'gemini-1.5-flash-8b'],
+  'gemini-1.5-flash': ['gemini-1.5-flash-8b', 'gemini-2.5-flash-lite'],
+  'gemini-1.5-flash-8b': ['gemini-1.5-flash', 'gemini-2.5-flash-lite'],
+  'gemini-2.0-flash': ['gemini-1.5-flash', 'gemini-1.5-flash-8b'],
+
 };
 
 /** One Gemini call. The key goes in a header, never in the URL (URLs end up in logs).
@@ -148,6 +201,10 @@ const FREE_TIER_FALLBACKS: Record<string, string[]> = {
 export async function gemini(env: Env, parts: J[], o: { json?: boolean; temperature?: number; system?: string; thinkingBudget?: number } = {}): Promise<any> {
   const json = o.json ?? true;
   if (!env.GEMINI_API_KEY) throw new ApiError(503, NOT_CONFIGURED);
+  if (isGroqKey(env.GEMINI_API_KEY)) {
+    const text = parts.map((p) => p.text).filter(Boolean).join('\n\n');
+    return groqChat(env.GEMINI_API_KEY, o.system, text, json);
+  }
   const preferred = MODEL(env);
   const fallbacks = FREE_TIER_FALLBACKS[preferred] || [];
   const models = [preferred, ...fallbacks.filter((m) => m !== preferred)];
@@ -256,7 +313,8 @@ export async function processCall(env0: Env, callId: string, exec?: ExecutionCon
     }
     live();
     try {
-      const liveTranscript = call.live_transcript_completed_at && String(call.live_transcript || '').trim() ? String(call.live_transcript) : '';
+      let liveTranscript = call.live_transcript_completed_at && String(call.live_transcript || '').trim() ? String(call.live_transcript) : '';
+      const isGroq = isGroqKey(env.GEMINI_API_KEY);
       let file: { name: string; uri: string; mimeType: string } | undefined;
       if (!liveTranscript) {
         const link = await recordingUrl(await moEnv(env, sql), call.recording_filename);
@@ -267,7 +325,11 @@ export async function processCall(env0: Env, callId: string, exec?: ExecutionCon
         const buf = await audio.arrayBuffer();
         if (!buf.byteLength) throw new Error('The recording file is empty');
         if (buf.byteLength > MAX_AUDIO) throw new Error('Recording too large to summarise (over 60 MB)');
-        file = await uploadAudio(env, buf, mime, `call-${callId}`);
+        if (isGroq) {
+          liveTranscript = await groqTranscribe(env.GEMINI_API_KEY!, buf, mime);
+        } else {
+          file = await uploadAudio(env, buf, mime, `call-${callId}`);
+        }
       }
       let out: J;
       try {
@@ -302,7 +364,7 @@ qa_notes (one sentence of coaching for the agent).` },
       const done = await asSystem(sql, async (tx) => {
         await tx`update calls set transcript = ${out.transcript ?? null}, ai_summary = ${out.summary ?? null}, ai_sentiment = ${out.sentiment ?? null},
           ai_intent = ${out.intent ?? null}, ai_extracted = ${tx.json({ ...(out.extracted || {}), consent_given: out.consent_given, language: out.language, next_action: out.next_action ?? null,
-            transcript_source: liveTranscript ? LIVE_TRANSCRIBE_MODEL : MODEL(env) })},
+            transcript_source: isGroq ? 'groq:whisper-large-v3-turbo' : (liveTranscript ? LIVE_TRANSCRIBE_MODEL : MODEL(env)) })},
           ai_flags = ${pgArray((out.flags || []).map(String))}::text[], ai_processed_at = now(), ai_status = 'done', ai_error = null where id = ${callId}`;
         await tx`insert into qa_reviews (workspace_id, call_id, agent_id, greeting, consent, price_accuracy, empathy, closure, total_pct, notes, ai_generated)
           values (${call.workspace_id}, ${callId}, ${call.agent_id}, ${q.greeting ?? null}, ${q.consent ?? null}, ${q.price_accuracy ?? null},

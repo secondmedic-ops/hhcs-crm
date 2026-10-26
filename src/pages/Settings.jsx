@@ -1,4 +1,4 @@
-﻿// Settings: profile & MFA, workspace policy, rate card (selling, buying, import: RateCard.jsx), templates, SLAs, escalation matrix, zones, users,
+// Settings: profile & MFA, workspace policy, rate card (selling, buying, import: RateCard.jsx), templates, SLAs, escalation matrix, zones, users,
 // telephony & integrations, and the data-exit export. Each tab is shown only to the roles that can use it.
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -977,14 +977,14 @@ function AiSummaries({ onSaved }) {
   const runTest = () => run(async () => setTest(await testAi()));
   const st = d?.stats || {};
   return (
-    <Panel title="AI call summaries" sub="Gemini 3.5 Transcribe Live captures speech during calls. When the call ends, the summary model writes a summary, intent, sentiment, red flags and a QA score. Calls without a finished live transcript use the MyOperator recording."
+    <Panel title="AI call summaries" sub="Speech-to-text and call intelligence via Google Gemini (1,500 free/day on gemini-1.5-flash) or Groq (14,400 free/day on llama-3.3-70b + whisper-large-v3-turbo). Live microphone transcription uses Gemini; finished recordings use the summary provider."
       actions={<Button size="sm" kind="ghost" icon="refresh" onClick={runTest} disabled={busy || !d?.key?.set}>Test key</Button>}>
       <ErrorNote error={s.error} />
       {s.loading ? <Skeleton lines={4} /> : d && (
         <div className="col gap-12">
           {d.demo && <div className="small muted">Demo mode: summaries are simulated in the browser. The key is entered on the live site.</div>}
           <div className="row wrap gap-8">
-            {d.key.set ? <Badge kind="ok" dot>Key set ({d.key.value}, {d.key.source === 'app' ? 'saved here' : 'Worker secret'})</Badge> : <Badge kind="warn" dot>No Gemini key: summaries are off</Badge>}
+            {d.key.set ? <Badge kind="ok" dot>Key set ({d.key.value}, {d.provider === 'groq' ? 'Groq lifetime free' : d.key.source === 'app' ? 'saved here' : 'Worker secret'})</Badge> : <Badge kind="warn" dot>No AI key: summaries are off</Badge>}
             {d.key.set && (d.auto ? <Badge kind="ok" dot>Automatic after each call</Badge> : <Badge kind="info" dot>On request only</Badge>)}
             <Badge kind="outline">Live speech: {d.live_model}</Badge>
             <Badge kind="outline">Summary: {d.model}</Badge>
@@ -992,11 +992,11 @@ function AiSummaries({ onSaved }) {
           {test && <div className="row gap-8">{okBadge(test)}<span className="small">{test.message}</span></div>}
           {d.paused && <div className="small danger-text">Automatic summaries paused until {dateTime(d.paused.paused_until)}: {d.paused.reason}</div>}
           <div className="grid g2" style={{ gap: 12 }}>
-            <Field label={d.key.set ? 'Replace the Gemini API key' : 'Gemini API key'} hint="Google AI Studio > Get API key, in a Google Cloud project with billing on">
-              <Input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder="AIzaâ€¦" disabled={d.demo} />
+            <Field label={d.key.set ? 'Replace AI API key' : 'AI API key'} hint="Google AI Studio (AIza…) for 1,500/day, or Groq (gsk_…) from console.groq.com/keys for 14,400/day lifetime free">
+              <Input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder="AIza… or gsk_…" disabled={d.demo} />
             </Field>
-            <Field label="Summary model" hint="leave empty for gemini-2.5-flash; the live transcription model is separate">
-              <Input value={model ?? (d.model_source === 'app' ? d.model : '')} onChange={(e) => setModel(e.target.value)} placeholder="gemini-2.5-flash" disabled={d.demo} />
+            <Field label="Summary model" hint="for Gemini: leave empty for gemini-1.5-flash (1,500/day free); ignored for Groq">
+              <Input value={model ?? (d.model_source === 'app' ? d.model : '')} onChange={(e) => setModel(e.target.value)} placeholder="gemini-1.5-flash" disabled={d.demo} />
             </Field>
           </div>
           <div className="row wrap gap-8">

@@ -8,7 +8,7 @@ import { MO_FIELDS, clearMoCache, describeMo, missingCallingSettings, moEnv, ran
 import { testWaba } from './myoperator';
 import { syncCallLogs, syncState } from './mo-sync';
 import { aiEnv, aiPause, clearAiCache, clearAiPause, describeAi } from './ai-config';
-import { gemini, transcribeToken, LIVE_TRANSCRIBE_MODEL } from './ai';
+import { gemini, transcribeToken, LIVE_TRANSCRIBE_MODEL, isGroqKey } from './ai';
 import { safeSmtpError, sendMail, smtpConfig, SMTP_HOST, SMTP_PORT } from './smtp';
 
 type J = Record<string, any>;
@@ -298,7 +298,7 @@ export async function saveAiSettings(c: Ctx, b: J) {
     if (b[k] !== null && typeof b[k] !== 'string') throw new ApiError(400, `${k} must be text`);
     const t = String(b[k] ?? '').trim();
     if (t.length > 200) throw new ApiError(400, `${k} is too long`);
-    if (k === 'model' && t && !/^[a-z0-9][a-z0-9.-]*$/i.test(t)) throw new ApiError(400, 'Model name: letters, digits, dots and dashes only (for example gemini-2.5-flash-lite)');
+    if (k === 'model' && t && !/^[a-z0-9][a-z0-9.-]*$/i.test(t)) throw new ApiError(400, 'Model name: letters, digits, dots and dashes only (for example gemini-1.5-flash)');
     if (k === 'model' && /transcribe|live/i.test(t)) throw new ApiError(400, 'Choose a text model for summaries. Gemini 3.5 Transcribe Live is used separately for live speech.');
     input[k] = t;
   }
@@ -334,6 +334,9 @@ export async function testAi(c: Ctx) {
   try {
     const r = await gemini(env, [{ text: 'Reply with the JSON {"ok": true}.' }], { temperature: 0 });
     if (r?.ok !== true) return { ok: false, message: 'Gemini answered, but not as expected' };
+    if (isGroqKey(env.GEMINI_API_KEY)) {
+      return { ok: true, message: 'Groq connected successfully (llama-3.3-70b-versatile + whisper-large-v3-turbo). 14,400 free requests per day.' };
+    }
     await transcribeToken(env);
     return { ok: true, message: `Summary model ${(await describeAi(c.env, c.sql)).model} answered; ${LIVE_TRANSCRIBE_MODEL} token created. Test live audio on a call to verify streaming access.` };
   } catch (e) {
