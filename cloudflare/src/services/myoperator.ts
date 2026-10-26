@@ -607,7 +607,7 @@ async function afterCallEnded(tx: Tx, call: J): Promise<{ aiCallId?: string }> {
   if (call.direction === 'outbound' && call.callback_id) await tx`select callback_call_ended(${call.id}::uuid)`;
   if (call.patient_id || call.case_id) {
     const summary = `${call.direction === 'inbound' ? 'Inbound' : 'Outbound'} call ${call.status}` +
-      (call.ring_seconds != null && call.status === 'completed' ? ` Â· answered in ${call.ring_seconds} s` : '');
+      (call.ring_seconds != null && call.status === 'completed' ? ` · answered in ${call.ring_seconds} s` : '');
     await tx`insert into interactions (workspace_id, case_id, patient_id, channel, direction, actor_id, actor_label, call_id, summary, evidence, occurred_at)
       values (${call.workspace_id}, ${call.case_id}, ${call.patient_id}, 'phone', ${call.direction}, ${call.agent_id}, ${call.agent_name || 'Telephony'},
         ${call.id}, ${summary}, ${call.recording_filename ? `Recording ${mins(call.talk_seconds)}` : null}, ${call.started_at})`;

@@ -25,42 +25,46 @@ function tone() {
     }
   } catch { /* no speakers or the browser blocks audio: the pop-up still shows */ }
 }
+/** The Android app (Capacitor) shows device notifications through its plugin; a browser uses the Notification API, so
+ *  clicking one opens the call and it closes when the call ends. The plugin also loads in a browser, so ask explicitly. */
+const isNative = () => { try { return !!window.Capacitor?.isNativePlatform?.(); } catch { return false; } };
+/** Android needs a 32-bit number per notification: a stable hash of the CareDesk id, so two calls never share one. */
+function nativeId(key) {
+  let h = 0;
+  for (const ch of String(key)) h = (Math.imul(h, 31) + ch.charCodeAt(0)) | 0;
+  return (h & 0x7fffffff) || 1;
+}
+function nativeNotice(key, title, body) {
+  const id = nativeId(key);
+  const shown = import('@capacitor/local-notifications')
+    .then(({ LocalNotifications }) => LocalNotifications.schedule({ notifications: [{ title, body, id }] }).then(() => LocalNotifications))
+    .catch(() => null);
+  return () => { shown.then((L) => L?.cancel({ notifications: [{ id }] }).catch(() => {})); };
+}
+
 /** Ask for the notification permission (once a browser is signed in), so an alert can reach a background tab. */
 export function prepareCallAlerts() {
   try {
     if (permAsked) return;
     permAsked = true;
-    import('@capacitor/local-notifications').then(({ LocalNotifications }) => {
-      LocalNotifications.requestPermissions();
-    }).catch(() => {
-      if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
-        Notification.requestPermission().catch(() => {});
-      }
-    });
+    if (isNative()) {
+      import('@capacitor/local-notifications').then(({ LocalNotifications }) => LocalNotifications.requestPermissions()).catch(() => {});
+    } else if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+      Notification.requestPermission().catch(() => {});
+    }
   } catch { /* unsupported */ }
 }
 export function alertIncomingCall(call, onOpen) {
   tone();
   try { navigator.vibrate?.([300, 150, 300]); } catch { /* no motor */ }
+  // Notifications can appear on a locked or shared screen. Keep patient details inside the CRM.
+  const title = 'Incoming call on the helpline', body = 'Open CareDesk to view the call. Answer on your registered phone.';
   try {
-    let cancel = () => {};
-    import('@capacitor/local-notifications').then(({ LocalNotifications }) => {
-      const id = call.id ? (call.id.charCodeAt(0) || 1) : Math.floor(Math.random() * 10000);
-      LocalNotifications.schedule({
-        notifications: [{
-          title: 'Incoming call on the helpline',
-          body: 'Open CareDesk to view the call. Answer on your registered phone.',
-          id,
-        }]
-      });
-      cancel = () => LocalNotifications.cancel({ notifications: [{ id }] });
-    }).catch(() => {
-      if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
-      const n = new Notification('Incoming call on the helpline', { body: 'Open CareDesk to view the call. Answer on your registered phone.', tag: `call-${call.id}`, renotify: true });
-      n.onclick = () => { window.focus(); onOpen?.(); n.close(); };
-      cancel = () => n.close();
-    });
-    return () => cancel();
+    if (isNative()) return nativeNotice(`call-${call.id}`, title, body);
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return () => {};
+    const n = new Notification(title, { body, tag: `call-${call.id}`, renotify: true });
+    n.onclick = () => { window.focus(); onOpen?.(); n.close(); };
+    return () => n.close();
   } catch { /* notifications blocked */ }
   return () => {};
 }
@@ -69,20 +73,10 @@ export function alertIncomingCall(call, onOpen) {
 export function alertNotification(n, onOpen) {
   try { navigator.vibrate?.([200, 100, 200]); } catch { /* no motor */ }
   try {
-    import('@capacitor/local-notifications').then(({ LocalNotifications }) => {
-      const id = n.id ? (n.id.charCodeAt(0) || 1) : Math.floor(Math.random() * 10000);
-      LocalNotifications.schedule({
-        notifications: [{
-          title: n.title,
-          body: n.body || '',
-          id,
-        }]
-      });
-    }).catch(() => {
-      if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
-      const sys = new Notification(n.title, { body: n.body || '', tag: `note-${n.id}` });
-      sys.onclick = () => { window.focus(); onOpen?.(); sys.close(); };
-    });
+    if (isNative()) { nativeNotice(`note-${n.id}`, n.title, n.body || ''); return; }
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    const sys = new Notification(n.title, { body: n.body || '', tag: `note-${n.id}` });
+    sys.onclick = () => { window.focus(); onOpen?.(); sys.close(); };
   } catch { /* notifications blocked */ }
 }
 

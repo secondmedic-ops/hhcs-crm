@@ -84,7 +84,15 @@ test('post-service 3-day patient follow-up scheduling, claim, callback, and cron
     const c2After = await one(`select patient_followup_status from cases where id = $1`, [c2]);
     expect(c2After.patient_followup_status).toBe('triggered');
 
-    // 7. Verify cron_minute integration
+    // 7. The cron claims follow-ups only from 09:00 to 19:00 IST (no patient message or callback at night)
+    const hours = async (at) => (await one(`select patient_followup_hours($1::timestamptz) as ok`, [at])).ok;
+    expect(await hours('2026-10-27T08:59:00+05:30')).toBe(false);
+    expect(await hours('2026-10-27T09:00:00+05:30')).toBe(true);
+    expect(await hours('2026-10-27T18:59:00+05:30')).toBe(true);
+    expect(await hours('2026-10-27T19:00:00+05:30')).toBe(false);
+    expect(await hours('2026-10-27T02:30:00+05:30')).toBe(false);
+
+    // 8. Verify cron_minute integration
     await db.exec("select set_config('request.jwt.claim.role','service_role',false)");
     const cronRes = (await one(`select cron_minute(false, false) as r`)).r;
     expect(cronRes.errors).toEqual({});
