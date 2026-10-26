@@ -163,7 +163,7 @@ async function saveState(sql: Sql, s: J) {
 }
 
 /** One sync run. Returns what happened; never throws (errors are kept in the state for the settings screen). */
-export async function syncCallLogs(env0: Env, sql: Sql, exec: ExecutionContext, opts: { force?: boolean; mo?: Env } = {}): Promise<J> {
+export async function syncCallLogs(env0: Env, sql: Sql, exec: ExecutionContext, opts: { force?: boolean; mo?: Env; seen?: Set<string> } = {}): Promise<J> {
   const env = opts.mo ?? await moEnv(env0, sql);
   if (!env.MYOPERATOR_API_TOKEN) return { skipped: 'No MyOperator API token' };
   const prev = await syncState(sql);
@@ -181,7 +181,9 @@ export async function syncCallLogs(env0: Env, sql: Sql, exec: ExecutionContext, 
       if (logs.length < PAGE || (total != null && all.length >= total)) break;
     }
     const calls = all.filter((o) => Number(o._ty || 1) !== 2);     // 2 = SMS log
-    const r = await processEvents(sql, env, env0, exec, calls.map((o) => afterCallEvent(o, 'myoperator_sync')));
+    const events = calls.map((o) => afterCallEvent(o, 'myoperator_sync'));
+    events.forEach((ev) => opts.seen?.add(ev.event_id));
+    const r = await processEvents(sql, env, env0, exec, events);
     // calls started from CareDesk that MyOperator never logged (the agent did not place it): close them after 3 hours
     await sql`update calls set status = 'failed', ended_at = now(), notes = coalesce(notes, 'Provider outcome unconfirmed after 3-hour call-log recovery; connection not verified')
       where direction = 'outbound' and status = 'ringing' and click_to_call_ref is not null and started_at < now() - interval '5 minutes'`;
@@ -195,4 +197,38 @@ export async function syncCallLogs(env0: Env, sql: Sql, exec: ExecutionContext, 
     await saveState(sql, state).catch(() => {});
     return { ok: false, error: state.last_error };
   }
+}
+
+/** Working hours for the quick reads: 08:00 to 20:00 IST. Outside them only the minute sync runs. */
+export function inQuickHours(ms = Date.now()): boolean {
+  const h = new Date(ms + 5.5 * 3600e3).getUTCHours();
+  return h >= 8 && h < 20;
+}
+
+/** Quick reads inside one minute run (cron, after syncCallLogs), 08:00-20:00 IST. MyOperator lists a call only once it
+ *  has ended, so reading again at +15, +30 and +45 s brings the after-call notice to about 5-20 s instead of up to a
+ *  minute. Only MyOperator is asked: the database is touched only for a call this run has not seen yet (seen = the
+ *  event ids syncCallLogs read), so an empty read costs no query. A call found here is applied once; the next minute's
+ *  sync skips it as before. Returns the number of calls brought in. */
+export async function quickCallLogChecks(env0: Env, sql: Sql, exec: ExecutionContext,
+  run: { mo: Env; seen: Set<string>; startedAt: number }, offsets = [15, 30, 45]): Promise<number> {
+  let found = 0;
+  for (const at of offsets) {
+    const wait = run.startedAt + at * 1000 - Date.now();
+    if (wait < 0) continue; // the minute's other work ran past this read
+    await new Promise((r) => setTimeout(r, wait));
+    if (!inQuickHours()) break;
+    try {
+      const now = Math.floor(Date.now() / 1000);
+      const { logs } = await search(run.mo, now - OVERLAP_S, now, 0);
+      const fresh = logs.filter((o) => Number(o._ty || 1) !== 2).map((o) => afterCallEvent(o, 'myoperator_sync'))
+        .filter((ev) => !run.seen.has(ev.event_id));
+      if (!fresh.length) continue;
+      fresh.forEach((ev) => run.seen.add(ev.event_id));
+      const r = await processEvents(sql, run.mo, env0, exec, fresh);
+      if (r.changed.size) notifyLive(env0, exec, [...r.changed]);
+      found += r.stored;
+    } catch (e) { console.log('myoperator quick sync', (e as Error).message); }
+  }
+  return found;
 }

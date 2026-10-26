@@ -1,13 +1,14 @@
 // Scheduled jobs (wrangler.jsonc triggers)
 //   * * * * *    SLA scan: breaches -> auto escalation + notifications, at-risk flags, escalation level-ups; scheduled selling prices;
-//                MyOperator call-log sync (calls, missed-call callbacks, recordings without webhooks); one AI call summary
+//                MyOperator call-log sync (calls, missed-call callbacks, recordings without webhooks), read again at +15,
+//                +30 and +45 s from 08:00 to 20:00 IST; one AI call summary
 //   30 2 * * *   08:00 IST: daily MIS for yesterday; Mondays also weekly; 1st of the month also monthly
 import { asSystem, connect, type Sql } from '../db';
 import type { Env } from '../env';
 import { misNarrative, summariseBacklog } from './ai';
 import { aiEnv } from './ai-config';
 import { notifyLive } from './live';
-import { syncCallLogs } from './mo-sync';
+import { inQuickHours, quickCallLogChecks, syncCallLogs } from './mo-sync';
 import { runAutodial, type Claim } from './autodial';
 import { missingCallingSettings, moEnv } from './myoperator-config';
 import { safeSmtpError, sendMail, smtpReady, SmtpError } from './smtp';
@@ -17,14 +18,23 @@ import { deliverPatientFollowup, type PatientFollowupClaim } from './patient-fol
 const istDate = (offsetDays = 0) => new Date(Date.now() + 5.5 * 3600e3 + offsetDays * 86400e3).toISOString().slice(0, 10);
 
 export async function runScheduled(cron: string, env: Env, exec: ExecutionContext) {
+  const startedAt = Date.now();
   const sql = connect(env);
   try {
     if (cron === '* * * * *') {
       // MyOperator settings once for the sync and the auto-dialer (one query instead of two)
       const mo = await moEnv(env, sql);
       // call-log sync first, so a missed call it brings in gets its callback timer in this same minute
-      try { const r = await syncCallLogs(env, sql, exec, { mo }); if (r.ok === false) console.log('myoperator sync', r.error); }
+      const seen = new Set<string>();
+      let synced = false;
+      try { const r = await syncCallLogs(env, sql, exec, { mo, seen }); synced = r.ok === true; if (r.ok === false) console.log('myoperator sync', r.error); }
       catch (e) { console.log('myoperator sync', (e as Error).message); }
+      // 08:00-20:00 IST: read the call log again at +15, +30 and +45 s alongside the rest of this minute's work, so a call
+      // that just ended is announced within seconds; an empty read asks MyOperator only, never the database
+      const quick = synced && inQuickHours()
+        ? quickCallLogChecks(env, sql, exec, { mo, seen, startedAt }).then((n) => { if (n) console.log('myoperator quick sync', n); })
+          .catch((e) => console.log('myoperator quick sync', (e as Error).message))
+        : Promise.resolve();
       // one transaction (migration cron_minute): missed-call sweep (callback for a missed / abandoned call of the last
       // 24 h), webhook silence (working hours, no MyOperator event for N hours), SLA scan, due selling prices
       // (Settings > Rate card > Import rates), auto-dialer claim. A failing step is reported in errors; the others run.
@@ -68,6 +78,7 @@ export async function runScheduled(cron: string, env: Env, exec: ExecutionContex
       // last, so it never delays the SLA scan: one recorded call without an AI summary (webhook missed it, synced call, retry)
       try { const r = await summariseBacklog(env, sql, exec); if (r.failed) console.log('ai backlog', r.error); }
       catch (e) { console.log('ai backlog', (e as Error).message); }
+      await quick; // before the connection closes below
       return;
     }
     const today = new Date(Date.now() + 5.5 * 3600e3);

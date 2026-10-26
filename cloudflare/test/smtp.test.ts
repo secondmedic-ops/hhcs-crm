@@ -5,7 +5,7 @@ import { buildMessage, sendMail, SmtpError, type Connector } from '../src/servic
 
 vi.mock('../src/services/ai', () => ({ misNarrative: vi.fn(), summariseBacklog: vi.fn() }));
 vi.mock('../src/services/ai-config', () => ({ aiEnv: vi.fn() }));
-vi.mock('../src/services/mo-sync', () => ({ syncCallLogs: vi.fn() }));
+vi.mock('../src/services/mo-sync', () => ({ syncCallLogs: vi.fn(), quickCallLogChecks: vi.fn(), inQuickHours: vi.fn() }));
 vi.mock('../src/services/autodial', () => ({ runAutodial: vi.fn() }));
 vi.mock('../src/services/live', () => ({ notifyLive: vi.fn() }));
 vi.mock('../src/db', () => ({ asSystem: vi.fn(), connect: vi.fn() }));

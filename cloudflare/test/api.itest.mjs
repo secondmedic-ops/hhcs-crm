@@ -439,7 +439,7 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   const own = await notesFor('session_id', 'log-route-own');
   const ownTo = new Set(own.map((n) => n.u));
   check(ownCall && ownTo.has(U.agent2) && ownTo.has(U.coord) && ownTo.has(U.sup) && ownTo.has(U.administrator) && !ownTo.has(U.agent) && !ownTo.has(U.telecaller)
-    && own.some((n) => n.title === 'Incoming call · Routing Patient'), 'existing caller: the case owner and coordinator are told, not every agent', JSON.stringify(own));
+    && own.some((n) => n.title === 'Answered call · Routing Patient'), 'existing caller: the case owner and coordinator are told, not every agent', JSON.stringify(own));
   // without webhooks a CareDesk dial is matched to its call-log entry (same number, seconds later, even if logged as incoming)
   await sql`insert into calls (workspace_id, direction, customer_number, agent_id, agent_name, status, session_id, click_to_call_ref, started_at, ended_at)
     values (${ws}, 'outbound', '+919876500005', ${U.agent}, 'AGENT user', 'failed', 'crm-adopt-1', 'crm-adopt-1', now() - interval '40 seconds', now())`;
