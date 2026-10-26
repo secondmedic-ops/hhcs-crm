@@ -141,50 +141,72 @@ async function geminiError(res: Response, what: string): Promise<Error> {
 export const isGroqKey = (key: string | undefined): boolean => !!key && key.trim().startsWith('gsk_');
 
 export async function groqTranscribe(key: string, buf: ArrayBuffer, mime: string): Promise<string> {
-  const fd = new FormData();
   const ext = mime.includes('wav') ? 'wav' : mime.includes('ogg') ? 'ogg' : 'mp3';
-  fd.append('file', new File([buf], `recording.${ext}`, { type: mime || 'audio/mpeg' }));
-  fd.append('model', 'whisper-large-v3-turbo');
-  fd.append('response_format', 'json');
-  const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${key}` },
-    body: fd,
-  });
-  if (!res.ok) {
+  const models = ['whisper-large-v3-turbo', 'whisper-large-v3'];
+  let lastErr: any = null;
+  for (const model of models) {
+    const fd = new FormData();
+    fd.append('file', new File([buf], `recording.${ext}`, { type: mime || 'audio/mpeg' }));
+    fd.append('model', model);
+    fd.append('response_format', 'json');
+    const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}` },
+      body: fd,
+    });
+    if (res.ok) {
+      const j = (await res.json()) as J;
+      return j.text || '';
+    }
     const t = await res.text().catch(() => '');
-    throw new Error(`Groq Whisper transcription failed (HTTP ${res.status}): ${t.slice(0, 160)}`);
+    lastErr = new Error(`Groq Whisper transcription failed (HTTP ${res.status}): ${t.slice(0, 160)}`);
+    if (res.status === 404 || /model_not_found/i.test(t)) {
+      continue;
+    }
+    throw lastErr;
   }
-  const j = (await res.json()) as J;
-  return j.text || '';
+  throw lastErr;
 }
 
-export async function groqChat(key: string, system: string | undefined, userPrompt: string, json = true): Promise<any> {
-  const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${key}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: 'llama-3.3-70b-versatile',
-      messages: [
-        ...(system ? [{ role: 'system', content: system }] : []),
-        { role: 'user', content: userPrompt },
-      ],
-      ...(json ? { response_format: { type: 'json_object' } } : {}),
-      temperature: 0.2,
-    }),
-  });
-  if (!res.ok) {
+export async function groqChat(key: string, system: string | undefined, userPrompt: string, json = true, requestedModel?: string): Promise<any> {
+  const candidates: string[] = [];
+  if (requestedModel && !requestedModel.startsWith('gemini-')) candidates.push(requestedModel);
+  // Default to llama-3.1-8b-instant: 14,400 free requests per day, universally enabled on all Groq Cloud tiers
+  candidates.push('llama-3.1-8b-instant', 'llama-3.3-70b-versatile', 'llama3-8b-8192');
+  const models = [...new Set(candidates)];
+  let lastErr: any = null;
+
+  for (const model of models) {
+    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${key}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model,
+        messages: [
+          ...(system ? [{ role: 'system', content: system }] : []),
+          { role: 'user', content: userPrompt + (json ? '\n\nIMPORTANT: Respond with ONLY a valid raw JSON object matching the requested schema. No surrounding markdown formatting.' : '') },
+        ],
+        ...(json ? { response_format: { type: 'json_object' } } : {}),
+        temperature: 0.2,
+      }),
+    });
+    if (res.ok) {
+      const j = (await res.json()) as J;
+      const content = j.choices?.[0]?.message?.content || '';
+      if (!content) throw new Error(`Groq model ${model} returned empty response`);
+      return json ? parseAiJson(content) : content;
+    }
     const t = await res.text().catch(() => '');
-    throw new Error(`Groq chat failed (HTTP ${res.status}): ${t.slice(0, 160)}`);
+    lastErr = new Error(`Groq chat failed (HTTP ${res.status}): ${t.slice(0, 160)}`);
+    if (res.status === 404 || /model_not_found/i.test(t)) {
+      continue;
+    }
+    throw lastErr;
   }
-  const j = (await res.json()) as J;
-  const content = j.choices?.[0]?.message?.content || '';
-  if (!content) throw new Error('Groq returned empty response');
-  const clean = content.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
-  return json ? JSON.parse(clean) : clean;
+  throw lastErr || new Error('All Groq models failed');
 }
 
 export function parseAiJson(text: string): any {
@@ -244,7 +266,7 @@ export async function gemini(env: Env, parts: J[], o: { json?: boolean; temperat
   if (!env.GEMINI_API_KEY) throw new ApiError(503, NOT_CONFIGURED);
   if (isGroqKey(env.GEMINI_API_KEY)) {
     const text = parts.map((p) => p.text).filter(Boolean).join('\n\n');
-    return groqChat(env.GEMINI_API_KEY, o.system, text, json);
+    return groqChat(env.GEMINI_API_KEY, o.system, text, json, env.GEMINI_MODEL);
   }
   const preferred = MODEL(env);
   const fallbacks = FREE_TIER_FALLBACKS[preferred] || [];

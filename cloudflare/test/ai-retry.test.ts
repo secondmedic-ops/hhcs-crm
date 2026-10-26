@@ -93,7 +93,7 @@ test('gemini-2.5-flash automatically falls back to high-quota gemini-2.5-flash-l
 });
 
 
-test('Groq API key routing (gsk_...) uses Groq chat completions with llama-3.3-70b-versatile', async () => {
+test('Groq API key routing (gsk_...) uses Groq chat completions with llama-3.1-8b-instant', async () => {
   const groqEnv = { GEMINI_API_KEY: 'gsk_test_groq_key_12345', GEMINI_MODEL: 'gemini-1.5-flash' } as Env;
   const send = vi.fn().mockResolvedValue(Response.json({
     choices: [{ message: { content: '{"summary":"Groq success","qa":{"greeting":5}}' } }],
@@ -104,7 +104,7 @@ test('Groq API key routing (gsk_...) uses Groq chat completions with llama-3.3-7
   expect(send).toHaveBeenCalledTimes(1);
   expect(send.mock.calls[0][0]).toBe('https://api.groq.com/openai/v1/chat/completions');
   const body = JSON.parse(send.mock.calls[0][1].body);
-  expect(body.model).toBe('llama-3.3-70b-versatile');
+  expect(body.model).toBe('llama-3.1-8b-instant');
   expect(send.mock.calls[0][1].headers.Authorization).toBe('Bearer gsk_test_groq_key_12345');
 });
 
@@ -144,4 +144,19 @@ test('cfAiTranscribe and cfAiChat invoke Cloudflare Workers AI models properly',
   const chat = await cfAiChat(mockAi, 'System prompt', 'User question', true);
   expect(chat).toEqual({ summary: 'Nurse required' });
   expect(mockAi.run.mock.calls[1][0]).toBe('@cf/meta/llama-3.1-8b-instruct');
+});
+
+test('Groq chat automatically falls back if 404 model_not_found occurs', async () => {
+  const groqEnv = { GEMINI_API_KEY: 'gsk_test_groq_key_99999' } as Env;
+  const send = vi.fn()
+    .mockResolvedValueOnce(Response.json({ error: { message: "The model 'llama-3.1-8b-instant' does not exist", code: 'model_not_found' } }, { status: 404 }))
+    .mockResolvedValueOnce(Response.json({ choices: [{ message: { content: '{"summary":"Groq fallback success"}' } }] }));
+  vi.stubGlobal('fetch', send);
+  const result = await gemini(groqEnv, [{ text: 'Test prompt' }]);
+  expect(result).toEqual({ summary: 'Groq fallback success' });
+  expect(send).toHaveBeenCalledTimes(2);
+  const body1 = JSON.parse(send.mock.calls[0][1].body);
+  const body2 = JSON.parse(send.mock.calls[1][1].body);
+  expect(body1.model).toBe('llama-3.1-8b-instant');
+  expect(body2.model).toBe('llama-3.3-70b-versatile');
 });

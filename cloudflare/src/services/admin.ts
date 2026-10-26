@@ -344,7 +344,7 @@ export async function testAi(c: Ctx) {
     const r = await gemini(env, [{ text: 'Reply with the JSON {"ok": true}.' }], { temperature: 0 });
     if (r?.ok !== true) return { ok: false, message: 'Gemini answered, but not as expected' };
     if (isGroqKey(env.GEMINI_API_KEY)) {
-      return { ok: true, message: 'Groq connected successfully (llama-3.3-70b-versatile + whisper-large-v3-turbo). 14,400 free requests per day.' };
+      return { ok: true, message: 'Groq connected successfully (llama-3.1-8b-instant + whisper-large-v3-turbo). 14,400 free requests per day.' };
     }
     await transcribeToken(env);
     return { ok: true, message: `Summary model ${(await describeAi(c.env, c.sql)).model} answered; ${LIVE_TRANSCRIBE_MODEL} token created. Test live audio on a call to verify streaming access.` };
