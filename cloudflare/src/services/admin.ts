@@ -4,6 +4,7 @@ import { ROLES, supabaseBase } from '../api/auth';
 import { ApiError } from '../domain/errors';
 import { asUser, asSystem, normMobile, pgArray } from '../db';
 import type { Env } from '../env';
+import { fetchMoUsers } from './mo-users';
 import { MO_FIELDS, clearMoCache, describeMo, missingCallingSettings, moEnv, randomKey, wabaConfiguration } from './myoperator-config';
 import { testWaba } from './myoperator';
 import { syncCallLogs, syncState } from './mo-sync';
@@ -154,38 +155,6 @@ export async function saveMoSettings(c: Ctx, b: J) {
   c.changed.push(...changed);
   clearMoCache();
   return moSettings(c);
-}
-
-export interface MoUser { id: string; name: string; email: string | null; phone: string | null; extension: string | null }
-
-/** Users on the MyOperator account (Users API, token parameter). */
-export async function fetchMoUsers(env: Env): Promise<MoUser[]> {
-  if (!env.MYOPERATOR_API_TOKEN) throw new ApiError(400, 'Enter the MyOperator API token first');
-  const base = (env.MYOPERATOR_API_URL || 'https://developers.myoperator.co').replace(/\/$/, '');
-  let last = '';
-  for (const path of ['/user', '/users']) {
-    const u = new URL(base + path);
-    u.searchParams.set('token', env.MYOPERATOR_API_TOKEN);
-    let res: Response;
-    try { res = await fetch(u.toString(), { headers: { Accept: 'application/json' } }); } catch (e) { throw new ApiError(502, 'MyOperator could not be reached: ' + (e as Error).message); }
-    const text = await res.text();
-    last = `${res.status} ${text.slice(0, 200)}`;
-    if (res.status === 404) continue;
-    let j: J;
-    try { j = JSON.parse(text); } catch { throw new ApiError(502, 'MyOperator answered in an unexpected format: ' + text.slice(0, 160)); }
-    if (!res.ok || /error|fail/i.test(String(j.status || '')) || j.code >= 400) {
-      throw new ApiError(res.status === 401 || res.status === 403 || j.code === 401 ? 400 : 502, 'MyOperator refused the API token: ' + (j.message || j.details || text.slice(0, 160)));
-    }
-    const list: J[] = Array.isArray(j) ? j : Array.isArray(j.data) ? j.data : Array.isArray(j.data?.users) ? j.data.users : Array.isArray(j.users) ? j.users : Array.isArray(j.data?.data) ? j.data.data : [];
-    return list.map((x) => ({
-      id: String(x.uuid ?? x.id ?? x.user_id ?? x.user_uuid ?? ''),
-      name: String(x.name ?? [x.first_name, x.last_name].filter(Boolean).join(' ') ?? ''),
-      email: x.email ? String(x.email) : null,
-      phone: normMobile(x.contact_number ?? x.mobile ?? x.phone ?? x.contact ?? x.number ?? null),
-      extension: x.extension != null ? String(x.extension) : null,
-    })).filter((x) => x.id);
-  }
-  throw new ApiError(502, 'MyOperator users API not found: ' + last);
 }
 
 /** Check each part of the connection; nothing is changed and no call is placed. */

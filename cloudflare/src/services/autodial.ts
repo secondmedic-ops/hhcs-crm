@@ -9,6 +9,7 @@ import { asSystem, type Sql } from '../db';
 import type { Env } from '../env';
 import { ApiError } from '../domain/errors';
 import { clickToCall } from './myoperator';
+import { rangFirst } from './mo-users';
 import { missingCallingSettings, moEnv } from './myoperator-config';
 
 export type Claim = { callback_id: string; call_id: string; ref: string; number: string; agent_id: string; myoperator_user_id: string };
@@ -29,6 +30,14 @@ export async function runAutodial(env: Env, sql: Sql, opts: { mo?: Env; claims?:
     });
     r.changed.forEach((t) => changed.add(t));
     claims = r.result;
+  }
+
+  // whose phone MyOperator rings first, saved before dialling so a webhook can never race it (one statement per run)
+  if (claims.length) {
+    const rows = await Promise.all(claims.map(async (k) => ({ id: k.call_id, rf: await rangFirst(mo, k.myoperator_user_id) })));
+    const r = await asSystem(sql, (tx) => tx`update calls c set raw = coalesce(c.raw, '{}'::jsonb) || jsonb_build_object('rang_first', x.rf)
+      from jsonb_to_recordset(${tx.json(rows)}) as x(id uuid, rf jsonb) where c.id = x.id`).catch(() => null);
+    r?.changed.forEach((t) => changed.add(t));
   }
 
   let dialled = 0, failed = 0;

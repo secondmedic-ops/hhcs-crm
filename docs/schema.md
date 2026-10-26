@@ -1144,6 +1144,7 @@
 | disposition_auto | boolean | YES |
 | callback_note | text | YES |
 | needs_outcome | boolean | YES |
+| rang_first | jsonb | YES |
 
 ## v_cases
 | column | type | nullable |

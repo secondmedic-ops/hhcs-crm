@@ -6,7 +6,7 @@ import type { Ctx } from '../api/context';
 import { ApiError } from '../domain/errors';
 import { asSystem, asUser, normMobile, readAsUser } from '../db';
 import { clickToCall, recordingUrl, sendWhatsApp } from './myoperator';
-import { fetchMoUsers, type MoUser } from './admin';
+import { fetchMoUsers, rangFirst, type MoUser } from './mo-users';
 import type { Env } from '../env';
 import { missingCallingSettings, moEnv } from './myoperator-config';
 import { dbMessage } from './data';
@@ -64,6 +64,7 @@ export async function dial(c: Ctx, body: J) {
   const [link] = await c.sql`select myoperator_user_id, email, phone from profiles where id = ${c.user.id}::uuid and active`;
   const myoperatorUserId: string | null = link?.myoperator_user_id?.trim() || await autoLink(c, env, link);
   if (!myoperatorUserId) throw new ApiError(409, 'Your CRM login is not linked to a MyOperator agent, and no MyOperator user has your email or phone. Ask your administrator to link it in Settings > Telephony.');
+  const rang = await rangFirst(env, myoperatorUserId);
 
   const ref = 'crm-' + crypto.randomUUID();
   const { result, changed } = await asSystem(c.sql, async (tx) => {
@@ -98,8 +99,9 @@ export async function dial(c: Ctx, body: J) {
       number = normMobile(body.number);
     }
     if (!number) return null;
-    const [call] = await tx`insert into calls (workspace_id, direction, customer_number, agent_id, agent_name, status, patient_id, case_id, session_id, click_to_call_ref, callback_id)
-      values (${ws}, 'outbound', ${number}, ${c.user.id}, ${c.user.fullName}, 'ringing', ${patientId}, ${caseId}, ${ref}, ${ref}, ${body.callback_id || null}) returning id`;
+    const [call] = await tx`insert into calls (workspace_id, direction, customer_number, agent_id, agent_name, status, patient_id, case_id, session_id, click_to_call_ref, callback_id, raw)
+      values (${ws}, 'outbound', ${number}, ${c.user.id}, ${c.user.fullName}, 'ringing', ${patientId}, ${caseId}, ${ref}, ${ref}, ${body.callback_id || null},
+        ${tx.json({ rang_first: rang })}) returning id`;
     return { callId: call.id as string, number };
   });
   if (!result) throw new ApiError(400, 'No number to dial');

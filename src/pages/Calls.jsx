@@ -200,6 +200,9 @@ function CallDrawer({ id, onClose }) {
             <dt>Patient</dt><dd>{c.patient_id ? <a href={`/patients/${c.patient_id}`} onClick={(e) => { e.preventDefault(); nav(`/patients/${c.patient_id}`); }}>{c.patient_name}</a> : <span className="muted">Not linked</span>}</dd>
             <dt>Case</dt><dd>{c.case_id ? <a className="mono" href={`/cases/${c.case_id}`} onClick={(e) => { e.preventDefault(); nav(`/cases/${c.case_id}`); }}>{c.case_no}</a> : <span className="muted">No case yet</span>}</dd>
             <dt>Agent</dt><dd>{c.agent_label || <span className="muted">Not assigned</span>}</dd>
+            {c.rang_first && <><dt>Rang first</dt><dd>{c.rang_first.name || 'MyOperator user'} · {c.rang_first.phone_last4
+              ? <span className="mono">phone ending {c.rang_first.phone_last4}</span>
+              : <span className="muted">phone not on the MyOperator user</span>}</dd></>}
             <dt>Status</dt><dd><StatusBadge s={c.status} /></dd>
             <dt>Started</dt><dd className="mono">{dateTime(c.started_at)}</dd>
             <dt>Ring · talk</dt><dd className="mono">{c.ring_seconds ?? '–'} s · {dur(c.talk_seconds)}</dd>
