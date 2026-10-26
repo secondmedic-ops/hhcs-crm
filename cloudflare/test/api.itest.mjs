@@ -420,6 +420,35 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   // after-call, missed, JSON body with Basic auth -> callback queued
   await hookAs(JSON.stringify({ myoperator: JSON.stringify({ _ai: 'log-2', _cl: '+919876500002', _ev: 1, _su: 2, _st: t0, _et: t0 + 20, _ld: [] }) }), { auth: true });
   check((await one(`select status from callbacks where number = '+919876500002'`))?.status === 'pending', 'missed call from the after-call webhook goes to the callback queue (Basic auth key)');
+  // calls from the call log are routed: new caller -> agents, telecallers, coordinators; existing -> case owner and
+  // coordinator; every call -> supervisors and admins (platform admin without caller details); never medical desk
+  // a call's notifications are written in the transaction that marks it routed, so they share its timestamp
+  const notesFor = async (where, v) => sql.unsafe(`select n.user_id::text u, n.title, n.body, n.link from notifications n
+    join calls k on n.created_at = (k.raw->>'routed_at')::timestamptz and n.workspace_id = k.workspace_id
+    where k.${where} = $1 and n.kind = 'incoming_call'`, [v]);
+  const fresh = await notesFor('customer_number', '+919876500002');
+  const got = (k) => fresh.find((n) => n.u === U[k]);
+  check(['agent', 'agent2', 'telecaller', 'coord', 'sup', 'administrator', 'admin'].every(got) && !got('medical') && !got('field') && !got('bmm')
+    && /XXX XX/.test(got('agent').body) && got('sup').body.includes('+919876500002') && !/9876500002/.test(got('admin').body) && got('admin').link === null
+    && /^Missed call/.test(got('sup').title), 'new caller from the call log: agents, telecallers, coordinators, supervisors and admins told (masked for agents)', JSON.stringify(fresh).slice(0, 600));
+  const [{ id: ownPat }] = await sql`insert into patients (workspace_id, full_name, mobile) values (${ws}, 'Routing Patient', '+919876500004') returning id::text`;
+  await sql`insert into cases (workspace_id, patient_id, owner_id, coordinator_id, stage) values (${ws}, ${ownPat}, ${U.agent2}, ${U.coord}, 'enquiry')`;
+  const t5 = Math.floor(Date.now() / 1000) - 60;
+  await hookAs(JSON.stringify({ myoperator: JSON.stringify({ _ai: 'log-route-own', _cl: '+919876500004', _ev: 1, _su: 1, _st: t5, _et: t5 + 40, _dr: 40, _ld: [] }) }), { auth: true });
+  const ownCall = await one(`select id::text from calls where session_id = 'log-route-own'`);
+  const own = await notesFor('session_id', 'log-route-own');
+  const ownTo = new Set(own.map((n) => n.u));
+  check(ownCall && ownTo.has(U.agent2) && ownTo.has(U.coord) && ownTo.has(U.sup) && ownTo.has(U.administrator) && !ownTo.has(U.agent) && !ownTo.has(U.telecaller)
+    && own.some((n) => n.title === 'Incoming call · Routing Patient'), 'existing caller: the case owner and coordinator are told, not every agent', JSON.stringify(own));
+  // without webhooks a CareDesk dial is matched to its call-log entry (same number, seconds later, even if logged as incoming)
+  await sql`insert into calls (workspace_id, direction, customer_number, agent_id, agent_name, status, session_id, click_to_call_ref, started_at, ended_at)
+    values (${ws}, 'outbound', '+919876500005', ${U.agent}, 'AGENT user', 'failed', 'crm-adopt-1', 'crm-adopt-1', now() - interval '40 seconds', now())`;
+  const t6 = Math.floor(Date.now() / 1000) - 35;
+  await hookAs(JSON.stringify({ myoperator: JSON.stringify({ _ai: 'log-adopt-1', _cl: '+919876500005', _ev: 1, _su: 1, _st: t6, _et: t6 + 30, _dr: 30, _ld: [] }) }), { auth: true });
+  const adopted = await sql`select direction, status, session_id from calls where customer_number = '+919876500005'`;
+  check(adopted.length === 1 && adopted[0].direction === 'outbound' && adopted[0].status === 'completed' && adopted[0].session_id === 'log-adopt-1',
+    'call log completes the CareDesk dial it belongs to, no separate inbound call', JSON.stringify(adopted));
+  await wrapAll('agent');
   const unk = await hookAs(JSON.stringify({ hello: 'world' }));
   const ue = await one(`select processed, error from webhook_events where event_type = 'unknown' order by received_at desc limit 1`);
   check(unk.status === 200 && ue && !ue.processed && /not recognised/.test(ue.error || ''), 'unknown format stored for checking, not lost', JSON.stringify(ue));
