@@ -855,3 +855,6 @@ textarea.input { height: auto; padding: 8px 9px; resize: vertical; min-height: 6
 .fd-map-wrap .leaflet-popup-content-wrapper { border-radius: var(--r); box-shadow: 0 3px 12px rgba(0,0,0,0.15); padding: 4px; border: 1px solid var(--line); }
 .fd-map-wrap .leaflet-popup-content { margin: 8px 10px; line-height: 1.4; }
 .custom-staff-marker, .custom-visit-marker { background: transparent !important; border: none !important; }
+
+/* Agent console: quick search by condition or product */
+.quick-results { border: 1px solid var(--line); max-height: 320px; overflow-y: auto; background: var(--panel); }

@@ -15,6 +15,7 @@ import {
 import { LiveCallBar, useCalls } from '../components/CallCenter.jsx';
 import Icon from '../components/icons.jsx';
 import { KnowledgePanel } from '../components/ProductKnowledge.jsx';
+import { searchProducts } from '../lib/care-search.js';
 
 const BLANK = {
   caller_name: '', caller_relation: '', caller_mobile: '',
@@ -144,6 +145,7 @@ export default function Console() {
   const [serviceCategory, setServiceCategory] = useState('');
   const [diagnosticType, setDiagnosticType] = useState('');
   const [servicePick, setServicePick] = useState(''); // known patient on file vs a different patient for this caller
+  const [quick, setQuick] = useState(''); // quick search: condition ("accident") or product word ("oxygen")
   const [paste, setPaste] = useState('');
   const [extracted, setExtracted] = useState(null);
   const [scriptTab, setScriptTab] = useState(null);
@@ -173,7 +175,7 @@ export default function Console() {
   const cls = (k) => (aiKeys[k] ? 'ai-filled' : '');
 
   // fresh form per call
-  useEffect(() => { setF(BLANK); setAiKeys({}); setExtracted(null); setPaste(''); setMode('known'); setServiceCategory(''); setDiagnosticType(''); setServicePick(''); }, [linkedId]);
+  useEffect(() => { setF(BLANK); setAiKeys({}); setExtracted(null); setPaste(''); setMode('known'); setServiceCategory(''); setDiagnosticType(''); setServicePick(''); setQuick(''); }, [linkedId]);
   // visit address defaults to the address on file
   useEffect(() => {
     const p = known.data;
@@ -235,6 +237,9 @@ export default function Console() {
     setF((x) => ({ ...x, service_ids: [...x.service_ids, servicePick] }));
     setServicePick('');
   };
+  const quickFound = useMemo(() => searchProducts(quick, services.data || [], (cat) => CATEGORY[cat] || cat), [quick, services.data]);
+  // from the quick search: added straight away; a Nursing product asks for its shift below before the enquiry can be saved
+  const addById = (id) => setF((x) => (x.service_ids.includes(id) ? x : { ...x, service_ids: [...x.service_ids, id] }));
   const removeSvc = (id) => setF((x) => {
     const ids = x.service_ids.filter((i) => i !== id);
     return { ...x, service_ids: ids, nursing_shift: ids.some((i) => svcById[i]?.category === 'nursing') ? x.nursing_shift : '' };
@@ -335,7 +340,7 @@ export default function Console() {
           toast.ok(`Case ${out.case_no} created`);
         }
         setF(BLANK); setAiKeys({});
-        setServiceCategory(''); setDiagnosticType(''); setServicePick('');
+        setServiceCategory(''); setDiagnosticType(''); setServicePick(''); setQuick('');
         if (!sharePdf) nav(`/cases/${out.case_id}`);
       }
     } finally {
@@ -526,6 +531,37 @@ export default function Console() {
                   </div>
                   {services.loading ? <Skeleton lines={3} /> : services.error ? <div className="badge danger">{services.error}</div> : !services.data?.length ? <Empty title="No active services on the rate card" /> : (
                     <div className="col gap-12">
+                      <div>
+                        <Field label="Quick search" hint="what happened or what is needed: accident, stroke, bedsore, oxygen, wheelchair">
+                          <Input type="search" value={quick} onChange={(e) => setQuick(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); if (e.key === 'Escape') setQuick(''); }}
+                            placeholder="e.g. accident, fracture, post surgery, breathing" aria-label="Quick search products by condition or name" autoComplete="off" />
+                        </Field>
+                        {quick.trim() && (quickFound.results.length ? (
+                          <div className="mt-8">
+                            <div className="tiny muted" style={{ marginBottom: 4 }}>
+                              {quickFound.results.length} product{quickFound.results.length === 1 ? '' : 's'}
+                              {quickFound.needs.length > 0 && <> for {quickFound.needs.join(', ')}</>}
+                            </div>
+                            <div className="quick-results" aria-label="Quick search results">
+                              {quickFound.results.map(({ service: s, needs }) => {
+                                const added = f.service_ids.includes(s.id);
+                                return (
+                                  <div key={s.id} className="list-row">
+                                    <div className="grow">
+                                      <div className="small"><strong>{s.name}</strong> <span className="mono tiny faint">{s.code}</span></div>
+                                      <div className="tiny muted">
+                                        {CATEGORY[s.category] || s.category}{providerFor(s.category) ? ` · ${providerFor(s.category)}` : ''} · {Number(s.price) > 0 ? `${inr(s.price)}${s.unit && s.unit !== 'unit' ? ` per ${s.unit}` : ''}` : 'quote required'}
+                                        {needs.length > 0 && <> · for {needs.join(', ').toLowerCase()}</>}
+                                      </div>
+                                    </div>
+                                    {added ? <Badge kind="ok">Added</Badge> : <Button size="xs" icon="plus" aria-label={`Add ${s.name}`} onClick={() => addById(s.id)}>Add</Button>}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ) : <div className="tiny muted mt-8">No rate-card product matches "{quick.trim()}". Try another word, or choose a category below.</div>)}
+                      </div>
                       <div className="form-grid">
                         <Field label="Service category">
                           <Select value={serviceCategory} onChange={(e) => { setServiceCategory(e.target.value); setDiagnosticType(''); setServicePick(''); }}
