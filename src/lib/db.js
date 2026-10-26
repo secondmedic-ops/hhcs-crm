@@ -104,9 +104,12 @@ function startLive() {
   const deliver = () => { const t = [...pending]; pending = new Set(); t.forEach((x) => emitChange(x)); };
   openLive((tables) => {
     tables.forEach((t) => pending.add(t));
-    // Telephony must alert immediately even when the CRM tab is behind another app.
+    // Telephony must alert immediately even when the CRM tab is behind another app, and so must a notice for this
+    // user (a case or visit assigned to them): the bell reloads now and the device notification shows at once.
     // Other screens can still defer their refresh until the tab becomes visible.
-    if (pending.delete('calls') || (document.visibilityState !== 'visible' && pending.has('*'))) emitChange('calls');
+    const hidden = document.visibilityState !== 'visible';
+    if (pending.delete('calls') || (hidden && pending.has('*'))) emitChange('calls');
+    if (pending.delete('notifications') || (hidden && pending.has('*'))) emitChange('notifications');
     if (document.visibilityState === 'visible') deliver();
   });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && pending.size) deliver(); });
