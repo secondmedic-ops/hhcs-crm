@@ -165,13 +165,18 @@ async function deliver(c: Ctx, caseId: string, out: { text: string; channel: str
   if (out.channel === 'email') return deliverEmail(c, caseId, out);
   if (out.channel !== 'whatsapp') return { skipped: `${out.channel} delivery handled by mailbox / SMS gateway` };
   try {
-    const [k] = await c.sql`select c.caller_mobile, p.mobile from cases c join patients p on p.id = c.patient_id where c.id = ${caseId}`;
+    const k = await readAsUser(c.sql, c.user.id, async (tx) => {
+      const [row] = await tx`select c.caller_mobile, p.mobile from cases c join patients p on p.id = c.patient_id where c.id = ${caseId}`; // RLS decides visibility
+      return row;
+    }).catch(wrap);
     const to = k?.caller_mobile || k?.mobile;
     if (!to) return { skipped: 'No mobile number on the case' };
     const res = await sendWhatsApp(c.env, { to, text: out.text, templateName: out.provider_template_name }, c.sql);
     if ((res as J)?.queued) {
-      await c.sql`update interactions set meta = coalesce(meta, '{}'::jsonb) || '{"delivery_status":"queued","via":"qr"}'::jsonb
-        where id = (select id from interactions where case_id = ${caseId}::uuid and channel = 'whatsapp' and direction = 'outbound' order by occurred_at desc limit 1)`;
+      const { changed } = await asSystem(c.sql, (tx) => tx`update interactions set meta = coalesce(meta, '{}'::jsonb) || '{"delivery_status":"queued","via":"qr"}'::jsonb
+        where id = (select id from interactions where case_id = ${caseId}::uuid and channel = 'whatsapp' and direction = 'outbound' order by occurred_at desc limit 1)`);
+      c.changed.push(...changed);
+      c.changed.push('interactions');
     }
     return res;
   } catch (e) {
@@ -196,7 +201,7 @@ export async function sendMessage(c: Ctx, body: J) {
   const m = await readAsUser(c.sql, c.user.id, async (tx) => {
     const [t] = await tx`select id, code, title, kind, provider_template_name from templates where id = ${body.template_id} and status = 'approved'`;
     if (!t || t.kind === 'script') throw new ApiError(400, 'Only approved message templates can be sent');
-    const [k] = await tx`select workspace_id, patient_id from cases where id = ${caseId}`;
+    const [k] = await tx`select workspace_id, patient_id from cases where id = ${caseId}`; // RLS decides visibility
     if (!k) throw new ApiError(404, 'Case not found');
     const [r] = await tx`select render_template(${t.id}, ${caseId}) as text`;
     return { t, k, text: r.text as string };
