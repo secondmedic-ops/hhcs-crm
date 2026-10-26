@@ -1021,9 +1021,16 @@
 | order_status | text | YES |
 | address | text | YES |
 | pincode | text | YES |
+| caller_name | text | YES |
+| caller_relation | text | YES |
+| caller_mobile | text | YES |
 | patient_name | text | YES |
 | patient_age | integer | YES |
 | patient_gender | text | YES |
+| patient_mobile | text | YES |
+| patient_alt_mobile | text | YES |
+| customer_mobile | text | YES |
+| customer_phone | text | YES |
 | landmark | text | YES |
 | patient_lat | double precision | YES |
 | patient_lng | double precision | YES |

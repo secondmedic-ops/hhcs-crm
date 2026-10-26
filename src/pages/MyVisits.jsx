@@ -181,7 +181,7 @@ export default function MyVisits() {
           : <div className="panel"><Empty title={{ today: 'No open visits today', upcoming: 'Nothing scheduled yet', done: 'No completed visits yet' }[tab]}>
             {tab === 'upcoming' ? 'Visits appear here up to 12 hours before the slot, with the patient address.' : 'New assignments arrive here with a notification.'}
           </Empty></div>}
-      <div className="tiny faint mt-16 center">Patient phone numbers are not shown in the field app. Call the HHCS desk for anything you need.</div>
+      <div className="tiny faint mt-16 center">Tap any visit to view details and call the customer directly.</div>
     </div>
   );
 }
@@ -219,7 +219,13 @@ function VisitDetail({ a, now, onBack, reload, gps }) {
   const { workspace, profile } = useAuth();
   const toast = useToast();
   const [run, busy] = useAction();
-  const cs = useLoad(() => q(db.from('v_cases').select('id,total,amount_collected,payment_status,patient_locality,consent_digital_at').eq('id', a.case_id).maybeSingle()), [a.case_id], ['cases']);
+  const cs = useLoad(() => q(db.from('v_cases').select('id,total,amount_collected,payment_status,patient_locality,consent_digital_at,caller_name,caller_relation,caller_mobile,patient_mobile').eq('id', a.case_id).maybeSingle()), [a.case_id], ['cases']);
+  const callerNumber = (a.caller_mobile || cs.data?.caller_mobile || cs.data?.caller_mobile_display)?.trim();
+  const patientNumber = (a.patient_mobile || cs.data?.patient_mobile)?.trim();
+  const customerNumber = a.customer_mobile?.trim() || a.customer_phone?.trim() || callerNumber || patientNumber;
+  const callerName = a.caller_name || cs.data?.caller_name;
+  const callerRelation = a.caller_relation || cs.data?.caller_relation;
+  const hasMultipleNumbers = !!(callerNumber && patientNumber && callerNumber !== patientNumber);
   const samples = useLoad(() => q(db.from('samples').select('id,barcode,kind,collected_at').eq('case_id', a.case_id).order('collected_at', { ascending: true })), [a.case_id], ['samples']);
 
   const isPhlebo = a.task === 'phlebotomy';
@@ -353,9 +359,31 @@ function VisitDetail({ a, now, onBack, reload, gps }) {
           <div className="tiny faint mono mt-4">{a.case_no}{a.priority === 'urgent' ? ' · URGENT' : ''}</div>
           <div className="mv-actions mt-12">
             <a className="btn lg tap" href={mapsUrl(a)} target="_blank" rel="noreferrer"><Icon name="pin" /> Navigate</a>
-            {workspace?.support_number && <a className="btn lg tap" href={`tel:${workspace.support_number.replace(/\s+/g, '')}`}><Icon name="phone" /> HHCS desk</a>}
+            {hasMultipleNumbers ? (
+              <button type="button" className="btn lg tap" onClick={() => setModal('call_customer')}>
+                <Icon name="phone" /> Call customer
+              </button>
+            ) : customerNumber ? (
+              <a className="btn lg tap" href={`tel:${customerNumber.replace(/\s+/g, '')}`}>
+                <Icon name="phone" /> Call customer
+              </a>
+            ) : workspace?.support_number ? (
+              <a className="btn lg tap" href={`tel:${workspace.support_number.replace(/\s+/g, '')}`}>
+                <Icon name="phone" /> HHCS desk
+              </a>
+            ) : (
+              <button type="button" className="btn lg tap" disabled title="No customer phone on file">
+                <Icon name="phone" /> Call customer
+              </button>
+            )}
           </div>
-          <div className="tiny muted mt-8">Calling the patient is not available in the field app. The HHCS desk ({workspace?.support_number || '–'}) can reach the family for you.</div>
+          <div className="tiny muted mt-8">
+            {customerNumber ? (
+              <>Direct call to customer ({customerNumber}){workspace?.support_number ? ` · HHCS desk: ${workspace.support_number}` : ''}.</>
+            ) : (
+              <>Customer phone not on file. The HHCS desk ({workspace?.support_number || '–'}) can reach the family for you.</>
+            )}
+          </div>
         </div>
 
         {step(1, isPhlebo ? 'Start journey' : 'Start travel', st(travelled, !travelled), travelled
@@ -482,6 +510,44 @@ function VisitDetail({ a, now, onBack, reload, gps }) {
 
       {modal === 'delay' && <DelayModal a={a} onClose={() => setModal(null)} onDone={() => { setModal(null); reload(); }} />}
       {modal === 'emergency' && <EmergencyModal a={a} profile={profile} workspace={workspace} onClose={() => setModal(null)} toast={toast} />}
+      {modal === 'call_customer' && (
+        <Modal title="Call customer" onClose={() => setModal(null)} footer={<Button onClick={() => setModal(null)}>Close</Button>}>
+          <div className="col gap-12">
+            <div className="small muted">Select who to call for this visit:</div>
+            {callerNumber && (
+              <a className="btn lg block tap row between align-center" href={`tel:${callerNumber.replace(/\s+/g, '')}`}>
+                <span className="row gap-8 align-center">
+                  <Icon name="phone" />
+                  <span>
+                    <strong>{callerName || 'Caller / Family'}</strong>
+                    {callerRelation ? <span className="muted small"> · {callerRelation}</span> : null}
+                  </span>
+                </span>
+                <span className="mono small">{callerNumber}</span>
+              </a>
+            )}
+            {patientNumber && (
+              <a className="btn lg block tap row between align-center" href={`tel:${patientNumber.replace(/\s+/g, '')}`}>
+                <span className="row gap-8 align-center">
+                  <Icon name="phone" />
+                  <span>
+                    <strong>Patient ({a.patient_name})</strong>
+                  </span>
+                </span>
+                <span className="mono small">{patientNumber}</span>
+              </a>
+            )}
+            {workspace?.support_number && (
+              <div className="mt-8 pt-8" style={{ borderTop: '1px solid var(--border)' }}>
+                <a className="btn ghost sm block tap row between align-center" href={`tel:${workspace.support_number.replace(/\s+/g, '')}`}>
+                  <span className="row gap-4 align-center"><Icon name="phone" size={12} /> HHCS desk</span>
+                  <span className="mono tiny muted">{workspace.support_number}</span>
+                </a>
+              </div>
+            )}
+          </div>
+        </Modal>
+      )}
     </>
   );
 }
