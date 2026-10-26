@@ -298,7 +298,7 @@ export async function saveAiSettings(c: Ctx, b: J) {
     if (b[k] !== null && typeof b[k] !== 'string') throw new ApiError(400, `${k} must be text`);
     const t = String(b[k] ?? '').trim();
     if (t.length > 200) throw new ApiError(400, `${k} is too long`);
-    if (k === 'model' && t && !/^[a-z0-9][a-z0-9.-]*$/i.test(t)) throw new ApiError(400, 'Model name: letters, digits, dots and dashes only (for example gemini-2.5-flash)');
+    if (k === 'model' && t && !/^[a-z0-9][a-z0-9.-]*$/i.test(t)) throw new ApiError(400, 'Model name: letters, digits, dots and dashes only (for example gemini-2.5-flash-lite)');
     if (k === 'model' && /transcribe|live/i.test(t)) throw new ApiError(400, 'Choose a text model for summaries. Gemini 3.5 Transcribe Live is used separately for live speech.');
     input[k] = t;
   }

@@ -7,7 +7,7 @@ import type { Env } from '../env';
 
 type J = Record<string, any>;
 
-export const AI_DEFAULT_MODEL = 'gemini-2.5-flash';
+export const AI_DEFAULT_MODEL = 'gemini-2.5-flash-lite';
 
 const TTL = 30_000;
 let cache: { at: number; values: J } | null = null;

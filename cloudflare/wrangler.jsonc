@@ -28,7 +28,7 @@
   // Settings (not secret). The pipeline adds BUILD_SHA, SUPABASE_URL and APP_URL with --var.
   "vars": {
     "DEFAULT_WORKSPACE_CODE": "HHC",
-    "GEMINI_MODEL": "gemini-2.5-flash",
+    "GEMINI_MODEL": "gemini-2.5-flash-lite",
     "AI_AUTO_PROCESS_CALLS": "true",
     "MYOPERATOR_REGION": "",
     // Outbound e-mail (Gmail SMTP, smtp.gmail.com:465 implicit TLS). The app password is the secret SMTP_PASSWORD.

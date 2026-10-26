@@ -79,3 +79,15 @@ test('gemini-2.5-flash sets thinkingBudget: 0 to disable slow dynamic thinking',
   const sentBody = JSON.parse(send.mock.calls[0][1].body);
   expect(sentBody.generationConfig?.thinkingConfig).toEqual({ thinkingBudget: 0 });
 });
+test('gemini-2.5-flash automatically falls back to high-quota gemini-2.5-flash-lite on 429 quota exhaustion', async () => {
+  const env25 = { GEMINI_API_KEY: 'test-key', GEMINI_MODEL: 'gemini-2.5-flash' } as Env;
+  const send = vi.fn()
+    .mockResolvedValueOnce(Response.json({ error: { message: 'Quota exceeded for metric: GenerateRequestsPerDayPerProjectPerModel-FreeTier, limit 20', status: 'RESOURCE_EXHAUSTED' } }, { status: 429 }))
+    .mockResolvedValueOnce(Response.json({ candidates: [{ content: { parts: [{ text: '{"summary":"fallback success"}' }] } }] }));
+  vi.stubGlobal('fetch', send);
+  const result = await gemini(env25, [{ text: 'Test' }]);
+  expect(result).toEqual({ summary: 'fallback success' });
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(send.mock.calls[0][0]).toContain('/gemini-2.5-flash:generateContent');
+  expect(send.mock.calls[1][0]).toContain('/gemini-2.5-flash-lite:generateContent');
+});

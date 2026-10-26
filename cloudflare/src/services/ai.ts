@@ -7,7 +7,7 @@ import type { Ctx } from '../api/context';
 import { ApiError } from '../domain/errors';
 import { recordingUrl } from './myoperator';
 import { moEnv } from './myoperator-config';
-import { aiEnv, aiPause, autoSummaries, setAiPause, AI_DEFAULT_MODEL } from './ai-config';
+import { aiEnv, aiPause, autoSummaries, clearAiPause, setAiPause, AI_DEFAULT_MODEL } from './ai-config';
 import { notifyLive } from './live';
 
 type J = Record<string, any>;
@@ -137,30 +137,52 @@ async function geminiError(res: Response, what: string): Promise<Error> {
 }
 
 /** One Gemini call. The key goes in a header, never in the URL (URLs end up in logs). */
+const FREE_TIER_FALLBACKS: Record<string, string[]> = {
+  'gemini-2.5-flash': ['gemini-2.5-flash-lite', 'gemini-2.0-flash'],
+  'gemini-2.5-flash-lite': ['gemini-2.0-flash'],
+  'gemini-2.0-flash': ['gemini-2.5-flash-lite'],
+};
+
+/** One Gemini call. The key goes in a header, never in the URL (URLs end up in logs).
+ *  If a model hits free-tier per-model quota limits (e.g. 20 RPD on 2.5-flash), falls back seamlessly to high-quota models. */
 export async function gemini(env: Env, parts: J[], o: { json?: boolean; temperature?: number; system?: string; thinkingBudget?: number } = {}): Promise<any> {
   const json = o.json ?? true;
   if (!env.GEMINI_API_KEY) throw new ApiError(503, NOT_CONFIGURED);
-  const model = MODEL(env);
-  const isGemini25Flash = /gemini-2\.5-flash/i.test(model);
-  const thinkingConfig = isGemini25Flash ? { thinkingBudget: o.thinkingBudget ?? 0 } : undefined;
-  const res = await geminiFetch(`${BASE(env)}/v1beta/models/${model}:generateContent`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
-    body: JSON.stringify({
-      systemInstruction: o.system ? { parts: [{ text: o.system }] } : undefined,
-      contents: [{ role: 'user', parts }],
-      generationConfig: {
-        temperature: o.temperature ?? 0.2,
-        ...(json ? { responseMimeType: 'application/json' } : {}),
-        ...(thinkingConfig ? { thinkingConfig } : {}),
-      },
-    }),
-  });
-  if (!res.ok) throw await geminiError(res, 'Gemini');
-  const j = (await res.json()) as J;
-  const text = j.candidates?.[0]?.content?.parts?.map((p: J) => p.text).join('') || '';
-  if (!text) throw new Error('Gemini returned no text' + (j.candidates?.[0]?.finishReason ? ` (${j.candidates[0].finishReason})` : ''));
-  return json ? JSON.parse(text.replace(/^```json\s*|```$/g, '')) : text;
+  const preferred = MODEL(env);
+  const fallbacks = FREE_TIER_FALLBACKS[preferred] || [];
+  const models = [preferred, ...fallbacks.filter((m) => m !== preferred)];
+
+  for (let idx = 0; idx < models.length; idx++) {
+    const model = models[idx];
+    const isGemini25 = /gemini-2\.5/i.test(model);
+    const thinkingConfig = isGemini25 ? { thinkingBudget: o.thinkingBudget ?? 0 } : undefined;
+    const res = await geminiFetch(`${BASE(env)}/v1beta/models/${model}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+      body: JSON.stringify({
+        systemInstruction: o.system ? { parts: [{ text: o.system }] } : undefined,
+        contents: [{ role: 'user', parts }],
+        generationConfig: {
+          temperature: o.temperature ?? 0.2,
+          ...(json ? { responseMimeType: 'application/json' } : {}),
+          ...(thinkingConfig ? { thinkingConfig } : {}),
+        },
+      }),
+    });
+
+    if (!res.ok) {
+      if (res.status === 429 && idx < models.length - 1) {
+        await res.body?.cancel().catch(() => {});
+        continue;
+      }
+      throw await geminiError(res, 'Gemini');
+    }
+
+    const j = (await res.json()) as J;
+    const text = j.candidates?.[0]?.content?.parts?.map((p: J) => p.text).join('') || '';
+    if (!text) throw new Error('Gemini returned no text' + (j.candidates?.[0]?.finishReason ? ` (${j.candidates[0].finishReason})` : ''));
+    return json ? JSON.parse(text.replace(/^```json\s*|```$/g, '')) : text;
+  }
 }
 
 /** Hands the audio to Gemini's Files API as raw bytes. No base64 in the Worker: encoding a recording in JavaScript costs
@@ -294,6 +316,7 @@ qa_notes (one sentence of coaching for the agent).` },
         }
       });
       done.changed.forEach((t) => changed.add(t));
+      await clearAiPause(sql).catch(() => {});
       return out;
     } catch (e) {
       const msg = String((e as Error).message || e).slice(0, 300);
