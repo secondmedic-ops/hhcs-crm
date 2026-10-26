@@ -782,6 +782,30 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   check((await one(`select count(*)::int n from qa_reviews where call_id = $1 and ai_generated`, recCall))?.n >= 1, 'AI QA score stored with the summary');
   const aiStats = await call('sup', 'GET', '/api/v1/admin/ai');
   check(aiStats.body?.stats?.done >= 1 && aiStats.body.model === 'gemini-test', 'settings: last 14 days counts and the saved model', JSON.stringify(aiStats.body));
+  // AI care advisor (Agent console): contact-centre roles only; rate-card products with rate-card prices, nothing invented
+  const advise = { text: 'Father, 72, discharged after a stroke, cannot walk', patient: { age: 72, gender: 'M' }, hints: ['PHYSIO-NEURO', 'NOT-A-CODE'], selected: [] };
+  check((await call(null, 'POST', '/api/v1/ai/care-advice', advise)).status === 401, 'care advisor: login required');
+  for (const who of ['bmm', 'field', 'admin', 'client']) check((await call(who, 'POST', '/api/v1/ai/care-advice', advise)).status === 403, `care advisor: ${who} refused`);
+  check((await call('agent', 'POST', '/api/v1/ai/care-advice', {})).status === 400, 'care advisor: needs a description or a call');
+  check((await call('agent', 'POST', '/api/v1/ai/care-advice', { call_id: '00000000-0000-4000-8000-0000000000aa' })).status === 404, 'care advisor: a call the user cannot see is refused');
+  const g1 = geminiCalls.length;
+  const adv = await call('agent', 'POST', '/api/v1/ai/care-advice', advise);
+  const advCodes = (adv.body?.recommendations || []).map((r) => r.code);
+  const cardRows = await sql`select code, price::text, active from services where workspace_id = ${ws} and code in ('PHYSIO-NEURO', 'BED-MOTOR-3FN', 'NURSE-12H')`;
+  const activeCodes = cardRows.filter((r) => r.active).map((r) => r.code);
+  check(adv.status === 200 && activeCodes.length > 0 && !advCodes.includes('NOT-ON-CARD') && advCodes.every((x) => activeCodes.includes(x)) && advCodes.length === activeCodes.length,
+    'care advisor: only active rate-card products, codes matched whatever their case', JSON.stringify({ body: adv.body, activeCodes }));
+  check((adv.body?.recommendations || []).every((r) => String(Number(r.price ?? NaN)) === String(Number(cardRows.find((x) => x.code === r.code)?.price ?? NaN)) && r.service_id),
+    'care advisor: every price comes from the rate card, never from the AI', JSON.stringify(adv.body?.recommendations));
+  const advNurse = (adv.body?.recommendations || []).find((r) => r.code === 'NURSE-12H');
+  check((!advNurse || advNurse.reason === '') && !JSON.stringify(adv.body).includes('₹10') && !/Rs 999/.test(JSON.stringify(adv.body)), 'care advisor: lines that quote a price are removed', JSON.stringify(adv.body));
+  check(adv.body?.recommendations?.[0]?.priority === 'essential' && adv.body.understanding && adv.body.ask_next?.length === 1, 'care advisor: ranked essentials first, with what to ask next', JSON.stringify(adv.body));
+  const advSent = geminiCalls.slice(g1).find((x) => x.advisor)?.advisor;
+  check(advSent?.caller && advSent.hints && advSent.card && !advSent.call, 'care advisor: the caller text, the condition hints and the whole rate card reach the AI', JSON.stringify(advSent));
+  const g2 = geminiCalls.length;
+  const advCall = await call('sup', 'POST', '/api/v1/ai/care-advice', { call_id: recCall });
+  check(advCall.status === 200 && geminiCalls.slice(g2).find((x) => x.advisor)?.advisor?.call === true, 'care advisor: the linked call notes are used when asked', JSON.stringify(advCall.body).slice(0, 200));
+  check((await call('administrator', 'POST', '/api/v1/ai/care-advice', advise)).status === 200, 'care advisor: administrator allowed');
   // Live microphone capture: only the assigned agent / operational staff, append-only checkpoints, then text-only summary.
   const [{ id: liveId }] = await sql`insert into calls (workspace_id, provider, direction, customer_number, agent_id, status, started_at, answered_at)
     values (${ws}, 'myoperator', 'inbound', '+919820012020', ${U.agent}, 'answered', now(), now()) returning id::text`;

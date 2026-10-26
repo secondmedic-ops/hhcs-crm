@@ -637,6 +637,23 @@
         ]
       }
     },
+    "/api/v1/ai/care-advice": {
+      "post": {
+        "summary": "AI care advisor: rate-card services and products for what the caller describes, what to ask and say (codes only from the rate card, prices from it)",
+        "x-access": [
+          "agent",
+          "telecaller",
+          "coordinator",
+          "supervisor",
+          "medical_desk"
+        ],
+        "security": [
+          {
+            "supabase": []
+          }
+        ]
+      }
+    },
     "/api/v1/admin/users": {
       "post": {
         "summary": "Create a login and its profile",

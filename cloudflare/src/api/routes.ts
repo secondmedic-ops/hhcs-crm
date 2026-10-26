@@ -11,7 +11,7 @@ import { sendEmailChat } from '../services/emailChat';
 import { issueFeedbackLink } from '../services/feedback';
 import { whatsappSession, whatsappSessionAction, testWaba } from '../services/myoperator';
 import { pingLocation } from '../services/field';
-import { aiStatus, caseBrief, command, extractEnquiry, summariseCall, liveCallToken, saveLiveTranscript } from '../services/ai';
+import { aiStatus, careAdvice, caseBrief, command, extractEnquiry, summariseCall, liveCallToken, saveLiveTranscript } from '../services/ai';
 import { aiEnv } from '../services/ai-config';
 import { aiSettings, createUser, emailStatus, integrations, linkMoUsers, moSettings, moUsers, saveAiSettings, saveMoSettings, setTelephony, syncNow, testAi, testEmail, testMo, webhookEvents, webhookHealth } from '../services/admin';
 
@@ -73,6 +73,7 @@ export const routes: Route[] = [
   { method: 'POST', path: '/api/v1/ai/cases/{id}/brief', access: ALL, handler: async (c) => { const r = await caseBrief(c.env, c.sql, c.user.id, c.params.id); c.changed.push(...r.changed); return r.brief; }, summary: 'AI case brief' },
   { method: 'POST', path: '/api/v1/ai/command', access: ALL, handler: async (c, b) => command(await aiEnv(c.env, c.sql), String(b?.q || '').slice(0, 400), c.user.role || ''), summary: 'AI command bar' },
   { method: 'POST', path: '/api/v1/ai/extract-enquiry', access: OPS, handler: (c, b) => extractEnquiry(c.env, c.sql, c.user.id, String(b?.text || '').slice(0, 4000)), summary: 'AI enquiry extraction' },
+  { method: 'POST', path: '/api/v1/ai/care-advice', access: OPS, handler: (c, b) => careAdvice(c.env, c.sql, c.user.id, b ?? {}), summary: 'AI care advisor: rate-card services and products for what the caller describes, what to ask and say (codes only from the rate card, prices from it)' },
   { method: 'POST', path: '/api/v1/admin/users', access: ['admin', 'provider'], handler: (c, b) => createUser(c, b), summary: 'Create a login and its profile' },
   { method: 'GET', path: '/api/v1/admin/webhooks', access: TECH, handler: (c) => webhookEvents(c), summary: 'Last 50 MyOperator webhook events' },
   { method: 'GET', path: '/api/v1/admin/webhooks/health', access: ['supervisor'], handler: (c) => webhookHealth(c), summary: 'MyOperator webhook health: last event, counts, failures, rejections (no payloads or numbers)' },

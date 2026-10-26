@@ -858,3 +858,9 @@ textarea.input { height: auto; padding: 8px 9px; resize: vertical; min-height: 6
 
 /* Agent console: quick search by condition or product */
 .quick-results { border: 1px solid var(--line); max-height: 320px; overflow-y: auto; background: var(--panel); }
+
+/* AI care advisor (Agent console, components/CareAdvisor.jsx) */
+.advice-group { margin-top: 12px; }
+.advice-group .section-title { margin-bottom: 4px; }
+.advice-list { margin: 4px 0 0; padding-left: 18px; }
+.advice-list li { margin: 2px 0; }

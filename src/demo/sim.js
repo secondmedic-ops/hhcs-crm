@@ -1,6 +1,7 @@
 // DEMO-mode stand-ins for the Worker endpoints (telephony, messaging, AI).
 // Database effects go through the real SQL functions, so stage gates, SLAs and audit still apply.
 import { db, demoSession, rpc } from '../lib/db.js';
+import { searchProducts } from '../lib/care-search.js';
 
 const svc = (sql, params) => db.service(sql, params);
 const one = async (sql, params) => (await svc(sql, params))[0];
@@ -187,6 +188,26 @@ async function extract(text) {
   };
 }
 
+// Care advisor stand-in for the demo: the condition list (care-search.js) instead of an AI, same answer shape
+async function careAdvice(body) {
+  const text = String(body.text || '');
+  const services = await svc(`select id::text, code, name, category, unit, price from services where active`);
+  const found = searchProducts(text, services);
+  const recommendations = found.results.map((r) => r.service).filter((s) => !(body.selected || []).includes(s.code)).slice(0, 8)
+    .map((s, i) => ({ service_id: s.id, code: s.code, name: s.name, category: s.category, unit: s.unit, price: s.price,
+      priority: i < 2 ? 'essential' : i < 5 ? 'recommended' : 'optional', reason: 'Matches what the caller described (demo: condition list, no AI)', quantity_note: null, summary: null }));
+  const emergency = /chest pain|breathless|unconscious|collapse|bleeding|fits/.test(text.toLowerCase());
+  return {
+    understanding: found.needs.length ? `The caller describes: ${found.needs.join(', ').toLowerCase()}.` : 'Not enough detail yet to suggest products.',
+    situation: found.needs[0] || 'Need not clear yet', urgency: emergency ? 'emergency' : 'routine',
+    red_flags: emergency ? ['Possible emergency described: follow script S-09'] : [], recommendations,
+    ask_next: ['Is the patient at home now, or still in hospital?', 'Can the patient walk, or are they in bed most of the day?', 'When should the care start, and for how long?'],
+    talking_points: ['Every service is arranged by Hinduja Home Care Services with trained staff.', 'I will send you the quotation on WhatsApp right after this call.'],
+    objections: [{ concern: 'It may cost too much', reply: 'I can share the approved rate card price for each item, and we can start with the essentials first.' }],
+    demo: true,
+  };
+}
+
 const WEBHOOK_SAMPLE = (n) => ({
   event_id: 'evt_demo_' + n, source: 'myoperator', event_type: ['call.initiated', 'call.answered', 'call.end', 'call.summary'][n % 4], received_at: new Date(Date.now() - n * 47000).toISOString(),
   processed: true, error: null,
@@ -315,6 +336,7 @@ export async function demoApi(path, body = {}, method) {
   if ((m = path.match(/^\/ai\/calls\/(.+)$/))) return processCall(m[1]);
   if (path === '/ai/command') return parseCommand(body.q || '');
   if (path === '/ai/extract-enquiry') return extract(body.text || '');
+  if (path === '/ai/care-advice') return careAdvice(body);
   if (path === '/admin/webhooks') return Array.from({ length: 12 }, (_, i) => WEBHOOK_SAMPLE(i));
   if (path === '/admin/users') {
     const a = await me();

@@ -15,6 +15,7 @@ import {
 import { LiveCallBar, useCalls } from '../components/CallCenter.jsx';
 import Icon from '../components/icons.jsx';
 import { KnowledgePanel } from '../components/ProductKnowledge.jsx';
+import CareAdvisor from '../components/CareAdvisor.jsx';
 import { searchProducts } from '../lib/care-search.js';
 
 const BLANK = {
@@ -245,6 +246,11 @@ export default function Console() {
     setQuick('');
     quickRef.current?.focus();
   };
+  // from the AI care advisor: added and marked as AI-filled, without moving the agent away from the suggestions
+  const addFromAdvisor = (id) => {
+    setF((x) => (x.service_ids.includes(id) ? x : { ...x, service_ids: [...x.service_ids, id] }));
+    setAiKeys((a) => ({ ...a, service_ids: true }));
+  };
   const removeSvc = (id) => setF((x) => {
     const ids = x.service_ids.filter((i) => i !== id);
     return { ...x, service_ids: ids, nursing_shift: ids.some((i) => svcById[i]?.category === 'nursing') ? x.nursing_shift : '' };
@@ -417,6 +423,10 @@ export default function Console() {
           {/* AI assist */}
           <Panel title={<span className="row">AI assist <AiTag /></span>} sub="Suggestions only: nothing is saved until you submit the enquiry">
             <div className="col gap-12">
+              <CareAdvisor key={linkedId || 'no-call'} call={c} services={services.data || []} selectedIds={f.service_ids}
+                patient={useKnown ? { age: known.data.age, gender: known.data.gender } : { age: f.age, gender: f.gender }}
+                categoryLabel={(cat) => CATEGORY[cat] || cat} providerFor={providerFor}
+                onAdd={addFromAdvisor} onEmergency={raiseEmergency} onScript={setScriptTab} busy={busy} />
               {c && c.status === 'completed' && !c.ai_processed_at && (
                 <div className="ai-box"><div className="row small"><span className="live-dot" style={{ background: 'var(--accent)' }} /> Analysing the call recording. Fields will be offered here in a few seconds.</div></div>
               )}

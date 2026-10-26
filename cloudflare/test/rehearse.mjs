@@ -104,6 +104,22 @@ const jwks = http.createServer(async (req, res) => {
       g.fileUri = parts.find((p) => p.fileData)?.fileData?.fileUri || null;
       g.inline = parts.some((p) => p.inlineData);
       g.hasLiveTranscript = parts.some((p) => /Live microphone transcript/.test(p.text || ''));
+      // AI care advisor: an answer with an invented code, a price, a code in lower case and price talk, which the Worker must clean
+      const advisor = parts.find((p) => /^CARE ADVISOR\./.test(p.text || ''))?.text;
+      if (advisor) {
+        g.advisor = { caller: /<caller>\n[^<]*stroke/.test(advisor), call: /<call>\n/.test(advisor), hints: /links to this description: PHYSIO-NEURO/.test(advisor), card: /\nLAB-CBC \| /.test(advisor) };
+        return send(200, { candidates: [{ content: { parts: [{ text: JSON.stringify({
+          understanding: 'Father, 72, bedridden after a stroke; the family needs care at home.', situation: 'Post-stroke, bedridden', urgency: 'routine', red_flags: [],
+          recommendations: [
+            { code: 'PHYSIO-NEURO', priority: 'essential', reason: 'Rehabilitation after a stroke' },
+            { code: 'bed-motor-3fn', priority: 'essential', reason: 'He cannot walk', price: 1 },
+            { code: 'NOT-ON-CARD', priority: 'essential', reason: 'Invented product' },
+            { code: 'NURSE-12H', priority: 'recommended', reason: 'Costs only Rs 999 a day' },
+          ],
+          ask_next: ['When is the discharge?', 'Tell them it is ₹10 only'], talking_points: ['Our physiotherapists visit at home.'],
+          objections: [{ concern: 'It is too costly', reply: 'We can start with the essentials first.' }],
+        }) }] }, finishReason: 'STOP' }] });
+      }
       const out = parts.some((p) => /Reply with the JSON/.test(p.text || '')) ? { ok: true } : {
         transcript: 'Agent: Hinduja Home Care, Priya speaking.\nCaller: I need a blood test at home for my mother tomorrow.',
         language: 'English', summary: 'Caller asked for a home blood test for his mother tomorrow morning. Consent given; the agent will share the quote on WhatsApp.',
