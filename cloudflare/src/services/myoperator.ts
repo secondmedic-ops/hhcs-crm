@@ -1,4 +1,4 @@
-// MyOperator integration
+﻿// MyOperator integration
 //  - Webhook receiver POST /webhooks/myoperator (key in header x-webhook-key, ?key=, or Basic auth password):
 //    Webhooks v2 (call.*, message.*), the after-call webhook and the in-call webhook (ringing / answered)
 //  - Click-to-call through the OBD API (the agent's phone rings first, then the patient; the number never reaches the browser)
@@ -385,21 +385,48 @@ async function onAfterCall(tx: Tx, env: Env, o: J): Promise<{ aiCallId?: string 
   return afterCallEnded(tx, call);
 }
 
-/** In-call webhook: ringing (screen pop for the agent being rung) and answered. */
+/**
+ * In-call webhook: ringing (screen pop for the agent being rung) and answered.
+ * MyOperator's InCall payload names the ring/answer state differently by account (call_state 0/1, event, status,
+ * call_status, callState ...), so every known spelling is read; anything other than an answer counts as ringing,
+ * because this webhook only fires while the call is still live.
+ */
+function inCallAnswered(o: J): boolean {
+  for (const v of [o.call_state, o.callState, o.answered, o.is_answered, o.status, o.call_status, o.callStatus, o.event]) {
+    if (v == null || v === '') continue;
+    const t = String(v).trim().toLowerCase();
+    if (['1', 'true', 'answer', 'answered', 'in_call', 'incall', 'connected', 'connect', 'active'].includes(t)) return true;
+    if (['0', 'false', 'ring', 'ringing', 'dial', 'dialing', 'dialling', 'queued', 'trying'].includes(t)) return false;
+  }
+  return false;
+}
+/** The people being rung, in whatever shape the webhook sends them (users, agents, agent, numbers, extensions). */
+function inCallRung(o: J): unknown[] {
+  const flat = (u: unknown): string[] => {
+    if (u == null) return [];
+    if (Array.isArray(u)) return u.flatMap(flat);
+    if (typeof u === 'object') return Object.values(u as J).flatMap(flat);
+    const s = String(u).trim();
+    return s ? [s] : [];
+  };
+  const out = [...flat(o.users), ...flat(o.agents), ...flat(o.agent), ...flat(o.user), ...flat(o.extension), ...flat(o.ext)];
+  for (const k of ['phone', 'mobile', 'number', 'phone_number', 'agent_number', 'agent_phone', 'agent_mobile']) out.push(...flat(o[k]));
+  return [...new Set(out)];
+}
 async function onInCall(tx: Tx, env: Env, o: J) {
-  const ws = await resolveWorkspace(tx, env, o.did || o.did_number || null);
-  const customer = normMobile(o.clid);
-  const session = String(o.uid);
-  const did = normMobile(o.did || o.did_number) || (await soleLine(tx, ws));
+  const ws = await resolveWorkspace(tx, env, o.did || o.did_number || o.virtual_number || o.dnis || null);
+  const customer = normMobile(o.clid ?? o.customer_number ?? o.caller ?? o.caller_number ?? o.from ?? o.customer);
+  const session = String(o.uid || o.call_id || o.id || new Date().toISOString());
+  const did = normMobile(o.did || o.did_number || o.virtual_number || o.dnis) || (await soleLine(tx, ws));
   const refId = o.client_ref_id || o.reference_id || o.ref_id || o.client_reference_id || o.click_to_call_ref;
   let call = await findOrCreateCall(tx, { ws, session, refId, customer, direction: 'inbound', did,
     startedAt: new Date().toISOString(), first: o });
-  const users = (Array.isArray(o.users) ? o.users : o.users ? [o.users] : []).flatMap((u: unknown) =>
-    u && typeof u === 'object' ? Object.values(u as J) : [u]);
-  const agent = await matchAgent(tx, ws, [], {}, users);
+  const agent = await matchAgent(tx, ws, [], {}, inCallRung(o));
   const patch: J = {};
   if (agent && call.agent_id !== agent.id && !['completed', 'failed', 'missed', 'abandoned'].includes(call.status)) { patch.agent_id = agent.id; patch.agent_name = agent.full_name; }
-  if (Number(o.call_state) === 1 && call.status === 'ringing') {
+  // The pop-up goes to the agent being rung. When the webhook names nobody the call stays unassigned (agent_id null),
+  // which the helpline roles see, so an incoming call is never silent.
+  if (inCallAnswered(o) && call.status === 'ringing') {
     patch.status = 'answered';
     if (call.direction === 'inbound') {
       patch.answered_at = new Date().toISOString();
@@ -556,7 +583,7 @@ async function afterCallEnded(tx: Tx, call: J): Promise<{ aiCallId?: string }> {
   if (call.direction === 'outbound' && call.callback_id) await tx`select callback_call_ended(${call.id}::uuid)`;
   if (call.patient_id || call.case_id) {
     const summary = `${call.direction === 'inbound' ? 'Inbound' : 'Outbound'} call ${call.status}` +
-      (call.ring_seconds != null && call.status === 'completed' ? ` · answered in ${call.ring_seconds} s` : '');
+      (call.ring_seconds != null && call.status === 'completed' ? ` Â· answered in ${call.ring_seconds} s` : '');
     await tx`insert into interactions (workspace_id, case_id, patient_id, channel, direction, actor_id, actor_label, call_id, summary, evidence, occurred_at)
       values (${call.workspace_id}, ${call.case_id}, ${call.patient_id}, 'phone', ${call.direction}, ${call.agent_id}, ${call.agent_name || 'Telephony'},
         ${call.id}, ${summary}, ${call.recording_filename ? `Recording ${mins(call.talk_seconds)}` : null}, ${call.started_at})`;

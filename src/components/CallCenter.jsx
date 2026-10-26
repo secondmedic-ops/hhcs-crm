@@ -1,6 +1,6 @@
-// Live telephony state for the signed-in user: incoming-call screen-pop and the active call bar.
+﻿// Live telephony state for the signed-in user: incoming-call screen-pop and the active call bar.
 // Fed by realtime changes on `calls` (MyOperator webhooks write them; demo mode simulates them).
-import { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { db, q, rpc, isDemo, isLocal, subscribe } from '../lib/db.js';
 import { roleAllows, useAuth } from '../lib/auth.jsx';
@@ -8,6 +8,7 @@ import { useNow } from '../lib/hooks.js';
 import { dur, date, dateTime, STAGE_LABEL, CALL_OUTCOMES } from '../lib/fmt.js';
 import Icon from './icons.jsx';
 import { Button, Badge, StageBadge, Field, Textarea, ErrorNote, useToast } from './ui.jsx';
+import { alertIncomingCall, prepareCallAlerts, unlockCallAudio } from '../lib/call-alerts.js';
 import LiveTranscription from './LiveTranscription.jsx';
 
 const Ctx = createContext({ active: null, ringing: [] });
@@ -17,31 +18,50 @@ export function CallProvider({ children }) {
   const { profile } = useAuth();
   const [calls, setCalls] = useState([]);
   const [dismissed, setDismissed] = useState({});
+  const alerted = useRef(new Set()); // calls already rung on this screen
   // everyone who can place a call (same roles as POST /calls/dial) tracks their own live call;
   // the incoming-call pop-up stays with the contact-centre roles that answer the helpline
   const ops = profile && roleAllows(['agent', 'coordinator', 'supervisor', 'medical_desk'], profile.role);
   const takesInbound = profile && roleAllows(['agent', 'coordinator', 'supervisor'], profile.role);
-
   const load = useCallback(async () => {
     if (!ops) return;
     const since = new Date(Date.now() - 2 * 3600e3).toISOString();
     const rows = await q(db.from('v_calls').select('*').in('status', ['ringing', 'answered']).gte('started_at', since).order('started_at', { ascending: false }).limit(10));
-    setCalls(rows.filter((c) => !c.ended_at && (c.agent_id === profile.id || (takesInbound && !c.agent_id && c.direction === 'inbound'))));
+    // A ringing call nobody is assigned to still rings on the helpline, so an agent sees it too (the Worker assigns it
+    // to the agent being rung when MyOperator names one). Answered calls are ours only when they carry our id.
+    setCalls(rows.filter((c) => !c.ended_at && (c.agent_id === profile.id || (takesInbound && !c.agent_id && c.status === 'ringing'))));
   }, [ops, takesInbound, profile?.id]);
-
-  useEffect(() => { load(); if (!ops) return undefined; return subscribe(['calls'], load); }, [load, ops]);
-
+  useEffect(() => { load().catch(() => {}); if (!ops) return undefined; return subscribe(['calls'], () => load().catch(() => {})); }, [load, ops]);
   // an outbound call started from CareDesk shows as active for 10 minutes until MyOperator's record arrives
   const active = calls.find((c) => c.agent_id === profile?.id && c.status === 'answered')
     || calls.find((c) => c.agent_id === profile?.id && c.direction === 'outbound' && Date.now() - new Date(c.started_at).getTime() < 10 * 60e3);
-  // Recover a missed live notification while a call is open; stop polling immediately after hang-up.
+  // Recover a missed live notification: while a call is open (or a helpline call is ringing), and on a slower beat the
+  // rest of the time, in case a live-hub message was lost while the tab was in the background or the phone asleep.
   useEffect(() => {
-    if (!active) return undefined;
-    const timer = setInterval(() => load().catch(() => {}), 15000);
+    if (!ops) return undefined;
+    const timer = setInterval(() => load().catch(() => {}), active ? 15000 : 30000);
     return () => clearInterval(timer);
-  }, [active?.id, load]);
+  }, [ops, active?.id, load]);
   // a call still 'ringing' after 10 minutes never got its next event: no pop-up for it
   const ringing = calls.filter((c) => c.status === 'ringing' && c.direction === 'inbound' && !dismissed[c.id] && Date.now() - new Date(c.started_at).getTime() < 10 * 60e3);
+  const ringingKey = ringing.map((c) => c.id).join(',');
+  // the ring tone needs one click or tap in the page first (browser autoplay rule); notification permission once
+  useEffect(() => {
+    if (!ops) return undefined;
+    prepareCallAlerts();
+    const unlock = () => unlockCallAudio();
+    window.addEventListener('pointerdown', unlock, { passive: true });
+    window.addEventListener('keydown', unlock);
+    return () => { window.removeEventListener('pointerdown', unlock); window.removeEventListener('keydown', unlock); };
+  }, [ops]);
+  // sound, vibration and a system notification for each new ringing call, so it is heard with the app off-screen
+  useEffect(() => {
+    for (const c of ringing) {
+      if (alerted.current.has(c.id)) continue;
+      alerted.current.add(c.id);
+      alertIncomingCall(c, () => window.focus?.());
+    }
+  }, [ringingKey]);
   return (
     <Ctx.Provider value={{ active, ringing, reload: load, dismiss: (id) => setDismissed((d) => ({ ...d, [id]: true })) }}>
       {children}
@@ -51,7 +71,6 @@ export function CallProvider({ children }) {
     </Ctx.Provider>
   );
 }
-
 function ScreenPop({ call }) {
   const nav = useNavigate();
   const toast = useToast();
@@ -80,7 +99,7 @@ function ScreenPop({ call }) {
         <div className="mono" style={{ fontSize: 18 }}>{call.customer_number}</div>
         {call.patient_name
           ? <div className="mt-4"><strong>{call.patient_name}</strong> <Badge kind="ok">Known patient</Badge></div>
-          : <div className="mt-4 muted">New caller · no patient on file</div>}
+          : <div className="mt-4 muted">New caller Â· no patient on file</div>}
         {history?.length > 0 && (
           <div className="mt-12">
             <div className="upper mb-8">Recent cases</div>
@@ -131,8 +150,8 @@ function WrapUpGate() {
         <div className="modal-head"><h2>Call outcome</h2>{pending.pending > 1 && <Badge kind="warn">{pending.pending} calls to wrap up</Badge>}</div>
         <div className="modal-body col gap-12">
           <div className="small">
-            {pending.direction === 'inbound' ? 'Inbound' : 'Outbound'} call ended {dateTime(pending.ended_at)} · talk {dur(pending.talk_seconds)}
-            {pending.patient_name && <> · <strong>{pending.patient_name}</strong></>}{pending.case_no && <> · <span className="mono">{pending.case_no}</span></>}
+            {pending.direction === 'inbound' ? 'Inbound' : 'Outbound'} call ended {dateTime(pending.ended_at)} Â· talk {dur(pending.talk_seconds)}
+            {pending.patient_name && <> Â· <strong>{pending.patient_name}</strong></>}{pending.case_no && <> Â· <span className="mono">{pending.case_no}</span></>}
           </div>
           <div className="small muted">Pick the outcome before your next call.{pending.callback_id ? ' Close the callback itself on the Callbacks page.' : ''}</div>
           <div className="row wrap gap-8" role="radiogroup" aria-label="Outcome">
@@ -165,8 +184,8 @@ export function LiveCallBar({ call }) {
     <div className="callbar">
       <span className="live-dot" />
       <div className="col" style={{ gap: 0 }}>
-        <span className="small" style={{ color: 'var(--side-muted)' }}>{call.direction === 'inbound' ? 'Inbound' : 'Outbound'}{call.line_label ? ` · ${call.line_label} line` : ''} · {call.status === 'ringing' ? 'Ringing' : 'On call'} · recording</span>
-        <span className="num">{call.customer_number}{call.patient_name ? ` · ${call.patient_name}` : ''}</span>
+        <span className="small" style={{ color: 'var(--side-muted)' }}>{call.direction === 'inbound' ? 'Inbound' : 'Outbound'}{call.line_label ? ` Â· ${call.line_label} line` : ''} Â· {call.status === 'ringing' ? 'Ringing' : 'On call'} Â· recording</span>
+        <span className="num">{call.customer_number}{call.patient_name ? ` Â· ${call.patient_name}` : ''}</span>
       </div>
       <span className="mono" style={{ marginLeft: 'auto', fontSize: 16, color: '#fff' }}>{dur(Math.max(0, Math.round((now - new Date(since)) / 1000)))}</span>
       {(isDemo || isLocal) && <Button kind="hang" size="sm" icon="hang" onClick={end} disabled={ending}>End call</Button>}

@@ -1,0 +1,55 @@
+﻿// Incoming-call alert: a short two-tone ring on the speakers, the phone's vibrate motor and a system notification, so
+// an agent working in another tab (or another app) is told about a ringing helpline call. Nothing is fetched: the tone
+// is generated in the browser, and the permission is asked for the first time an alert is actually shown.
+let audio = null;
+let permAsked = false;
+function tone() {
+  try {
+    const Ctor = window.AudioContext || window.webkitAudioContext;
+    if (!Ctor) return;
+    audio = audio || new Ctor();
+    if (audio.state === 'suspended') audio.resume().catch(() => {});
+    const t0 = audio.currentTime;
+    for (let i = 0; i < 2; i++) {
+      const osc = audio.createOscillator();
+      const gain = audio.createGain();
+      const at = t0 + i * 0.55;
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(880, at);
+      osc.frequency.setValueAtTime(660, at + 0.18);
+      gain.gain.setValueAtTime(0.0001, at);
+      gain.gain.exponentialRampToValueAtTime(0.35, at + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.45);
+      osc.connect(gain); gain.connect(audio.destination);
+      osc.start(at); osc.stop(at + 0.5);
+    }
+  } catch { /* no speakers or the browser blocks audio: the pop-up still shows */ }
+}
+/** Ask for the notification permission (once a browser is signed in), so an alert can reach a background tab. */
+export function prepareCallAlerts() {
+  try {
+    if (permAsked || typeof Notification === 'undefined') return;
+    permAsked = true;
+    if (Notification.permission === 'default') Notification.requestPermission().catch(() => {});
+  } catch { /* unsupported */ }
+}
+export function alertIncomingCall(call, onOpen) {
+  tone();
+  try { navigator.vibrate?.([300, 150, 300]); } catch { /* no motor */ }
+  try {
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    const who = call.patient_name || call.customer_number || 'Unknown number';
+    const n = new Notification('Incoming call on the helpline', { body: `${who}${call.line_label ? ` (${call.line_label} line)` : ''}`, tag: `call-${call.id}`, renotify: true });
+    n.onclick = () => { window.focus(); onOpen?.(); n.close(); };
+  } catch { /* notifications blocked */ }
+}
+
+/** A click anywhere (or a finger tap on the phone) unlocks the ring tone after the browser's autoplay rule. */
+export function unlockCallAudio() {
+  try {
+    const Ctor = window.AudioContext || window.webkitAudioContext;
+    if (!Ctor) return;
+    audio = audio || new Ctor();
+    if (audio.state === 'suspended') audio.resume().catch(() => {});
+  } catch { /* no audio */ }
+}
