@@ -4,19 +4,19 @@ Checked on the evening of 26 Oct 2026 (IST) against `main` at `27a151f`, plus th
 
 ## Verdict
 
-**Ready to go live tomorrow**, once this branch is shipped and the four actions under "Before go-live" are done. Nothing found blocks the core workflow: in a real browser a case goes from enquiry to closed through every stage gate, and every automated check passes. Five defects were found and fixed (one security, two that would reach patients, two visible to staff).
+**Ready to go live tomorrow**, once this branch is shipped and the actions under "Before go-live" are done. Nothing found blocks the core workflow: in a real browser a case goes from enquiry to closed through every stage gate, and every automated check passes. Seven problems were found and fixed in code (one security, three that would reach patients, two visible to staff, and the background query load that could take the whole app offline).
 
 ## What was checked
 
 | Check | Result |
 |---|---|
 | Typecheck, Worker and frontend (`tsc --noEmit`) | Pass |
-| Worker unit and SQL workflow tests (`npm test`) | 43 files, 143 tests pass (2 files new) |
+| Worker unit and SQL workflow tests (`npm test`) | 45 files, 146 tests pass (4 files new) |
 | API rehearsal: the real Worker against a database built from all 81 migrations (`npm run rehearse`) | 517 checks pass |
 | Production build, API contract (47 frontend calls), lint | Pass |
 | Browser tests (Playwright): case lifecycle, incoming calls by role, smoke | 14 of 14 pass (4 failed before fix 3) |
-| Code review of everything changed since 24 Oct (65 files, about 3,350 lines) | 5 defects, fixed below |
-| Production database, read-only: migrations, Supabase advisors, Postgres error log (24 h), minute cron, AI summaries, calls, webhooks, callbacks, query volume, logins | Findings below |
+| Code review of everything changed since 24 Oct (65 files, about 3,350 lines) | Fixes 2 to 5 and 7 below |
+| Production database, read-only: migrations, Supabase advisors, Postgres error log (24 h), minute cron, AI summaries, calls, webhooks, callbacks, query volume, logins | Fixes 1 and 6, and the findings below |
 
 Migrations: production has all 77 repository migrations applied, in order, so the four new ones apply cleanly with `supabase db push`.
 
@@ -32,11 +32,11 @@ Migrations: production has all 77 repository migrations applied, in order, so th
 
 ### 2. Callbacks: a long auto-dialled call led to a second call to the patient
 
-- **Cause.** Production receives no MyOperator webhooks (see "Before go-live", item 2), so a CareDesk dial stays `ringing` until the call log lists it, and MyOperator lists a call only after it ends. The call-log sync closes an unlisted dial as `failed` after 5 minutes. For an auto-dialled callback, `autodial_claim` then puts the callback back in the queue (or marks it `unreachable` on the last attempt). When the call ends and the log shows it connected, the call becomes `completed`, but the callback was no longer `in_progress`, so it was left queued.
+- **Cause.** Production receives no MyOperator webhooks (see "Before go-live", item 2), so a CareDesk dial stays `ringing` until the call log lists it, and MyOperator lists a call only after it ends. The minute cron closes any call still `ringing` after 2 minutes as `failed`, and 5 minutes after the attempt `autodial_claim` puts its callback back in the queue (or marks it `unreachable` on the last attempt). When the call ends and the log shows it connected, the call becomes `completed`, but the callback was no longer `in_progress`, so it was left queued.
 - **Impact.** Any auto-dialler call longer than 5 minutes: the patient is called again about an hour later (retry gap with the current settings: 2 attempts in 60 minutes), or is reported unreachable in the MIS although they were reached. The auto-dialler is on in production. No outbound call has run past 5 minutes yet (90th percentile talk time is 80 s), which is why it has not been seen.
 - **Fix.** `20261026190200_callback_late_connection.sql`: when a callback's own latest call is confirmed connected (talk time 20 s or more), a `pending` or `unreachable` callback becomes `reached` (SLA met, no further dial, note on the callback). Everything else in `callback_call_ended` is unchanged.
 - **Test.** `cloudflare/test/callback-late-connection.test.mjs` replays the production sequence: re-queued then confirmed, last attempt marked unreachable then confirmed, and a short drop-off that must stay queued.
-- **Still open while webhooks are missing.** During a call longer than 5 minutes the agent looks free, so the auto-dialler can ring the agent's phone with the next callback mid-call. Turning on the webhooks removes this.
+- **Not fixable in code while webhooks are missing.** Without them CareDesk cannot tell a dial in progress from one that was never placed (the agent did not answer the ring on their own phone): MyOperator lists neither until the call ends, and usually never lists the second. So from 2 minutes into a click-to-call (5 minutes for an auto-dialled one) the agent looks free, and the auto-dialler can ring the agent's phone with the next callback mid-call; the screen shows the call as failed until its log entry arrives. Any time limit chosen in code would either keep this or block agents who simply missed a ring. Turning on the webhooks removes it.
 
 ### 3. Desktop notifications for calls and assignments (staff in a background tab)
 
@@ -49,7 +49,7 @@ Migrations: production has all 77 repository migrations applied, in order, so th
 
 - **Cause.** The follow-up added today (`20261026161000`) fires exactly 3 days after service completion, at any hour.
 - **Impact.** A service completed at 23:30 sends the patient WhatsApp and e-mail at 23:30 saying "our Care Coordinator will connect with you today", and puts a callback in the coordinator's queue in the middle of the night.
-- **Fix.** `20261026190100_patient_followup_daytime.sql`: the minute cron claims a due follow-up only from 09:00 to 19:00 IST (anything due overnight goes at 09:00). The "Trigger follow-up now" button is unchanged.
+- **Fix.** `20261026190100_cron_minute_followup_hours_stale_calls.sql`: the minute cron claims a due follow-up only from 09:00 to 19:00 IST (anything due overnight goes at 09:00). The "Trigger follow-up now" button is unchanged.
 - **Test.** Added to `cloudflare/test/patient-followup.test.mjs` (08:59 no, 09:00 yes, 18:59 yes, 19:00 no, 02:30 no).
 
 ### 5. Garbled character on the patient timeline
@@ -57,28 +57,39 @@ Migrations: production has all 77 repository migrations applied, in order, so th
 - **Cause.** Commit `172c531` (26 Oct) wrote `Â·` instead of `·` in the timeline line for every call ("Outbound call completed Â· answered in 12 s").
 - **Fix.** `cloudflare/src/services/myoperator.ts`; `20261026190300_timeline_middle_dot.sql` repairs the 12 timeline rows already saved in production. No other garbled text was found in the code, templates, notifications or call notes.
 
+### 6. Query budget: the minute cron's database queries more than halved
+
+- **Cause.** The Cloudflare account's Hyperdrive free plan allows 100,000 queries a day, shared with SM ERP and SM-HBD-CRM; past it every screen shows "Database is unavailable" until 05:30 IST. Measured in production tonight with nobody signed in, CareDesk's minute cron sent 25 to 30 queries a minute (about 39,000 a day, 1,440 runs). Much of it was overhead: steps run in transactions of their own (4 extra queries each), a sweep that can no longer match anything (`mo-sync.ts`, superseded by the 2-minute sweep since 23 Oct), and a one-off repair of old "audio too short" AI failures that ran every minute although no such rows are left (processCall marks them itself now).
+- **Fix.** The 2-minute sweep of calls left ringing is now a step inside `cron_minute` (the rule in CLAUDE.md for minute-cron steps; same statement, same place in the minute); the dead sweep and the finished repair are removed; the AI short / long call skip is one statement instead of a transaction.
+- **Result.** An idle minute now costs **12 queries instead of 27**, about 17,300 a day instead of 38,900 (-56%).
+- **Test.** `cloudflare/test/cron-query-budget.test.ts` runs the real scheduled handler against a database built from the migrations, counts every query it sends (BEGIN / COMMIT included), fails above 12, and checks the stale-call sweep still closes a call left ringing.
+
+### 7. Post-service follow-up WhatsApp was always plain text
+
+- **Cause.** Three days after the service the patient is usually outside WhatsApp's 24-hour window, where plain text is refused. Every other WhatsApp send uses the template's approved WABA name (Settings > Templates); the follow-up did not.
+- **Fix.** `cloudflare/src/services/patient-followup.ts` sends T-11 as its WABA template when one is named, else as text (as before). Test: `cloudflare/test/patient-followup-delivery.test.ts`. To use it, see "Before go-live", item 5.
+
 ## Before go-live (actions for you)
 
 1. **Ship this branch.** Merge `claude/nice-galileo-mr667q` into `main` and run `SHIP.bat`. Four migrations, all idempotent and additive; no downtime.
-2. **Turn on MyOperator webhooks.** Production has never received a MyOperator webhook: all 64 call events so far came from the call-log sync, and a "No MyOperator call events" alert fired today. Calls are still recorded, but only after they end (5 to 60 s later), so there is no pop-up while a call is ringing, and problem 2 above depends on it. In the MyOperator panel, point the v2 webhook (with `call.ringing`), InCall and AfterCall at `https://hhcs-caredesk.secondmedichost.workers.dev/webhooks/myoperator` with the webhook key (see Settings > Telephony), then make one test call and check that Settings > Telephony shows it.
-3. **Query budget (biggest operational risk).** The Cloudflare account's Hyperdrive free plan allows 100,000 queries a day, shared with SM ERP and SM-HBD-CRM; past it every screen shows "Database is unavailable" until 05:30 IST. Measured tonight with nobody signed in, CareDesk's minute cron alone uses about 25 to 30 queries a minute (about 36,000 to 43,000 a day). Staff use during testing added about 20,000 a day; a full team all day will add several times that. Recommended: move the account to Workers Paid (USD 5 a month; no daily Hyperdrive limit, more CPU per request) before go-live. If not, watch Cloudflare > Hyperdrive > Metrics during the first day.
+2. **Turn on MyOperator webhooks (most important).** Production has never received a MyOperator webhook: all 64 call events so far came from the call-log sync, and a "No MyOperator call events" alert fired today. Calls are still recorded, but only after they end (5 to 60 s later), so there is no pop-up while a call is ringing, and the mid-call problem under fix 2 remains. In the MyOperator panel, point the v2 webhook (with `call.ringing`), InCall and AfterCall at `https://hhcs-caredesk.secondmedichost.workers.dev/webhooks/myoperator` with the webhook key (see Settings > Telephony), then make one test call and check that Settings > Telephony shows it.
+3. **Query budget.** After fix 6 the idle cron uses about 17,000 of the 100,000 daily queries; staff use during testing added about 20,000 a day, and a full team all day will add several times that, on a budget shared with two other apps. Recommended: move the Cloudflare account to Workers Paid (USD 5 a month; no daily Hyperdrive limit, more CPU per request). If not, watch Cloudflare > Hyperdrive > Metrics during the first day.
 4. **Staff readiness.**
    - Of 18 active logins, 7 signed in during the last 7 days. Neither agent, the coordinator, the medical desk login nor the two Hinduja logins has. Have each person sign in once today (password resets via Settings > Users).
    - Only 3 logins are linked to a MyOperator user (one agent, one supervisor, the administrator). The coordinator and the second agent cannot click-to-call or take auto-dialled callbacks until linked (Settings > Telephony; dialling also links automatically when the MyOperator user has the same e-mail or phone).
    - Click-to-call and the auto-dialler ring the agent's own phone first. 17 dials in the last 7 days were never placed because that ring was not answered (13 of them auto-dialled). Agents need their MyOperator phone with them while marked Available.
+5. **WhatsApp template for the follow-up.** Register T-11 (Post-Service Patient Follow-up) as a WhatsApp template in MyOperator / Meta and enter its approved name in Settings > Templates > T-11 > WABA template name. Until then the follow-up WhatsApp is usually refused (logged); the e-mail and the coordinator callback still go. Note for every WhatsApp template in the app: the sender passes the template name only, so register templates without variables, or the variables need adding to the sender.
 
 ## Decisions to confirm (not blocking)
 
 - **Field app shows patient phone numbers.** Today's change (`27a151f`) lets field staff, including Book My Medicare delivery staff, see and call the patient and caller numbers; until today the field app deliberately hid them. Confirm with Hinduja (Data Fiduciary under the DPDP Act).
 - **Call recordings go to Groq.** Production's AI key is a Groq key, so call recordings are uploaded to Groq (USA) for transcription and summary. Confirm Hinduja has approved Groq as a sub-processor, or switch the key back to Gemini in Settings.
 - **Two-factor sign-in.** No user has enrolled TOTP. Recommended at least for administrator, platform admin, supervisors and the Hinduja logins. Also turn on "Leaked password protection" in Supabase > Authentication.
-- **WhatsApp follow-up.** The follow-up WhatsApp is sent as free text. Three days after the last chat it is outside WhatsApp's 24-hour window, so it will usually be refused (logged; the e-mail and the coordinator callback still go). Register a WhatsApp template for T-11 and set its provider template name to send it reliably.
 
 ## Later (hygiene)
 
-- `select settings from integration_settings where provider = $1` is the most frequent query in production (several reads per cron run). Loading the settings once per run would save several thousand queries a day.
+- The minute cron still reads `integration_settings` four times (MyOperator, call-log sync state, AI, AI pause). One read would save about 4,300 queries a day; it touches the settings caches of four modules, so it is better done after launch.
 - Supabase performance advisor: 108 foreign keys without an index and 36 duplicate permissive policies. No effect at today's volume; review after a month of data.
-- The note written on a dial closed by the call-log sync says "after 3-hour call-log recovery", but the sync closes it after 5 minutes (since `bd069ed`, 23 Oct).
 - WhatsApp sending assumes a 2-digit country code; numbers outside India would be split wrongly.
 - The Workers AI fallback added today needs an `ai` binding in `wrangler.jsonc`; without it, it never runs (harmless).
 - The browser tests are not part of the ship pipeline; add `npx playwright test` to `ship.yml` so a change like the one behind fix 3 is caught before it ships.

@@ -37,7 +37,8 @@ export async function runScheduled(cron: string, env: Env, exec: ExecutionContex
         : Promise.resolve();
       // one transaction (migration cron_minute): missed-call sweep (callback for a missed / abandoned call of the last
       // 24 h), webhook silence (working hours, no MyOperator event for N hours), SLA scan, due selling prices
-      // (Settings > Rate card > Import rates), auto-dialer claim. A failing step is reported in errors; the others run.
+      // (Settings > Rate card > Import rates), auto-dialer claim, calls left ringing for 2 minutes closed, post-service
+      // follow-up. A failing step is reported in errors; the others run.
       const changed: string[] = [];
       let claims: Claim[] = [];
       let feedbackClaim: FeedbackEmailClaim | null = null;
@@ -53,13 +54,6 @@ export async function runScheduled(cron: string, env: Env, exec: ExecutionContex
         if (out.silence) console.log('webhook silence alert', out.silence);
         for (const [step, msg] of Object.entries(out.errors || {})) console.log('cron ' + step, msg);
       } catch (e) { console.log('cron minute', (e as Error).message); }
-      // sweep stale ringing calls (> 2 min) so orphaned calls never block agents or show false ringing
-      try {
-        const swept = await asSystem(sql, (tx) => tx`update calls set status = case when direction = 'inbound' then 'missed' else 'failed' end,
-          ended_at = now(), raw = coalesce(raw, '{}'::jsonb) || '{"sweep":"stale_ringing_expired"}'::jsonb
-          where status = 'ringing' and started_at < now() - interval '2 minutes' returning id`);
-        if (swept.result.length) changed.push('calls');
-      } catch (e) { console.log('stale call sweep', (e as Error).message); }
       // callback auto-dialer after the sync, so a missed call it just brought in can be dialled this minute
       try {
         const r = await runAutodial(env, sql, { mo, claims });

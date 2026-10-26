@@ -21,12 +21,16 @@ export async function deliverPatientFollowup(env: Env, sql: Sql, claim: PatientF
   const changed: string[] = ['cases', 'callbacks', 'interactions'];
   let sentVia: string | null = null;
 
-  // 1. Dispatch WhatsApp message if mobile is present and WABA configured
+  // 1. Dispatch WhatsApp message if mobile is present and WABA configured. Three days after the service the patient is
+  // usually outside WhatsApp's 24-hour window, where plain text is refused: send T-11's approved WABA template when
+  // Settings > Templates names one (as every other WhatsApp send does), else the text.
   if (claim.mobile) {
     try {
+      const [tpl] = claim.template_id ? await sql`select provider_template_name from templates where id = ${claim.template_id}::uuid` : [];
       const res = await sendWhatsApp(env, {
         to: claim.mobile,
         text: claim.message_text,
+        templateName: tpl?.provider_template_name || null,
       }, sql);
       if (!res?.skipped) {
         sentVia = 'whatsapp';

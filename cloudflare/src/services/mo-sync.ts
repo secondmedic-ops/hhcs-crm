@@ -184,9 +184,7 @@ export async function syncCallLogs(env0: Env, sql: Sql, exec: ExecutionContext, 
     const events = calls.map((o) => afterCallEvent(o, 'myoperator_sync'));
     events.forEach((ev) => opts.seen?.add(ev.event_id));
     const r = await processEvents(sql, env, env0, exec, events);
-    // calls started from CareDesk that MyOperator never logged (the agent did not place it): close them after 3 hours
-    await sql`update calls set status = 'failed', ended_at = now(), notes = coalesce(notes, 'Provider outcome unconfirmed after 3-hour call-log recovery; connection not verified')
-      where direction = 'outbound' and status = 'ringing' and click_to_call_ref is not null and started_at < now() - interval '5 minutes'`;
+    // a CareDesk dial MyOperator never logged (the agent did not place it) is closed by cron_minute after 2 minutes
     if (r.changed.size) notifyLive(env0, exec, [...r.changed]);
     Object.assign(state, { last_to: now, last_ok_at: state.last_run_at, last_error: null, last_seen: calls.length, last_new: r.stored,
       total_new: (prev.total_new || 0) + r.stored, last_failed: r.failed });

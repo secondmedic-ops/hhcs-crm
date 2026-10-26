@@ -581,14 +581,15 @@ export async function summariseBacklog(env0: Env, sql: Sql, exec: ExecutionConte
   if (!autoSummaries(env)) return { skipped: env.GEMINI_API_KEY ? 'Auto-summaries off' : 'No Gemini key' };
   const pause = await aiPause(sql);
   if (pause) return { skipped: 'Paused until ' + pause.paused_until };
-  await asSystem(sql, (tx) => tx`update calls set ai_status = 'skipped', ai_error = 'Call audio is too short'
-    where ai_status = 'failed' and ai_error ilike '%audio_too_short%'`).catch(() => {});
-  const short = await asSystem(sql, (tx) => tx`update calls set ai_status = 'skipped',
+  // one statement, not a transaction: it runs every minute against the daily query budget, and changes only the AI
+  // columns (no trigger on calls watches them). Too-short audio is marked skipped by processCall itself.
+  const short = await sql`update calls set ai_status = 'skipped',
         ai_error = case when talk_seconds < ${SHORT_CALL_S} then ${`Under ${SHORT_CALL_S} seconds of talk time`}
           else ${`Over ${LONG_CALL_S / 3600} hours of talk time: check the call length, then use Summarise now if it is right`} end
     where recording_filename is not null and nullif(live_transcript, '') is null and ai_processed_at is null and ai_status is null
-      and talk_seconds is not null and (talk_seconds < ${SHORT_CALL_S} or talk_seconds > ${LONG_CALL_S}) and started_at > now() - interval '14 days'`);
-  if (short.changed.length) notifyLive(env0, exec, short.changed);
+      and talk_seconds is not null and (talk_seconds < ${SHORT_CALL_S} or talk_seconds > ${LONG_CALL_S}) and started_at > now() - interval '14 days'
+    returning id`;
+  if (short.length) notifyLive(env0, exec, ['calls']);
   const [next] = await sql`select id from calls
     where (recording_filename is not null or (nullif(live_transcript, '') is not null and live_transcript_completed_at is not null))
       and status = 'completed' and ai_processed_at is null and started_at > now() - interval '14 days'
