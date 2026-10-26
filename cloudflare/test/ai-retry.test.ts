@@ -47,3 +47,35 @@ test('token creation also recovers from temporary Google capacity errors', async
   await expect(result).resolves.toMatchObject({ token: 'auth_tokens/test' });
   expect(send).toHaveBeenCalledTimes(2);
 });
+test('HTTP 524 origin timeout is retried and succeeds on recovery', async () => {
+  vi.useFakeTimers();
+  const send = vi.fn()
+    .mockResolvedValueOnce(new Response('<!DOCTYPE html><html>error code: 524</html>', { status: 524, headers: { 'Content-Type': 'text/html' } }))
+    .mockResolvedValue(Response.json({ candidates: [{ content: { parts: [{ text: '{"ok":true}' }] } }] }));
+  vi.stubGlobal('fetch', send);
+  const result = gemini(env, [{ text: 'Reply with ok' }]);
+  await vi.runAllTimersAsync();
+  await expect(result).resolves.toEqual({ ok: true });
+  expect(send).toHaveBeenCalledTimes(2);
+});
+
+test('continued HTTP 524 timeout raises GeminiLimitError with readable timeout message', async () => {
+  vi.useFakeTimers();
+  const send = vi.fn(() => Promise.resolve(new Response('<!DOCTYPE html><title>Origin Time-out</title><body>error code: 524</body>', { status: 524, headers: { 'Content-Type': 'text/html' } })));
+  vi.stubGlobal('fetch', send);
+  const result = gemini(env, [{ text: 'Test' }]);
+  const assertion = expect(result).rejects.toThrow(/timed out/i);
+  await vi.runAllTimersAsync();
+  await assertion;
+  expect(send).toHaveBeenCalledTimes(3);
+});
+
+test('gemini-2.5-flash sets thinkingBudget: 0 to disable slow dynamic thinking', async () => {
+  const env25 = { GEMINI_API_KEY: 'test-key', GEMINI_MODEL: 'gemini-2.5-flash' } as Env;
+  const send = vi.fn().mockResolvedValue(Response.json({ candidates: [{ content: { parts: [{ text: '{"summary":"ok"}' }] } }] }));
+  vi.stubGlobal('fetch', send);
+  await gemini(env25, [{ text: 'Test' }]);
+  expect(send).toHaveBeenCalledTimes(1);
+  const sentBody = JSON.parse(send.mock.calls[0][1].body);
+  expect(sentBody.generationConfig?.thinkingConfig).toEqual({ thinkingBudget: 0 });
+});

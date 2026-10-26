@@ -3,6 +3,14 @@
 import { dateTime } from '../lib/fmt.js';
 import { Button } from './ui.jsx';
 
+export function formatAiError(error) {
+  if (!error) return 'unknown error';
+  if (/524|timeout|timed? ?out/i.test(error)) {
+    return 'Gemini timed out while generating the summary. Click Retry AI summary to try again.';
+  }
+  return error;
+}
+
 export const SUMMARY_ROLES = ['agent', 'coordinator', 'supervisor', 'client_manager', 'medical_desk'];
 const STUCK_MS = 10 * 60e3;
 
@@ -15,7 +23,7 @@ export function AiCallState({ call, enabled, canRun, onRun, busy, showWhen }) {
   let kind = 'muted';
   if (enabled === false) text = 'AI summaries are off. A supervisor adds the Gemini key in Settings > Telephony & integrations.';
   else if (processing) text = `Summarising${when}…`;
-  else if (call.ai_status === 'failed') { text = `Summary failed${when}: ${call.ai_error || 'unknown error'}`; kind = 'danger-text'; }
+  else if (call.ai_status === 'failed') { text = `Summary failed${when}: ${formatAiError(call.ai_error)}`; kind = 'danger-text'; }
   else if (call.ai_status === 'skipped') text = `Not summarised${when}: ${call.ai_error || 'too short'}.`;
   else text = `Summary pending${when}: it runs within a few minutes of the call.`;
   const button = enabled !== false && canRun && !processing && call.status === 'completed';

@@ -17,11 +17,13 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const NOT_CONFIGURED = 'AI is not configured: add the Gemini API key in Settings > Telephony & integrations';
 export const LIVE_TRANSCRIBE_MODEL = 'gemini-3.5-transcribe-live';
 
-/** Briefly retry Google's transient capacity errors, then keep the existing pause/queue handling. */
+const RETRY_STATUSES = [500, 502, 503, 504, 520, 521, 522, 523, 524, 525];
+
+/** Briefly retry Google's transient capacity and gateway timeout errors, then keep the existing pause/queue handling. */
 async function geminiFetch(url: string, init: RequestInit): Promise<Response> {
   for (let attempt = 0; ; attempt++) {
     const res = await fetch(url, init);
-    if (![500, 502, 503, 504].includes(res.status) || attempt === 2) return res;
+    if (!RETRY_STATUSES.includes(res.status) || attempt === 2) return res;
     await res.body?.cancel();
     await sleep(1000 * 2 ** attempt + Math.floor(Math.random() * 250));
   }
@@ -105,7 +107,9 @@ async function geminiError(res: Response, what: string): Promise<Error> {
   const t = await res.text().catch(() => '');
   let e: J = {};
   try { e = JSON.parse(t).error || {}; } catch { e = {}; }
-  const msg = String(e.message || `HTTP ${res.status} ${t.slice(0, 120)}`);
+  const isHtml = /<html|<!doctype/i.test(t);
+  const cleanHtml = isHtml ? t.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() : '';
+  const msg = String(e.message || (isHtml ? (cleanHtml.slice(0, 120) || `HTTP ${res.status}`) : `HTTP ${res.status} ${t.slice(0, 120)}`));
   const details: J[] = Array.isArray(e.details) ? e.details : [];
   const delay = details.find((d) => /RetryInfo/.test(d['@type'] || ''))?.retryDelay;
   const retryS = delay ? Math.ceil(parseFloat(String(delay))) || null : null;
@@ -123,21 +127,33 @@ async function geminiError(res: Response, what: string): Promise<Error> {
   if (res.status === 401 || res.status === 403 || /API_KEY_INVALID|API key not valid|PERMISSION_DENIED/.test(t)) {
     return new GeminiLimitError(`Gemini refused the key: ${msg.slice(0, 160)}`, 30 * 60);
   }
-  if (res.status === 500 || res.status === 503) return new GeminiLimitError(`Gemini is unavailable right now (${msg.slice(0, 120)})`, retryS ?? 5 * 60);
+  if (res.status === 504 || res.status === 524 || /timeout|timed? ?out/i.test(msg)) {
+    return new GeminiLimitError(`Gemini timed out while generating the summary (HTTP ${res.status}). It will retry shortly.`, retryS ?? 60);
+  }
+  if ([500, 502, 503, 520, 521, 522, 523, 525].includes(res.status)) {
+    return new GeminiLimitError(`Gemini is unavailable right now (HTTP ${res.status}).`, retryS ?? 5 * 60);
+  }
   return new Error(`${what}: ${msg.slice(0, 240)}`);
 }
 
 /** One Gemini call. The key goes in a header, never in the URL (URLs end up in logs). */
-export async function gemini(env: Env, parts: J[], o: { json?: boolean; temperature?: number; system?: string } = {}): Promise<any> {
+export async function gemini(env: Env, parts: J[], o: { json?: boolean; temperature?: number; system?: string; thinkingBudget?: number } = {}): Promise<any> {
   const json = o.json ?? true;
   if (!env.GEMINI_API_KEY) throw new ApiError(503, NOT_CONFIGURED);
-  const res = await geminiFetch(`${BASE(env)}/v1beta/models/${MODEL(env)}:generateContent`, {
+  const model = MODEL(env);
+  const isGemini25Flash = /gemini-2\.5-flash/i.test(model);
+  const thinkingConfig = isGemini25Flash ? { thinkingBudget: o.thinkingBudget ?? 0 } : undefined;
+  const res = await geminiFetch(`${BASE(env)}/v1beta/models/${model}:generateContent`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
     body: JSON.stringify({
       systemInstruction: o.system ? { parts: [{ text: o.system }] } : undefined,
       contents: [{ role: 'user', parts }],
-      generationConfig: { temperature: o.temperature ?? 0.2, ...(json ? { responseMimeType: 'application/json' } : {}) },
+      generationConfig: {
+        temperature: o.temperature ?? 0.2,
+        ...(json ? { responseMimeType: 'application/json' } : {}),
+        ...(thinkingConfig ? { thinkingConfig } : {}),
+      },
     }),
   });
   if (!res.ok) throw await geminiError(res, 'Gemini');
@@ -151,7 +167,7 @@ export async function gemini(env: Env, parts: J[], o: { json?: boolean; temperat
  *  more CPU than the Workers free plan allows (10 ms), while passing the downloaded buffer on is done by the runtime. */
 async function uploadAudio(env: Env, buf: ArrayBuffer, mime: string, name: string): Promise<{ name: string; uri: string; mimeType: string }> {
   const key = env.GEMINI_API_KEY!;
-  const start = await fetch(`${BASE(env)}/upload/v1beta/files`, {
+  const start = await geminiFetch(`${BASE(env)}/upload/v1beta/files`, {
     method: 'POST',
     headers: { 'x-goog-api-key': key, 'X-Goog-Upload-Protocol': 'resumable', 'X-Goog-Upload-Command': 'start',
       'X-Goog-Upload-Header-Content-Length': String(buf.byteLength), 'X-Goog-Upload-Header-Content-Type': mime, 'Content-Type': 'application/json' },
