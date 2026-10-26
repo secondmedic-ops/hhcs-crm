@@ -9,6 +9,7 @@ import CommandBar from './CommandBar.jsx';
 import { preloadRoute } from '../App.jsx';
 import { Avatar, Button, Badge, useToast } from './ui.jsx';
 import { DEMO_USERS } from '../demo/seed.js';
+import { alertNotification, prepareCallAlerts } from '../lib/call-alerts.js';
 
 const GROUPS = [
   ['Book My Medicare', ['/bmm']],
@@ -149,11 +150,13 @@ function Notifications() {
   const toast = useToast();
   const { data, reload } = useLoad(() => q(db.from('notifications').select('*').order('created_at', { ascending: false }).limit(20)), [], ['notifications']);
   const unread = (data || []).filter((n) => !n.read_at).length;
-  useEffect(() => subscribe(['notifications'], () => {}), []);
+  useEffect(() => { prepareCallAlerts(); return subscribe(['notifications'], () => {}); }, []);
   useEffect(() => {
     if (!data?.length) return;
     const newest = data[0];
-    if (!newest.read_at && Date.now() - new Date(newest.created_at) < 8000) toast(newest.title, newest.kind === 'danger' ? 'error' : 'info');
+    if (newest.read_at || Date.now() - new Date(newest.created_at) >= 8000) return;
+    toast(newest.title, newest.kind === 'danger' ? 'error' : 'info');
+    if (newest.user_id) alertNotification(newest, () => { if (newest.link) nav(newest.link); });
   }, [data?.[0]?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const markAll = async () => { await db.from('notifications').update({ read_at: new Date().toISOString() }).is('read_at', null); reload(); };
   return (

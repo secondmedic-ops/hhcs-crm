@@ -46,6 +46,16 @@ export function alertIncomingCall(call, onOpen) {
   return () => {};
 }
 
+/** A notification addressed to this user (a case or visit assigned to them): vibrate and show it on the device too. */
+export function alertNotification(n, onOpen) {
+  try { navigator.vibrate?.([200, 100, 200]); } catch { /* no motor */ }
+  try {
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    const sys = new Notification(n.title, { body: n.body || '', tag: `note-${n.id}` });
+    sys.onclick = () => { window.focus(); onOpen?.(); sys.close(); };
+  } catch { /* notifications blocked */ }
+}
+
 /** A click anywhere (or a finger tap on the phone) unlocks the ring tone after the browser's autoplay rule. */
 export function unlockCallAudio() {
   try {
