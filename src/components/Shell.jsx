@@ -159,8 +159,27 @@ function Notifications() {
     if (newest.user_id) alertNotification(newest, () => { if (newest.link) nav(newest.link); });
   }, [data?.[0]?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const markAll = async () => { await db.from('notifications').update({ read_at: new Date().toISOString() }).is('read_at', null); reload(); };
+  // a call from the call log (no webhooks): its card stays until opened or dismissed, for 30 minutes at most
+  const call = (data || []).find((n) => n.kind === 'incoming_call' && !n.read_at && Date.now() - new Date(n.created_at) < 30 * 60e3);
+  const closeCall = async (go) => {
+    await db.from('notifications').update({ read_at: new Date().toISOString() }).eq('id', call.id);
+    reload();
+    if (go && call.link) nav(call.link);
+  };
   return (
     <div style={{ position: 'relative' }}>
+      {call && (
+        <div className="screenpop" role="alertdialog" aria-label="Incoming call">
+          <div className="screenpop-head"><span className="live-dot" /> <strong>{call.title}</strong><span className="tiny faint" style={{ marginLeft: 'auto' }}>{ago(call.created_at)}</span></div>
+          <div className="panel-body">
+            {call.body && <div className="small">{call.body}</div>}
+            <div className="row mt-16">
+              {call.link && <Button kind="call" icon="phone" onClick={() => closeCall(true)}>{call.link.startsWith('/console') ? 'New enquiry' : 'Open'}</Button>}
+              <Button onClick={() => closeCall(false)}>Dismiss</Button>
+            </div>
+          </div>
+        </div>
+      )}
       <Button kind="ghost" onClick={() => setOpen((o) => !o)} aria-label="Notifications">
         <Icon name="bell" />{unread > 0 && <Badge kind="danger">{unread}</Badge>}
       </Button>
