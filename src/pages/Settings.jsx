@@ -36,8 +36,8 @@ const TABS = [
 const KIND = { script: 'Call script', whatsapp: 'WhatsApp', sms: 'SMS', email: 'Email' };
 const T_STATUS = { approved: 'ok', pending: 'warn', draft: 'info', retired: '' };
 const ESC_TYPE = { clinical: 'Clinical', emergency: 'Emergency', delay: 'Field delay', complaint: 'Complaint', privacy: 'Privacy / data' };
-const dash = (v) => (v == null || v === '' ? 'â€“' : v);
-const mins = (m) => (m == null ? 'â€“' : m === 0 ? 'immediate' : m >= 1440 ? `${+(m / 1440).toFixed(1)} d` : m >= 120 ? `${+(m / 60).toFixed(1)} h` : `${m} min`);
+const dash = (v) => (v == null || v === '' ? '–' : v);
+const mins = (m) => (m == null ? '–' : m === 0 ? 'immediate' : m >= 1440 ? `${+(m / 1440).toFixed(1)} d` : m >= 120 ? `${+(m / 60).toFixed(1)} h` : `${m} min`);
 const list = (s) => String(s || '').split(',').map((x) => x.trim()).filter(Boolean);
 
 export default function Settings() {
@@ -84,7 +84,7 @@ function ProfileTab() {
           <dt>Email</dt><dd className="truncate">{dash(profile.email)}</dd>
           <dt>Phone</dt><dd className="mono">{dash(profile.phone)}</dd>
           <dt>Agent code</dt><dd className="mono">{dash(profile.agent_code)}</dd>
-          <dt>Skills</dt><dd>{profile.skills?.length ? profile.skills.join(', ') : 'â€“'}</dd>
+          <dt>Skills</dt><dd>{profile.skills?.length ? profile.skills.join(', ') : '–'}</dd>
           {!admin && <><dt>MyOperator user</dt><dd className="mono">{dash(profile.myoperator_user_id)}</dd>
             <dt>Extension</dt><dd className="mono">{dash(profile.myoperator_extension)}</dd></>}
         </dl>
@@ -166,7 +166,7 @@ function MfaPanel() {
   );
 }
 
-// "+918049368621 = Hinduja helpline" lines â†’ { did_numbers: [...], did_labels: {number: label} }
+// "+918049368621 = Hinduja helpline" lines → { did_numbers: [...], did_labels: {number: label} }
 function parseLines(text) {
   const did_numbers = [], did_labels = {};
   for (const line of String(text || '').split(/[\n,]+/)) {
@@ -212,7 +212,7 @@ function WorkspaceTab() {
   if (!workspace) return <Skeleton lines={6} />;
   return (
     <div className="grid g-main-side">
-      <Panel title="Workspace" sub={`${workspace.name} Â· code ${workspace.code} Â· case numbers ${workspace.code}-YYMMDD-NNNNN`}>
+      <Panel title="Workspace" sub={`${workspace.name} · code ${workspace.code} · case numbers ${workspace.code}-YYMMDD-NNNNN`}>
         <div className="form-grid">
           <Field label="Brand name" hint="shown to patients in messages"><Input value={f.brand_name} onChange={set('brand_name')} /></Field>
           <Field label="Timezone"><Input value={workspace.timezone} disabled /></Field>
@@ -224,14 +224,14 @@ function WorkspaceTab() {
           <Field label="Payment collection model">
             <Select value={f.collection_model} onChange={set('collection_model')} options={[['A', 'A: patient pays into Hinduja gateway'], ['B', 'B: SecondMedic collects and remits']]} />
           </Field>
-          <Field label="MyOperator lines" hint="one per line: number = label Â· routes inbound calls here and tags each call with its line" className="span2">
+          <Field label="MyOperator lines" hint="one per line: number = label · routes inbound calls here and tags each call with its line" className="span2">
             <Textarea className="mono" rows={3} value={f.did_lines} onChange={set('did_lines')} placeholder={'+918049368621 = Hinduja helpline'} />
           </Field>
-          <Field label="Auto sign-out after idle (minutes)" hint="0 turns it off Â· wall-screen dashboards may need a longer value">
+          <Field label="Auto sign-out after idle (minutes)" hint="0 turns it off · wall-screen dashboards may need a longer value">
             <Input type="number" min="0" max="480" className="mono" value={f.idle_logout_minutes} onChange={set('idle_logout_minutes')} />
           </Field>
           <div className="span2"><Check label="Allow cash collection by field staff" checked={f.allow_cash} onChange={set('allow_cash')} /></div>
-          <Field label="Feedback link expiry (hours)" hint="1â€“720 hours Â· applies to new requests and replacement links"><Input type="number" min="1" max="720" step="1" value={f.feedback_expiry_hours} onChange={set('feedback_expiry_hours')} /></Field>
+          <Field label="Feedback link expiry (hours)" hint="1–720 hours · applies to new requests and replacement links"><Input type="number" min="1" max="720" step="1" value={f.feedback_expiry_hours} onChange={set('feedback_expiry_hours')} /></Field>
           <Field label="Feedback reply email" hint="Mailbox routed to CareDesk through Cloudflare Email Routing. Incoming replies cannot update CareDesk until that routing is connected."><Input type="email" value={f.feedback_reply_to} onChange={set('feedback_reply_to')} /></Field>
           <div className="span2"><Check label="Automatically email call feedback links when the sender and customer email are configured" checked={f.feedback_auto_email} onChange={set('feedback_auto_email')} /></div>
           <Field label="Post-service patient follow-up delay (days)" hint="1–30 days · triggers coordinator callback & recovery check-in message after service completion">
@@ -282,7 +282,7 @@ function TemplatesTab() {
                 <td className="small">{KIND[x.kind]}</td>
                 <td className="num">v{x.version}</td>
                 <td><Badge kind={T_STATUS[x.status]}>{x.status}</Badge></td>
-                <td className="mono small">{x.kind === 'whatsapp' ? dash(x.provider_template_name) : 'â€“'}</td>
+                <td className="mono small">{x.kind === 'whatsapp' ? dash(x.provider_template_name) : '–'}</td>
               </tr>
             ))}</tbody>
           </table></div>
@@ -328,7 +328,7 @@ function TemplateDrawer({ t, editor, nextVersion, onClose, onOpen, reload }) {
   const insertVar = (v) => setF((x) => ({ ...x, body: x.body + v }));
 
   return (
-    <Drawer title={<span>{t.code} Â· v{mode === 'new' ? nextVersion : t.version} <Badge kind={T_STATUS[mode === 'new' ? 'draft' : t.status]}>{mode === 'new' ? 'new draft' : t.status}</Badge></span>} onClose={onClose}
+    <Drawer title={<span>{t.code} · v{mode === 'new' ? nextVersion : t.version} <Badge kind={T_STATUS[mode === 'new' ? 'draft' : t.status]}>{mode === 'new' ? 'new draft' : t.status}</Badge></span>} onClose={onClose}
       footer={editor && (mode === 'view' ? <>
         {t.status === 'draft' && <Button icon="edit" onClick={() => begin('edit')}>Edit draft</Button>}
         {t.status === 'draft' && <Button kind="primary" icon="stamp" onClick={submit} disabled={busy}>Submit for approval</Button>}
@@ -339,7 +339,7 @@ function TemplateDrawer({ t, editor, nextVersion, onClose, onOpen, reload }) {
       </>)}>
       {mode === 'view' ? (
         <div className="col gap-12">
-          <div><div className="strong">{t.title}</div><div className="small muted">{KIND[t.kind]} Â· created {dateTime(t.created_at)}{t.approved_at ? ` Â· approved ${dateTime(t.approved_at)}` : ''}</div></div>
+          <div><div className="strong">{t.title}</div><div className="small muted">{KIND[t.kind]} · created {dateTime(t.created_at)}{t.approved_at ? ` · approved ${dateTime(t.approved_at)}` : ''}</div></div>
           {t.kind === 'whatsapp' && <div className="small">WABA template name: <span className="mono">{dash(t.provider_template_name)}</span></div>}
           <div className="tl-body"><div className="b st-body">{t.body}</div></div>
           {t.status === 'pending' && <div className="small muted">Waiting for Hinduja management in Approvals. It cannot be edited while pending.</div>}
@@ -377,7 +377,7 @@ function SlaTab() {
     pol.reload();
   }, 'SLA policy saved');
   return (
-    <Panel tight title="SLA policies" sub="Draft matrix from the proposal Â· targets are for joint finalisation with Hinduja">
+    <Panel tight title="SLA policies" sub="Draft matrix from the proposal · targets are for joint finalisation with Hinduja">
       <ErrorNote error={pol.error} />
       {pol.loading ? <TableSkeleton rows={10} cols={6} /> : pol.data?.length ? (
         <div className="table-wrap"><table className="t">
@@ -391,7 +391,7 @@ function SlaTab() {
                 <td className="small muted">{dash(p.measured_by)}</td>
                 <td>{editor ? <div className="row" style={{ gap: 6 }}><Input type="number" min="0" className="input sm mono" style={{ width: 84 }} value={val(p, 'target_minutes')} onChange={(e) => set(p, 'target_minutes', e.target.value)} /><span className="tiny muted nowrap">{mins(tm)}</span></div> : <span className="mono">{mins(p.target_minutes)}</span>}</td>
                 <td>{editor ? <Select className="sm" style={{ width: 170 }} value={val(p, 'escalate_to')} onChange={(e) => set(p, 'escalate_to', e.target.value)} options={['coordinator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'].map((r) => [r, ROLE_LABEL[r]])} /> : ROLE_LABEL[p.escalate_to]}</td>
-                <td>{editor ? <Check label="" checked={!!val(p, 'penalty')} onChange={(e) => set(p, 'penalty', e.target.checked)} aria-label="Penalty applies" /> : p.penalty ? <Badge kind="warn">Penalty</Badge> : 'â€“'}</td>
+                <td>{editor ? <Check label="" checked={!!val(p, 'penalty')} onChange={(e) => set(p, 'penalty', e.target.checked)} aria-label="Penalty applies" /> : p.penalty ? <Badge kind="warn">Penalty</Badge> : '–'}</td>
                 {editor && <td className="right nowrap">{dirty && <><Button size="xs" kind="ghost" onClick={() => setDraft((x) => { const n = { ...x }; delete n[p.id]; return n; })}>Reset</Button> <Button size="xs" kind="primary" onClick={() => save(p)} disabled={busy || !(tm >= 0)}>Save</Button></>}</td>}
               </tr>
             );
@@ -447,7 +447,7 @@ function EscEdit({ r, onClose, onSaved }) {
     onSaved();
   }, 'Escalation contact saved');
   return (
-    <Modal title={`${ESC_TYPE[r.type]} Â· level ${r.level}`} onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" onClick={save} disabled={busy}>Save</Button></>}>
+    <Modal title={`${ESC_TYPE[r.type]} · level ${r.level}`} onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" onClick={save} disabled={busy}>Save</Button></>}>
       <div className="small muted mb-12">{r.owner_label}</div>
       <div className="form-grid">
         <Field label="Contact name" className="span2"><Input value={f.contact_name} onChange={set('contact_name')} /></Field>
@@ -474,7 +474,7 @@ function ZonesTab() {
               <tr key={x.id}>
                 <td className="strong">{x.name}</td>
                 <td className="num">{x.pincodes.length}</td>
-                <td className="mono small" style={{ maxWidth: 360, whiteSpace: 'normal' }}>{x.pincodes.join(', ') || 'â€“'}</td>
+                <td className="mono small" style={{ maxWidth: 360, whiteSpace: 'normal' }}>{x.pincodes.join(', ') || '–'}</td>
                 <td>{x.active ? <Badge kind="ok">Active</Badge> : <Badge>Inactive</Badge>}</td>
                 <td className="right"><Button size="xs" onClick={() => setEdit(x)}>Edit</Button></td>
               </tr>
@@ -505,10 +505,10 @@ function ZoneEdit({ z, onClose, onSaved }) {
     onSaved();
   }, 'Zone saved');
   return (
-    <Modal title={z.id ? `Edit zone Â· ${z.name}` : 'Add zone'} onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" onClick={save} disabled={busy || !name.trim() || bad.length > 0}>Save zone</Button></>}>
+    <Modal title={z.id ? `Edit zone · ${z.name}` : 'Add zone'} onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" onClick={save} disabled={busy || !name.trim() || bad.length > 0}>Save zone</Button></>}>
       <div className="col gap-12">
         <Field label="Zone name"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Borivali" /></Field>
-        <Field label="Pincodes" hint={bad.length ? `invalid: ${bad.join(', ')}` : `${parsed.length} Â· comma separated`}><Textarea className="mono" value={pins} onChange={(e) => setPins(e.target.value)} placeholder="400091, 400092, 400103" /></Field>
+        <Field label="Pincodes" hint={bad.length ? `invalid: ${bad.join(', ')}` : `${parsed.length} · comma separated`}><Textarea className="mono" value={pins} onChange={(e) => setPins(e.target.value)} placeholder="400091, 400092, 400103" /></Field>
         <Check label="Active" checked={active} onChange={(e) => setActive(e.target.checked)} />
         <div className="tiny faint">Existing patients keep their zone until their pincode is edited.</div>
       </div>
@@ -541,10 +541,10 @@ function UsersTab() {
               <tr key={x.id} className={x.active ? '' : 'muted'}>
                 <td><div><strong>{x.full_name}</strong></div>{x.agent_code && <span className="mono tiny muted">Code: {x.agent_code}</span>}</td>
                 <td className="small nowrap">{ROLE_LABEL[x.role]}{x.provider_id && <div className="tiny muted">{provName(x.provider_id)}</div>}</td>
-                <td><div className="mono small">{x.phone || 'â€“'}</div><div className="tiny muted">{x.email || 'â€“'}</div></td>
-                <td className="small"><div>{x.area || 'â€“'}</div>{x.pincodes?.length ? <div className="mono tiny muted">{x.pincodes.join(', ')}</div> : null}</td>
+                <td><div className="mono small">{x.phone || '–'}</div><div className="tiny muted">{x.email || '–'}</div></td>
+                <td className="small"><div>{x.area || '–'}</div>{x.pincodes?.length ? <div className="mono tiny muted">{x.pincodes.join(', ')}</div> : null}</td>
                 <td className="small mono">{dash(x.shift_timings)}</td>
-                <td className="small">{x.skills?.length ? x.skills.join(', ') : 'â€“'}</td>
+                <td className="small">{x.skills?.length ? x.skills.join(', ') : '–'}</td>
                 <td>{x.on_duty ? <Badge kind="ok" dot>On</Badge> : <span className="small muted">Off</span>}</td>
                 <td>{x.active ? <Badge kind="ok">Active</Badge> : <Badge>Disabled</Badge>}</td>
                 {admin && <td className="right"><Button size="xs" onClick={() => setEdit(x)}>Edit</Button></td>}
@@ -621,7 +621,7 @@ function DepartmentsTab() {
         </Panel>
 
         <Panel tight title={<div><h3>{title}</h3><div className="tiny muted">{about}</div></div>}
-          actions={<span className="small muted">{c.active} active{c.off ? ` Â· ${c.off} disabled` : ''}</span>}>
+          actions={<span className="small muted">{c.active} active{c.off ? ` · ${c.off} disabled` : ''}</span>}>
           <div className="panel-body row wrap gap-8" style={{ alignItems: 'flex-end', borderBottom: '1px solid var(--line-2)' }}>
             <Input placeholder="Search name, email, phone, code" value={find} onChange={(e) => setFind(e.target.value)} style={{ width: 260, maxWidth: '100%' }} aria-label="Search staff" />
             {dept === 'provider' && <Select value={partner} onChange={(e) => setPartner(e.target.value)} placeholder="All partners" style={{ width: 200 }}
@@ -640,10 +640,10 @@ function DepartmentsTab() {
               </tr></thead>
               <tbody>{rows.map((x) => (
                 <tr key={x.id} className={x.active ? '' : 'muted'}>
-                  <td><div>{x.full_name}</div><div className="tiny muted">{[x.email, x.phone].filter(Boolean).join(' Â· ') || 'â€“'}</div></td>
-                  <td><div className="mono small">{x.phone || 'â€“'}</div><div className="tiny muted">{x.email || 'â€“'}</div></td>
-                  {CALLING.includes(dept) && <td className="small">{x.myoperator_user_id ? <span className="mono">{x.myoperator_user_id}{x.myoperator_extension ? ` Â· ext ${x.myoperator_extension}` : ''}</span> : <Badge kind="warn">Not linked</Badge>}</td>}
-                  {dept === 'field_staff' && <><td className="small">{dash(zoneName(x.zone_id))}</td><td className="small">{x.skills?.length ? x.skills.join(', ') : 'â€“'}</td></>}
+                  <td><div>{x.full_name}</div><div className="tiny muted">{[x.email, x.phone].filter(Boolean).join(' · ') || '–'}</div></td>
+                  <td><div className="mono small">{x.phone || '–'}</div><div className="tiny muted">{x.email || '–'}</div></td>
+                  {CALLING.includes(dept) && <td className="small">{x.myoperator_user_id ? <span className="mono">{x.myoperator_user_id}{x.myoperator_extension ? ` · ext ${x.myoperator_extension}` : ''}</span> : <Badge kind="warn">Not linked</Badge>}</td>}
+                  {dept === 'field_staff' && <><td className="small">{dash(zoneName(x.zone_id))}</td><td className="small">{x.skills?.length ? x.skills.join(', ') : '–'}</td></>}
                   {dept === 'provider' && <td className="small">{x.provider_id ? dash(provName(x.provider_id)) : <Badge kind="danger">No partner set</Badge>}</td>}
                   <td>{now(x)}</td>
                   <td className="small nowrap">{x.last_seen_at ? ago(x.last_seen_at) : <span className="muted">never</span>}</td>
@@ -675,7 +675,7 @@ function TelephonyForm({ u, onClose, onSaved }) {
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
   const save = () => run(async () => { await setTelephony({ profile_id: u.id, ...f }); onSaved(); }, 'Telephony saved');
   return (
-    <Modal title={`Telephony Â· ${u.full_name}`} onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={busy} onClick={save}>Save</Button></>}>
+    <Modal title={`Telephony · ${u.full_name}`} onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={busy} onClick={save}>Save</Button></>}>
       <div className="form-grid">
         <Field label="MyOperator user id" hint="MyOperator > Manage > Users > Edit" className="span2"><Input className="mono" value={f.myoperator_user_id} onChange={set('myoperator_user_id')} /></Field>
         <Field label="MyOperator extension" hint="e.g. 11"><Input className="mono" value={f.myoperator_extension} onChange={set('myoperator_extension')} /></Field>
@@ -707,7 +707,7 @@ function UserForm({ u, onClose, onSaved, providers = [] }) {
     onSaved();
   }, isNew ? 'User created' : 'User updated');
   return (
-    <Modal title={isNew ? 'Add user' : `Edit user Â· ${u.full_name}`} onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" onClick={save} disabled={!ok || busy}>{isNew ? 'Create user' : 'Save'}</Button></>}>
+    <Modal title={isNew ? 'Add user' : `Edit user · ${u.full_name}`} onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" onClick={save} disabled={!ok || busy}>{isNew ? 'Create user' : 'Save'}</Button></>}>
       <div className="form-grid">
         <Field label="Full name" className="span2"><Input value={f.full_name} onChange={set('full_name')} /></Field>
         {isNew && <Field label="Email" hint="sign-in id"><Input type="email" value={f.email} onChange={set('email')} /></Field>}
@@ -737,15 +737,15 @@ const EVENTS = [
 // Where each MyOperator value is found in the panel (in.app.myoperator.com, admin login).
 const MO_WHERE = {
   webhook_key: 'Made here with Generate key, then pasted into MyOperator',
-  company_id: 'APIs & Webhooks â€º Developer API â€º Calling API â€º Manage',
-  secret_token: 'APIs & Webhooks â€º Developer API â€º Calling API â€º Manage',
-  obd_api_key: 'APIs & Webhooks â€º Developer API â€º Calling API â€º Manage (x-api-key)',
+  company_id: 'APIs & Webhooks › Developer API › Calling API › Manage',
+  secret_token: 'APIs & Webhooks › Developer API › Calling API › Manage',
+  obd_api_key: 'APIs & Webhooks › Developer API › Calling API › Manage (x-api-key)',
   public_ivr_id: 'Calling API page, or Campaigns / IVR',
-  api_token: 'Manage â€º API Integration, or Developer API',
+  api_token: 'Manage › API Integration, or Developer API',
   caller_id: 'The helpline number, e.g. +918049368621',
   region: 'Only if MyOperator support gives one',
-  waba_api_key: 'APIs & Webhooks â€º Developer API â€º WhatsApp API â€º Manage',
-  waba_phone_id: 'APIs & Webhooks â€º Developer API â€º WhatsApp API â€º Manage',
+  waba_api_key: 'APIs & Webhooks › Developer API › WhatsApp API › Manage',
+  waba_phone_id: 'APIs & Webhooks › Developer API › WhatsApp API › Manage',
 };
 const okBadge = (r) => (!r ? null : r.ok ? <Badge kind="ok" dot>OK</Badge> : <Badge kind="warn" dot>Check</Badge>);
 
@@ -769,7 +769,7 @@ function WhatsAppSetup() {
   return (
     <Panel title="Two-way WhatsApp Business (WABA) chats" sub="Receive inbound patient enquiries, send approved templates (T-01 to T-08) and reply inside the 24-hour customer care window.">
       <ol className="st-steps small">
-        <li>In MyOperator, open <strong>APIs &amp; Webhooks â€º Developer API â€º WhatsApp API â€º Manage</strong> and copy the <strong>WhatsApp API key</strong> and <strong>WhatsApp phone number ID</strong> into the table above.</li>
+        <li>In MyOperator, open <strong>APIs &amp; Webhooks › Developer API › WhatsApp API › Manage</strong> and copy the <strong>WhatsApp API key</strong> and <strong>WhatsApp phone number ID</strong> into the table above.</li>
         <li>Enable <strong>Webhooks v2</strong> for <strong>Message received</strong>, <strong>Message sent</strong>, <strong>Message delivered</strong> and <strong>Message read</strong> pointing to the webhook address below.</li>
         <li>When a patient messages the Hinduja Home Care WhatsApp number, CareDesk matches their mobile, opens a case if none is active, starts the 5-minute acknowledgement SLA timer and shows the thread in <strong>WhatsApp chats</strong>.</li>
         <li>For approved Meta templates, set each template's <strong>Provider template name</strong> under the <strong>Templates &amp; scripts</strong> tab so quotes (T-03) and confirmations (T-04) deliver outside the 24-hour session window.</li>
@@ -809,7 +809,7 @@ function AutodialPanel() {
           </div>
           <div className="small muted">
             {d.calling_configured === false && <div className="warn-text">Calling configuration is incomplete. The auto-dialer leaves callbacks pending without creating calls.</div>}
-            {d.agents_available} of {d.agents_linked} linked agents marked Available in CRM Â· {d.queue_waiting} waiting Â· {d.queue_dialling} dialling Â· {d.queue_awaiting_outcome} need an outcome.
+            {d.agents_available} of {d.agents_linked} linked agents marked Available in CRM · {d.queue_waiting} waiting · {d.queue_dialling} dialling · {d.queue_awaiting_outcome} need an outcome.
             {' '}The first attempt is eligible after the initial delay counted from the original call's end time (falling back to queue-creation time when that timestamp is unavailable), is never dialled before then, and starts on a scheduler run when an eligible agent is free. The retry window and deadline start at first eligibility, so the delay does not consume them. The scheduler checks once per minute; connection within the window is not guaranteed. The linked agent phone rings first, then MyOperator connects the customer (the MyOperator campaign must use Agent first). Customer connection marks Reached and moves the callback to Needs outcome. Record a closing outcome to mark Done. Expired items retain the existing Unreachable status with the actual reason, including no eligible agent. CRM Available does not verify MyOperator live availability; a busy or rejected dial is handled as a failed attempt.
           </div>
           <div><Button size="sm" kind="primary" disabled={busy} onClick={save}>Save</Button></div>
@@ -843,7 +843,7 @@ function MyOperatorConnection() {
   const d = s.data;
   const wh = d?.webhook || {};
   const hookUrl = wh.url_with_key || wh.url || '';
-  const shownUrl = showKey ? hookUrl : (wh.url_with_key ? wh.url + '?key=â€¢â€¢â€¢â€¢â€¢â€¢' : wh.url);
+  const shownUrl = showKey ? hookUrl : (wh.url_with_key ? wh.url + '?key=••••••' : wh.url);
   return (
     <div className="col gap-12">
       <Panel title="MyOperator connection" sub="Values saved here are used at once; nothing to deploy. Saved credentials are never shown again, only their last 4 characters."
@@ -873,7 +873,7 @@ function MyOperatorConnection() {
             ))}</tbody>
           </table></div>
         )}
-        <div className="tiny faint mt-8">If Calling API â€º Manage is locked in MyOperator, ask MyOperator support to enable the Calling API and Webhooks v2 for the account.</div>
+        <div className="tiny faint mt-8">If Calling API › Manage is locked in MyOperator, ask MyOperator support to enable the Calling API and Webhooks v2 for the account.</div>
       </Panel>
       <TelephonySettings result={changed ? null : test?.whatsapp || d?.waba} loading={s.loading} busy={busy} dirty={changed} demo={d?.demo} onTest={runWabaTest} />
       <CallingSetup />
@@ -889,7 +889,7 @@ function MyOperatorConnection() {
               <div className="row mt-4"><code className="st-code grow">{shownUrl}</code>
                 <Button size="xs" kind="ghost" onClick={() => setShowKey((x) => !x)}>{showKey ? 'Hide' : 'Show'}</Button>
                 <Button size="xs" onClick={() => copy(hookUrl)}>Copy</Button></div></li>
-            <li><strong>Live pop-up:</strong> MyOperator â€º APIs & Webhooks â€º Calling Webhooks â€º Add new. Type <strong>InCall</strong>, method POST, content type JSON, URL as above. Turn it on for <strong>incoming and outgoing</strong> calls: this is the only event that makes CareDesk ring and show "Incoming call" while the phone rings. With Webhooks v2, tick <span className="mono">call.ringing</span> as well.</li>
+            <li><strong>Live pop-up:</strong> MyOperator › APIs & Webhooks › Calling Webhooks › Add new. Type <strong>InCall</strong>, method POST, content type JSON, URL as above. Turn it on for <strong>incoming and outgoing</strong> calls: this is the only event that makes CareDesk ring and show "Incoming call" while the phone rings. With Webhooks v2, tick <span className="mono">call.ringing</span> as well.</li>
             <li><strong>Call end and recording:</strong> add a second one the same way with type <strong>AfterCall</strong>.</li>
             <li><strong>Webhooks v2</strong> (once MyOperator support enables it): URL <code className="st-code">{wh.url}</code>, header <code className="st-code">x-webhook-key</code> = the key
               <Button size="xs" kind="ghost" onClick={() => copy(wh.key)}>Copy key</Button>; events:
@@ -898,7 +898,7 @@ function MyOperatorConnection() {
             <li>Call the helpline from a mobile while an agent is signed in. The call shows on the agent's screen and in the event log below.</li>
           </ol>
         )}
-        {d?.last_event && <div className="tiny muted mt-8">Last event: {dateTime(d.last_event.received_at)} Â· <span className="mono">{d.last_event.event_type}</span>{d.last_event.error ? ' Â· error, see log' : ''}</div>}
+        {d?.last_event && <div className="tiny muted mt-8">Last event: {dateTime(d.last_event.received_at)} · <span className="mono">{d.last_event.event_type}</span>{d.last_event.error ? ' · error, see log' : ''}</div>}
       </Panel>
 
       <CallLogSync sync={d?.sync} hasToken={(d?.fields || []).some((f) => f.key === 'api_token' && f.set)} disabled={d?.demo} onDone={s.reload} />
@@ -923,11 +923,11 @@ function CallLogSync({ sync, hasToken, disabled, onDone }) {
   return (
     <Panel title="Call-log sync" sub="Every minute CareDesk reads new calls from MyOperator's call log: calls, missed-call callbacks and recordings reach the right patient and case within about a minute. Works without webhooks; the live ringing pop-up needs webhooks."
       actions={<Button size="sm" onClick={go} disabled={busy || disabled || !hasToken}>{busy ? 'Syncing' : 'Sync now'}</Button>}>
-      {!hasToken ? <div className="small warn-text">Needs the API token above (MyOperator â€º Manage â€º API Integration â€º Public API).</div> : (
+      {!hasToken ? <div className="small warn-text">Needs the API token above (MyOperator › Manage › API Integration › Public API).</div> : (
         <table className="t compact"><tbody>
           <tr><td className="small muted">Status</td><td>{st.last_error ? <Badge kind="danger" dot>Error</Badge> : st.last_ok_at ? <Badge kind="ok" dot>Running every minute</Badge> : <Badge kind="info" dot>Starts within a minute</Badge>}</td></tr>
-          <tr><td className="small muted">Last successful run</td><td className="small">{st.last_ok_at ? dateTime(st.last_ok_at) : 'â€“'}</td></tr>
-          <tr><td className="small muted">Calls brought in</td><td className="small">{st.total_new ?? 0} in total{st.last_ok_at ? ` Â· ${st.last_new ?? 0} in the last run` : ''}</td></tr>
+          <tr><td className="small muted">Last successful run</td><td className="small">{st.last_ok_at ? dateTime(st.last_ok_at) : '–'}</td></tr>
+          <tr><td className="small muted">Calls brought in</td><td className="small">{st.total_new ?? 0} in total{st.last_ok_at ? ` · ${st.last_new ?? 0} in the last run` : ''}</td></tr>
           {st.last_error && <tr><td className="small muted">Last error</td><td className="small danger-text">{st.last_error}</td></tr>}
           {st.last_shape && <tr><td className="small muted nowrap">MyOperator answered</td><td className="tiny mono" style={{ wordBreak: 'break-all' }}>{st.last_shape}</td></tr>}
         </tbody></table>
@@ -956,13 +956,13 @@ function MoUsers({ agents, disabled }) {
             <thead><tr><th>MyOperator user</th><th>Email</th><th>Phone</th><th>Ext.</th><th style={{ minWidth: 220 }}>CareDesk login</th></tr></thead>
             <tbody>{data.users.map((u) => (
               <tr key={u.id}>
-                <td className="small strong">{u.name || 'â€“'}<div className="tiny faint mono">{u.id}</div></td>
-                <td className="small">{u.email || 'â€“'}</td>
-                <td className="small mono nowrap">{u.phone || 'â€“'}</td>
-                <td className="small mono">{u.extension || 'â€“'}</td>
+                <td className="small strong">{u.name || '–'}<div className="tiny faint mono">{u.id}</div></td>
+                <td className="small">{u.email || '–'}</td>
+                <td className="small mono nowrap">{u.phone || '–'}</td>
+                <td className="small mono">{u.extension || '–'}</td>
                 <td><Select value={byProfile(u.id)} onChange={(e) => link(e.target.value || byProfile(u.id), e.target.value ? u.id : null)} disabled={busy}
                   placeholder={u.suggested_name ? `Suggested: ${u.suggested_name}` : 'Not linked'}
-                  options={data.profiles.map((p) => [p.id, `${p.full_name} Â· ${ROLE_LABEL[p.role] || p.role}`])} /></td>
+                  options={data.profiles.map((p) => [p.id, `${p.full_name} · ${ROLE_LABEL[p.role] || p.role}`])} /></td>
               </tr>
             ))}</tbody>
           </table></div>
@@ -983,14 +983,14 @@ function AiSummaries({ onSaved }) {
   const runTest = () => run(async () => setTest(await testAi()));
   const st = d?.stats || {};
   return (
-    <Panel title="AI call summaries" sub="Speech-to-text and call intelligence via Cloudflare Workers AI (lifetime free built-in), Groq (14,400 free/day), or Google Gemini. If Google Gemini free tier exceeds quota, CareDesk falls back to built-in free AI automatically."
+    <Panel title="AI call summaries" sub="Speech-to-text and call intelligence via Cloudflare Workers AI (lifetime free built-in), Groq (about 1,000 free/day), or Google Gemini. If Google Gemini free tier exceeds quota, CareDesk falls back to built-in free AI automatically."
       actions={<Button size="sm" kind="ghost" icon="refresh" onClick={runTest} disabled={busy || !d?.key?.set}>Test key</Button>}>
       <ErrorNote error={s.error} />
       {s.loading ? <Skeleton lines={4} /> : d && (
         <div className="col gap-12">
           {d.demo && <div className="small muted">Demo mode: summaries are simulated in the browser. The key is entered on the live site.</div>}
           <div className="row wrap gap-8">
-            {d.provider === 'cloudflare' ? <Badge kind="ok" dot>Cloudflare Workers AI (Lifetime Free Built-in)</Badge> : d.provider === 'groq' ? <Badge kind="ok" dot>Groq Lifetime Free ({d.key.value}, 14,400/day)</Badge> : d.key.set ? <Badge kind="info" dot>Google Gemini ({d.key.value}, {d.key.source === 'app' ? 'saved here' : 'Worker secret'})</Badge> : <Badge kind="warn" dot>No AI key: summaries are off</Badge>}
+            {d.provider === 'cloudflare' ? <Badge kind="ok" dot>Cloudflare Workers AI (Lifetime Free Built-in)</Badge> : d.provider === 'groq' ? <Badge kind="ok" dot>Groq Lifetime Free ({d.key.value}, about 1,000/day)</Badge> : d.key.set ? <Badge kind="info" dot>Google Gemini ({d.key.value}, {d.key.source === 'app' ? 'saved here' : 'Worker secret'})</Badge> : <Badge kind="warn" dot>No AI key: summaries are off</Badge>}
             {d.key.set && (d.auto ? <Badge kind="ok" dot>Automatic after each call</Badge> : <Badge kind="info" dot>On request only</Badge>)}
             <Badge kind="outline">Live speech: {d.live_model}</Badge>
             <Badge kind="outline">Summary: {d.model}</Badge>
@@ -998,7 +998,7 @@ function AiSummaries({ onSaved }) {
           {test && <div className="row gap-8">{okBadge(test)}<span className="small">{test.message}</span></div>}
           {d.paused && <div className="small danger-text">Automatic summaries paused until {dateTime(d.paused.paused_until)}: {d.paused.reason}</div>}
           <div className="grid g2" style={{ gap: 12 }}>
-            <Field label={d.key.set ? 'Replace AI API key' : 'AI API key'} hint="Groq (gsk_…) from console.groq.com/keys for 14,400/day lifetime free · Or Google AI Studio (AIza…) · Clear key to use Cloudflare Workers AI built-in">
+            <Field label={d.key.set ? 'Replace AI API key' : 'AI API key'} hint="Groq (gsk_…) from console.groq.com/keys, about 1,000/day free · Or Google AI Studio (AIza…) · Clear key to use Cloudflare Workers AI built-in">
               <Input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder="gsk_… (Groq) or AIza… (Gemini)" disabled={d.demo} />
             </Field>
             <Field label="Summary model" hint="for Gemini: gemini-2.5-flash; ignored for Groq and Cloudflare Workers AI">
@@ -1011,7 +1011,7 @@ function AiSummaries({ onSaved }) {
             {d.key.source === 'app' && <Button kind="ghost" disabled={busy} onClick={() => save({ api_key: '', retry_failed: true }, 'Switched to Built-in Free AI')}>Switch to Built-in Free AI</Button>}
           </div>
           <div className="small">
-            Last 14 days of calls with audio or a live transcript: <strong>{st.done ?? 0}</strong> summarised Â· <strong>{st.waiting ?? 0}</strong> waiting Â· <strong className={st.failed ? 'danger-text' : ''}>{st.failed ?? 0}</strong> failed Â· {st.skipped ?? 0} too short.
+            Last 14 days of calls with audio or a live transcript: <strong>{st.done ?? 0}</strong> summarised · <strong>{st.waiting ?? 0}</strong> waiting · <strong className={st.failed ? 'danger-text' : ''}>{st.failed ?? 0}</strong> failed · {st.skipped ?? 0} too short.
             {' '}Waiting calls are done one a minute, newest first; a failed call is retried up to 3 times.
           </div>
           {d.last_error && <div className="small danger-text">Last failure ({ago(d.last_error.ai_started_at)}): {d.last_error.ai_error}</div>}
@@ -1106,7 +1106,7 @@ function TelephonyTab() {
             <tbody>{w.data.map((e) => [
               <tr key={e.event_id} className="click" onClick={() => setOpenId(openId === e.event_id ? null : e.event_id)}>
                 <td className="nowrap small mono">{dateTime(e.received_at)}</td>
-                <td className="mono small">{e.event_type || 'â€“'}</td>
+                <td className="mono small">{e.event_type || '–'}</td>
                 <td className="mono small truncate" style={{ maxWidth: 220 }}>{e.event_id}</td>
                 <td>{e.error ? <Badge kind="danger" title={e.error}>Error</Badge> : e.processed ? <Badge kind="ok">Processed</Badge> : <Badge kind="warn">Queued</Badge>}</td>
                 <td className="right"><Icon name={openId === e.event_id ? 'down' : 'chevron'} size={12} /></td>
@@ -1141,21 +1141,21 @@ function WebhookHealth() {
         <div className="col gap-12">
           <table className="t compact"><tbody>
             <tr><td className="small muted nowrap">Last event received</td><td>
-              {d.last_event ? <span className="row"><Badge kind={tone} dot>{tone === 'ok' ? 'Receiving' : 'Quiet'}</Badge><span className="small mono">{dateTime(d.last_event.at)} IST Â· {d.last_event.type || 'unknown type'}</span></span>
+              {d.last_event ? <span className="row"><Badge kind={tone} dot>{tone === 'ok' ? 'Receiving' : 'Quiet'}</Badge><span className="small mono">{dateTime(d.last_event.at)} IST · {d.last_event.type || 'unknown type'}</span></span>
                 : <Badge kind="danger" dot>No webhook event ever received</Badge>}</td></tr>
-            <tr><td className="small muted nowrap">Webhook events</td><td className="small">{c.webhook_24h ?? 0} in the last 24 h Â· {c.webhook_7d ?? 0} in 7 days</td></tr>
-            <tr><td className="small muted nowrap">Call-log sync</td><td className="small">{c.sync_24h ?? 0} in 24 h Â· {c.sync_7d ?? 0} in 7 days{d.last_sync_event ? ` Â· last ${dateTime(d.last_sync_event.at)}` : ''}
+            <tr><td className="small muted nowrap">Webhook events</td><td className="small">{c.webhook_24h ?? 0} in the last 24 h · {c.webhook_7d ?? 0} in 7 days</td></tr>
+            <tr><td className="small muted nowrap">Call-log sync</td><td className="small">{c.sync_24h ?? 0} in 24 h · {c.sync_7d ?? 0} in 7 days{d.last_sync_event ? ` · last ${dateTime(d.last_sync_event.at)}` : ''}
               {d.sync?.last_error && <div className="danger-text">{d.sync.last_error}</div>}</td></tr>
             <tr><td className="small muted nowrap">Rejected posts</td><td className="small">
               {d.rejections?.last_401_at ? `Wrong or missing key (401): last ${dateTime(d.rejections.last_401_at)}` : 'No 401 rejections'}
-              {' Â· '}{d.rejections?.last_503_at ? `Key not set (503): last ${dateTime(d.rejections.last_503_at)}` : 'no 503 rejections'}</td></tr>
+              {' · '}{d.rejections?.last_503_at ? `Key not set (503): last ${dateTime(d.rejections.last_503_at)}` : 'no 503 rejections'}</td></tr>
             <tr><td className="small muted nowrap">Not applied (7 days)</td><td className="small">{c.unapplied_7d ? <span className="danger-text">{c.unapplied_7d}</span> : 0}</td></tr>
           </tbody></table>
           {d.failed?.length > 0 && (
             <div className="table-wrap"><table className="t compact">
               <thead><tr><th>Received</th><th>Event</th><th>Route</th><th>Error</th></tr></thead>
               <tbody>{d.failed.map((e, i) => (
-                <tr key={i}><td className="small mono nowrap">{dateTime(e.at)}</td><td className="small mono">{e.type || 'â€“'}</td>
+                <tr key={i}><td className="small mono nowrap">{dateTime(e.at)}</td><td className="small mono">{e.type || '–'}</td>
                   <td className="small">{e.source === 'myoperator_sync' ? 'Sync' : 'Webhook'}</td><td className="small danger-text">{e.error}</td></tr>
               ))}</tbody>
             </table></div>
@@ -1257,12 +1257,12 @@ function ImportTab() {
         {file?.error && <ErrorNote error={`Could not read the file: ${file.error}`} />}
       </Panel>
       {file?.rows && (
-        <Panel tight title={`${file.name} Â· ${file.rows.length.toLocaleString('en-IN')} rows`}
+        <Panel tight title={`${file.name} · ${file.rows.length.toLocaleString('en-IN')} rows`}
           actions={<Button kind="primary" disabled={busy || !file.rows.length || missing.length > 0 || (res && res.done === res.total)} onClick={go}>{busy ? 'Importing' : `Import ${file.rows.length.toLocaleString('en-IN')} rows`}</Button>}>
           <div className="panel-body">
             <div className="row wrap" style={{ gap: 6 }}>
               {IMPORT_FIELDS.map(([k, label]) => file.map[k]
-                ? <Badge key={k} kind="ok" title={`from column "${file.map[k]}"`}>{label} â† {file.map[k]}</Badge>
+                ? <Badge key={k} kind="ok" title={`from column "${file.map[k]}"`}>{label} ← {file.map[k]}</Badge>
                 : <Badge key={k} kind={k === 'patient_name' ? 'danger' : ''}>{label}: not found</Badge>)}
             </div>
             {file.unmapped.length > 0 && <div className="tiny muted mt-8">Not imported (no matching field): {file.unmapped.join(', ')}. Rename a column to one of the names above to include it.</div>}
@@ -1271,7 +1271,7 @@ function ImportTab() {
           <div className="table-wrap"><table className="t compact">
             <thead><tr><th>#</th>{IMPORT_FIELDS.filter(([k]) => file.map[k]).map(([k, l]) => <th key={k}>{l}</th>)}</tr></thead>
             <tbody>{file.rows.slice(0, 8).map((r, i) => (
-              <tr key={i}><td className="mono tiny">{i + 2}</td>{IMPORT_FIELDS.filter(([k]) => file.map[k]).map(([k]) => <td key={k} className="small truncate" style={{ maxWidth: 180 }}>{r[k] || <span className="faint">â€“</span>}</td>)}</tr>
+              <tr key={i}><td className="mono tiny">{i + 2}</td>{IMPORT_FIELDS.filter(([k]) => file.map[k]).map(([k]) => <td key={k} className="small truncate" style={{ maxWidth: 180 }}>{r[k] || <span className="faint">–</span>}</td>)}</tr>
             ))}</tbody>
           </table></div>
           {file.rows.length > 8 && <div className="tiny faint panel-body">First 8 of {file.rows.length} rows shown.</div>}
@@ -1286,7 +1286,7 @@ function ImportTab() {
           </div>
           {res.errors.length > 0 && (
             <table className="t compact mt-12"><thead><tr><th>File row</th><th>Old ID</th><th>Problem</th></tr></thead>
-              <tbody>{res.errors.slice(0, 200).map((e) => <tr key={e.row}><td className="mono">{e.row}</td><td className="mono small">{e.ref || 'â€“'}</td><td className="small">{e.message}</td></tr>)}</tbody></table>
+              <tbody>{res.errors.slice(0, 200).map((e) => <tr key={e.row}><td className="mono">{e.row}</td><td className="mono small">{e.ref || '–'}</td><td className="small">{e.message}</td></tr>)}</tbody></table>
           )}
         </Panel>
       )}
@@ -1326,7 +1326,7 @@ function DataTab() {
     const stamp = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 16).replace(/[-:T]/g, '');
     XLSX.writeFile(wb, `${workspace?.code || 'HHC'}-CareDesk-full-export-${stamp}.xlsx`);
     await rpc('log_access', { p_action: 'export', p_entity: 'workspace', p_entity_id: workspace?.code || null, p_meta: { scope: 'full', format: 'xlsx', counts } });
-  }, 'Full export downloaded Â· logged in the audit trail');
+  }, 'Full export downloaded · logged in the audit trail');
   return (
     <div className="grid g2">
       <Panel title="Export everything" sub="One Excel workbook, one sheet per table, up to 10,000 rows each">
@@ -1335,11 +1335,11 @@ function DataTab() {
         {prog && <table className="t compact mt-12"><tbody>{EXPORTS.map(([name]) => {
           const v = prog[name];
           return <tr key={name}><td>{name}</td><td className="right">{v === undefined ? <span className="faint small">waiting</span> : v === 'loading' ? <span className="sk" style={{ display: 'inline-block', width: 40, height: 10 }} />
-            : typeof v === 'number' ? <span className="mono">{v.toLocaleString('en-IN')} rows{v >= 10000 ? ' Â· capped' : ''}</span> : <span className="danger-text small">{v}</span>}</td></tr>;
+            : typeof v === 'number' ? <span className="mono">{v.toLocaleString('en-IN')} rows{v >= 10000 ? ' · capped' : ''}</span> : <span className="danger-text small">{v}</span>}</td></tr>;
         })}</tbody></table>}
         <div className="tiny faint mt-12">Call recordings are exported separately as audio files from MyOperator; lab reports as PDF from the lab system. This export is written to the access log.</div>
       </Panel>
-      <Panel title="Exit plan" sub="Slide 21 Â· what happens if the engagement ends">
+      <Panel title="Exit plan" sub="Slide 21 · what happens if the engagement ends">
         <ol className="st-steps small">
           <li><strong>Notice and plan.</strong> Written notice per the contract, then a joint exit plan with owners and dates.</li>
           <li><strong>Inventory.</strong> List of every data set, recording store, template, number and mailbox held for HHCS.</li>

@@ -93,7 +93,7 @@ test('gemini-2.5-flash automatically falls back to high-quota gemini-2.5-flash-l
 });
 
 
-test('Groq API key routing (gsk_...) uses Groq chat completions with llama-3.1-8b-instant', async () => {
+test('Groq API key routing (gsk_...) uses Groq chat completions with openai/gpt-oss-20b', async () => {
   const groqEnv = { GEMINI_API_KEY: 'gsk_test_groq_key_12345', GEMINI_MODEL: 'gemini-1.5-flash' } as Env;
   const send = vi.fn().mockResolvedValue(Response.json({
     choices: [{ message: { content: '{"summary":"Groq success","qa":{"greeting":5}}' } }],
@@ -104,7 +104,8 @@ test('Groq API key routing (gsk_...) uses Groq chat completions with llama-3.1-8
   expect(send).toHaveBeenCalledTimes(1);
   expect(send.mock.calls[0][0]).toBe('https://api.groq.com/openai/v1/chat/completions');
   const body = JSON.parse(send.mock.calls[0][1].body);
-  expect(body.model).toBe('llama-3.1-8b-instant');
+  expect(body.model).toBe('openai/gpt-oss-20b');
+  expect(body.reasoning_effort).toBe('low');
   expect(send.mock.calls[0][1].headers.Authorization).toBe('Bearer gsk_test_groq_key_12345');
 });
 
@@ -146,17 +147,36 @@ test('cfAiTranscribe and cfAiChat invoke Cloudflare Workers AI models properly',
   expect(mockAi.run.mock.calls[1][0]).toBe('@cf/meta/llama-3.1-8b-instruct');
 });
 
-test('Groq chat automatically falls back if 404 model_not_found occurs', async () => {
+test('Groq chat falls back past retired models (404 and 400 decommissioned)', async () => {
   const groqEnv = { GEMINI_API_KEY: 'gsk_test_groq_key_99999' } as Env;
   const send = vi.fn()
-    .mockResolvedValueOnce(Response.json({ error: { message: "The model 'llama-3.1-8b-instant' does not exist", code: 'model_not_found' } }, { status: 404 }))
+    .mockResolvedValueOnce(Response.json({ error: { message: "The model 'openai/gpt-oss-20b' does not exist", code: 'model_not_found' } }, { status: 404 }))
     .mockResolvedValueOnce(Response.json({ choices: [{ message: { content: '{"summary":"Groq fallback success"}' } }] }));
   vi.stubGlobal('fetch', send);
   const result = await gemini(groqEnv, [{ text: 'Test prompt' }]);
   expect(result).toEqual({ summary: 'Groq fallback success' });
   expect(send).toHaveBeenCalledTimes(2);
-  const body1 = JSON.parse(send.mock.calls[0][1].body);
-  const body2 = JSON.parse(send.mock.calls[1][1].body);
-  expect(body1.model).toBe('llama-3.1-8b-instant');
-  expect(body2.model).toBe('llama-3.3-70b-versatile');
+  expect(JSON.parse(send.mock.calls[0][1].body).model).toBe('openai/gpt-oss-20b');
+  expect(JSON.parse(send.mock.calls[1][1].body).model).toBe('openai/gpt-oss-120b');
+});
+
+test('Groq chat asks the key for live models when every listed model is retired', async () => {
+  const gone = (m: string) => Response.json({ error: { message: `The model \`${m}\` has been decommissioned and is no longer supported.`, code: 'model_decommissioned' } }, { status: 400 });
+  const send = vi.fn()
+    .mockResolvedValueOnce(gone('openai/gpt-oss-20b'))
+    .mockResolvedValueOnce(gone('openai/gpt-oss-120b'))
+    .mockResolvedValueOnce(Response.json({ data: [{ id: 'whisper-large-v3' }, { id: 'new-chat-model' }] }))
+    .mockResolvedValueOnce(Response.json({ choices: [{ message: { content: '{"ok":true}' } }] }));
+  vi.stubGlobal('fetch', send);
+  const result = await gemini({ GEMINI_API_KEY: 'gsk_test' } as Env, [{ text: 'Test prompt' }]);
+  expect(result).toEqual({ ok: true });
+  expect(send.mock.calls[2][0]).toBe('https://api.groq.com/openai/v1/models');
+  expect(JSON.parse(send.mock.calls[3][1].body).model).toBe('new-chat-model');
+});
+
+test('Groq chat stops on errors that are not about the model', async () => {
+  const send = vi.fn().mockResolvedValueOnce(Response.json({ error: { message: 'Invalid API Key' } }, { status: 401 }));
+  vi.stubGlobal('fetch', send);
+  await expect(gemini({ GEMINI_API_KEY: 'gsk_bad' } as Env, [{ text: 'x' }])).rejects.toThrow(/HTTP 401/);
+  expect(send).toHaveBeenCalledTimes(1);
 });

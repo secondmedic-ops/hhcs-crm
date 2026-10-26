@@ -122,7 +122,7 @@ function ScreenPop({ call }) {
         {!call.restricted && <div className="mono" style={{ fontSize: 18 }}>{call.customer_number}</div>}
         {call.restricted ? <div className="mt-4 muted">An incoming call is on the helpline. Caller details are available to care staff.</div> : call.patient_name
           ? <div className="mt-4"><strong>{call.patient_name}</strong> <Badge kind="ok">Known patient</Badge></div>
-          : <div className="mt-4 muted">New caller Â· no patient on file</div>}
+          : <div className="mt-4 muted">New caller · no patient on file</div>}
         {history?.length > 0 && (
           <div className="mt-12">
             <div className="upper mb-8">Recent cases</div>
@@ -175,8 +175,8 @@ function WrapUpGate() {
         <div className="modal-head"><h2>Call outcome</h2>{pending.pending > 1 && <Badge kind="warn">{pending.pending} calls to wrap up</Badge>}</div>
         <div className="modal-body col gap-12">
           <div className="small">
-            {pending.direction === 'inbound' ? 'Inbound' : 'Outbound'} call ended {dateTime(pending.ended_at)} Â· talk {dur(pending.talk_seconds)}
-            {pending.patient_name && <> Â· <strong>{pending.patient_name}</strong></>}{pending.case_no && <> Â· <span className="mono">{pending.case_no}</span></>}
+            {pending.direction === 'inbound' ? 'Inbound' : 'Outbound'} call ended {dateTime(pending.ended_at)} · talk {dur(pending.talk_seconds)}
+            {pending.patient_name && <> · <strong>{pending.patient_name}</strong></>}{pending.case_no && <> · <span className="mono">{pending.case_no}</span></>}
           </div>
           <div className="small muted">Pick the outcome before your next call.{pending.callback_id ? ' Close the callback itself on the Callbacks page.' : ''}</div>
           <div className="row wrap gap-8" role="radiogroup" aria-label="Outcome">
@@ -209,8 +209,8 @@ export function LiveCallBar({ call }) {
     <div className="callbar">
       <span className="live-dot" />
       <div className="col" style={{ gap: 0 }}>
-        <span className="small" style={{ color: 'var(--side-muted)' }}>{call.direction === 'inbound' ? 'Inbound' : 'Outbound'}{call.line_label ? ` Â· ${call.line_label} line` : ''} Â· {call.status === 'ringing' ? 'Ringing' : 'On call'} Â· recording</span>
-        <span className="num">{call.customer_number}{call.patient_name ? ` Â· ${call.patient_name}` : ''}</span>
+        <span className="small" style={{ color: 'var(--side-muted)' }}>{call.direction === 'inbound' ? 'Inbound' : 'Outbound'}{call.line_label ? ` · ${call.line_label} line` : ''} · {call.status === 'ringing' ? 'Ringing' : 'On call'} · recording</span>
+        <span className="num">{call.customer_number}{call.patient_name ? ` · ${call.patient_name}` : ''}</span>
       </div>
       <span className="mono" style={{ marginLeft: 'auto', fontSize: 16, color: '#fff' }}>{dur(Math.max(0, Math.round((now - new Date(since)) / 1000)))}</span>
       {(isDemo || isLocal) && <Button kind="hang" size="sm" icon="hang" onClick={end} disabled={ending}>End call</Button>}

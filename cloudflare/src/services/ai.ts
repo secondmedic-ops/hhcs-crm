@@ -168,15 +168,37 @@ export async function groqTranscribe(key: string, buf: ArrayBuffer, mime: string
   throw lastErr;
 }
 
+/** Groq retires models often (llama-3.1-8b-instant and llama-3.3-70b-versatile shut down 16 Aug 2026). */
+export const GROQ_CHAT_MODELS = ['openai/gpt-oss-20b', 'openai/gpt-oss-120b'];
+const groqModelGone = (status: number, t: string) =>
+  status === 404 || /model_not_found|decommissioned|deprecated|no longer supported|does not exist/i.test(t);
+
+/** Chat models this key can use now, for when every listed model has been retired. */
+async function groqLiveModels(key: string): Promise<string[]> {
+  try {
+    const res = await fetch('https://api.groq.com/openai/v1/models', { headers: { Authorization: `Bearer ${key}` } });
+    if (!res.ok) return [];
+    const j = (await res.json()) as J;
+    return (j.data || [])
+      .filter((m: J) => m.active !== false && !/whisper|guard|safeguard|tts|orpheus|compound|prompt-guard/i.test(m.id))
+      .map((m: J) => String(m.id));
+  } catch {
+    return [];
+  }
+}
+
 export async function groqChat(key: string, system: string | undefined, userPrompt: string, json = true, requestedModel?: string): Promise<any> {
   const candidates: string[] = [];
   if (requestedModel && !requestedModel.startsWith('gemini-')) candidates.push(requestedModel);
-  // Default to llama-3.1-8b-instant: 14,400 free requests per day, universally enabled on all Groq Cloud tiers
-  candidates.push('llama-3.1-8b-instant', 'llama-3.3-70b-versatile', 'llama3-8b-8192');
+  candidates.push(...GROQ_CHAT_MODELS);
   const models = [...new Set(candidates)];
+  const tried = new Set<string>();
   let lastErr: any = null;
+  let listed = false;
 
-  for (const model of models) {
+  for (let i = 0; i < models.length; i++) {
+    const model = models[i];
+    tried.add(model);
     const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: {
@@ -190,6 +212,7 @@ export async function groqChat(key: string, system: string | undefined, userProm
           { role: 'user', content: userPrompt + (json ? '\n\nIMPORTANT: Respond with ONLY a valid raw JSON object matching the requested schema. No surrounding markdown formatting.' : '') },
         ],
         ...(json ? { response_format: { type: 'json_object' } } : {}),
+        ...(model.startsWith('openai/gpt-oss') ? { reasoning_effort: 'low' } : {}),
         temperature: 0.2,
       }),
     });
@@ -200,11 +223,12 @@ export async function groqChat(key: string, system: string | undefined, userProm
       return json ? parseAiJson(content) : content;
     }
     const t = await res.text().catch(() => '');
-    lastErr = new Error(`Groq chat failed (HTTP ${res.status}): ${t.slice(0, 160)}`);
-    if (res.status === 404 || /model_not_found/i.test(t)) {
-      continue;
+    lastErr = new Error(`Groq chat failed on ${model} (HTTP ${res.status}): ${t.slice(0, 160)}`);
+    if (!groqModelGone(res.status, t)) throw lastErr;
+    if (i === models.length - 1 && !listed) {
+      listed = true;
+      for (const m of await groqLiveModels(key)) if (!tried.has(m) && models.length < 6) models.push(m);
     }
-    throw lastErr;
   }
   throw lastErr || new Error('All Groq models failed');
 }

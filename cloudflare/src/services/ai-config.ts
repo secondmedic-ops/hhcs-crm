@@ -79,7 +79,7 @@ export async function describeAi(env: Env, sql: Sql) {
   return {
     provider,
     key: { set: keySet, source: text(s.api_key) ? 'app' : key ? 'secret' : (hasWorkersAi ? 'builtin' : null), value: key ? '…' + key.slice(-4) : (hasWorkersAi ? 'Built-in (Zero Config)' : null) },
-    model: isGroq ? 'llama-3.1-8b-instant (Groq Free Tier, 14,400/day)' : isCf ? '@cf/meta/llama-3.1-8b-instruct (Cloudflare Free)' : (e.GEMINI_MODEL || AI_DEFAULT_MODEL),
+    model: isGroq ? 'openai/gpt-oss-20b (Groq Free Tier, about 1,000/day)' : isCf ? '@cf/meta/llama-3.1-8b-instruct (Cloudflare Free)' : (e.GEMINI_MODEL || AI_DEFAULT_MODEL),
     model_source: text(s.model) ? 'app' : (isCf ? 'builtin' : 'default'),
     auto: e.AI_AUTO_PROCESS_CALLS !== 'false',
   };
