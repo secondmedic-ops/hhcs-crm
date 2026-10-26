@@ -6,12 +6,30 @@ import type { Ctx } from '../api/context';
 import { ApiError } from '../domain/errors';
 import { asSystem, asUser, normMobile, readAsUser } from '../db';
 import { clickToCall, recordingUrl, sendWhatsApp } from './myoperator';
+import { fetchMoUsers, type MoUser } from './admin';
+import type { Env } from '../env';
 import { missingCallingSettings, moEnv } from './myoperator-config';
 import { dbMessage } from './data';
 import { isAddress, safeSmtpError, sendMail, smtpReady, SmtpError } from './smtp';
 
 type J = Record<string, any>;
 const wrap = (e: unknown): never => { throw dbMessage(e) ?? e; };
+
+/** An unlinked login dials: link it to the one MyOperator user with the same email or phone that no other login holds
+ *  (the same rule as Settings > Telephony > Link by email / phone). Null when there is no such user or MyOperator is unreachable. */
+async function autoLink(c: Ctx, env: Env, p: J | undefined): Promise<string | null> {
+  if (!p) return null;
+  const users = await fetchMoUsers(env).catch(() => [] as MoUser[]);
+  const email = String(p.email || '').toLowerCase(), phone = normMobile(p.phone);
+  const hits = users.filter((u) => (email && u.email?.toLowerCase() === email) || (phone && u.phone === phone));
+  if (hits.length !== 1) return null;
+  const id = hits[0].id.slice(0, 100);
+  const [row] = await asSystem(c.sql, async (tx) => tx`update profiles set myoperator_user_id = ${id}
+    where id = ${c.user.id}::uuid and workspace_id = ${c.user.workspaceId}::uuid and myoperator_user_id is null
+      and not exists (select 1 from profiles o where o.workspace_id = ${c.user.workspaceId}::uuid and o.myoperator_user_id = ${id})
+    returning myoperator_user_id`).then((r) => r.result);
+  return row?.myoperator_user_id ?? null;
+}
 
 export async function dial(c: Ctx, body: J) {
   const ws = c.user.workspaceId;
@@ -43,9 +61,9 @@ export async function dial(c: Ctx, body: J) {
   if (missing.length) throw new ApiError(503, 'Calling is not configured. Ask your administrator to complete Settings > Telephony: ' + missing.join(', '));
   // Read the link fresh: the login cache lives 60 s per Worker instance, so a just-linked agent would be refused
   // and a just-unlinked one could still dial with the old MyOperator id.
-  const [link] = await c.sql`select myoperator_user_id from profiles where id = ${c.user.id}::uuid and active`;
-  const myoperatorUserId: string | null = link?.myoperator_user_id?.trim() || null;
-  if (!myoperatorUserId) throw new ApiError(409, 'Your CRM login is not linked to a MyOperator agent. Ask your administrator to link it in Settings > Telephony.');
+  const [link] = await c.sql`select myoperator_user_id, email, phone from profiles where id = ${c.user.id}::uuid and active`;
+  const myoperatorUserId: string | null = link?.myoperator_user_id?.trim() || await autoLink(c, env, link);
+  if (!myoperatorUserId) throw new ApiError(409, 'Your CRM login is not linked to a MyOperator agent, and no MyOperator user has your email or phone. Ask your administrator to link it in Settings > Telephony.');
 
   const ref = 'crm-' + crypto.randomUUID();
   const { result, changed } = await asSystem(c.sql, async (tx) => {
