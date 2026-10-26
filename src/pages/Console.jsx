@@ -153,6 +153,7 @@ export default function Console() {
   const [extracting, setExtracting] = useState(false);
   const [quotation, setQuotation] = useState(null);
   const firstRef = useRef(null);
+  const quickRef = useRef(null);
   const formRef = useRef(null);
   const submittingRef = useRef(false);
 
@@ -238,8 +239,12 @@ export default function Console() {
     setServicePick('');
   };
   const quickFound = useMemo(() => searchProducts(quick, services.data || [], (cat) => CATEGORY[cat] || cat), [quick, services.data]);
-  // from the quick search: added straight away; a Nursing product asks for its shift below before the enquiry can be saved
-  const addById = (id) => setF((x) => (x.service_ids.includes(id) ? x : { ...x, service_ids: [...x.service_ids, id] }));
+  // from the quick search: added straight away, then the search clears for the next need; a Nursing product asks for its shift below before the enquiry can be saved
+  const addById = (id) => {
+    setF((x) => (x.service_ids.includes(id) ? x : { ...x, service_ids: [...x.service_ids, id] }));
+    setQuick('');
+    quickRef.current?.focus();
+  };
   const removeSvc = (id) => setF((x) => {
     const ids = x.service_ids.filter((i) => i !== id);
     return { ...x, service_ids: ids, nursing_shift: ids.some((i) => svcById[i]?.category === 'nursing') ? x.nursing_shift : '' };
@@ -533,7 +538,7 @@ export default function Console() {
                     <div className="col gap-12">
                       <div>
                         <Field label="Quick search" hint="what happened or what is needed: accident, stroke, bedsore, oxygen, wheelchair">
-                          <Input type="search" value={quick} onChange={(e) => setQuick(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); if (e.key === 'Escape') setQuick(''); }}
+                          <input ref={quickRef} className="input" type="search" value={quick} onChange={(e) => setQuick(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); if (e.key === 'Escape') setQuick(''); }}
                             placeholder="e.g. accident, fracture, post surgery, breathing" aria-label="Quick search products by condition or name" autoComplete="off" />
                         </Field>
                         {quick.trim() && (quickFound.results.length ? (
