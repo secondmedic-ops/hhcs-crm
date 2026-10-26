@@ -7,34 +7,52 @@ import { roleAllows, useAuth } from '../lib/auth.jsx';
 import { useNow } from '../lib/hooks.js';
 import { dur, date, dateTime, STAGE_LABEL, CALL_OUTCOMES } from '../lib/fmt.js';
 import Icon from './icons.jsx';
-import { Button, Badge, StageBadge, Field, Textarea, ErrorNote, useToast } from './ui.jsx';
+import { Button, Badge, StageBadge, Field, Textarea, ErrorNote, Skeleton, useToast } from './ui.jsx';
 import { alertIncomingCall, prepareCallAlerts, unlockCallAudio } from '../lib/call-alerts.js';
 import LiveTranscription from './LiveTranscription.jsx';
 
-const Ctx = createContext({ active: null, ringing: [] });
+const Ctx = createContext({ active: null, ringing: [], calls: [] });
 export const useCalls = () => useContext(Ctx);
 
 export function CallProvider({ children }) {
   const { profile } = useAuth();
-  const [calls, setCalls] = useState([]);
+  const owner = profile ? `${profile.id}:${profile.role}:${profile.workspace_id}` : null;
+  const [snapshot, setSnapshot] = useState({ owner: null, rows: [] });
   const [dismissed, setDismissed] = useState({});
   const alerted = useRef(new Set()); // calls already rung on this screen
-  // everyone who can place a call (same roles as POST /calls/dial) tracks their own live call;
-  // the incoming-call pop-up stays with the contact-centre roles that answer the helpline
-  const ops = profile && roleAllows(['agent', 'coordinator', 'supervisor', 'medical_desk'], profile.role);
-  const takesInbound = profile && roleAllows(['agent', 'coordinator', 'supervisor'], profile.role);
+  const notifications = useRef(new Map());
+  const sequence = useRef(0);
+  const now = useNow(1000);
+  // Call handlers get their own live calls and the helpline queue. Platform admins get generic alerts only.
+  const ops = profile && roleAllows(['agent', 'telecaller', 'coordinator', 'supervisor', 'medical_desk', 'admin'], profile.role);
+  const takesInbound = profile && roleAllows(['agent', 'telecaller', 'coordinator', 'supervisor', 'admin'], profile.role);
+  const callTools = profile && roleAllows(['agent', 'coordinator', 'supervisor', 'medical_desk'], profile.role);
+  const calls = ops && snapshot.owner === owner ? snapshot.rows : [];
   const load = useCallback(async () => {
     if (!ops) return;
-    const since = new Date(Date.now() - 2 * 3600e3).toISOString();
-    const rows = await q(db.from('v_calls').select('*').in('status', ['ringing', 'answered']).gte('started_at', since).order('started_at', { ascending: false }).limit(10));
+    const seq = ++sequence.current;
+    // The server filters before LIMIT and returns only generic metadata to platform admins.
+    const rows = await rpc('my_live_calls', {});
     // A ringing call nobody is assigned to still rings on the helpline, so an agent sees it too (the Worker assigns it
     // to the agent being rung when MyOperator names one). Answered calls are ours only when they carry our id.
-    setCalls(rows.filter((c) => !c.ended_at && (c.agent_id === profile.id || (takesInbound && !c.agent_id && c.status === 'ringing'))));
-  }, [ops, takesInbound, profile?.id]);
-  useEffect(() => { load().catch(() => {}); if (!ops) return undefined; return subscribe(['calls'], () => load().catch(() => {})); }, [load, ops]);
+    if (seq === sequence.current) setSnapshot({ owner, rows: rows.filter((c) => !c.ended_at && (c.agent_id === profile.id || (takesInbound && !c.agent_id && c.status === 'ringing'))) });
+  }, [ops, takesInbound, owner]);
+  useEffect(() => {
+    load().catch(() => {});
+    const off = ops ? subscribe(['calls'], () => load().catch(() => {})) : () => {};
+    const recover = () => { if (document.visibilityState === 'visible') load().catch(() => {}); };
+    window.addEventListener('focus', recover);
+    window.addEventListener('online', recover);
+    document.addEventListener('visibilitychange', recover);
+    return () => { ++sequence.current; off(); window.removeEventListener('focus', recover); window.removeEventListener('online', recover); document.removeEventListener('visibilitychange', recover); };
+  }, [load, ops]);
+  useEffect(() => {
+    setDismissed({}); alerted.current.clear();
+    return () => { notifications.current.forEach((close) => close()); notifications.current.clear(); };
+  }, [owner]);
   // an outbound call started from CareDesk shows as active for 10 minutes until MyOperator's record arrives
   const active = calls.find((c) => c.agent_id === profile?.id && c.status === 'answered')
-    || calls.find((c) => c.agent_id === profile?.id && c.direction === 'outbound' && Date.now() - new Date(c.started_at).getTime() < 10 * 60e3);
+    || calls.find((c) => c.agent_id === profile?.id && c.direction === 'outbound' && now - new Date(c.started_at).getTime() < 10 * 60e3);
   // Recover a missed live notification: while a call is open (or a helpline call is ringing), and on a slower beat the
   // rest of the time, in case a live-hub message was lost while the tab was in the background or the phone asleep.
   useEffect(() => {
@@ -43,31 +61,33 @@ export function CallProvider({ children }) {
     return () => clearInterval(timer);
   }, [ops, active?.id, load]);
   // a call still 'ringing' after 10 minutes never got its next event: no pop-up for it
-  const ringing = calls.filter((c) => c.status === 'ringing' && c.direction === 'inbound' && !dismissed[c.id] && Date.now() - new Date(c.started_at).getTime() < 10 * 60e3);
+  const ringing = calls.filter((c) => (c.status === 'ringing' || (c.status === 'answered' && c.agent_id === profile?.id)) && c.direction === 'inbound' && !dismissed[c.id] && now - new Date(c.started_at).getTime() < 10 * 60e3);
   const ringingKey = ringing.map((c) => c.id).join(',');
   // the ring tone needs one click or tap in the page first (browser autoplay rule); notification permission once
   useEffect(() => {
     if (!ops) return undefined;
-    prepareCallAlerts();
-    const unlock = () => unlockCallAudio();
+    const unlock = () => { unlockCallAudio(); prepareCallAlerts(); };
     window.addEventListener('pointerdown', unlock, { passive: true });
     window.addEventListener('keydown', unlock);
     return () => { window.removeEventListener('pointerdown', unlock); window.removeEventListener('keydown', unlock); };
   }, [ops]);
   // sound, vibration and a system notification for each new ringing call, so it is heard with the app off-screen
   useEffect(() => {
+    for (const [id, close] of notifications.current) {
+      if (!ringing.some((c) => c.id === id)) { close(); notifications.current.delete(id); }
+    }
     for (const c of ringing) {
       if (alerted.current.has(c.id)) continue;
       alerted.current.add(c.id);
-      alertIncomingCall(c, () => window.focus?.());
+      notifications.current.set(c.id, alertIncomingCall(c, () => window.focus?.()));
     }
   }, [ringingKey]);
   return (
-    <Ctx.Provider value={{ active, ringing, reload: load, dismiss: (id) => setDismissed((d) => ({ ...d, [id]: true })) }}>
+    <Ctx.Provider value={{ active, ringing, calls, reload: load, dismiss: (id) => setDismissed((d) => ({ ...d, [id]: true })) }}>
       {children}
-      {ringing[0] && <ScreenPop call={ringing[0]} />}
-      {ops && <LiveTranscription call={active} />}
-      {ops && !active && <WrapUpGate />}
+      {ringing[0] && <ScreenPop key={ringing[0].id} call={ringing[0]} />}
+      {callTools && <LiveTranscription call={active} />}
+      {callTools && !active && <WrapUpGate />}
     </Ctx.Provider>
   );
 }
@@ -79,8 +99,11 @@ function ScreenPop({ call }) {
   const [history, setHistory] = useState(null);
   useEffect(() => {
     if (!call.patient_id) { setHistory([]); return; }
+    let cancelled = false;
+    setHistory(null);
     q(db.from('v_cases').select('id,case_no,stage,service_names,created_at,total').eq('patient_id', call.patient_id).order('created_at', { ascending: false }).limit(3))
-      .then(setHistory).catch(() => setHistory([]));
+      .then((rows) => { if (!cancelled) setHistory(rows); }).catch(() => { if (!cancelled) setHistory([]); });
+    return () => { cancelled = true; };
   }, [call.patient_id]);
   const { profile } = useAuth();
   const answer = async () => {
@@ -96,8 +119,8 @@ function ScreenPop({ call }) {
         <span className="mono small" style={{ marginLeft: 'auto' }}>{dur(Math.max(0, Math.round((now - new Date(call.started_at)) / 1000)))}</span>
       </div>
       <div className="panel-body">
-        <div className="mono" style={{ fontSize: 18 }}>{call.customer_number}</div>
-        {call.patient_name
+        {!call.restricted && <div className="mono" style={{ fontSize: 18 }}>{call.customer_number}</div>}
+        {call.restricted ? <div className="mt-4 muted">An incoming call is on the helpline. Caller details are available to care staff.</div> : call.patient_name
           ? <div className="mt-4"><strong>{call.patient_name}</strong> <Badge kind="ok">Known patient</Badge></div>
           : <div className="mt-4 muted">New caller Â· no patient on file</div>}
         {history?.length > 0 && (
@@ -110,9 +133,11 @@ function ScreenPop({ call }) {
             ))}
           </div>
         )}
+        {history === null && <Skeleton lines={2} />}
+        {call.status === 'answered' && <div className="mt-8 small">Connected on your registered phone.</div>}
         {call.case_id && <div className="mt-8 small">Open case will load on answer.</div>}
         <div className="row mt-16">
-          <Button kind="call" icon="phone" onClick={answer}>{isDemo || isLocal ? 'Answer' : 'Open on screen'}</Button>
+          {!call.restricted && <Button kind="call" icon="phone" onClick={answer}>{isDemo || isLocal ? 'Answer' : 'Open on screen'}</Button>}
           <Button onClick={() => { dismiss(call.id); toast('Call left in queue'); }}>Dismiss</Button>
         </div>
         {!isDemo && !isLocal && <div className="tiny faint mt-8">Answer on your registered phone; this panel follows the call.</div>}

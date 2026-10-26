@@ -104,6 +104,9 @@ function startLive() {
   const deliver = () => { const t = [...pending]; pending = new Set(); t.forEach((x) => emitChange(x)); };
   openLive((tables) => {
     tables.forEach((t) => pending.add(t));
+    // Telephony must alert immediately even when the CRM tab is behind another app.
+    // Other screens can still defer their refresh until the tab becomes visible.
+    if (pending.delete('calls') || (document.visibilityState !== 'visible' && pending.has('*'))) emitChange('calls');
     if (document.visibilityState === 'visible') deliver();
   });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && pending.size) deliver(); });

@@ -2159,6 +2159,14 @@
     }
   },
   "x-rpc": {
+    "my_live_calls": [
+      "agent",
+      "telecaller",
+      "coordinator",
+      "supervisor",
+      "medical_desk",
+      "admin"
+    ],
     "customer_feedback_summary": [
       "agent",
       "coordinator",

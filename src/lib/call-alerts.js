@@ -37,11 +37,13 @@ export function alertIncomingCall(call, onOpen) {
   tone();
   try { navigator.vibrate?.([300, 150, 300]); } catch { /* no motor */ }
   try {
-    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
-    const who = call.patient_name || call.customer_number || 'Unknown number';
-    const n = new Notification('Incoming call on the helpline', { body: `${who}${call.line_label ? ` (${call.line_label} line)` : ''}`, tag: `call-${call.id}`, renotify: true });
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return () => {};
+    // Desktop notifications can appear on a locked or shared screen. Keep patient details inside the CRM.
+    const n = new Notification('Incoming call on the helpline', { body: 'Open CareDesk to view the call. Answer on your registered phone.', tag: `call-${call.id}`, renotify: true });
     n.onclick = () => { window.focus(); onOpen?.(); n.close(); };
+    return () => n.close();
   } catch { /* notifications blocked */ }
+  return () => {};
 }
 
 /** A click anywhere (or a finger tap on the phone) unlocks the ring tone after the browser's autoplay rule. */

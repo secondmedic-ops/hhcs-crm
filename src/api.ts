@@ -127,7 +127,11 @@ export function openLive(onTables: (tables: string[]) => void): () => void {
       if (e.data === 'pong') return;
       try { const m = JSON.parse(String(e.data)); if (Array.isArray(m.tables)) onTables(m.tables); } catch { /* ignore */ }
     };
-    ws.onopen = () => { ping = setInterval(() => { try { ws?.send('ping'); } catch { /* closed */ } }, 50000); };
+    ws.onopen = () => {
+      // Recover changes missed while offline, including a call already being answered.
+      onTables(['*']);
+      ping = setInterval(() => { try { ws?.send('ping'); } catch { /* closed */ } }, 50000);
+    };
     ws.onclose = () => {
       if (ping) clearInterval(ping);
       if (!stopped) timer = setTimeout(connect, 3000);

@@ -15,9 +15,10 @@ const U = {
   clinical: 'b0000000-0000-4000-8000-000000000007', admin: 'b0000000-0000-4000-8000-000000000008',
   medical: 'b0000000-0000-4000-8000-000000000009', nobody: 'b0000000-0000-4000-8000-000000000010',
   bmm: 'b0000000-0000-4000-8000-000000000011', administrator: 'b0000000-0000-4000-8000-000000000012',
+  telecaller: 'b0c01100-0000-4000-8000-000000000001',
 };
 const ROLE = { agent: 'agent', agent2: 'agent', coord: 'coordinator', sup: 'supervisor', field: 'field_staff', client: 'client_manager',
-  clinical: 'client_clinical', admin: 'admin', medical: 'medical_desk', bmm: 'provider', administrator: 'administrator' };
+  clinical: 'client_clinical', admin: 'admin', medical: 'medical_desk', bmm: 'provider', administrator: 'administrator', telecaller: 'telecaller' };
 
 export async function runApiTests({ base, token, sql, wrongKey, obdCalls, geminiCalls = [], webhookKey }) {
   const failed = [];
@@ -61,6 +62,12 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   check((await call(await token(U.agent, 'x', { exp: '-1h' }), 'POST', '/api/v1/batch', { ops: [] })).status === 401, 'expired token -> 401');
   check((await call(await token(U.agent, 'x', { aud: 'anon' }), 'POST', '/api/v1/batch', { ops: [] })).status === 401, 'wrong audience -> 401');
   check((await call('agent', 'GET', '/api/v1/nothing-here')).status === 404, 'unknown path with token -> 404');
+  check((await rpc('bmm', 'my_live_calls')).status === 403 && (await rpc('field', 'my_live_calls')).status === 403, 'live popup feed refuses provider and field roles');
+  check((await rpc(null, 'my_live_calls')).status === 401, 'live popup feed requires login');
+  for (const who of ['agent','telecaller','coord','sup','admin','administrator']) {
+    const feed = await batch(who, [{ kind: 'rpc', fn: 'my_live_calls', args: {} }]);
+    check(feed.status === 200 && Array.isArray(feed.body?.results?.[0]?.data), `live popup feed is a read-only batch for ${who}`);
+  }
   check((await call('agent', 'GET', '/api/v1/local/users')).status === 404, 'local user list closed when login is on');
   check((await call('nobody', 'GET', '/api/v1/me')).status === 403, 'login without a CareDesk profile -> 403');
   check((await call(null, 'GET', '/api/v1/health')).status === 200, 'health is public');
@@ -243,20 +250,24 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   const obd = obdCalls[obdCalls.length - 1];
   check(obd?.body?.user_id === 'mo-77' && obd?.body?.type === '1' && obd?.body?.number === '+919930011223'
     && obd?.headers['x-api-key'] === 'obd-key' && obd?.headers['secret-key'] === 'st', 'OBD request: peer-to-peer agent id, number, keys', JSON.stringify(obd?.body));
+  // Earlier API checks can take longer than five seconds on a busy machine. Keep this call's answer after its own
+  // real start, otherwise the timing-integrity trigger correctly clamps the old suite-wide timestamp.
+  const dialStart = await one(`select started_at from calls where id = $1`, dial.body?.call_id);
+  const callbackTime = Math.ceil(Date.parse(dialStart.started_at) / 1000);
   const b3 = { session_id: 'sess-out-1', direction: 'outbound', customer_identifier: '+919930011223' };
-  await hook({ ...b3, event_id: 'o1', event_type: 'call.initiated', payload: { client_ref_id: obd?.body?.reference_id } });
-  await hook({ ...b3, event_id: 'agent-only', event_type: 'call.answered', payload: { legs: [{ type: 'agent', dial_status: 'ANSWER', answered_at: t0 + 3 }] } });
+  await hook({ ...b3, event_id: 'o1', event_type: 'call.initiated', timestamp: callbackTime, payload: { client_ref_id: obd?.body?.reference_id } });
+  await hook({ ...b3, event_id: 'agent-only', event_type: 'call.answered', payload: { legs: [{ type: 'agent', dial_status: 'ANSWER', answered_at: callbackTime + 3 }] } });
   check((await one(`select status from callbacks where id=$1`, cb.id)).status === 'in_progress', 'agent answer alone does not mark the customer reached');
   const busyManual = await call('agent', 'POST', '/api/v1/calls/dial', { case_id: cid });
   check(busyManual.status === 409, 'manual calling cannot reserve an agent already on a callback');
   await hook({myoperator:{_ai:'unrelated-same-number',_cl:b3.customer_identifier,_ev:2,_su:1,_st:t0,_et:t0+120,_dr:120}});
   check((await one(`select status from callbacks where id=$1`,cb.id)).status === 'in_progress',
     'uncorrelated same-number call log cannot adopt and reach a reserved callback');
-  await hook({ ...b3, event_id: 'o2', event_type: 'call.answered', timestamp: t0 + 5, payload: { legs: [{ type: 'agent', dial_status: 'ANSWER', answered_at: t0 + 2 }, { type: 'customer', phone_number: b3.customer_identifier, dial_status: 'ANSWER', answered_at: t0 + 5, ring_duration: 5 }] } });
+  await hook({ ...b3, event_id: 'o2', event_type: 'call.answered', timestamp: callbackTime + 5, payload: { legs: [{ type: 'agent', dial_status: 'ANSWER', answered_at: callbackTime + 2 }, { type: 'customer', phone_number: b3.customer_identifier, dial_status: 'ANSWER', answered_at: callbackTime + 5, ring_duration: 5 }] } });
   const live = await one(`select cb.status, cb.reached_at, k.callback_id::text cid from callbacks cb, calls k where cb.id = $1 and k.id = $2`, cb.id, dial.body?.call_id);
-  check(Date.parse(live.reached_at) === (t0 + 5) * 1000, 'SLA reach time uses the customer answer, even when the earlier agent leg comes first');
+  check(Date.parse(live.reached_at) === (callbackTime + 5) * 1000, 'SLA reach time uses the customer answer, even when the earlier agent leg comes first');
   check(live?.status === 'reached' && live.cid === cb.id, 'patient connected -> callback reached at once, before the call ends (dashboard pending drops live)', JSON.stringify(live));
-  await hook({ ...b3, event_id: 'o3', event_type: 'call.end', timestamp: t0 + 100, payload: { legs: [{ talk_duration: 95 }] } });
+  await hook({ ...b3, event_id: 'o3', event_type: 'call.end', timestamp: callbackTime + 100, payload: { legs: [{ talk_duration: 95 }] } });
   const out = await one(`select session_id, status from calls where id = $1`, dial.body?.call_id);
   check(out?.session_id === 'sess-out-1' && out?.status === 'completed', 'webhook matched to the CRM call by reference', JSON.stringify(out));
   check((await one(`select status from callbacks where id = $1`, cb.id))?.status === 'reached', '95 s call-back keeps the item reached until the agent records an outcome');
@@ -356,6 +367,39 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   check(ic?.status === 'ringing' && ic?.a === U.agent2 && ic?.did_number === '+918049368621', 'in-call webhook: ringing call for the right agent on the helpline', JSON.stringify(ic));
   await hookAs(JSON.stringify({ uid: 'ic-1', clid: '+919876500001', call_state: 1, event: 2, users: ['+919800000088'] }));
   check((await one(`select status from calls where session_id = 'ic-1'`))?.status === 'answered', 'in-call webhook: answered');
+  // Linked IDs/extensions are identifiers, not phone numbers. Aliased state fields must not collide in deduplication.
+  await sql`update profiles set myoperator_extension = 'desk-88' where id = ${U.agent2}`;
+  for (const [session, user] of [['ic-user-id', { id: 'mo-88' }], ['ic-extension', { extension: 'desk-88' }]]) {
+    await hookAs(JSON.stringify({ uid: session, clid: '+919876500089', callState: 'ringing', users: [user] }));
+    const rung = await one(`select status, agent_id::text a from calls where session_id = $1`, session);
+    check(rung?.status === 'ringing' && rung.a === U.agent2, 'in-call linked identity routes ringing to its agent');
+    await hookAs(JSON.stringify({ uid: session, clid: '+919876500089', callState: 'answered', users: [user] }));
+    check((await one(`select status from calls where session_id = $1`, session))?.status === 'answered', 'aliased answer is processed after ringing');
+    await sql`update calls set status = 'completed', ended_at = now() where session_id = ${session}`;
+    await hookAs(JSON.stringify({ uid: session, clid: '+919876500089', call_state: 1, event: 'late', users: [user] }));
+    check((await one(`select status from calls where session_id = $1`, session))?.status === 'completed', 'late in-call answer never reopens a completed call');
+  }
+  await hookAs(JSON.stringify({ uid: 'ic-reroute', customer_number: '+919876500090', callState: 'ringing', users: ['mo-77'] }));
+  await hookAs(JSON.stringify({ uid: 'ic-reroute', customer_number: '+919876500090', callState: 'ringing', users: ['mo-88'] }));
+  check((await one(`select agent_id::text a from calls where session_id = 'ic-reroute'`))?.a === U.agent2, 'same-state InCall reroute reaches the next linked agent');
+  await hookAs(JSON.stringify({ uid: 'ic-reroute', customer_number: '+919876500090', callState: 'ringing', users: ['mo-88'] }));
+  check((await one(`select count(*)::int n from webhook_events where event_id like 'incall:ic-reroute:%'`))?.n === 2, 'same-target InCall retry stays idempotent');
+  const v2Route = { session_id: 'v2-reroute', direction: 'incoming', customer_identifier: '+919876500091', system_identifier: '+918049368621' };
+  await hookAs(JSON.stringify({ ...v2Route, event_id: 'v2-route-1', event_type: 'call.dial_begin', payload: { legs: [{ type: 'agent', user_id: 'mo-77' }] } }));
+  await hookAs(JSON.stringify({ ...v2Route, event_id: 'v2-route-2', event_type: 'call.dial_begin', payload: { legs: [{ type: 'agent', phone_number: '+919800000088' }] } }));
+  check((await one(`select agent_id::text a from calls where session_id = 'v2-reroute'`))?.a === U.agent2, 'v2 dial-begin phone reroutes a ringing call to the right agent');
+  await hookAs(JSON.stringify({ ...v2Route, session_id: 'v2-customer-only', event_id: 'v2-route-customer', event_type: 'call.dial_begin', payload: { legs: [{ type: 'customer', phone_number: '+919800000088' }] } }));
+  check((await one(`select agent_id::text a from calls where session_id = 'v2-customer-only'`))?.a === null, 'customer leg does not assign an incoming call');
+  await sql`update calls set status = 'completed', ended_at = now() where session_id in ('ic-reroute','v2-reroute','v2-customer-only')`;
+  await sql`update profiles set myoperator_user_id = 'mo-telecaller' where id = ${U.telecaller}`;
+  await hookAs(JSON.stringify({ uid: 'ic-telecaller', clid: '+919876500093', call_state: 0, users: [{ id: 'mo-telecaller' }] }));
+  const teleFeed = await rpc('telecaller', 'my_live_calls', {});
+  const teleCall = teleFeed.body?.data?.find((r) => r.session_id === 'ic-telecaller');
+  check(teleFeed.status === 200 && teleCall?.agent_id === U.telecaller && teleCall?.customer_number !== '+919876500093', 'webhook reaches telecaller popup feed with a masked number');
+  await hookAs(JSON.stringify({ uid: 'ic-admin-alert', clid: '+919876500094', call_state: 0 }));
+  const adminFeed = await rpc('admin', 'my_live_calls', {});
+  check(adminFeed.status === 200 && adminFeed.body?.data?.length > 0 && adminFeed.body.data.every((r) => r.restricted && !('customer_number' in r) && !('patient_id' in r) && !('case_id' in r)), 'platform admin gets only generic live call metadata');
+  await sql`update calls set status = 'completed', ended_at = now() where session_id in ('ic-telecaller','ic-admin-alert')`;
   // after-call webhook (form field "myoperator"), different call id: completes the same call
   const v1 = { _ai: 'log-1', _ci: 'co-app', _cr: '9876500001', _cl: '+919876500001', _ev: 1, _su: 1, _st: t0, _et: t0 + 130, _dr: '00:02:05',
     _dn: 'HHCS', _fn: 'rec-v1.mp3', _pm: [{ ky: 'ui', vl: 'd5.other-id' }], _ld: [{ _ds: 'ANSWER', _rr: [{ _na: 'Agent Two', _id: 'mo-88', _nr: '+919800000088' }] }] };

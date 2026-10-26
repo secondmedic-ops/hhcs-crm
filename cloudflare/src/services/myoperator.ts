@@ -79,13 +79,17 @@ export async function resolveWorkspace(tx: Tx, env: Env, did: unknown): Promise<
 
 async function matchAgent(tx: Tx, ws: string, legs: J[], payload: J, phones: unknown[] = []) {
   const cands: unknown[] = [];
+  const contacts = [...phones];
   for (const l of legs) {
     const a = l.agent || {};
     cands.push(a.uuid, a.id, a.email, a.extension, l.extension, l.user_id);
+    contacts.push(a.contact, a.phone_number);
+    // A dial-begin event can identify the agent only by its leg phone number. Never use the customer leg.
+    if (/^(agent|user)$/i.test(l.type || l.leg_type || '')) contacts.push(l.phone_number, l.number);
   }
   cands.push(payload.agent?.uuid, payload.agent?.email, payload.user_id);
-  const vals = cands.filter(Boolean).map(String);
-  const nums = phones.map(normMobile).filter(Boolean) as string[];
+  const vals = [...cands, ...phones].filter(Boolean).map(String);
+  const nums = contacts.map(normMobile).filter(Boolean) as string[];
   if (!vals.length && !nums.length) return null;
   const lower = vals.map((v) => v.toLowerCase());
   const [p] = await tx`select id::text, full_name from profiles where workspace_id = ${ws}::uuid and active
@@ -134,8 +138,13 @@ async function readEvents(req: Request): Promise<J[] | null> {
       if (inner && typeof inner === 'object') o = inner as J;
     }
     if (o.event_type) out.push(o);
-    else if (o._ai || o._ci || o._cr || o._cl) out.push(afterCallEvent(o)); else if (o.uid != null && (o.call_state != null || o.clid != null)) {
-      out.push({ event_id: `incall:${o.uid}:${o.call_state ?? ''}:${o.event ?? ''}`, event_type: Number(o.call_state) === 1 ? 'incall.answered' : 'incall.ringing', incall: o });
+    else if (o._ai || o._ci || o._cr || o._cl) out.push(afterCallEvent(o)); else if (o.uid != null && (o.call_state != null || o.callState != null || o.clid != null || o.customer_number != null)) {
+      const state = inCallAnswered(o) ? 'answered' : 'ringing';
+      // Retrying the same event is harmless; ringing a different agent must still be processed.
+      // Hash targets so no phone number or e-mail becomes an event identifier.
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(inCallRung(o).map(String).sort())));
+      const targets = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+      out.push({ event_id: `incall:${o.uid}:${state}:${o.event ?? ''}:${targets}`, event_type: `incall.${state}`, incall: o });
     } else out.push({ event_type: 'unknown', raw: o });
   }
   return out;
@@ -423,7 +432,7 @@ async function onInCall(tx: Tx, env: Env, o: J) {
     startedAt: new Date().toISOString(), first: o });
   const agent = await matchAgent(tx, ws, [], {}, inCallRung(o));
   const patch: J = {};
-  if (agent && call.agent_id !== agent.id && !['completed', 'failed', 'missed', 'abandoned'].includes(call.status)) { patch.agent_id = agent.id; patch.agent_name = agent.full_name; }
+  if (agent && call.agent_id !== agent.id && (call.status === 'ringing' || (call.status === 'answered' && inCallAnswered(o)))) { patch.agent_id = agent.id; patch.agent_name = agent.full_name; }
   // The pop-up goes to the agent being rung. When the webhook names nobody the call stays unassigned (agent_id null),
   // which the helpline roles see, so an incoming call is never silent.
   if (inCallAnswered(o) && call.status === 'ringing') {
@@ -459,7 +468,9 @@ async function onCallEvent(tx: Tx, env: Env, ev: J): Promise<{ aiCallId?: string
 
   const patch: J = {};
   const agent = await matchAgent(tx, ws, legs, p);
-  if (agent && !call.agent_id) { patch.agent_id = agent.id; patch.agent_name = agent.full_name; }
+  if (agent && (!call.agent_id || (call.status === 'ringing' && ['call.initiated', 'call.ringing', 'call.dial_begin', 'call.dialing', 'call.answered'].includes(ev.event_type)))) {
+    patch.agent_id = agent.id; patch.agent_name = agent.full_name;
+  }
 
   switch (ev.event_type) {
     case 'call.initiated':

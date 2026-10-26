@@ -69,6 +69,7 @@ export const WRITE: Record<string, Partial<Record<'insert' | 'update' | 'upsert'
 
 /** Business actions and who may call them (each function checks again inside the database). */
 export const RPC: Record<string, readonly Role[]> = {
+  my_live_calls: [...OPS, 'admin'],
   customer_feedback_summary: ['agent', 'coordinator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'],
   create_enquiry: OPS, advance_case: OPS, advance_stage: OPS, cancel_case: OPS, reopen_case: OPS, set_discount: OPS, confirm_booking: OPS,
   record_consent: OPS, callback_update: OPS, callback_close: OPS, set_my_availability: OPS,
@@ -106,7 +107,7 @@ export const RPC: Record<string, readonly Role[]> = {
   refresh_case_prices: OPS, set_item_provider: COMMERCIAL, case_margins: COMMERCIAL, margin_report: COMMERCIAL,
 };
 /** Read-only actions that may ride in a batch. */
-export const READ_RPC = new Set(['customer_feedback_summary', 'provider_portal','case_gates', 'render_template', 'dashboard_kpis', 'mis_report', 'autodial_settings', 'transition_metrics', 'care_plan_sheet',
+export const READ_RPC = new Set(['my_live_calls', 'customer_feedback_summary', 'provider_portal','case_gates', 'render_template', 'dashboard_kpis', 'mis_report', 'autodial_settings', 'transition_metrics', 'care_plan_sheet',
   'rate_import_check', 'case_margins', 'margin_report', 'my_pending_wrapup']);
 
 const allowed = (roles: readonly Role[] | undefined, role: Role | null) => allows(roles, role);

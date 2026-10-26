@@ -93,7 +93,7 @@ export default function Console() {
   const toast = useToast();
   const now = useNow(30000);
   const { profile, workspace } = useAuth();
-  const { active } = useCalls();
+  const { active, calls: liveCalls } = useCalls();
   const [sp, setSp] = useSearchParams();
   const callParam = sp.get('call');
   const linkedId = callParam || active?.id || null;
@@ -101,7 +101,7 @@ export default function Console() {
 
   // ---------- data
   const call = useLoad(() => (linkedId ? q(db.from('v_calls').select('*').eq('id', linkedId).maybeSingle()) : Promise.resolve(null)), [linkedId], ['calls']);
-  const c = call.data;
+  const c = call.data || liveCalls.find((row) => row.id === linkedId) || null;
   const known = useLoad(() => (c?.patient_id
     ? q(db.from('v_patients').select('id,full_name,age,gender,mobile,email,address,landmark,locality,pincode,zone_name,case_count,last_case_at,consent_verbal_at').eq('id', c.patient_id).maybeSingle())
     : Promise.resolve(null)), [c?.patient_id]);
