@@ -11,7 +11,7 @@ import { sendEmailChat } from '../services/emailChat';
 import { issueFeedbackLink } from '../services/feedback';
 import { whatsappSession, whatsappSessionAction, testWaba } from '../services/myoperator';
 import { pingLocation } from '../services/field';
-import { aiStatus, careAdvice, caseBrief, command, extractEnquiry, summariseCall, liveCallToken, saveLiveTranscript } from '../services/ai';
+import { adviceCheckList, adviceCheckRun, aiStatus, careAdvice, caseBrief, command, extractEnquiry, summariseCall, liveCallToken, saveLiveTranscript } from '../services/ai';
 import { aiEnv } from '../services/ai-config';
 import { aiSettings, createUser, emailStatus, integrations, linkMoUsers, moSettings, moUsers, saveAiSettings, saveMoSettings, setTelephony, syncNow, testAi, testEmail, testMo, webhookEvents, webhookHealth } from '../services/admin';
 
@@ -84,6 +84,8 @@ export const routes: Route[] = [
   { method: 'GET', path: '/api/v1/admin/ai', access: TECH, handler: (c) => aiSettings(c), summary: 'AI call summaries: key set, model, auto switch, last 14 days' },
   { method: 'POST', path: '/api/v1/admin/ai', access: TECH, handler: (c, b) => saveAiSettings(c, b ?? {}), summary: 'Save the Gemini key, model and auto-summary switch' },
   { method: 'POST', path: '/api/v1/admin/ai/test', access: TECH, handler: (c) => testAi(c), summary: 'Test the Gemini key' },
+  { method: 'GET', path: '/api/v1/admin/ai/advisor-check', access: ['supervisor'], handler: (c) => adviceCheckList(c), summary: 'AI care advisor check: the test calls per call type and their last results' },
+  { method: 'POST', path: '/api/v1/admin/ai/advisor-check', access: ['supervisor'], handler: (c, b) => adviceCheckRun(c, b ?? {}), summary: 'Run one advisor test call against the configured AI, score it and save the result' },
   { method: 'GET', path: '/api/v1/admin/email', access: TECH, handler: (c) => emailStatus(c), summary: 'Outbound e-mail (Gmail SMTP): settings present, last MIS send' },
   { method: 'POST', path: '/api/v1/admin/email/test', access: TECH, handler: (c, b) => testEmail(c, b ?? {}), summary: 'Send a test e-mail to the configured sender address only' },
   { method: 'POST', path: '/api/v1/admin/myoperator/waba/test', access: TECH, handler: (c) => testWaba(c), summary: 'Read-only WABA credentials and phone activation check, no message sent' },

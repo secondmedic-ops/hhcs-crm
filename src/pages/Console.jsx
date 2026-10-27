@@ -425,8 +425,9 @@ export default function Console() {
             <div className="col gap-12">
               <CareAdvisor key={linkedId || 'no-call'} call={c} services={services.data || []} selectedIds={f.service_ids}
                 patient={useKnown ? { age: known.data.age, gender: known.data.gender } : { age: f.age, gender: f.gender }}
+                patientId={useKnown ? known.data.id : null} pincode={f.pincode} scriptCodes={(scripts.data || []).map((s) => s.code)}
                 categoryLabel={(cat) => CATEGORY[cat] || cat} providerFor={providerFor}
-                onAdd={addFromAdvisor} onEmergency={raiseEmergency} onScript={setScriptTab} busy={busy} />
+                onAdd={addFromAdvisor} onEmergency={raiseEmergency} onScript={setScriptTab} onOpenCase={(id) => nav(`/cases/${id}`)} busy={busy} />
               {c && c.status === 'completed' && !c.ai_processed_at && (
                 <div className="ai-box"><div className="row small"><span className="live-dot" style={{ background: 'var(--accent)' }} /> Analysing the call recording. Fields will be offered here in a few seconds.</div></div>
               )}

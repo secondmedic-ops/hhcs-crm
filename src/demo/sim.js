@@ -2,6 +2,7 @@
 // Database effects go through the real SQL functions, so stage gates, SLAs and audit still apply.
 import { db, demoSession, rpc } from '../lib/db.js';
 import { searchProducts } from '../lib/care-search.js';
+import { ADVICE_CASES, CALL_TYPE, CALL_TYPES, areaStatus } from '../../cloudflare/src/services/advisor-playbook.ts';
 
 const svc = (sql, params) => db.service(sql, params);
 const one = async (sql, params) => (await svc(sql, params))[0];
@@ -188,23 +189,42 @@ async function extract(text) {
   };
 }
 
-// Care advisor stand-in for the demo: the condition list (care-search.js) instead of an AI, same answer shape
+// Care advisor stand-in for the demo: keywords and the condition list (care-search.js) instead of an AI, with the same
+// playbook (call types and their CareDesk steps) and the same answer shape as the Worker
+const DEMO_TYPES = [
+  ['emergency', /chest pain|breathless|unconscious|collapse|heavy bleeding|fits|can't speak|cannot speak|drooping/],
+  ['bereavement', /passed away|expired|died/], ['clinical_question', /\bdose\b|which medicine|is (that|it) dangerous/],
+  ['complaint', /complain|rude|unhappy|misbehav/], ['report_query', /\breport\b/], ['cancellation', /\bcancel|stop the/],
+  ['reschedule', /reschedule|move .* to|change the (time|date)/], ['billing', /refund|charged|invoice|\bbill\b|payment/],
+  ['equipment_issue', /not working|stopped working|broken machine/], ['booking_status', /nobody has come|not come|where is the/],
+  ['not_a_patient_call', /\bjob\b|vendor/], ['general_info', /insurance|cashless/], ['not_offered', /medicines? (at home|delivery)|deliver medicines/],
+  ['discharge_care', /discharg|surgery|operation|coming home/],
+];
+const BY_CATEGORY = { lab: 'diagnostics', xray: 'diagnostics', ecg: 'diagnostics', nursing: 'nursing', physio: 'physiotherapy', beds: 'equipment', equipment: 'equipment',
+  consumables: 'equipment', icu: 'icu_at_home', eldercare: 'elder_care', caretaker_attendant: 'elder_care', ambulance: 'ambulance', homecare: 'nursing', visit: 'diagnostics' };
 async function careAdvice(body) {
   const text = String(body.text || '');
+  const s = text.toLowerCase();
   const services = await svc(`select id::text, code, name, category, unit, price from services where active`);
   const found = searchProducts(text, services);
-  const recommendations = found.results.map((r) => r.service).filter((s) => !(body.selected || []).includes(s.code)).slice(0, 8)
-    .map((s, i) => ({ service_id: s.id, code: s.code, name: s.name, category: s.category, unit: s.unit, price: s.price,
+  const pin = /^[1-9]\d{5}$/.test(String(body.pincode || '')) ? String(body.pincode) : (text.match(/\b([1-9]\d{5})\b/)?.[1] ?? null);
+  const zone = pin ? (await svc(`select name from zones where $1 = any(pincodes) limit 1`, [pin]))[0]?.name ?? null : null;
+  const area = areaStatus(pin, zone);
+  let id = DEMO_TYPES.find(([, re]) => re.test(s))?.[0] || (area?.status === 'outside' ? 'outside_area' : null)
+    || BY_CATEGORY[found.results[0]?.service.category] || 'general_info';
+  if (area?.status === 'outside') id = 'outside_area';
+  const t = CALL_TYPE.get(id);
+  const recommendations = !t.products ? [] : found.results.map((r) => r.service).filter((x) => !(body.selected || []).includes(x.code)).slice(0, 8)
+    .map((x, i) => ({ service_id: x.id, code: x.code, name: x.name, category: x.category, unit: x.unit, price: x.price,
       priority: i < 2 ? 'essential' : i < 5 ? 'recommended' : 'optional', reason: 'Matches what the caller described (demo: condition list, no AI)', quantity_note: null, summary: null }));
-  const emergency = /chest pain|breathless|unconscious|collapse|bleeding|fits/.test(text.toLowerCase());
   return {
-    understanding: found.needs.length ? `The caller describes: ${found.needs.join(', ').toLowerCase()}.` : 'Not enough detail yet to suggest products.',
-    situation: found.needs[0] || 'Need not clear yet', urgency: emergency ? 'emergency' : 'routine',
-    red_flags: emergency ? ['Possible emergency described: follow script S-09'] : [], recommendations,
-    ask_next: ['Is the patient at home now, or still in hospital?', 'Can the patient walk, or are they in bed most of the day?', 'When should the care start, and for how long?'],
-    talking_points: ['Every service is arranged by Hinduja Home Care Services with trained staff.', 'I will send you the quotation on WhatsApp right after this call.'],
-    objections: [{ concern: 'It may cost too much', reply: 'I can share the approved rate card price for each item, and we can start with the essentials first.' }],
-    demo: true,
+    call_type: id, call: { id, label: t.label, group: t.group, products: t.products, script: t.script || null, steps: t.steps }, secondary: [], language: 'English',
+    understanding: found.needs.length ? `The caller describes: ${found.needs.join(', ').toLowerCase()}.` : `Demo: looks like ${t.label.toLowerCase()}.`,
+    situation: t.label, urgency: id === 'emergency' ? 'emergency' : 'routine',
+    red_flags: id === 'emergency' ? ['Possible emergency described: follow script S-09'] : [], recommendations, area, cases: [],
+    ask_next: t.products ? ['Is the patient at home now, or still in hospital?', 'When should the care start, and for how long?'] : ['Can you tell me the case number or the patient name?'],
+    talking_points: t.products ? ['I will send you the itemised quotation on WhatsApp right after this call.'] : ['I am noting this on your case now.'],
+    objections: [], demo: true,
   };
 }
 
@@ -337,6 +357,8 @@ export async function demoApi(path, body = {}, method) {
   if (path === '/ai/command') return parseCommand(body.q || '');
   if (path === '/ai/extract-enquiry') return extract(body.text || '');
   if (path === '/ai/care-advice') return careAdvice(body);
+  if (path === '/admin/ai/advisor-check') return { demo: true, call_types: CALL_TYPES.map((t) => ({ id: t.id, label: t.label, group: t.group })), cases: ADVICE_CASES.map((k) => ({ id: k.id, text: k.text, types: k.types })), results: {} };
+  if (path === '/admin/ai/advisor-check/run') throw new Error('The advisor check runs on the live site, with its AI key');
   if (path === '/admin/webhooks') return Array.from({ length: 12 }, (_, i) => WEBHOOK_SAMPLE(i));
   if (path === '/admin/users') {
     const a = await me();

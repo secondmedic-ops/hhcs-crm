@@ -806,6 +806,40 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   const advCall = await call('sup', 'POST', '/api/v1/ai/care-advice', { call_id: recCall });
   check(advCall.status === 200 && geminiCalls.slice(g2).find((x) => x.advisor)?.advisor?.call === true, 'care advisor: the linked call notes are used when asked', JSON.stringify(advCall.body).slice(0, 200));
   check((await call('administrator', 'POST', '/api/v1/ai/care-advice', advise)).status === 200, 'care advisor: administrator allowed');
+  check(adv.body?.call?.id === 'discharge_care' && adv.body.call.steps?.length > 0 && adv.body.call.script === 'S-04' && adv.body.secondary?.map((x) => x.id).join() === 'physiotherapy',
+    'care advisor: call type from the playbook with its CareDesk steps and script; unknown secondary types dropped', JSON.stringify(adv.body?.call));
+  // every kind of call: the caller's cases, the service area and the CareDesk timelines reach the AI; the Worker's guards win
+  const [{ patient_id: advPatient, case_no: advCaseNo }] = await sql`select patient_id::text, case_no from cases where id = ${cid}::uuid`;
+  const g3 = geminiCalls.length;
+  const known = await call('sup', 'POST', '/api/v1/ai/care-advice', { text: 'Stroke patient, needs care at home', patient_id: advPatient, pincode: '400052' });
+  const knownSent = geminiCalls.slice(g3).find((x) => x.advisor)?.advisor;
+  check(known.status === 200 && known.body?.cases?.some((k) => k.case_no === advCaseNo) && known.body.area?.status === 'zone' && known.body.area.zone === 'Bandra–Khar'
+    && knownSent?.cases && knownSent.zone && knownSent.timelines && knownSent.types,
+    "care advisor: the caller's cases, the zone of the pincode, the call types and the CareDesk timelines reach the AI", JSON.stringify({ body: known.body?.cases, area: known.body?.area, knownSent }));
+  const rude = await call('agent', 'POST', '/api/v1/ai/care-advice', { text: 'The nurse was rude to my mother, I want to complain' });
+  check(rude.status === 200 && rude.body?.call?.id === 'complaint' && rude.body.recommendations?.length === 0 && rude.body.call.steps.some((x) => /15 minutes/.test(x)),
+    'care advisor: a complaint never carries products, even when the AI sends some; complaint steps carry the 15-minute acknowledgement', JSON.stringify(rude.body));
+  const chest = await call('agent', 'POST', '/api/v1/ai/care-advice', { text: 'He has chest pain now' });
+  check(chest.status === 200 && chest.body?.call_type === 'emergency' && chest.body.urgency === 'emergency' && chest.body.recommendations?.length === 0
+    && chest.body.call.script === 'S-09' && chest.body.secondary?.[0]?.id === 'equipment',
+    'care advisor: an emergency overrides the call type the AI chose and removes products', JSON.stringify(chest.body));
+  check(!('provider' in (adv.body || {})), 'care advisor: the screens are not told which AI provider answered');
+  // Settings > AI care advisor check: supervisors run the playbook's test calls on the live AI key, scored and saved
+  check((await call('agent', 'GET', '/api/v1/admin/ai/advisor-check')).status === 403 && (await call('admin', 'GET', '/api/v1/admin/ai/advisor-check')).status === 403
+    && (await call('agent', 'POST', '/api/v1/admin/ai/advisor-check', { id: 'dc-stroke' })).status === 403, 'advisor check: supervisors only');
+  const ckList = await call('sup', 'GET', '/api/v1/admin/ai/advisor-check');
+  check(ckList.status === 200 && ckList.body?.cases?.length >= 30 && ckList.body.call_types?.length >= 20 && ckList.body.cases.every((k) => k.id && k.text && k.types?.length),
+    'advisor check: the test calls and call types are listed', JSON.stringify(ckList.body).slice(0, 300));
+  const ckPass = await call('sup', 'POST', '/api/v1/admin/ai/advisor-check', { id: 'dc-stroke' });
+  check(ckPass.status === 200 && ckPass.body?.ok === true && ckPass.body.advice?.call_type === 'discharge_care' && ckPass.body.provider === 'gemini gemini-test',
+    'advisor check: a test call the AI answers right passes', JSON.stringify(ckPass.body).slice(0, 400));
+  const ckFail = await call('sup', 'POST', '/api/v1/admin/ai/advisor-check', { id: 'job-seeker' });
+  check(ckFail.status === 200 && ckFail.body?.ok === false && ckFail.body.checks?.find((c) => c.check === 'call type')?.ok === false
+    && ckFail.body.checks?.find((c) => c.check === 'no products')?.ok === false, 'advisor check: a wrong answer fails with the reason', JSON.stringify(ckFail.body?.checks));
+  check((await call('sup', 'POST', '/api/v1/admin/ai/advisor-check', { id: 'no-such-call' })).status === 404, 'advisor check: unknown test call');
+  const ckSaved = await call('sup', 'GET', '/api/v1/admin/ai/advisor-check');
+  check(ckSaved.body?.results?.['dc-stroke']?.ok === true && ckSaved.body.results['job-seeker']?.ok === false && ckSaved.body.updated_at,
+    'advisor check: results are saved for the next person', JSON.stringify(Object.keys(ckSaved.body?.results || {})));
   // Live microphone capture: only the assigned agent / operational staff, append-only checkpoints, then text-only summary.
   const [{ id: liveId }] = await sql`insert into calls (workspace_id, provider, direction, customer_number, agent_id, status, started_at, answered_at)
     values (${ws}, 'myoperator', 'inbound', '+919820012020', ${U.agent}, 'answered', now(), now()) returning id::text`;

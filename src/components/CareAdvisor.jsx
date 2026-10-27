@@ -1,7 +1,8 @@
-// AI care advisor on the Agent console: the agent types what the caller describes (or uses the linked call's notes) and
-// gets the rate-card services and products the patient is likely to need, ranked, with what to ask next and what to say.
-// The Worker (services/ai.ts careAdvice) lets the AI pick product codes only; names and prices come from the rate card.
-// Advisory: nothing is added to the enquiry until the agent presses Add.
+// AI care advisor on the Agent console: the agent types what the caller says (or uses the linked call's notes) and gets
+// the call type with its CareDesk steps and script, and for calls about new care the rate-card services and products the
+// patient is likely to need, ranked, with what to ask next and what to say. The Worker (services/ai.ts careAdvice, playbook
+// in advisor-playbook.ts) lets the AI pick the call type and product codes only; steps, names and prices come from
+// CareDesk. Advisory: nothing is added to the enquiry until the agent presses Add.
 import { Fragment, useState } from 'react';
 import { aiCareAdvice } from '../lib/api.js';
 import { inr } from '../lib/fmt.js';
@@ -10,8 +11,9 @@ import { AiTag, Badge, Button, Field, Skeleton, Textarea, useToast } from './ui.
 import Icon from './icons.jsx';
 
 const GROUPS = [['essential', 'Essential'], ['recommended', 'Recommended'], ['optional', 'Optional']];
+const GROUP_BADGE = { new_care: 'ok', existing: 'info', safety: 'danger', other: 'outline' };
 
-export default function CareAdvisor({ call, services, selectedIds, patient, categoryLabel, providerFor, onAdd, onEmergency, onScript, busy }) {
+export default function CareAdvisor({ call, services, selectedIds, patient, patientId, pincode, scriptCodes, categoryLabel, providerFor, onAdd, onEmergency, onScript, onOpenCase, busy }) {
   const toast = useToast();
   const [text, setText] = useState('');
   const [useCall, setUseCall] = useState(true);
@@ -29,6 +31,8 @@ export default function CareAdvisor({ call, services, selectedIds, patient, cate
       setAdvice(await aiCareAdvice({
         text: text.trim(),
         call_id: withCall ? call.id : null,
+        patient_id: patientId || null,
+        pincode: /^\d{6}$/.test(pincode || '') ? pincode : null,
         patient: { age: patient?.age ? Number(patient.age) : null, gender: patient?.gender || null },
         hints: searchProducts(text, services).results.map((r) => r.service.code),
         selected: selectedIds.map((id) => byId[id]?.code).filter(Boolean),
@@ -39,15 +43,17 @@ export default function CareAdvisor({ call, services, selectedIds, patient, cate
   const recs = advice?.recommendations || [];
   const essentials = recs.filter((r) => r.priority === 'essential' && !selectedIds.includes(r.service_id));
   const alarm = advice && (advice.urgency === 'emergency' || advice.red_flags?.length > 0);
+  const area = advice?.area;
+  const script = advice?.call?.script && (scriptCodes || []).includes(advice.call.script) ? advice.call.script : null;
 
   return (
     <div className="col gap-8" aria-label="AI care advisor">
-      <Field label="What does the patient need?" hint="what the caller describes: condition, hospital discharge, mobility, who is at home">
+      <Field label="What does the caller need?" hint="in their words: the patient's condition or discharge, a booking, a report, a bill, a complaint">
         <Textarea rows={3} value={text} onChange={(e) => setText(e.target.value)}
-          placeholder="e.g. Father, 72, discharged tomorrow after a stroke, cannot walk, wife alone at home" aria-label="Describe the patient's situation" />
+          placeholder="e.g. Father, 72, discharged tomorrow after a stroke, cannot walk · or · the nurse did not come today" aria-label="Describe the caller's need" />
       </Field>
       <div className="row wrap gap-8">
-        <Button size="sm" icon="ai" onClick={ask} disabled={loading || !services.length || (!text.trim() && !withCall)}>{loading ? 'Thinking…' : 'Suggest care plan'}</Button>
+        <Button size="sm" icon="ai" onClick={ask} disabled={loading || !services.length || (!text.trim() && !withCall)}>{loading ? 'Thinking…' : 'Guide this call'}</Button>
         {callNotes && (
           <label className="check small"><input type="checkbox" checked={useCall} onChange={(e) => setUseCall(e.target.checked)} /> Use the linked call's notes</label>
         )}
@@ -56,18 +62,23 @@ export default function CareAdvisor({ call, services, selectedIds, patient, cate
 
       {loading && <Skeleton lines={4} />}
       {advice && !loading && (
-        <div className="ai-box" aria-label="Care plan suggestion">
+        <div className="ai-box" aria-label="Call guidance">
           <div className="ai-head">
-            <span className="row strong">Care plan suggestion <AiTag /></span>
+            <span className="row strong">Call guidance <AiTag /></span>
             {essentials.length > 0 && (
               <Button size="sm" kind="primary" icon="plus" onClick={() => essentials.forEach((r) => onAdd(r.service_id))}>
                 Add essentials ({essentials.length})
               </Button>
             )}
           </div>
-          <div className="row wrap gap-8 mb-8">
-            {advice.situation && <Badge kind="outline">{advice.situation}</Badge>}
+          <div className="row wrap gap-8 mb-8" aria-label="Call type">
+            {advice.call && <Badge kind={GROUP_BADGE[advice.call.group] || 'outline'}>{advice.call.label}</Badge>}
+            {advice.secondary?.map((x) => <Badge key={x.id} kind="outline">also: {x.label}</Badge>)}
             {advice.urgency === 'emergency' ? <Badge kind="danger">Possible emergency</Badge> : advice.urgency === 'urgent' ? <Badge kind="warn">Urgent</Badge> : null}
+            {advice.language && !/^english$/i.test(advice.language) && <Badge kind="outline">Caller speaks {advice.language}</Badge>}
+            {area && (area.status === 'zone' ? <Badge kind="ok">{area.pincode} · {area.zone}</Badge>
+              : area.status === 'mmr' ? <Badge kind="warn">{area.pincode}: in no CareDesk zone yet, confirm coverage</Badge>
+                : <Badge kind="danger">{area.pincode}: outside Mumbai (MMR)</Badge>)}
           </div>
           {advice.understanding && <div className="small">{advice.understanding}</div>}
 
@@ -83,9 +94,20 @@ export default function CareAdvisor({ call, services, selectedIds, patient, cate
             </div>
           )}
 
-          {!recs.length ? (
-            <div className="small muted mt-8">No rate-card product fits what was described yet. Ask more about the patient, then try again.</div>
-          ) : GROUPS.map(([key, label]) => {
+          {advice.call && (
+            <div className="advice-group" aria-label="CareDesk steps">
+              <div className="section-title">What to do · CareDesk process</div>
+              <ol className="advice-list small">{advice.call.steps.map((x) => <li key={x}>{x}</li>)}</ol>
+              {(script || advice.cases?.length > 0) && (
+                <div className="row wrap gap-8 mt-8">
+                  {script && <Button size="xs" icon="note" onClick={() => onScript(script)}>Open script {script}</Button>}
+                  {advice.cases?.map((k) => <Button key={k.id} size="xs" icon="folder" onClick={() => onOpenCase(k.id)}>Open {k.case_no} · {k.stage}</Button>)}
+                </div>
+              )}
+            </div>
+          )}
+
+          {recs.length > 0 ? GROUPS.map(([key, label]) => {
             const rows = recs.filter((r) => r.priority === key);
             if (!rows.length) return null;
             return (
@@ -112,7 +134,9 @@ export default function CareAdvisor({ call, services, selectedIds, patient, cate
                 </div>
               </div>
             );
-          })}
+          }) : advice.call?.products !== false && (
+            <div className="small muted mt-8">No rate-card product fits what was described yet. Ask more about the patient, then try again.</div>
+          )}
 
           {advice.ask_next?.length > 0 && (
             <div className="advice-group">
@@ -135,7 +159,7 @@ export default function CareAdvisor({ call, services, selectedIds, patient, cate
             </div>
           )}
           <div className="tiny faint mt-8">
-            {advice.demo ? 'Demo: suggestions from the condition list, no AI. ' : ''}Suggestions only, from the approved rate card and its prices. Confirm each item with the caller; clinical questions go to the medical desk.
+            {advice.demo ? 'Demo: guidance from keywords and the condition list, no AI. ' : ''}The steps are the CareDesk process for this kind of call; the rest is an AI suggestion. Products and prices come from the approved rate card. Confirm with the caller; clinical questions go to the medical desk.
           </div>
         </div>
       )}

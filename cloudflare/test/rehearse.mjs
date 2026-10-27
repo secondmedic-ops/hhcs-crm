@@ -107,18 +107,26 @@ const jwks = http.createServer(async (req, res) => {
       // AI care advisor: an answer with an invented code, a price, a code in lower case and price talk, which the Worker must clean
       const advisor = parts.find((p) => /^CARE ADVISOR\./.test(p.text || ''))?.text;
       if (advisor) {
-        g.advisor = { caller: /<caller>\n[^<]*stroke/.test(advisor), call: /<call>\n/.test(advisor), hints: /links to this description: PHYSIO-NEURO/.test(advisor), card: /\nLAB-CBC \| /.test(advisor) };
-        return send(200, { candidates: [{ content: { parts: [{ text: JSON.stringify({
-          understanding: 'Father, 72, bedridden after a stroke; the family needs care at home.', situation: 'Post-stroke, bedridden', urgency: 'routine', red_flags: [],
-          recommendations: [
-            { code: 'PHYSIO-NEURO', priority: 'essential', reason: 'Rehabilitation after a stroke' },
-            { code: 'bed-motor-3fn', priority: 'essential', reason: 'He cannot walk', price: 1 },
-            { code: 'NOT-ON-CARD', priority: 'essential', reason: 'Invented product' },
-            { code: 'NURSE-12H', priority: 'recommended', reason: 'Costs only Rs 999 a day' },
-          ],
-          ask_next: ['When is the discharge?', 'Tell them it is ₹10 only'], talking_points: ['Our physiotherapists visit at home.'],
-          objections: [{ concern: 'It is too costly', reply: 'We can start with the essentials first.' }],
-        }) }] }, finishReason: 'STOP' }] });
+        const said = advisor.match(/<caller>\n([\s\S]*?)\n<\/caller>/)?.[1] || '';
+        g.advisor = { caller: /stroke/.test(said), call: /<call>\n/.test(advisor), hints: /links to this description: PHYSIO-NEURO/.test(advisor), card: /\nLAB-CBC \| /.test(advisor),
+          types: /\ncomplaint: /.test(advisor) && /\nemergency: /.test(advisor), timelines: /CAREDESK TIMELINES: [^\n]*Complaint acknowledgement/.test(advisor),
+          zone: /SERVICE AREA: pincode 400052 is in the CareDesk zone Bandra–Khar/.test(advisor), cases: /CALLER'S CASES IN CAREDESK: \n\S+ \| stage /.test(advisor) };
+        // a complaint the AI wrongly pairs with a product, and an emergency it mislabels: the Worker must correct both
+        const answer = /rude/i.test(said) ? { call_type: 'complaint', urgency: 'routine', understanding: 'The caller complains that the nurse was rude.',
+            recommendations: [{ code: 'NURSE-12H', priority: 'essential', reason: 'A replacement nurse' }], ask_next: ['When did this happen?'], talking_points: ['I am sorry; I am logging this now.'] }
+          : /chest pain/i.test(said) ? { call_type: 'equipment', urgency: 'emergency', red_flags: ['Chest pain now'], understanding: 'Chest pain right now.',
+            recommendations: [{ code: 'ECG-12', priority: 'essential', reason: 'ECG' }] }
+          : { call_type: 'discharge_care', secondary: ['physiotherapy', 'not-a-type'], language: 'English',
+            understanding: 'Father, 72, bedridden after a stroke; the family needs care at home.', situation: 'Post-stroke, bedridden', urgency: 'routine', red_flags: [],
+            recommendations: [
+              { code: 'PHYSIO-NEURO', priority: 'essential', reason: 'Rehabilitation after a stroke' },
+              { code: 'bed-motor-3fn', priority: 'essential', reason: 'He cannot walk', price: 1 },
+              { code: 'NOT-ON-CARD', priority: 'essential', reason: 'Invented product' },
+              { code: 'NURSE-12H', priority: 'recommended', reason: 'Costs only Rs 999 a day' },
+            ],
+            ask_next: ['When is the discharge?', 'Tell them it is ₹10 only'], talking_points: ['Our physiotherapists visit at home.'],
+            objections: [{ concern: 'It is too costly', reply: 'We can start with the essentials first.' }] };
+        return send(200, { candidates: [{ content: { parts: [{ text: JSON.stringify(answer) }] }, finishReason: 'STOP' }] });
       }
       const out = parts.some((p) => /Reply with the JSON/.test(p.text || '')) ? { ok: true } : {
         transcript: 'Agent: Hinduja Home Care, Priya speaking.\nCaller: I need a blood test at home for my mother tomorrow.',

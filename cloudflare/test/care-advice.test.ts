@@ -2,6 +2,7 @@
 // card, unknown codes and any line that quotes a price are dropped, and the caller's words stay data, not instructions.
 import { expect, test, vi } from 'vitest';
 import { advicePrompt, shapeAdvice, type AdviceProduct } from '../src/services/ai';
+import { CALL_TYPES, areaStatus } from '../src/services/advisor-playbook';
 
 vi.mock('../src/services/live', () => ({ notifyLive: vi.fn() }));
 
@@ -70,4 +71,42 @@ test('prompt: the whole rate card, the hints, and the caller text fenced off as 
   expect(p.match(/<\/caller>/g)).toHaveLength(1); // the caller cannot close the fence early
   expect(p).toContain('<call>\nAgent: hello\n</call>');
   expect(advicePrompt({ text: 'x', hints: [], selected: [], catalogue: card })).not.toContain('<call>');
+});
+
+test('the call type decides products; an emergency overrides everything', () => {
+  const recs = [{ code: 'BED-MOTOR-3FN', priority: 'essential' }];
+  // new care keeps products and gets its CareDesk steps and script
+  const care = shapeAdvice({ call_type: 'discharge_care', secondary: ['physiotherapy', 'nonsense', 'discharge_care'], language: 'Hindi', recommendations: recs }, card);
+  expect(care.call).toMatchObject({ id: 'discharge_care', group: 'new_care', products: true, script: 'S-04' });
+  expect(care.call!.steps.length).toBeGreaterThan(1);
+  expect(care.secondary).toEqual([{ id: 'physiotherapy', label: 'Physiotherapy at home' }]);
+  expect(care.language).toBe('Hindi');
+  expect(care.recommendations).toHaveLength(1);
+  // service, safety and other calls never carry products, whatever the AI sends
+  for (const t of CALL_TYPES.filter((x) => !x.products)) expect(shapeAdvice({ call_type: t.id, recommendations: recs }, card).recommendations, t.id).toEqual([]);
+  // an emergency: call type emergency, no products, the type the AI chose kept as secondary
+  const em = shapeAdvice({ call_type: 'equipment', urgency: 'emergency', red_flags: ['Breathless now'], recommendations: recs }, card);
+  expect(em).toMatchObject({ call_type: 'emergency', urgency: 'emergency', recommendations: [] });
+  expect(em.call).toMatchObject({ script: 'S-09', group: 'safety' });
+  expect(em.secondary.map((x) => x.id)).toEqual(['equipment']);
+  expect(shapeAdvice({ call_type: 'emergency', urgency: 'routine' }, card).urgency).toBe('emergency');
+  // a call type not in the playbook: no steps, products as the AI chose them (rate card only)
+  const odd = shapeAdvice({ call_type: 'sell_everything', recommendations: recs }, card);
+  expect(odd).toMatchObject({ call_type: null, call: null });
+  expect(odd.recommendations).toHaveLength(1);
+});
+
+test("prompt: call types, CareDesk timelines, service area and the caller's cases (no amounts)", () => {
+  const base = { text: 'x', hints: [], selected: [], catalogue: card };
+  const p = advicePrompt({ ...base, area: areaStatus('400052', 'Bandra–Khar'),
+    timelines: [{ label: 'Complaint acknowledgement', target_minutes: 15 }, { label: 'Complaint resolution (routine)', target_minutes: 2880 }],
+    cases: [{ id: 'c1', case_no: 'HHC-0042', stage: 'booking', service_names: 'ECG at home', booked_slot: '2026-10-27T04:30:00Z', report_status: 'pending', payment_status: 'unpaid', open_complaints: 1 }] });
+  for (const t of CALL_TYPES) expect(p).toContain(`${t.id}${t.products ? ' [products]' : ''}: ${t.when}`);
+  expect(p).toContain('CAREDESK TIMELINES: Complaint acknowledgement: 15 min; Complaint resolution (routine): 48 h');
+  expect(p).toContain('pincode 400052 is in the CareDesk zone Bandra–Khar');
+  expect(p).toMatch(/HHC-0042 \| stage booking \| services: ECG at home \| booked 27 Oct,? 10:00 IST \| report pending \| payment unpaid \| open complaints 1/);
+  expect(advicePrompt({ ...base, area: areaStatus('400092', null) })).toContain('in Mumbai (MMR) but in no CareDesk zone yet');
+  expect(advicePrompt({ ...base, area: areaStatus('411001', null) })).toContain('pincode 411001 is outside Mumbai (MMR)');
+  expect(advicePrompt(base)).toContain('SERVICE AREA: no pincode given');
+  expect(advicePrompt(base)).toContain("CALLER'S CASES IN CAREDESK: none found");
 });

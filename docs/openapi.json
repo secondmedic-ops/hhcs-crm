@@ -789,6 +789,30 @@
         ]
       }
     },
+    "/api/v1/admin/ai/advisor-check": {
+      "get": {
+        "summary": "AI care advisor check: the test calls per call type and their last results",
+        "x-access": [
+          "supervisor"
+        ],
+        "security": [
+          {
+            "supabase": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "Run one advisor test call against the configured AI, score it and save the result",
+        "x-access": [
+          "supervisor"
+        ],
+        "security": [
+          {
+            "supabase": []
+          }
+        ]
+      }
+    },
     "/api/v1/admin/email": {
       "get": {
         "summary": "Outbound e-mail (Gmail SMTP): settings present, last MIS send",

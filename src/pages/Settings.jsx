@@ -17,6 +17,7 @@ import { STAFF_ROLES } from '../components/StaffWorkspace.jsx';
 import { RatesTab } from './RateCard.jsx';
 import TelephonySettings from './TelephonySettings.jsx';
 import IvrSettings from './IvrSettings.jsx';
+import AdvisorCheck from '../components/AdvisorCheck.jsx';
 
 const ALL = ['agent', 'coordinator', 'supervisor', 'field_staff', 'medical_desk', 'client_manager', 'client_clinical', 'admin', 'provider', 'administrator'];
 const TABS = [
@@ -1093,6 +1094,7 @@ function TelephonyTab() {
         <Panel title="MyOperator"><div className="small">The platform admin or a supervisor connects MyOperator and links agents here. The event log below shows every call event received.</div></Panel>
       )}
       {isAdmin && <AiSummaries onSaved={h.reload} />}
+      {roleAllows(['supervisor'], profile?.role) && <AdvisorCheck />}
       {isAdmin && <OutboundEmail />}
       <Panel title="Mailbox">
         <div className="small">In Cloudflare <strong>Email Routing</strong>, route the HHCS support address to the CareDesk Worker (action: Send to a Worker). Each e-mail becomes a ticket on the patient timeline, matched by the case number in the subject or the sender address, and starts the 5-minute acknowledgement SLA.</div>
