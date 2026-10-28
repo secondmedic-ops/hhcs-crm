@@ -33,6 +33,15 @@ const CATEGORY = { lab: 'Blood tests · sample collection', xray: 'Portable X-ra
   beds: 'Hospital beds', eldercare: 'Elder care', homecare: 'Other home healthcare', equipment: 'Equipment', icu: 'ICU setup', consumables: 'Consumables',
   caretaker_attendant: 'Caretaker / Attendant', ambulance: 'Ambulance', other: 'Other' };
 const NURSING_SHIFTS = [['day', 'Day Shift'], ['night', 'Night Shift']];
+const MANPOWER_CATEGORIES = ['nursing', 'caretaker_attendant', 'eldercare', 'physio'];
+const isManpowerCat = (cat) => MANPOWER_CATEGORIES.includes((cat || '').trim().toLowerCase());
+const addDays = (day, days) => {
+  if (!isDay(day) || !days || Number(days) < 1) return '';
+  const d = new Date(day + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + (Number(days) - 1));
+  return d.toISOString().slice(0, 10);
+};
+
 const PATIENT_KEYS = ['full_name', 'age', 'gender', 'mobile'];
 const FALLBACK_CONSENT = 'This call is recorded for quality and your records. May we record and use these details to arrange your service?';
 
@@ -237,6 +246,42 @@ export default function Console() {
   const defaultDays = daySpan(f.requested_service_start_on, f.requested_service_end_on) || 7;
   const daysOf = (id) => f.service_days[id] ?? defaultDays;
   const setDays = (id, v) => setF((x) => ({ ...x, service_days: { ...x.service_days, [id]: v } }));
+  const hasManpower = isManpowerCat(serviceCategory)
+    || isManpowerCat(svcById[servicePick]?.category)
+    || selectedServices.some((svc) => isManpowerCat(svc.category));
+
+  const handleStartChange = (e) => {
+    const val = e.target.value;
+    setF((x) => {
+      const next = { ...x, requested_service_start_on: val };
+      if (val && isDay(val) && pickDays && validDays(pickDays)) {
+        next.requested_service_end_on = addDays(val, pickDays);
+      } else if (val && x.requested_service_end_on && isDay(val) && isDay(x.requested_service_end_on)) {
+        const span = daySpan(val, x.requested_service_end_on);
+        if (span) setPickDays(span);
+      }
+      return next;
+    });
+  };
+
+  const handleEndChange = (e) => {
+    const val = e.target.value;
+    setF((x) => {
+      const next = { ...x, requested_service_end_on: val };
+      if (x.requested_service_start_on && val && isDay(x.requested_service_start_on) && isDay(val)) {
+        const span = daySpan(x.requested_service_start_on, val);
+        if (span) setPickDays(span);
+      }
+      return next;
+    });
+  };
+
+  const handleDaysPick = (v) => {
+    setPickDays(v);
+    if (f.requested_service_start_on && isDay(f.requested_service_start_on) && validDays(v)) {
+      setF((x) => ({ ...x, requested_service_end_on: addDays(f.requested_service_start_on, v) }));
+    }
+  };
   const timedSelected = selectedServices.filter(isTimed);
   const badDays = timedSelected.filter((s) => !validDays(daysOf(s.id)));
   const canDownloadQuote = selectedServices.length > 0
@@ -294,9 +339,11 @@ export default function Console() {
   if (branches.length && !f.branch) problems.push('branch');
   if (!c && f.source_channel === 'referral' && !f.referral_subtype) problems.push('referring source');
   if (f.expected_discharge_on && !isDay(f.expected_discharge_on)) problems.push('valid expected discharge date');
-  if (f.requested_service_start_on && !isDay(f.requested_service_start_on)) problems.push('valid requested service start date');
-  if (f.requested_service_end_on && !isDay(f.requested_service_end_on)) problems.push('valid requested service end date');
-  if (f.requested_service_start_on && f.requested_service_end_on && f.requested_service_end_on < f.requested_service_start_on) problems.push('service end date on or after start date');
+  if (hasManpower) {
+    if (f.requested_service_start_on && !isDay(f.requested_service_start_on)) problems.push('valid service start date');
+    if (f.requested_service_end_on && !isDay(f.requested_service_end_on)) problems.push('valid service end date');
+    if (f.requested_service_start_on && f.requested_service_end_on && f.requested_service_end_on < f.requested_service_start_on) problems.push('service end date on or after start date');
+  }
   if (!f.consent) problems.push('consent');
 
   const submit = async (e, downloadPdf = false, sharePdf = false) => {
@@ -329,7 +376,7 @@ export default function Console() {
           priority: f.priority,
           services_requested: f.services_requested, clinical_notes: f.clinical_notes, branch: f.branch || null, additional_info: [f.additional_info.trim(), hasNursing ? `Nursing shift: ${nursingShiftLabel}` : ''].filter(Boolean).join('\n') || null,
           preferred_slot: fromLocalInput(f.preferred_slot),
-          expected_discharge_on: f.expected_discharge_on || null, requested_service_start_on: f.requested_service_start_on || null, requested_service_end_on: f.requested_service_end_on || null,
+          expected_discharge_on: f.expected_discharge_on || null, requested_service_start_on: hasManpower ? (f.requested_service_start_on || null) : null, requested_service_end_on: hasManpower ? (f.requested_service_end_on || null) : null,
           consent: true, call_id: c?.id || null, service_ids: f.service_ids,
           service_days: Object.fromEntries(timedSelected.map((s) => [s.id, Number(daysOf(s.id))])),
         },
@@ -651,7 +698,7 @@ export default function Console() {
                         ) : <div className="tiny muted mt-8">No rate-card product matches "{quick.trim()}". Try another word, or choose a category below.</div>)}
                       </div>
                       <div className="form-grid">
-                        <Field label="Service category">
+                        <Field label="Service category" className={!(serviceCategory === 'nursing' || hasNursing) && hasManpower ? 'span2' : ''}>
                           <Select value={serviceCategory} onChange={(e) => { setServiceCategory(e.target.value); setDiagnosticType(''); setServicePick(''); }}
                             options={svcGroups.map(([cat]) => [cat, cat === 'diagnostic' ? 'Diagnostic' : `${CATEGORY[cat] || cat}${providerFor(cat) ? ` · ${providerFor(cat)}` : ''}`])}
                             placeholder="Choose a category" aria-label="Rate card service category" />
@@ -669,6 +716,16 @@ export default function Console() {
                               placeholder="Choose a shift" aria-label="Nursing shift" />
                           </Field>
                         )}
+                        {hasManpower && (
+                          <>
+                            <Field label="Service start date" hint="when home care should begin">
+                              <Input type="date" value={f.requested_service_start_on} onChange={handleStartChange} />
+                            </Field>
+                            <Field label="Service end date" hint="when home care should end">
+                              <Input type="date" value={f.requested_service_end_on} onChange={handleEndChange} />
+                            </Field>
+                          </>
+                        )}
                         <Field label="Rate-card product">
                           <Select value={servicePick} onChange={(e) => { setServicePick(e.target.value); setPickDays(null); }}
                             options={availableServices.map((s) => [s.id, `${s.name} · ${Number(s.price) > 0 ? inr(s.price) : 'quote required'}${s.unit && s.unit !== 'unit' ? ` per ${s.unit}` : ''}`])}
@@ -678,7 +735,7 @@ export default function Console() {
                         {isTimed(svcById[servicePick]) && (
                           <div className="f">
                             <span>Service days<span className="hint"> · how long the customer needs it</span></span>
-                            <DaysPick value={pickDays ?? defaultDays} onChange={setPickDays} name={svcById[servicePick].name} />
+                            <DaysPick value={pickDays ?? defaultDays} onChange={handleDaysPick} name={svcById[servicePick].name} />
                           </div>
                         )}
                         <div className="row" style={{ alignItems: 'flex-end' }}>
@@ -725,13 +782,11 @@ export default function Console() {
                     )}
                     <Field label="Request note" hint="as the caller said it" className="span2"><Input value={f.services_requested} onChange={set('services_requested')} placeholder="e.g. Fasting blood sugar, doctor's prescription on WhatsApp" /></Field>
                     <div className="span2">
-                      <div className="section-title mb-8">Discharge and service dates</div>
-                      <div className="form-grid g3">
+                      <div className="section-title mb-8">Discharge</div>
+                      <div className="form-grid">
                         <Field label="Expected discharge date" hint="when the family expects discharge, not confirmed"><Input type="date" value={f.expected_discharge_on} onChange={set('expected_discharge_on')} /></Field>
-                        <Field label="Requested service start date" hint="when the family wants home care to begin"><Input type="date" value={f.requested_service_start_on} onChange={set('requested_service_start_on')} /></Field>
-                        <Field label="Requested service end date" hint="when the family wants home care to end"><Input type="date" value={f.requested_service_end_on} onChange={set('requested_service_end_on')} /></Field>
                       </div>
-                      <div className="tiny faint mt-8">Optional. Saving these books nothing. Once the case is booked, a renewal call goes to the callback queue {workspace?.settings?.renewal_call_days_before ?? 2} days before the service ends (the service period on the case, else this end date). The preferred slot is the visit time.</div>
+                      <div className="tiny faint mt-8">Optional. Saving this books nothing and starts nothing. Callbacks are scheduled in the callback queue; the preferred slot is the visit time.</div>
                     </div>
                     <Field label="Priority">
                       <div className="btn-group">
