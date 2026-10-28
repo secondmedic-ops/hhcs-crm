@@ -840,6 +840,17 @@
 | created_at | timestamp with time zone | NO |
 | activated_at | timestamp with time zone | YES |
 
+## service_renewal_calls
+| column | type | nullable |
+|---|---|---|
+| id | uuid | NO |
+| workspace_id | uuid | NO |
+| case_id | uuid | NO |
+| end_on | date | NO |
+| call_on | date | NO |
+| callback_id | uuid | YES |
+| created_at | timestamp with time zone | NO |
+
 ## services
 | column | type | nullable |
 |---|---|---|
