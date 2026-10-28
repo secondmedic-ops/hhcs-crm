@@ -43,6 +43,14 @@ test('live change notes per row, cron_minute runs every step once and is system 
     const r2 = (await one('select cron_minute(true) r')).r;
     expect(r2.errors).toEqual({});
     expect(Array.isArray(r2.claims)).toBe(true);
+    expect(r2).toHaveProperty('service_end');
+
+    // a failing service ending scan (20261028150000) is reported in errors; the other steps still run
+    await db.exec(`create or replace function patient_followup_hours(p_at timestamptz default now()) returns boolean language sql as $$ select true $$`);
+    await db.exec(`create or replace function service_end_scan(p_now timestamptz default now()) returns int language plpgsql as $$ begin raise exception 'scan broke'; end $$`);
+    const r3 = (await one('select cron_minute(false) r')).r;
+    expect(r3.errors).toEqual({ service_end: 'scan broke' });
+    for (const k of ['swept', 'silence', 'sla', 'prices', 'stale_calls']) expect(r3).toHaveProperty(k);
   } finally {
     await db.close();
   }

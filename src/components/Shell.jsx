@@ -3,11 +3,11 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { db, q, rpc, isDemo, isLocal, resetDemo, subscribe } from '../lib/db.js';
 import { NAV, homeFor, roleAllows, useAuth } from '../lib/auth.jsx';
 import { useKey, useLoad } from '../lib/hooks.js';
-import { ago, ROLE_LABEL } from '../lib/fmt.js';
+import { ago, dayLong, dayStr, istDateStr, PRODUCT_CATEGORIES, ROLE_LABEL } from '../lib/fmt.js';
 import Icon from './icons.jsx';
 import CommandBar from './CommandBar.jsx';
 import { preloadRoute } from '../App.jsx';
-import { Avatar, Button, Badge, useToast } from './ui.jsx';
+import { Avatar, Button, Badge, Skeleton, useToast } from './ui.jsx';
 import { DEMO_USERS } from '../demo/seed.js';
 import { alertNotification, prepareCallAlerts } from '../lib/call-alerts.js';
 
@@ -167,8 +167,17 @@ function Notifications() {
     reload();
     if (go && call.link) nav(call.link);
   };
+  // a service on one of this user's cases is about to end (cron service_end_scan): its card stays until opened or
+  // dismissed, for 24 hours at most; a call card always comes first
+  const ending = !call && (data || []).find((n) => n.kind === 'service_ending' && !n.read_at && Date.now() - new Date(n.created_at) < 24 * 3600e3);
+  const closeEnding = async (go) => {
+    await db.from('notifications').update({ read_at: new Date().toISOString() }).eq('id', ending.id);
+    reload();
+    if (go && ending.link) nav(ending.link);
+  };
   return (
     <div style={{ position: 'relative' }}>
+      {ending && <ServiceEndingPop note={ending} onClose={closeEnding} />}
       {call && (
         <div className="screenpop" role="alertdialog" aria-label="Recent call">
           <div className="screenpop-head"><span className="live-dot" /> <strong>{call.title}</strong><span className="tiny faint" style={{ marginLeft: 'auto' }}>{ago(call.created_at)}</span></div>
@@ -202,6 +211,33 @@ function Notifications() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** The case's services ending soon, named inside the CRM only (the notification itself carries no service or patient
+ *  name, as it also shows on the device). */
+function ServiceEndingPop({ note, onClose }) {
+  const caseId = (note.link || '').match(/^\/cases\/([0-9a-f-]{36})$/i)?.[1];
+  const lines = useLoad(() => (caseId
+    ? q(db.from('case_items').select('id,service_name,service_end_on,category,excluded').eq('case_id', caseId).not('service_end_on', 'is', null).order('service_end_on'))
+    : []), [caseId], ['case_items']);
+  const soon = (lines.data || []).filter((r) => !r.excluded && !PRODUCT_CATEGORIES.includes(r.category) && dayStr(r.service_end_on) >= istDateStr());
+  return (
+    <div className="screenpop" role="alertdialog" aria-label="Service ending">
+      <div className="screenpop-head"><strong>{note.title}</strong><span className="tiny faint" style={{ marginLeft: 'auto' }}>{ago(note.created_at)}</span></div>
+      <div className="panel-body">
+        {note.body && <div className="small">{note.body}</div>}
+        {lines.loading ? <div className="mt-12"><Skeleton lines={2} /></div> : soon.length > 0 && (
+          <div className="col gap-4 mt-12">
+            {soon.map((r) => <div key={r.id} className="small">{r.service_name} · ends {dayLong(r.service_end_on)}</div>)}
+          </div>
+        )}
+        <div className="row mt-16">
+          {note.link && <Button kind="primary" onClick={() => onClose(true)}>Open case</Button>}
+          <Button onClick={() => onClose(false)}>Dismiss</Button>
+        </div>
+      </div>
     </div>
   );
 }

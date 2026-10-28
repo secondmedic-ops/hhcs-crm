@@ -581,6 +581,20 @@ export function buildSeedSql({ ws, services, templates, zones, now = new Date() 
   ins('payments', pays);
   ins('qa_reviews', qa);
   ins('notifications', notes);
+  // a running 7-day nursing service that ends tomorrow, and its reminder to the coordinator (the popup in Shell.jsx)
+  const mine = (stage) => cases.find((c) => c.stage === stage && c.coordinator_id === U.farhan.id && !Number(c.discount_pct) && !Number(c.amount_collected));
+  const ending = mine('deployment') || mine('completion');
+  if (ending) {
+    const ist = `(now() at time zone 'Asia/Kolkata')::date`;
+    out.push(`insert into case_items (id, case_id, service_id, service_code, service_name, category, unit, unit_price, qty, line_total, period_days, service_start_on, cover_per_day, price_version, priced_at, created_at)
+      select ${q(uuid(r))}, ${q(ending.id)}, s.id, s.code, s.name, s.category, s.unit, s.price, 7, s.price * 7, 7, ${ist} - 5, 1, s.version, ${q(ending.created_at)}, ${q(ending.created_at)}
+      from services s where s.workspace_id = ${q(ws)} and s.code = 'NURSING-GENERAL-12H' and s.active;`);
+    out.push(`update cases c set subtotal = subtotal + s.price * 7, total = total + s.price * 7 from services s
+      where c.id = ${q(ending.id)} and s.workspace_id = ${q(ws)} and s.code = 'NURSING-GENERAL-12H' and s.active;`);
+    out.push(`insert into notifications (workspace_id, user_id, kind, title, body, link, created_at)
+      values (${q(ws)}, ${q(U.farhan.id)}, 'service_ending', ${q('Service ending · ' + ending.case_no)},
+        '1 service ends tomorrow (' || to_char(${ist} + 1, 'DD Mon YYYY') || '). Plan an extension or closure with the family.', ${q('/cases/' + ending.id)}, now() - interval '20 minutes');`);
+  }
   ins('access_log', access);
   out.push(...Object.entries(counters).map(([d, n]) => `insert into case_counters(workspace_id, day, last_value) values (${q(ws)}, to_date('${d}','YYMMDD'), ${n}) on conflict (workspace_id, day) do update set last_value = excluded.last_value;`));
   return out.join('\n');

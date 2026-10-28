@@ -791,6 +791,18 @@
 | critical_note | text | YES |
 | file_url | text | YES |
 
+## service_end_reminders
+| column | type | nullable |
+|---|---|---|
+| id | uuid | NO |
+| workspace_id | uuid | NO |
+| case_id | uuid | NO |
+| case_item_id | uuid | NO |
+| end_on | date | NO |
+| lead_days | integer | NO |
+| notification_id | uuid | YES |
+| sent_at | timestamp with time zone | NO |
+
 ## service_knowledge
 | column | type | nullable |
 |---|---|---|

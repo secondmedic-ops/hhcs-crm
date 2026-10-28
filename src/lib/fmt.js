@@ -147,6 +147,20 @@ export function istDayRange(offsetDays = 0, spanDays = 1) {
 }
 export const istDateStr = (offsetDays = 0) => new Date(Date.now() + 5.5 * 3600e3 + offsetDays * 86400e3).toISOString().slice(0, 10);
 
+// Service ending reminders (migration service_end_reminders): rental products run for a fixed duration and are never
+// reminded about; the same list as is_product_category() in SQL.
+export const PRODUCT_CATEGORIES = ['equipment', 'beds', 'consumables'];
+const ENDING_STAGES_OFF = ['enquiry', 'pricing', 'closed', 'cancelled'];
+/** Whole days from today (IST) to a service line's inclusive end date; null for products, dropped lines, lines with no
+ *  period, cases not yet booked or finished, and lines already ended. */
+export function daysToServiceEnd(item, stage) {
+  const end = dayStr(item?.service_end_on);
+  if (!end || item.excluded || PRODUCT_CATEGORIES.includes(item.category) || ENDING_STAGES_OFF.includes(stage)) return null;
+  const days = Math.round((Date.parse(end) - Date.parse(istDateStr())) / 86400e3);
+  return days >= 0 ? days : null;
+}
+export const endsInLabel = (days) => (days === 0 ? 'Ends today' : days === 1 ? 'Ends tomorrow' : `Ends in ${days} days`);
+
 export const toLocalInput = (d) => {
   if (!d) return '';
   const x = new Date(new Date(d).getTime() + 5.5 * 3600e3);

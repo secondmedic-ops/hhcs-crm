@@ -38,20 +38,21 @@ export async function runScheduled(cron: string, env: Env, exec: ExecutionContex
       // one transaction (migration cron_minute): missed-call sweep (callback for a missed / abandoned call of the last
       // 24 h), webhook silence (working hours, no MyOperator event for N hours), SLA scan, due selling prices
       // (Settings > Rate card > Import rates), auto-dialer claim, calls left ringing for 2 minutes closed, post-service
-      // follow-up. A failing step is reported in errors; the others run.
+      // follow-up, service ending reminders (working hours). A failing step is reported in errors; the others run.
       const changed: string[] = [];
       let claims: Claim[] = [];
       let feedbackClaim: FeedbackEmailClaim | null = null;
       let followupClaim: PatientFollowupClaim | null = null;
       try {
         const r = await asSystem(sql, (tx) => tx`select cron_minute(${missingCallingSettings(mo).length === 0}, ${smtpReady(env) && !!env.APP_URL}) as r`);
-        const out = (r.result[0]?.r || {}) as { swept?: number; silence?: number; claims?: Claim[]; feedback_email?: FeedbackEmailClaim; patient_followup?: PatientFollowupClaim; errors?: Record<string, string> };
+        const out = (r.result[0]?.r || {}) as { swept?: number; silence?: number; claims?: Claim[]; feedback_email?: FeedbackEmailClaim; patient_followup?: PatientFollowupClaim; service_end?: number | null; errors?: Record<string, string> };
         changed.push(...r.changed);
         claims = out.claims || [];
         feedbackClaim = out.feedback_email || null;
         followupClaim = out.patient_followup || null;
         if (out.swept) console.log('missed-call sweep', out.swept);
         if (out.silence) console.log('webhook silence alert', out.silence);
+        if (out.service_end) console.log('service ending reminders', out.service_end);
         for (const [step, msg] of Object.entries(out.errors || {})) console.log('cron ' + step, msg);
       } catch (e) { console.log('cron minute', (e as Error).message); }
       // callback auto-dialer after the sync, so a missed call it just brought in can be dialled this minute
