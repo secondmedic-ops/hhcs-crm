@@ -33,8 +33,31 @@ const CATEGORY = { lab: 'Blood tests · sample collection', xray: 'Portable X-ra
   beds: 'Hospital beds', eldercare: 'Elder care', homecare: 'Other home healthcare', equipment: 'Equipment', icu: 'ICU setup', consumables: 'Consumables',
   caretaker_attendant: 'Caretaker / Attendant', ambulance: 'Ambulance', other: 'Other' };
 const NURSING_SHIFTS = [['day', 'Day Shift'], ['night', 'Night Shift']];
-const MANPOWER_CATEGORIES = ['nursing', 'caretaker_attendant', 'eldercare', 'physio'];
-const isManpowerCat = (cat) => MANPOWER_CATEGORIES.includes((cat || '').trim().toLowerCase());
+const MANPOWER_CATEGORIES = [
+  'nursing',
+  'caretaker_attendant',
+  'caretaker',
+  'attendant',
+  'eldercare',
+  'elder care',
+  'elder_care',
+  'physio',
+  'physiotherapy',
+  'homecare',
+  'home care',
+  'home_care',
+];
+const isManpowerCat = (cat) => {
+  if (!cat) return false;
+  const c = String(cat).trim().toLowerCase().replace(/[\s_-]+/g, '');
+  return MANPOWER_CATEGORIES.some((m) => m.replace(/[\s_-]+/g, '') === c)
+    || c.includes('elder')
+    || c.includes('caretaker')
+    || c.includes('attendant')
+    || c.includes('nurs')
+    || c.includes('physio')
+    || c.includes('homecare');
+};
 const addDays = (day, days) => {
   if (!isDay(day) || !days || Number(days) < 1) return '';
   const d = new Date(day + 'T00:00:00Z');
@@ -248,7 +271,8 @@ export default function Console() {
   const setDays = (id, v) => setF((x) => ({ ...x, service_days: { ...x.service_days, [id]: v } }));
   const hasManpower = isManpowerCat(serviceCategory)
     || isManpowerCat(svcById[servicePick]?.category)
-    || selectedServices.some((svc) => isManpowerCat(svc.category));
+    || isTimed(svcById[servicePick])
+    || selectedServices.some((svc) => isManpowerCat(svc.category) || isTimed(svc));
 
   const handleStartChange = (e) => {
     const val = e.target.value;
@@ -339,7 +363,7 @@ export default function Console() {
   if (branches.length && !f.branch) problems.push('branch');
   if (!c && f.source_channel === 'referral' && !f.referral_subtype) problems.push('referring source');
   if (f.expected_discharge_on && !isDay(f.expected_discharge_on)) problems.push('valid expected discharge date');
-  if (hasManpower) {
+  if (hasManpower || f.requested_service_start_on || f.requested_service_end_on) {
     if (f.requested_service_start_on && !isDay(f.requested_service_start_on)) problems.push('valid service start date');
     if (f.requested_service_end_on && !isDay(f.requested_service_end_on)) problems.push('valid service end date');
     if (f.requested_service_start_on && f.requested_service_end_on && f.requested_service_end_on < f.requested_service_start_on) problems.push('service end date on or after start date');
@@ -376,7 +400,7 @@ export default function Console() {
           priority: f.priority,
           services_requested: f.services_requested, clinical_notes: f.clinical_notes, branch: f.branch || null, additional_info: [f.additional_info.trim(), hasNursing ? `Nursing shift: ${nursingShiftLabel}` : ''].filter(Boolean).join('\n') || null,
           preferred_slot: fromLocalInput(f.preferred_slot),
-          expected_discharge_on: f.expected_discharge_on || null, requested_service_start_on: hasManpower ? (f.requested_service_start_on || null) : null, requested_service_end_on: hasManpower ? (f.requested_service_end_on || null) : null,
+          expected_discharge_on: f.expected_discharge_on || null, requested_service_start_on: f.requested_service_start_on || null, requested_service_end_on: f.requested_service_end_on || null,
           consent: true, call_id: c?.id || null, service_ids: f.service_ids,
           service_days: Object.fromEntries(timedSelected.map((s) => [s.id, Number(daysOf(s.id))])),
         },
