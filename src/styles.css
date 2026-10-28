@@ -874,3 +874,56 @@ textarea.input { height: auto; padding: 8px 9px; resize: vertical; min-height: 6
 .advice-group .section-title { margin-bottom: 4px; }
 .advice-list { margin: 4px 0 0; padding-left: 18px; }
 .advice-list li { margin: 2px 0; }
+
+/* Settings > Team hierarchy tree */
+.team-tree-node {
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.team-node-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 14px;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.team-children {
+  padding: 10px 14px;
+}
+.team-coord-node {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  margin-bottom: 8px;
+}
+.team-coord-node:last-child {
+  margin-bottom: 0;
+}
+.team-coord-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 12px;
+  background: var(--paper-2);
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.team-field-list {
+  padding: 6px 12px;
+}
+.team-member-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px dashed var(--line-2);
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.team-member-row:last-child {
+  border-bottom: none;
+}
+

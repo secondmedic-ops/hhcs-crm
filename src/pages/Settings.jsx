@@ -18,6 +18,7 @@ import { RatesTab } from './RateCard.jsx';
 import TelephonySettings from './TelephonySettings.jsx';
 import IvrSettings from './IvrSettings.jsx';
 import AdvisorCheck from '../components/AdvisorCheck.jsx';
+import TeamTab from './TeamTab.jsx';
 
 const ALL = ['agent', 'coordinator', 'supervisor', 'field_staff', 'medical_desk', 'client_manager', 'client_clinical', 'admin', 'provider', 'administrator', 'ward_doctor'];
 const TABS = [
@@ -55,6 +56,7 @@ export default function Settings() {
       {tab === 'profile' && <ProfileTab />}
       {tab === 'workspace' && <WorkspaceTab />}
       {tab === 'locations' && <HospitalLocationsTab />}
+      {tab === 'team' && <TeamTab />}
       {tab === 'rates' && <RatesTab />}
       {tab === 'templates' && <TemplatesTab />}
       {tab === 'sla' && <SlaTab />}
