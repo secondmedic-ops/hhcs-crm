@@ -16,6 +16,9 @@ export interface Env {
   BUILD_SHA?: string;
   /** Rehearsal only ("1"): serves /api/_contract and /api/_schema-check. Never set in production. */
   EXPOSE_CONTRACT?: string;
+  /** Workers Rate Limiting binding (wrangler.jsonc ratelimits): unauthenticated requests per IP, shared across
+   *  Worker instances. Absent in local runs. */
+  PUBLIC_LIMITER?: RateLimit;
   /** Local test only ("off"): no login, pick a role. Refused unless DATABASE_URL points at this computer. */
   AUTH_MODE?: string;
 

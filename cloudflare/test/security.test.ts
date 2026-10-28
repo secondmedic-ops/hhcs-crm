@@ -87,3 +87,41 @@ test('rate limiter blocks unauthenticated scanner flooding with 429', async () =
   expect(await limited?.json()).toMatchObject({ status: 429, error: 'Too Many Requests' });
   resetRateLimitsForTesting();
 });
+
+test('shared rate limit: the PUBLIC_LIMITER binding refuses with 429; no binding or a failing one falls back', async () => {
+  const { publicRateLimit, resetRateLimitsForTesting } = await import('../src/security');
+  resetRateLimitsForTesting();
+  const url = new URL('https://hhcs-caredesk.smdevs.workers.dev/api/v1/me');
+  const req = new Request(url, { headers: { 'cf-connecting-ip': '198.51.100.7' } });
+  const keys: string[] = [];
+  const binding = (success: boolean) => ({ limit: async ({ key }: { key: string }) => { keys.push(key); return { success }; } });
+  expect(await publicRateLimit(req, url, { PUBLIC_LIMITER: binding(true) as unknown as RateLimit })).toBeNull();
+  const refused = await publicRateLimit(req, url, { PUBLIC_LIMITER: binding(false) as unknown as RateLimit });
+  expect(refused?.status).toBe(429);
+  expect(Number(refused?.headers.get('Retry-After'))).toBeGreaterThan(0);
+  expect(keys).toEqual(['198.51.100.7', '198.51.100.7']);
+  expect(await publicRateLimit(req, url, {})).toBeNull();
+  const broken = { limit: async () => { throw new Error('down'); } } as unknown as RateLimit;
+  expect(await publicRateLimit(req, url, { PUBLIC_LIMITER: broken })).toBeNull();
+  const local = new URL('http://127.0.0.1:8787/api/v1/me');
+  expect(await publicRateLimit(new Request(local), local, { PUBLIC_LIMITER: binding(false) as unknown as RateLimit })).toBeNull();
+  resetRateLimitsForTesting();
+});
+
+test('CORS: only CareDesk itself, APP_URL, the Android app and local runs may read API responses cross-site', async () => {
+  const { corsOrigin } = await import('../src/security');
+  const url = new URL('https://hhcs-caredesk.secondmedichost.workers.dev/api/v1/me');
+  const env = { SUPABASE_URL: 'https://eilshdpbnhcohroujaui.supabase.co', APP_URL: 'https://caredesk.example.in' };
+  const from = (origin?: string) => new Request(url, origin ? { headers: { Origin: origin } } : {});
+  for (const ok of ['https://hhcs-caredesk.secondmedichost.workers.dev', 'https://caredesk.example.in', 'https://localhost',
+    'capacitor://localhost', 'http://localhost:3000', 'http://127.0.0.1:8787']) {
+    expect(corsOrigin(from(ok), url, env)).toBe(ok);
+    expect(secure(new Response('{}'), url, env, from(ok)).headers.get('Access-Control-Allow-Origin')).toBe(ok);
+  }
+  for (const bad of ['https://evil.example', 'https://hhcs-caredesk.secondmedichost.workers.dev.evil.example', 'null']) {
+    expect(corsOrigin(from(bad), url, env)).toBeNull();
+    expect(secure(new Response('{}'), url, env, from(bad)).headers.get('Access-Control-Allow-Origin')).toBeNull();
+  }
+  expect(corsOrigin(from(), url, env)).toBeNull();
+  expect(secure(new Response('{}'), url, env, from('https://evil.example')).headers.get('Vary')).toContain('Origin');
+});

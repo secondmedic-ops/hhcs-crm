@@ -20,7 +20,7 @@ import { runScheduled } from './services/cron';
 import { handleEmail } from './services/email';
 import { resolveStaffSession, logStaffRequest } from './services/staff-session';
 import { publicFeedback } from './services/feedback';
-import { checkPublicRateLimit, httpsRedirect, isScannerProbe, secure } from './security';
+import { corsOrigin, httpsRedirect, isScannerProbe, publicRateLimit, secure } from './security';
 
 export { LiveHub } from './services/live';
 export type { Env };
@@ -60,7 +60,8 @@ function localUserId(req: Request, url: URL): string | null {
 async function api(req: Request, env: Env, exec: ExecutionContext): Promise<Response> {
   const url = new URL(req.url);
   if (req.method === 'OPTIONS') {
-    const origin = req.headers.get('origin') || '*';
+    const origin = corsOrigin(req, url, env);
+    if (!origin) return new Response(null, { status: 204 });
     return new Response(null, {
       status: 204,
       headers: {
@@ -85,12 +86,12 @@ async function api(req: Request, env: Env, exec: ExecutionContext): Promise<Resp
   const found = match(req.method, path);
   if (typeof found !== 'number' && found.route.access === 'feedback-token'
     && req.method === 'POST' && (path === '/api/v1/feedback/open' || path === '/api/v1/feedback/submit')) {
-    const limited = checkPublicRateLimit(req, url);
+    const limited = await publicRateLimit(req, url, env);
     if (limited) return limited;
     return publicFeedback(req, env, exec, path === '/api/v1/feedback/submit');
   }
   if (typeof found !== 'number' && found.route.access === 'public') {
-    const limited = checkPublicRateLimit(req, url);
+    const limited = await publicRateLimit(req, url, env);
     if (limited) return limited;
     switch (found.route.path) {
       case '/api/version':
@@ -114,7 +115,8 @@ async function api(req: Request, env: Env, exec: ExecutionContext): Promise<Resp
   const who = off
     ? (localUserId(req, url) ? { id: localUserId(req, url)!, email: null } : pickList ? { id: '00000000-0000-0000-0000-000000000000', email: null } : null)
     : isLive ? await verifyJwt(liveToken(req), env) : await verifyToken(req, env);
-  if (!who && checkPublicRateLimit(req, url)) return checkPublicRateLimit(req, url)!;
+  const limited = who ? null : await publicRateLimit(req, url, env);
+  if (limited) return limited;
   if (!who) return unauthorized();
   if (found === 404) return errorResponse(404, `No endpoint ${req.method} ${path}`);
   if (found === 405) return errorResponse(405, `${req.method} is not allowed on ${path}`);
@@ -189,7 +191,7 @@ async function route(req: Request, env: Env, ctx: ExecutionContext, url: URL): P
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
-    return httpsRedirect(req, url) ?? secure(await route(req, env, ctx, url), url, env);
+    return httpsRedirect(req, url) ?? secure(await route(req, env, ctx, url), url, env, req);
   },
   async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(runScheduled(event.cron, env, ctx));

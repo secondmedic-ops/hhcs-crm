@@ -4,6 +4,8 @@
 import type { Env } from './env';
 
 const LOCAL = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/;
+// The Android app (Capacitor) runs its pages on these origins and calls the live API across origins.
+const APP_ORIGINS = new Set(['https://localhost', 'http://localhost', 'capacitor://localhost']);
 const TRACKER = 'https://system-tracker.secondmedic.workers.dev';
 const GEMINI = 'generativelanguage.googleapis.com';
 
@@ -38,8 +40,22 @@ export function contentSecurityPolicy(url: URL, env: Pick<Env, 'SUPABASE_URL'>):
   ].join('; ');
 }
 
+/** The Origin allowed to read this response from another site, else null: CareDesk's own host (and APP_URL), the
+ *  Android app, and local runs. Logins travel as Bearer tokens, not cookies, so this is a second wall. */
+export function corsOrigin(req: Request, url: URL, env: Pick<Env, 'APP_URL'>): string | null {
+  const origin = req.headers.get('origin');
+  if (!origin) return null;
+  if (origin === url.origin || APP_ORIGINS.has(origin)) return origin;
+  try {
+    const o = new URL(origin);
+    if (LOCAL.test(o.hostname)) return origin;
+    if (env.APP_URL && new URL(env.APP_URL).origin === origin) return origin;
+  } catch { /* not a URL */ }
+  return null;
+}
+
 /** Adds the security headers. WebSocket upgrades (101) pass through untouched. */
-export function secure(res: Response, url: URL, env: Pick<Env, 'SUPABASE_URL'>): Response {
+export function secure(res: Response, url: URL, env: Pick<Env, 'SUPABASE_URL' | 'APP_URL'>, req?: Request): Response {
   if (res.status === 101 || (res as Response & { webSocket?: unknown }).webSocket) return res;
   const out = new Response(res.body, res);
   const h = out.headers;
@@ -49,9 +65,9 @@ export function secure(res: Response, url: URL, env: Pick<Env, 'SUPABASE_URL'>):
   h.set('X-Frame-Options', 'DENY');
   h.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   h.set('Permissions-Policy', 'microphone=(self), geolocation=(self), camera=(), payment=(), usb=()');
-  if (!h.has('Access-Control-Allow-Origin')) {
-    h.set('Access-Control-Allow-Origin', '*');
-  }
+  const origin = req ? corsOrigin(req, url, env) : null;
+  if (origin && !h.has('Access-Control-Allow-Origin')) h.set('Access-Control-Allow-Origin', origin);
+  h.append('Vary', 'Origin');
   return out;
 }
 
@@ -106,23 +122,43 @@ export function checkPublicRateLimit(req: Request, url: URL): Response | null {
   }
 
   bucket.count++;
-  if (bucket.count > MAX_UNAUTH_PER_MINUTE) {
-    const retrySecs = Math.max(1, Math.ceil((bucket.resetAt - now) / 1000));
-    return new Response(
-      JSON.stringify({ status: 429, error: 'Too Many Requests', message: 'Too many requests. Please slow down.' }),
-      {
-        status: 429,
-        headers: {
-          'Content-Type': 'application/json',
-          'Retry-After': String(retrySecs),
-          'X-RateLimit-Limit': String(MAX_UNAUTH_PER_MINUTE),
-          'X-RateLimit-Remaining': '0',
-          'X-RateLimit-Reset': String(Math.ceil(bucket.resetAt / 1000)),
-        },
-      }
-    );
-  }
+  if (bucket.count > MAX_UNAUTH_PER_MINUTE) return tooMany(bucket.resetAt, now);
   return null;
+}
+
+/** Shared limit for unauthenticated requests: the in-memory bucket of this Worker instance first, then the Workers
+ *  Rate Limiting binding PUBLIC_LIMITER (counted across instances, per Cloudflare location; wrangler.jsonc).
+ *  Without the binding (local runs) or if it fails, only the in-memory bucket applies. */
+export async function publicRateLimit(req: Request, url: URL, env: Pick<Env, 'PUBLIC_LIMITER'>): Promise<Response | null> {
+  const local = checkPublicRateLimit(req, url);
+  if (local || !env.PUBLIC_LIMITER) return local;
+  const ip = clientIp(req);
+  if (LOCAL.test(ip) || LOCAL.test(url.hostname)) return null;
+  try {
+    const { success } = await env.PUBLIC_LIMITER.limit({ key: ip });
+    if (success) return null;
+  } catch {
+    return null;
+  }
+  const now = Date.now();
+  return tooMany(now + RATE_LIMIT_WINDOW_MS, now);
+}
+
+function tooMany(resetAt: number, now: number): Response {
+  const retrySecs = Math.max(1, Math.ceil((resetAt - now) / 1000));
+  return new Response(
+    JSON.stringify({ status: 429, error: 'Too Many Requests', message: 'Too many requests. Please slow down.' }),
+    {
+      status: 429,
+      headers: {
+        'Content-Type': 'application/json',
+        'Retry-After': String(retrySecs),
+        'X-RateLimit-Limit': String(MAX_UNAUTH_PER_MINUTE),
+        'X-RateLimit-Remaining': '0',
+        'X-RateLimit-Reset': String(Math.ceil(resetAt / 1000)),
+      },
+    }
+  );
 }
 
 /** Reset rate limit buckets (for testing) */

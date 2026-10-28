@@ -44,6 +44,10 @@
   // GEMINI_API_KEY, SUPABASE_SERVICE_ROLE_KEY, SMTP_PASSWORD / MIS_RECIPIENTS (see .github/workflows/ship.yml).
 
   // Live-updates hub: a SQLite Durable Object (allowed on the Workers Free plan), hibernating WebSockets.
+  // Unauthenticated requests per IP (src/security.ts publicRateLimit), counted across Worker instances in each
+  // Cloudflare location. namespace_id must be unique on the account (the other apps there use their own).
+  "ratelimits": [{ "name": "PUBLIC_LIMITER", "namespace_id": "4711", "simple": { "limit": 120, "period": 60 } }],
+
   "durable_objects": {
     "bindings": [{ "name": "LIVE", "class_name": "LiveHub" }]
   },
