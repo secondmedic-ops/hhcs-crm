@@ -35,4 +35,5 @@ Back-office staff authenticate via corporate email and password, with optional T
 | `accounts` | Sandeep Nair | `sandeep.accounts@demo.local` | `HindujaCare#2026!` | `ACC-01` | Payments, receipts, billing & reconciliation only (cannot assign staff) |
 | `supervisor` | Meera Iyer | `meera.sup@demo.local` | `HindujaCare#2026!` | `SUP-01` | Operational oversight, staff clash overrides, escalation |
 | `admin` | Platform Admin | `admin@secondmedic.demo` | `HindujaCare#2026!` | `ADM-01` | Staff & Logins administration, roles, skills, rate cards |
+| `ward_doctor` | Dr Anil Mehta | `dr.mehta@hinduja.demo` | `HindujaCare#2026!` | `DOC-01` | Hospital doctor: raises home-care requirements from the ward, sees only own requests |
 

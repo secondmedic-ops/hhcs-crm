@@ -29,12 +29,14 @@ export const DEMO_USERS = [
   { id: 'a0000000-0000-4000-8000-000000000028', full_name: 'Pooja Sharma', role: 'telecaller', agent_code: 'TC-01', phone: '+919820000028', email: 'pooja.telecaller@demo.local', myoperator_user_id: '5010', shift_timings: '09:00 - 18:00 IST' },
   { id: 'a0000000-0000-4000-8000-000000000029', full_name: 'Vikas More', role: 'lab_staff', agent_code: 'LAB-01', phone: '+919820000029', email: 'vikas.lab@demo.local', area: 'Central Lab', shift_timings: '08:00 - 16:00 IST' },
   { id: 'a0000000-0000-4000-8000-000000000030', full_name: 'Sandeep Nair', role: 'accounts', phone: '+919820000030', email: 'sandeep.accounts@demo.local', shift_timings: '09:30 - 18:30 IST' },
+  { id: 'a0000000-0000-4000-8000-000000000031', full_name: 'Dr Anil Mehta', role: 'ward_doctor', email: 'dr.mehta@hinduja.demo', phone: '+919820000031' },
 ];
 
 export const ROLE_LABEL = {
   agent: 'Contact centre agent', coordinator: 'Coordinator', supervisor: 'Supervisor', field_staff: 'Field staff',
   phlebotomist: 'Phlebotomist', nurse: 'Home nurse', physiotherapist: 'Physiotherapist', icu_nurse: 'ICU nurse',
   eldercare_attendant: 'Eldercare attendant', delivery_executive: 'Delivery / Pickup', doctor: 'Visiting doctor',
+  ward_doctor: 'Hospital doctor',
   telecaller: 'Tele-calling agent', lab_staff: 'Lab technician', accounts: 'Accounts & billing',
   medical_desk: 'Medical desk', client_manager: 'Hinduja management', client_clinical: 'Hinduja clinical', admin: 'Platform admin', provider: 'Service provider', administrator: 'Administrator',
 };
@@ -560,6 +562,56 @@ export function buildSeedSql({ ws, services, templates, zones, now = new Date() 
     });
   });
 
+  // Sample ward request raised by Dr Anil Mehta
+  const doctorMehta = DEMO_USERS.find((u) => u.role === 'ward_doctor');
+  if (doctorMehta) {
+    const pDoc = patients[0];
+    const dkDoc = fmtDay(now);
+    counters[dkDoc] = (counters[dkDoc] || 0) + 1;
+    const createdDoc = min(now, -45);
+    const cDoc = {
+      id: uuid(r), workspace_id: ws, case_no: `HHC-${dkDoc}-${String(counters[dkDoc]).padStart(5, '0')}`, patient_id: pDoc.id,
+      caller_name: doctorMehta.full_name, caller_relation: 'doctor', caller_mobile: doctorMehta.phone || '+919820000031',
+      decision_maker_name: 'Suresh ' + pDoc.full_name.split(' ').pop(), decision_maker_relation: 'Son', decision_maker_mobile: pDoc.mobile,
+      source_channel: 'referral', referral_subtype: 'Doctor', care_type: 'post_discharge', intake_disposition: 'requirement_captured',
+      action_taken: 'Requirement raised by hospital doctor from the ward', stage: 'enquiry', priority: 'routine',
+      services_requested: 'Nursing Care (12h) + Physiotherapy', clinical_notes: 'Post-op knee surgery; assistance with mobilization and vitals required.',
+      preferred_slot: null, booked_slot: null, address: pDoc.address, pincode: pDoc.pincode, zone_id: pDoc.zone_id,
+      owner_id: null, coordinator_id: null, subtotal: 0, discount_pct: 0, discount_amount: 0, total: 0,
+      quote_status: 'draft', quote_template_id: null, quote_sent_at: null, booking_confirmed_at: null, service_completed_at: null,
+      amount_collected: 0, payment_status: 'unpaid', report_status: 'na', report_delivered_at: null,
+      feedback_rating: null, feedback_text: null, cancel_reason: null, reopen_reason: null, closed_at: null, closed_by: null,
+      sla_state: 'ok', ai_brief: null, created_by: doctorMehta.id, created_at: createdDoc, updated_at: createdDoc,
+      branch: 'Khar', hospital_name: 'P. D. Hinduja Hospital, Khar', hospital_building: 'Building 1',
+      hospital_floor: '2nd floor', hospital_ward: 'General Ward', hospital_bed: '7',
+      referring_doctor_id: doctorMehta.id, treating_doctor: doctorMehta.full_name,
+      validation_status: 'pending', additional_info: 'Ward request raised from Hinduja Khar General Ward Bed 7',
+    };
+    cases.push(cDoc);
+    const svNurs = services.find((s) => s.code === 'NURSING-GENERAL-12H') || services[0];
+    if (svNurs) {
+      items.push({
+        id: uuid(r), case_id: cDoc.id, service_id: svNurs.id, service_code: svNurs.code, service_name: svNurs.name,
+        category: svNurs.category, unit_price: 0, qty: 1, line_total: 0, period_days: 15, created_at: min(createdDoc, 1),
+      });
+    }
+    history.push({ case_id: cDoc.id, from_stage: null, to_stage: 'enquiry', changed_by: doctorMehta.id, changed_at: createdDoc, note: 'Case created' });
+    addI(cDoc, createdDoc, 'referral', 'inbound', doctorMehta, 'Ward request from Dr ' + doctorMehta.full_name + ' · Khar, Building 1, 2nd floor, General Ward, bed 7');
+    addI(cDoc, min(createdDoc, 1), 'system', 'internal', doctorMehta, 'Family agreed to be called (doctor confirmed)');
+    notes.push({
+      id: uuid(r), workspace_id: ws, user_id: null, role: 'agent', kind: 'doctor_request',
+      title: 'New ward request · ' + cDoc.case_no,
+      body: 'Khar · General Ward · bed 7 · routine',
+      link: '/cases/' + cDoc.id, created_at: createdDoc, read: false,
+    });
+    notes.push({
+      id: uuid(r), workspace_id: ws, user_id: null, role: 'coordinator', kind: 'doctor_request',
+      title: 'New ward request · ' + cDoc.case_no,
+      body: 'Khar · General Ward · bed 7 · routine',
+      link: '/cases/' + cDoc.id, created_at: createdDoc, read: false,
+    });
+  }
+
   // ---------- write
   patients.forEach((p) => { p.created_at = p.created_at || min(istMidnight(-6), 9 * 60); });
   ins('patients', patients);
@@ -581,6 +633,12 @@ export function buildSeedSql({ ws, services, templates, zones, now = new Date() 
   ins('payments', pays);
   ins('qa_reviews', qa);
   ins('notifications', notes);
+  const staffRep = [
+    { id: uuid(r), workspace_id: ws, staff_id: U.farhan.id, manager_id: U.meera.id, effective_from: istMidnight(-14), effective_to: null, created_by: U.meera.id },
+    { id: uuid(r), workspace_id: ws, staff_id: field[0].id, manager_id: U.farhan.id, effective_from: istMidnight(-14), effective_to: null, created_by: U.meera.id },
+    { id: uuid(r), workspace_id: ws, staff_id: field[1].id, manager_id: U.farhan.id, effective_from: istMidnight(-14), effective_to: null, created_by: U.meera.id },
+  ];
+  ins('staff_reporting', staffRep);
   // a running 7-day nursing service that ends tomorrow, and its reminder to the coordinator (the popup in Shell.jsx)
   const mine = (stage) => cases.find((c) => c.stage === stage && c.coordinator_id === U.farhan.id && !Number(c.discount_pct) && !Number(c.amount_collected));
   const ending = mine('deployment') || mine('completion');

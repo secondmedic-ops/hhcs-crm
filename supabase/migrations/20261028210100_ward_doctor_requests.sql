@@ -63,10 +63,67 @@ alter table cases add column if not exists referring_doctor_id uuid references p
 
 create index if not exists cases_referring_doctor on cases(referring_doctor_id, created_at desc) where referring_doctor_id is not null;
 
--- ---------- 2c. Update upsert_patient and create_enquiry ----------
+-- ---------- 2c. Update upsert_patient, trg_case_before_insert, and create_enquiry ----------
+create or replace function trg_case_before_insert() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  v_code text;
+  v_tz text;
+  v_day date;
+  v_seq int;
+  v_candidate text;
+  v_prefix text;
+  p record;
+begin
+  select code, timezone into v_code, v_tz from workspaces where id = new.workspace_id;
+  v_day := (coalesce(new.created_at, now()) at time zone coalesce(v_tz, 'Asia/Kolkata'))::date;
+  v_prefix := coalesce(v_code, 'HHC') || '-' || to_char(v_day, 'YYMMDD') || '-';
+
+  if new.case_no is null then
+    loop
+      insert into case_counters(workspace_id, day, last_value)
+      values (new.workspace_id, v_day, 1)
+      on conflict (workspace_id, day)
+      do update set last_value = case_counters.last_value + 1
+      returning last_value into v_seq;
+
+      v_candidate := v_prefix || lpad(v_seq::text, 5, '0');
+      if not exists (select 1 from cases where case_no = v_candidate) then
+        new.case_no := v_candidate;
+        exit;
+      end if;
+    end loop;
+  end if;
+
+  new.stage := coalesce(new.stage, 'enquiry');
+  new.quote_status := coalesce(new.quote_status, 'draft');
+  new.subtotal := coalesce(new.subtotal, 0);
+  new.total := coalesce(new.total, 0);
+  new.discount_amount := coalesce(new.discount_amount, 0);
+  new.discount_pct := coalesce(new.discount_pct, 0);
+  new.amount_collected := coalesce(new.amount_collected, 0);
+  new.payment_status := coalesce(new.payment_status, 'unpaid');
+  select * into p from patients where id = new.patient_id;
+  new.address := coalesce(new.address, p.address);
+  new.pincode := coalesce(new.pincode, p.pincode);
+  new.zone_id := coalesce(new.zone_id, p.zone_id, zone_for_pincode(new.workspace_id, coalesce(new.pincode, p.pincode)));
+  new.created_by := coalesce(new.created_by, app_uid());
+  if current_setting('app.doctor_intake', true) = 'on' then
+    new.owner_id := null;
+  else
+    new.owner_id := coalesce(new.owner_id, app_uid());
+  end if;
+  return new;
+end $$;
+
 create or replace function upsert_patient(p jsonb) returns uuid
 language plpgsql security definer set search_path = public as $$
-declare v_id uuid; v_ws uuid := coalesce(me_ws(), (p->>'workspace_id')::uuid); v_mob text := norm_mobile(p->>'mobile'); v_mrn text := nullif(trim(p->>'mrn'), '');
+declare
+  v_id uuid;
+  v_ws uuid := coalesce(me_ws(), (p->>'workspace_id')::uuid);
+  v_mob text := norm_mobile(p->>'mobile');
+  v_mrn text := nullif(trim(p->>'mrn'), '');
+  v_gen text := case upper(left(trim(coalesce(p->>'gender', '')), 1)) when 'M' then 'M' when 'F' then 'F' when 'O' then 'O' else null end;
 begin
   if not (is_ops() or is_service() or (current_setting('app.doctor_intake', true) = 'on' and has_role('ward_doctor'))) then
     raise exception 'Not allowed for your role';
@@ -84,7 +141,7 @@ begin
   if v_id is null then
     begin
       insert into patients(workspace_id, full_name, age, gender, mobile, alt_mobile, email, address, landmark, locality, pincode, city, lat, lng, created_by, mrn)
-      values (v_ws, coalesce(nullif(p->>'full_name',''),'Unknown caller'), nullif(p->>'age','')::int, nullif(p->>'gender',''), v_mob,
+      values (v_ws, coalesce(nullif(p->>'full_name',''),'Unknown caller'), nullif(p->>'age','')::int, v_gen, v_mob,
               norm_mobile(nullif(p->>'alt_mobile','')), nullif(p->>'email',''), nullif(p->>'address',''), nullif(p->>'landmark',''),
               nullif(p->>'locality',''), nullif(p->>'pincode',''), coalesce(nullif(p->>'city',''),'Mumbai'),
               nullif(p->>'lat','')::float8, nullif(p->>'lng','')::float8, app_uid(), v_mrn)
@@ -100,7 +157,7 @@ begin
       update patients set
         full_name = coalesce(nullif(p->>'full_name',''), full_name),
         age = coalesce(nullif(p->>'age','')::int, age),
-        gender = coalesce(nullif(p->>'gender',''), gender),
+        gender = coalesce(v_gen, gender),
         email = coalesce(nullif(p->>'email',''), email),
         address = coalesce(nullif(p->>'address',''), address),
         landmark = coalesce(nullif(p->>'landmark',''), landmark),
@@ -115,7 +172,7 @@ begin
     update patients set
       full_name = coalesce(nullif(p->>'full_name',''), full_name),
       age = coalesce(nullif(p->>'age','')::int, age),
-      gender = coalesce(nullif(p->>'gender',''), gender),
+      gender = coalesce(v_gen, gender),
       email = coalesce(nullif(p->>'email',''), email),
       address = coalesce(nullif(p->>'address',''), address),
       landmark = coalesce(nullif(p->>'landmark',''), landmark),
@@ -294,6 +351,7 @@ declare
   v_case_no text;
   v_pat_id uuid;
 begin
+  perform set_config('app.rpc', 'on', true);
   if not has_role('ward_doctor') then
     raise exception 'Only hospital doctors can raise ward requests';
   end if;
@@ -438,6 +496,7 @@ begin
 
   -- Update case details
   update cases set
+    owner_id = null,
     hospital_building = v_loc.building,
     hospital_floor = v_loc.floor,
     hospital_bed = v_bed,
@@ -686,5 +745,14 @@ end $$;
 
 grant select on v_cases to caredesk_app;
 
--- ---------- 2g. Live change tracking ----------
+-- ---------- 2g. Exclude ward_doctor from direct services read (doctors use doctor_form_options) ----------
+drop policy if exists services_read on services;
+create policy services_read on services for select using (
+  workspace_id = me_ws() and not has_role('ward_doctor') and (
+    not (has_role('provider') or (has_role('field_staff') and me_provider() is not null))
+    or (category = any(me_provider_categories()) and category not in ('lab','xray','ecg','visit'))
+  )
+);
+
+-- ---------- 2h. Live change tracking ----------
 select public.track_changes();

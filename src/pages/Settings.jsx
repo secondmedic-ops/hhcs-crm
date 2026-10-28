@@ -18,11 +18,14 @@ import { RatesTab } from './RateCard.jsx';
 import TelephonySettings from './TelephonySettings.jsx';
 import IvrSettings from './IvrSettings.jsx';
 import AdvisorCheck from '../components/AdvisorCheck.jsx';
+import TeamTab from './TeamTab.jsx';
 
-const ALL = ['agent', 'coordinator', 'supervisor', 'field_staff', 'medical_desk', 'client_manager', 'client_clinical', 'admin', 'provider', 'administrator'];
+const ALL = ['agent', 'coordinator', 'supervisor', 'field_staff', 'medical_desk', 'client_manager', 'client_clinical', 'admin', 'provider', 'administrator', 'ward_doctor'];
 const TABS = [
   ['profile', 'Profile & security', ALL],
   ['workspace', 'Workspace', ['client_manager', 'admin']],
+  ['locations', 'Hospital locations', ['admin', 'supervisor', 'client_manager']],
+  ['team', 'Team', ['admin', 'supervisor', 'coordinator']],
   ['rates', 'Rate card', ALL],
   ['templates', 'Templates & scripts', ALL],
   ['sla', 'SLA policies', ALL],
@@ -52,6 +55,8 @@ export default function Settings() {
       <Tabs value={tab} onChange={(t) => setSp({ tab: t }, { replace: true })} tabs={tabs.map(([k, l]) => [k, l])} />
       {tab === 'profile' && <ProfileTab />}
       {tab === 'workspace' && <WorkspaceTab />}
+      {tab === 'locations' && <HospitalLocationsTab />}
+      {tab === 'team' && <TeamTab />}
       {tab === 'rates' && <RatesTab />}
       {tab === 'templates' && <TemplatesTab />}
       {tab === 'sla' && <SlaTab />}
@@ -460,6 +465,147 @@ function EscEdit({ r, onClose, onSaved }) {
         <Field label="Phone"><Input className="mono" value={f.contact_phone} onChange={set('contact_phone')} /></Field>
         <Field label="Email"><Input type="email" value={f.contact_email} onChange={set('contact_email')} /></Field>
         <Field label="Target minutes" hint="0 = immediate, blank = per DPA"><Input type="number" min="0" className="mono" value={f.target_minutes} onChange={set('target_minutes')} /></Field>
+      </div>
+    </Modal>
+  );
+}
+
+// ------------------------------------------------------------------ hospital locations
+function HospitalLocationsTab() {
+  const { workspace } = useAuth();
+  const locs = useLoad(
+    () => q(db.from('hospital_locations').select('*').order('branch').order('sort_order').order('building').order('floor').order('ward')),
+    [],
+    ['hospital_locations']
+  );
+  const [edit, setEdit] = useState(null);
+  const branches = workspace?.settings?.branches || ['Khar', 'Mahim'];
+
+  return (
+    <div style={{ maxWidth: 1000 }}>
+      <Panel
+        tight
+        title="Hospital locations"
+        sub="Master list of hospital wards and floors where hospital doctors raise post-discharge care requests"
+        actions={<Button size="sm" icon="plus" onClick={() => setEdit({})}>Add location</Button>}
+      >
+        <ErrorNote error={locs.error} />
+        {locs.loading ? (
+          <TableSkeleton rows={5} cols={6} />
+        ) : locs.data?.length ? (
+          <div className="table-wrap">
+            <table className="t">
+              <thead>
+                <tr>
+                  <th>Branch</th>
+                  <th>Building</th>
+                  <th>Floor</th>
+                  <th>Ward</th>
+                  <th className="num">Sort order</th>
+                  <th>Status</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {locs.data.map((x) => (
+                  <tr key={x.id} className={x.active ? '' : 'muted'}>
+                    <td className="strong">{x.branch}</td>
+                    <td>{x.building}</td>
+                    <td>{x.floor}</td>
+                    <td>{x.ward}</td>
+                    <td className="num mono small">{x.sort_order}</td>
+                    <td>{x.active ? <Badge kind="ok">Active</Badge> : <Badge>Inactive</Badge>}</td>
+                    <td className="right">
+                      <Button size="xs" onClick={() => setEdit(x)}>Edit</Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <Empty title="No hospital locations yet">Add wards for Khar and Mahim branches.</Empty>
+        )}
+
+        {edit && (
+          <HospitalLocationModal
+            loc={edit}
+            branches={branches}
+            workspaceId={workspace?.id}
+            onClose={() => setEdit(null)}
+            onSaved={() => { setEdit(null); locs.reload(); }}
+          />
+        )}
+      </Panel>
+    </div>
+  );
+}
+
+function HospitalLocationModal({ loc, branches, workspaceId, onClose, onSaved }) {
+  const isNew = !loc.id;
+  const [f, setF] = useState({
+    branch: loc.branch || branches[0] || 'Khar',
+    building: loc.building || '',
+    floor: loc.floor || '',
+    ward: loc.ward || '',
+    sort_order: loc.sort_order ?? 0,
+    active: loc.active ?? true,
+  });
+  const [run, busy] = useAction();
+  const toast = useToast();
+  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
+
+  const save = () => {
+    if (!f.branch.trim() || !f.building.trim() || !f.floor.trim() || !f.ward.trim()) {
+      toast.error('Branch, building, floor and ward are required');
+      return;
+    }
+    run(async () => {
+      const payload = {
+        branch: f.branch.trim(),
+        building: f.building.trim(),
+        floor: f.floor.trim(),
+        ward: f.ward.trim(),
+        sort_order: Number(f.sort_order) || 0,
+        active: f.active,
+      };
+      if (isNew) {
+        await db.from('hospital_locations').insert({ ...payload, workspace_id: workspaceId });
+      } else {
+        await db.from('hospital_locations').update(payload).eq('id', loc.id);
+      }
+      onSaved();
+    }, isNew ? 'Location added' : 'Location updated');
+  };
+
+  return (
+    <Modal
+      title={isNew ? 'Add hospital location' : `Edit ${loc.branch} · ${loc.ward}`}
+      onClose={onClose}
+      footer={<>
+        <Button onClick={onClose}>Cancel</Button>
+        <Button kind="primary" onClick={save} disabled={busy}>{isNew ? 'Add location' : 'Save changes'}</Button>
+      </>}
+    >
+      <div className="form-grid">
+        <Field label="Branch" required>
+          <Select value={f.branch} onChange={set('branch')} options={branches.map((b) => [b, b])} />
+        </Field>
+        <Field label="Building" hint="e.g. Building 1, Main building" required>
+          <Input value={f.building} onChange={set('building')} placeholder="Building name" required />
+        </Field>
+        <Field label="Floor" hint="e.g. Ground floor, 2nd floor" required>
+          <Input value={f.floor} onChange={set('floor')} placeholder="Floor name" required />
+        </Field>
+        <Field label="Ward" hint="e.g. General Ward, ICU, Day Care" required>
+          <Input value={f.ward} onChange={set('ward')} placeholder="Ward name" required />
+        </Field>
+        <Field label="Sort order" hint="Lower appears first in lists">
+          <Input type="number" value={f.sort_order} onChange={set('sort_order')} />
+        </Field>
+        <div className="span2 mt-8">
+          <Check label="Active (visible to doctors in ward intake)" checked={f.active} onChange={set('active')} />
+        </div>
       </div>
     </Modal>
   );

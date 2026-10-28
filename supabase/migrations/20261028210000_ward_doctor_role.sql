@@ -7,3 +7,4 @@
 -- =====================================================================
 
 alter type app_role add value if not exists 'ward_doctor';
+
