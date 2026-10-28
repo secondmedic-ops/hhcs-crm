@@ -731,7 +731,7 @@ export default function Console() {
                         <Field label="Requested service start date" hint="when the family wants home care to begin"><Input type="date" value={f.requested_service_start_on} onChange={set('requested_service_start_on')} /></Field>
                         <Field label="Requested service end date" hint="when the family wants home care to end"><Input type="date" value={f.requested_service_end_on} onChange={set('requested_service_end_on')} /></Field>
                       </div>
-                      <div className="tiny faint mt-8">Optional. Saving these books nothing and starts nothing. Callbacks are scheduled in the callback queue; the preferred slot is the visit time.</div>
+                      <div className="tiny faint mt-8">Optional. Saving these books nothing. Once the case is booked, a renewal call goes to the callback queue {workspace?.settings?.renewal_call_days_before ?? 2} days before the service ends (the service period on the case, else this end date). The preferred slot is the visit time.</div>
                     </div>
                     <Field label="Priority">
                       <div className="btn-group">

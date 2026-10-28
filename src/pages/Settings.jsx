@@ -193,6 +193,7 @@ function WorkspaceTab() {
     idle_logout_minutes: s.idle_logout_minutes ?? 30,
     feedback_expiry_hours: s.feedback_expiry_hours ?? 168, feedback_auto_email: s.feedback_auto_email !== false,
     patient_followup_days: s.patient_followup_days ?? 3, patient_followup_auto_message: s.patient_followup_auto_message !== false,
+    renewal_call_days_before: s.renewal_call_days_before ?? 2,
     feedback_reply_to: s.feedback_reply_to || '',
     did_lines: (s.did_numbers || []).map((n) => (s.did_labels?.[n] ? `${n} = ${s.did_labels[n]}` : n)).join('\n'),
   });
@@ -204,7 +205,8 @@ function WorkspaceTab() {
     const patch = {
       brand_name: f.brand_name.trim(), support_number: f.support_number.trim() || null, support_email: f.support_email.trim() || null,
       settings: { ...s, allow_cash: f.allow_cash, collection_model: f.collection_model, idle_logout_minutes: Math.max(0, Number(f.idle_logout_minutes) || 0), feedback_expiry_hours: Math.max(1, Math.min(720, Math.trunc(Number(f.feedback_expiry_hours) || 168))), feedback_auto_email: f.feedback_auto_email, feedback_reply_to: f.feedback_reply_to.trim() || null,
-        patient_followup_days: Math.max(1, Math.min(30, Math.trunc(Number(f.patient_followup_days) || 3))), patient_followup_auto_message: f.patient_followup_auto_message, ...parseLines(f.did_lines) },
+        patient_followup_days: Math.max(1, Math.min(30, Math.trunc(Number(f.patient_followup_days) || 3))), patient_followup_auto_message: f.patient_followup_auto_message,
+        renewal_call_days_before: Number.isFinite(Number(f.renewal_call_days_before)) && f.renewal_call_days_before !== '' ? Math.max(0, Math.min(30, Math.trunc(Number(f.renewal_call_days_before)))) : 2, ...parseLines(f.did_lines) },
     };
     if (cm) patch.discount_band_pct = band;
     await q(db.from('workspaces').update(patch).eq('id', workspace.id));
@@ -237,6 +239,9 @@ function WorkspaceTab() {
           <div className="span2"><Check label="Automatically email call feedback links when the sender and customer email are configured" checked={f.feedback_auto_email} onChange={set('feedback_auto_email')} /></div>
           <Field label="Post-service patient follow-up delay (days)" hint="1–30 days · triggers coordinator callback & recovery check-in message after service completion">
             <Input type="number" min="1" max="30" step="1" value={f.patient_followup_days} onChange={set('patient_followup_days')} />
+          </Field>
+          <Field label="Renewal call before service end (days)" hint="0–30 days · a renewal callback for the family goes to the callback queue this many days before a service ends · 2 days: an 8-day service is called on day 6">
+            <Input type="number" min="0" max="30" step="1" value={f.renewal_call_days_before} onChange={set('renewal_call_days_before')} />
           </Field>
           <div className="span2"><Check label="Automatically dispatch post-service message (WhatsApp/Email) when 3-day follow-up triggers" checked={f.patient_followup_auto_message} onChange={set('patient_followup_auto_message')} /></div>
         </div>
