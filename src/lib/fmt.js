@@ -69,7 +69,7 @@ export const SLA_LABEL = {
 export const ROLE_LABEL = {
   agent: 'Contact centre agent', coordinator: 'Coordinator', supervisor: 'Supervisor', field_staff: 'Field staff',
   medical_desk: 'Medical desk', client_manager: 'Hinduja management', client_clinical: 'Hinduja clinical', admin: 'Platform admin', provider: 'Service provider',
-  administrator: 'Administrator', phlebotomist: 'Phlebotomist', nurse: 'Nurse', physiotherapist: 'Physiotherapist', icu_nurse: 'ICU / Critical-care nurse', eldercare_attendant: 'Elder-care attendant', delivery_executive: 'Delivery / Pickup executive', doctor: 'Doctor', telecaller: 'Tele-calling agent', lab_staff: 'Lab / Sample-tracking staff', accounts: 'Accounts / Billing',
+  administrator: 'Administrator', phlebotomist: 'Phlebotomist', nurse: 'Nurse', physiotherapist: 'Physiotherapist', icu_nurse: 'ICU / Critical-care nurse', eldercare_attendant: 'Elder-care attendant', delivery_executive: 'Delivery / Pickup executive', doctor: 'Doctor', ward_doctor: 'Hospital doctor', telecaller: 'Tele-calling agent', lab_staff: 'Lab / Sample-tracking staff', accounts: 'Accounts / Billing',
 };
 export const DEPARTMENTS = [
   ['administrator', 'Administration', 'Full access: everything supervisors, Hinduja management and the platform admin can do; creates staff of any role.'],
@@ -84,6 +84,7 @@ export const DEPARTMENTS = [
   ['eldercare_attendant', 'Elder care', 'Bedside attendant, hygiene, assisted feeding and senior companion care.'],
   ['delivery_executive', 'Logistics & Delivery', 'Medicine delivery, medical equipment drop/pickup, and sample transport.'],
   ['doctor', 'Doctors', 'Home doctor visits, clinical assessments, prescriptions and teleconsults.'],
+  ['ward_doctor', 'Hospital doctors', 'Raises post-discharge home care requirements from the hospital ward; sees only own requests.'],
   ['telecaller', 'Tele-calling', 'Calls, enquiries, quotes, and callbacks.'],
   ['lab_staff', 'Lab / Sample tracking', 'Sample accessioning, test tracking, report upload and release.'],
   ['accounts', 'Accounts & Billing', 'Payment collection, receipt generation, reconciliation and billing ledger.'],

@@ -10,7 +10,8 @@ export const ROLES = [
   'agent', 'coordinator', 'supervisor', 'field_staff', 'medical_desk',
   'client_manager', 'client_clinical', 'admin', 'provider', 'administrator',
   'phlebotomist', 'nurse', 'physiotherapist', 'icu_nurse', 'eldercare_attendant',
-  'delivery_executive', 'doctor', 'telecaller', 'lab_staff', 'accounts'
+  'delivery_executive', 'doctor', 'telecaller', 'lab_staff', 'accounts',
+  'ward_doctor'
 ] as const;
 export type Role = (typeof ROLES)[number];
 

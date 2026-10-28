@@ -160,6 +160,92 @@ const [k] = await as('client', `select dashboard_kpis(now() - interval '1 day', 
 ok('dashboard KPIs: funnel ' + JSON.stringify(k.k.funnel));
 const [m] = await as('sup', `select mis_report(current_date - 1, current_date) m`);
 ok('MIS: revenue ' + JSON.stringify(m.m.revenue) + ', collections ' + m.m.collections.collected);
+console.log('\nChange B (Slice 1): Staff hierarchy (Supervisor -> Coordinators -> Field staff)');
+
+// 1. Coordinator reports to supervisor
+await as('sup', 'select assign_reporting($1, $2, $3)', [users.coord, users.sup, 'Primary care team coordinator']);
+ok('coordinator assigned to supervisor');
+
+// 2. Field staff reports to coordinator
+await as('sup', 'select assign_reporting($1, $2, $3)', [users.field, users.coord, 'Field collection staff']);
+ok('field staff assigned to coordinator');
+
+// 3. Nurse reports to coordinator
+const nurseId = '44444444-4444-4444-4444-444444444445';
+await db.query("insert into profiles(id, workspace_id, full_name, role) values ($1, $2, 'NURSE user', 'nurse')", [nurseId, ws]);
+await as('sup', 'select assign_reporting($1, $2, $3)', [nurseId, users.coord, 'Nursing staff']);
+ok('nurse assigned to coordinator');
+
+// 4. Role violations:
+// Field staff cannot manage anyone
+await expectError('sup', 'select assign_reporting($1, $2)', [users.coord, users.field], 'Field staff cannot manage other staff');
+// Coordinator cannot report to coordinator
+const coord2Id = '22222222-2222-2222-2222-222222222223';
+await db.query("insert into profiles(id, workspace_id, full_name, role) values ($1, $2, 'COORD2 user', 'coordinator')", [coord2Id, ws]);
+await expectError('sup', 'select assign_reporting($1, $2)', [coord2Id, users.coord], 'A coordinator must report to a supervisor or administrator');
+// Field staff cannot report to field staff
+await expectError('sup', 'select assign_reporting($1, $2)', [nurseId, users.field], 'Field staff cannot manage other staff');
+// Cannot report to self
+await expectError('sup', 'select assign_reporting($1, $2)', [users.coord, users.coord], 'themselves');
+// Non-supervisor/admin cannot assign reporting
+await expectError('coord', 'select assign_reporting($1, $2)', [users.field, users.coord], 'Only supervisors and administrators');
+await expectError('field', 'select assign_reporting($1, $2)', [users.field, users.coord], 'Only supervisors and administrators');
+
+// 5. Cycle prevention:
+// If supervisor tries to report to coordinator who already reports to supervisor
+await expectError('sup', 'select assign_reporting($1, $2)', [users.sup, users.coord], 'Hierarchy cycle detected');
+ok('cycle prevented: supervisor cannot report to junior coordinator');
+
+// 6. Cross-workspace refusal:
+const ws2 = (await db.query("insert into workspaces(code, name, brand_name) values ('WS2', 'Other Workspace', 'Brand 2') returning id")).rows[0].id;
+const otherUser = '99999999-9999-9999-9999-999999999999';
+await db.query("insert into profiles(id, workspace_id, full_name, role) values ($1, $2, 'Other WS User', 'coordinator')", [otherUser, ws2]);
+await expectError('sup', 'select assign_reporting($1, $2)', [otherUser, users.sup], 'Cross-workspace reporting is not allowed');
+ok('cross-workspace assignment blocked');
+
+// 7. my_team() helper:
+// Supervisor's team includes coordinator (level 1), field staff (level 2), nurse (level 2)
+const supTeam = await as('sup', 'select staff_id, role, level from my_team($1) order by level, staff_id', [users.sup]);
+supTeam.length === 3 && supTeam[0].staff_id === users.coord && supTeam[0].level === 1
+  ? ok('my_team(sup) returns 3 members with coordinator at level 1 and field staff at level 2')
+  : fail('my_team(sup) unexpected: ' + JSON.stringify(supTeam));
+
+// Coordinator's team includes only field staff and nurse (both level 1)
+const coordTeam = await as('coord', 'select staff_id, role, level from my_team($1) order by staff_id', [users.coord]);
+coordTeam.length === 2 && coordTeam.every(x => x.level === 1)
+  ? ok('my_team(coord) returns 2 direct juniors at level 1')
+  : fail('my_team(coord) unexpected: ' + JSON.stringify(coordTeam));
+
+// Field staff team is empty
+const fieldTeam = await as('field', 'select * from my_team($1)', [users.field]);
+fieldTeam.length === 0 ? ok('my_team(field) is empty') : fail('my_team(field) has members');
+
+// 8. Visibility / RLS:
+// Coordinator sees their own reporting row + their direct reports in v_staff_hierarchy
+const coordView = await as('coord', 'select staff_id from v_staff_hierarchy where effective_to is null');
+coordView.length === 3 && coordView.some(x => x.staff_id === users.coord) && coordView.some(x => x.staff_id === users.field) && coordView.some(x => x.staff_id === nurseId)
+  ? ok('coordinator sees their own reporting row + their team in v_staff_hierarchy')
+  : fail('coord sees: ' + JSON.stringify(coordView));
+
+const coordReports = await as('coord', 'select staff_id from v_staff_hierarchy where manager_id = $1 and effective_to is null', [users.coord]);
+coordReports.length === 2 && coordReports.every(x => [users.field, nurseId].includes(x.staff_id))
+  ? ok('coordinator sees only their direct reports when filtering by manager')
+  : fail('coord reports: ' + JSON.stringify(coordReports));
+
+// Supervisor sees full hierarchy in workspace
+const supView = await as('sup', 'select staff_id from v_staff_hierarchy where effective_to is null');
+supView.length >= 3 ? ok('supervisor sees all hierarchy records') : fail('sup sees: ' + supView.length);
+
+// 9. Unassign and audit logging:
+await as('sup', 'select unassign_reporting($1, $2)', [nurseId, 'Shifted department']);
+const unassigned = await as('sup', 'select effective_to, ended_reason from staff_reporting where staff_id = $1', [nurseId]);
+unassigned[0]?.effective_to && unassigned[0]?.ended_reason === 'Shifted department'
+  ? ok('unassign_reporting sets effective_to and reason')
+  : fail('unassign failed: ' + JSON.stringify(unassigned));
+
+const auditEntries = await as('client', "select action, record_id from audit_log where table_name='staff_reporting' and action in ('insert', 'update')");
+auditEntries.length >= 4 ? ok('staff_reporting changes audited to audit_log') : fail('missing audit log entries');
+
 
 await db.exec(`reset role; select set_config('request.jwt.claim.role','service_role',false); select set_config('request.jwt.claim.sub','',false)`);
 await db.query(`insert into callbacks(workspace_id, number, due_at) values ($1, '+919800000000', now() - interval '1 minute')`, [ws]);

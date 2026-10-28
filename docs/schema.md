@@ -371,6 +371,11 @@
 | payment_override_at | timestamp with time zone | YES |
 | payment_override_by | uuid | YES |
 | payment_override_reason | text | YES |
+| hospital_building | text | YES |
+| hospital_floor | text | YES |
+| hospital_bed | text | YES |
+| hospital_location_id | uuid | YES |
+| referring_doctor_id | uuid | YES |
 
 ## complaints
 | column | type | nullable |
@@ -493,6 +498,19 @@
 | submitted_at | timestamp with time zone | NO |
 | source_channel | text | NO |
 | source_message_id | text | YES |
+
+## hospital_locations
+| column | type | nullable |
+|---|---|---|
+| id | uuid | NO |
+| workspace_id | uuid | NO |
+| branch | text | NO |
+| building | text | NO |
+| floor | text | NO |
+| ward | text | NO |
+| sort_order | integer | NO |
+| active | boolean | NO |
+| created_at | timestamp with time zone | NO |
 
 ## inbound_emails
 | column | type | nullable |
@@ -917,6 +935,20 @@
 | battery_pct | integer | YES |
 | recorded_at | timestamp with time zone | NO |
 
+## staff_reporting
+| column | type | nullable |
+|---|---|---|
+| id | uuid | NO |
+| workspace_id | uuid | NO |
+| staff_id | uuid | NO |
+| manager_id | uuid | NO |
+| effective_from | timestamp with time zone | NO |
+| effective_to | timestamp with time zone | YES |
+| created_at | timestamp with time zone | NO |
+| created_by | uuid | YES |
+| ended_by | uuid | YES |
+| ended_reason | text | YES |
+
 ## staff_sessions
 | column | type | nullable |
 |---|---|---|
@@ -1292,6 +1324,12 @@
 | payment_override_at | timestamp with time zone | YES |
 | payment_override_reason | text | YES |
 | amount_due | numeric | YES |
+| hospital_building | text | YES |
+| hospital_floor | text | YES |
+| hospital_bed | text | YES |
+| hospital_location_id | uuid | YES |
+| referring_doctor_id | uuid | YES |
+| referring_doctor_name | text | YES |
 
 ## v_complaints
 | column | type | nullable |
@@ -1551,6 +1589,24 @@
 | tax_basis | text | YES |
 | approved_at | timestamp with time zone | YES |
 | updated_at | timestamp with time zone | YES |
+
+## v_staff_hierarchy
+| column | type | nullable |
+|---|---|---|
+| id | uuid | YES |
+| workspace_id | uuid | YES |
+| staff_id | uuid | YES |
+| staff_name | text | YES |
+| staff_role | USER-DEFINED | YES |
+| staff_active | boolean | YES |
+| staff_phone | text | YES |
+| manager_id | uuid | YES |
+| manager_name | text | YES |
+| manager_role | USER-DEFINED | YES |
+| effective_from | timestamp with time zone | YES |
+| effective_to | timestamp with time zone | YES |
+| created_at | timestamp with time zone | YES |
+| ended_reason | text | YES |
 
 ## v_staff_locations
 | column | type | nullable |

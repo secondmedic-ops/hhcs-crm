@@ -33,7 +33,8 @@ export const READ: Record<string, readonly Role[]> = {
   workspaces: WITH_PROVIDER, zones: WITH_PROVIDER, profiles: WITH_PROVIDER, services: WITH_PROVIDER, v_services: WITH_PROVIDER, templates: WITH_PROVIDER, sla_policies: WITH_PROVIDER, escalation_matrix: WITH_PROVIDER,
   patients: WITH_PROVIDER, cases: WITH_PROVIDER, case_items: WITH_PROVIDER, case_stage_history: WITH_PROVIDER, calls: ALL, interactions: WITH_PROVIDER, callbacks: WITH_PROVIDER,
   approvals: ALL, sla_timers: WITH_PROVIDER, complaints: WITH_PROVIDER, escalations: WITH_PROVIDER, assignments: WITH_PROVIDER, samples: WITH_PROVIDER, payments: WITH_PROVIDER, staff_locations: WITH_PROVIDER,
-  qa_reviews: WITH_PROVIDER, notifications: WITH_PROVIDER, inbound_emails: WITH_PROVIDER,
+  qa_reviews: WITH_PROVIDER, notifications: [...WITH_PROVIDER, 'ward_doctor'], inbound_emails: WITH_PROVIDER,
+  hospital_locations: [...OPS, 'admin', 'supervisor', 'client_manager', 'client_clinical'],
   providers: WITH_PROVIDER, case_referrals: WITH_PROVIDER, v_referrals: WITH_PROVIDER,
   discharge_assessments: ALL, v_assessments: ALL,
   payment_schedule: ALL, v_payment_schedule: ALL, partner_deployments: WITH_PROVIDER, v_deployments: WITH_PROVIDER, case_journey_history: WITH_PROVIDER,
@@ -44,6 +45,7 @@ export const READ: Record<string, readonly Role[]> = {
   provider_rates: COMMERCIAL_RATES, rate_imports: RATE_MANAGERS, service_price_history: ALL,
   // product details: staff see all; provider logins (Book My Medicare) only their categories (RLS, provider_product_knowledge)
   service_knowledge: WITH_PROVIDER,
+  staff_reporting: ['admin', 'supervisor', 'coordinator'], v_staff_hierarchy: ['admin', 'supervisor', 'coordinator'],
   v_cases: WITH_PROVIDER, v_patients: WITH_PROVIDER, v_calls: ALL, v_callbacks: WITH_PROVIDER, v_assignments: WITH_PROVIDER, v_staff_locations: WITH_PROVIDER, v_escalations: WITH_PROVIDER, v_approvals: ALL, v_complaints: WITH_PROVIDER, v_whatsapp_chats: WITH_PROVIDER, v_email_threads: WITH_PROVIDER,
 };
 
@@ -54,7 +56,8 @@ export const WRITE: Record<string, Partial<Record<'insert' | 'update' | 'upsert'
   escalations: { insert: [...OPS, ...FIELD_ROLES, 'client_manager', 'client_clinical', 'provider'], update: ['supervisor', 'coordinator', 'medical_desk', 'client_manager', 'client_clinical'] },
   escalation_matrix: { update: ['admin', 'supervisor', 'client_manager'], insert: ['admin', 'supervisor', 'client_manager'] },
   interactions: { insert: [...OPS, ...FIELD_ROLES, 'provider'] },
-  notifications: { update: WITH_PROVIDER },
+  notifications: { update: [...WITH_PROVIDER, 'ward_doctor'] },
+  hospital_locations: { insert: ['admin', 'supervisor', 'client_manager'], update: ['admin', 'supervisor', 'client_manager'] },
   providers: { update: ['admin', 'client_manager'] },
   patients: { update: OPS },
   profiles: { update: WITH_PROVIDER },
@@ -83,6 +86,9 @@ export const RPC: Record<string, readonly Role[]> = {
   reconcile_payment: ['supervisor', 'coordinator', 'accounts'],
   override_payment_guard: ['supervisor'],
   case_amount_due: [...OPS, ...FIELD_ROLES],
+  assign_reporting: ['admin', 'supervisor'],
+  unassign_reporting: ['admin', 'supervisor'],
+  my_team: ['admin', 'supervisor', 'coordinator'],
   decide_approval: ['client_manager', 'client_clinical', 'supervisor', 'coordinator', 'admin'],
   request_rate_change: ['admin', 'supervisor'],
   submit_template: ['admin', 'supervisor'],
@@ -106,11 +112,16 @@ export const RPC: Record<string, readonly Role[]> = {
   mis_report: ['supervisor', 'coordinator', 'client_manager', 'client_clinical'],
   rate_import_check: RATE_MANAGERS, submit_rate_import: RATE_MANAGERS, set_provider_rate: RATE_MANAGERS, end_provider_rate: RATE_MANAGERS,
   save_service_knowledge: RATE_MANAGERS, import_service_knowledge: RATE_MANAGERS,
+  doctor_raise_requirement: ['ward_doctor'],
+  doctor_form_options: ['ward_doctor'],
+  my_ward_requests: ['ward_doctor'],
+  ward_request_note: ['ward_doctor'],
+  ward_request_move: ['ward_doctor'],
   refresh_case_prices: OPS, set_item_provider: COMMERCIAL, case_margins: COMMERCIAL, margin_report: COMMERCIAL,
 };
 /** Read-only actions that may ride in a batch. */
 export const READ_RPC = new Set(['my_live_calls', 'customer_feedback_summary', 'provider_portal','case_gates', 'render_template', 'dashboard_kpis', 'mis_report', 'autodial_settings', 'transition_metrics', 'care_plan_sheet',
-  'rate_import_check', 'case_margins', 'margin_report', 'my_pending_wrapup', 'case_amount_due']);
+  'rate_import_check', 'case_margins', 'margin_report', 'my_pending_wrapup', 'case_amount_due', 'my_team', 'doctor_form_options', 'my_ward_requests']);
 
 const allowed = (roles: readonly Role[] | undefined, role: Role | null) => allows(roles, role);
 const deny = (what: string) => new ApiError(403, `Your role does not allow ${what}. Ask a supervisor.`);

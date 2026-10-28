@@ -135,6 +135,8 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   check((await rpc('agent', 'advance_case', { p_case: cid, p_note: null })).status === 200, 'enquiry -> pricing');
   check((await rpc('agent', 'override_payment_guard', { p_case: cid, p_reason: 'test' })).status === 403, 'agent cannot override payment guard');
   check((await rpc('sup', 'override_payment_guard', { p_case: cid, p_reason: 'Supervisor override approved' })).status === 200, 'supervisor can override payment guard');
+  check((await rpc('agent', 'assign_reporting', { p_staff: cid, p_manager: cid })).status === 403, 'agent cannot assign reporting');
+  check((await rpc('sup', 'my_team', {})).status === 200, 'supervisor can call my_team RPC');
   const d = await rpc('agent', 'set_discount', { p_case: cid, p_pct: 15, p_reason: 'Senior citizen' });
   check(d.body?.data?.status === 'pending_approval', '15% above the 10% band needs approval', JSON.stringify(d.body));
   const [tpl] = await sql`select id::text from templates where code = 'T-03'`;

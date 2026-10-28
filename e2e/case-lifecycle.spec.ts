@@ -132,6 +132,19 @@ test('case lifecycle: enquiry to closed through every stage gate', async ({ page
     await advance(page, 'Deployment', 'Completion');
 
     await expectBlocked(page, 'Payment', ['All visits completed with patient sign-off']);
+
+    // Change A server gate: completion blocked while payment is pending
+    await expect(rpc(request, field, 'field_update', {
+      p_assignment: assignment, p_action: 'complete',
+      p: { signoff: true, checklist: { consent: true, id_check: true, procedure: true } },
+    })).rejects.toThrow(/Payment pending/);
+
+    // Collect full payment so amount due is 0
+    const [cDue] = await select<{ total: string }>(request, coordinator, 'v_cases', { id: caseId }, 'id,total');
+    expect(Number(cDue.total)).toBeGreaterThan(0);
+    await rpc(request, coordinator, 'record_payment', { p_case: caseId, p_amount: Number(cDue.total), p_mode: 'upi', p_txn: `E2E-UPI-${stamp}` });
+
+    // Visit completion succeeds after payment
     await rpc(request, field, 'field_update', {
       p_assignment: assignment, p_action: 'complete',
       p: { signoff: true, checklist: { consent: true, id_check: true, procedure: true } },
@@ -144,10 +157,7 @@ test('case lifecycle: enquiry to closed through every stage gate', async ({ page
   });
 
   await test.step('Payment: full amount collected and reconciled', async () => {
-    await expectBlocked(page, 'Closure', ['Amount collected', 'Reconciled against gateway / bank']);
-    const [c] = await select<{ total: string }>(request, coordinator, 'v_cases', { id: caseId }, 'id,total');
-    expect(Number(c.total)).toBeGreaterThan(0);
-    await rpc(request, coordinator, 'record_payment', { p_case: caseId, p_amount: Number(c.total), p_mode: 'upi', p_txn: `E2E-UPI-${stamp}` });
+    await expectBlocked(page, 'Closure', ['Reconciled against gateway / bank']);
     const [payment] = await select<{ id: string }>(request, supervisor, 'payments', { case_id: caseId }, 'id');
     await rpc(request, supervisor, 'reconcile_payment', { p_payment: payment.id, p_ok: true, p_exception: null });
     await reloadAs(coordinator);

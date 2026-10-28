@@ -166,6 +166,11 @@ export default function CaseDetail() {
             {Number(c.open_escalations) > 0 && <Badge kind="danger" dot>{c.open_escalations} open escalation{c.open_escalations > 1 ? 's' : ''}</Badge>}
           </div>
           <div className="cd-meta">
+            {c.referring_doctor_id && (
+              <span className="badge info" style={{ fontWeight: 600 }}>
+                Ward request · Dr {c.referring_doctor_name || 'Doctor'} · {[c.branch, c.hospital_building, c.hospital_floor, c.hospital_ward, c.hospital_bed ? `bed ${c.hospital_bed}` : ''].filter(Boolean).join(', ')}
+              </span>
+            )}
             <span><strong>{c.patient_name}</strong>{ageGender(c) && <span className="muted"> · {ageGender(c)}</span>}</span>
             {c.branch && <span><span className="muted">Branch</span> {c.branch}</span>}
             {c.expected_discharge_on && <span><span className="muted">Discharge expected</span> {dayLong(c.expected_discharge_on)}</span>}

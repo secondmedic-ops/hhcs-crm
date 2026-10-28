@@ -176,6 +176,7 @@
           "provider",
           "accounts",
           "lab_staff",
+          "ward_doctor",
           "field_staff",
           "phlebotomist",
           "nurse",
@@ -207,6 +208,7 @@
           "provider",
           "accounts",
           "lab_staff",
+          "ward_doctor",
           "field_staff",
           "phlebotomist",
           "nurse",
@@ -238,6 +240,7 @@
           "provider",
           "accounts",
           "lab_staff",
+          "ward_doctor",
           "field_staff",
           "phlebotomist",
           "nurse",
@@ -269,6 +272,7 @@
           "provider",
           "accounts",
           "lab_staff",
+          "ward_doctor",
           "field_staff",
           "phlebotomist",
           "nurse",
@@ -300,6 +304,7 @@
           "provider",
           "accounts",
           "lab_staff",
+          "ward_doctor",
           "field_staff",
           "phlebotomist",
           "nurse",
@@ -421,6 +426,7 @@
           "provider",
           "accounts",
           "lab_staff",
+          "ward_doctor",
           "field_staff",
           "phlebotomist",
           "nurse",
@@ -573,6 +579,7 @@
           "provider",
           "accounts",
           "lab_staff",
+          "ward_doctor",
           "field_staff",
           "phlebotomist",
           "nurse",
@@ -604,6 +611,7 @@
           "provider",
           "accounts",
           "lab_staff",
+          "ward_doctor",
           "field_staff",
           "phlebotomist",
           "nurse",
@@ -1440,7 +1448,8 @@
       "eldercare_attendant",
       "delivery_executive",
       "doctor",
-      "provider"
+      "provider",
+      "ward_doctor"
     ],
     "inbound_emails": [
       "agent",
@@ -1462,6 +1471,17 @@
       "delivery_executive",
       "doctor",
       "provider"
+    ],
+    "hospital_locations": [
+      "agent",
+      "telecaller",
+      "coordinator",
+      "supervisor",
+      "medical_desk",
+      "admin",
+      "supervisor",
+      "client_manager",
+      "client_clinical"
     ],
     "providers": [
       "agent",
@@ -1740,6 +1760,16 @@
       "delivery_executive",
       "doctor",
       "provider"
+    ],
+    "staff_reporting": [
+      "admin",
+      "supervisor",
+      "coordinator"
+    ],
+    "v_staff_hierarchy": [
+      "admin",
+      "supervisor",
+      "coordinator"
     ],
     "v_cases": [
       "agent",
@@ -2087,7 +2117,20 @@
         "eldercare_attendant",
         "delivery_executive",
         "doctor",
-        "provider"
+        "provider",
+        "ward_doctor"
+      ]
+    },
+    "hospital_locations": {
+      "insert": [
+        "admin",
+        "supervisor",
+        "client_manager"
+      ],
+      "update": [
+        "admin",
+        "supervisor",
+        "client_manager"
       ]
     },
     "providers": {
@@ -2411,6 +2454,19 @@
       "delivery_executive",
       "doctor"
     ],
+    "assign_reporting": [
+      "admin",
+      "supervisor"
+    ],
+    "unassign_reporting": [
+      "admin",
+      "supervisor"
+    ],
+    "my_team": [
+      "admin",
+      "supervisor",
+      "coordinator"
+    ],
     "decide_approval": [
       "client_manager",
       "client_clinical",
@@ -2688,6 +2744,21 @@
     "import_service_knowledge": [
       "supervisor",
       "admin"
+    ],
+    "doctor_raise_requirement": [
+      "ward_doctor"
+    ],
+    "doctor_form_options": [
+      "ward_doctor"
+    ],
+    "my_ward_requests": [
+      "ward_doctor"
+    ],
+    "ward_request_note": [
+      "ward_doctor"
+    ],
+    "ward_request_move": [
+      "ward_doctor"
     ],
     "refresh_case_prices": [
       "agent",

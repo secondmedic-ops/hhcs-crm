@@ -13,10 +13,10 @@ import {
 } from '../components/ui.jsx';
 
 const LIMIT = 200;
-const COLS = 'id,case_no,patient_id,patient_name,patient_age,patient_gender,service_names,services_requested,stage,priority,zone_name,sla_state,next_sla_due,next_sla_key,total,owner_id,owner_code,owner_name,created_at,source_channel,referral_subtype,quote_status,payment_status,open_escalations,open_complaints,branch,provider_names';
+const COLS = 'id,case_no,patient_id,patient_name,patient_age,patient_gender,service_names,services_requested,stage,priority,zone_name,sla_state,next_sla_due,next_sla_key,total,owner_id,owner_code,owner_name,created_at,source_channel,referral_subtype,quote_status,payment_status,open_escalations,open_complaints,branch,provider_names,hospital_building,hospital_floor,hospital_ward,hospital_bed,referring_doctor_id,referring_doctor_name';
 
 const VIEWS = [
-  ['open', 'All open'], ['mine', 'My cases'], ['attention', 'Needs attention'], ['urgent', 'Urgent'],
+  ['open', 'All open'], ['mine', 'My cases'], ['ward', 'Ward requests'], ['attention', 'Needs attention'], ['urgent', 'Urgent'],
   ['approval', 'Awaiting approval'], ['closed', 'Closed'], ['cancelled', 'Cancelled'],
 ];
 const FILTER_KEYS = ['stage', 'priority', 'sla_state', 'zone', 'channel', 'from', 'to', 'text'];
@@ -43,6 +43,7 @@ function applyFilters(query, f, view, me) {
   // quick views
   if (view === 'open') x = x.not('stage', 'in', OPEN);
   if (view === 'mine') x = x.eq('owner_id', me).not('stage', 'in', OPEN);
+  if (view === 'ward') x = x.not('referring_doctor_id', 'is', null);
   if (view === 'attention') x = x.neq('sla_state', 'ok').not('stage', 'in', OPEN);
   if (view === 'urgent') x = x.eq('priority', 'urgent').not('stage', 'in', OPEN);
   if (view === 'approval') x = x.eq('quote_status', 'pending_approval');
@@ -204,7 +205,16 @@ export default function Cases() {
                       <td style={{ maxWidth: 210 }}><div className="truncate small" title={r.service_names || r.services_requested || ''}>{r.service_names || r.services_requested || <span className="faint">–</span>}</div>
                         {r.provider_names && <div className="tiny muted truncate">{r.provider_names}</div>}</td>
                       <td><div className="row wrap gap-4"><StageBadge stage={r.stage} /><PriorityBadge p={r.priority} />{r.quote_status === 'pending_approval' && <Badge kind="warn" title="Discount awaiting Hinduja approval">Approval</Badge>}</div></td>
-                      <td className="nowrap">{r.branch && <div className="small">{r.branch}</div>}<div className={r.branch ? 'tiny muted' : ''}>{r.zone_name || <span className="faint">–</span>}</div></td>
+                      <td className="nowrap">
+                        {r.branch && <div className="small">{r.branch}</div>}
+                        {r.hospital_ward ? (
+                          <div className="tiny muted truncate" title={[r.hospital_building, r.hospital_floor, r.hospital_ward, r.hospital_bed ? `bed ${r.hospital_bed}` : ''].filter(Boolean).join(', ')}>
+                            {[r.hospital_ward, r.hospital_bed ? `bed ${r.hospital_bed}` : ''].filter(Boolean).join(' · ')}
+                          </div>
+                        ) : (
+                          <div className={r.branch ? 'tiny muted' : ''}>{r.zone_name || <span className="faint">–</span>}</div>
+                        )}
+                      </td>
                       <td><div className="cs-sla"><SlaBadge state={r.sla_state} />{r.next_sla_due && <Countdown due={r.next_sla_due} label={r.next_sla_key} />}</div></td>
                       <td className="num">{inr(r.total)}</td>
                       <td className="mono small" title={r.owner_name || ''}>{r.owner_code || r.owner_name || '–'}</td>
@@ -234,6 +244,7 @@ function CaseCard({ r, now, onOpen }) {
         <span className="tiny muted">{ago(r.created_at, now)}</span>
       </div>
       <div className="mt-4 truncate"><strong>{r.patient_name}</strong> <span className="muted small">{ageGender(r)}</span></div>
+      {r.hospital_ward && <div className="tiny muted truncate">{[r.branch, r.hospital_building, r.hospital_floor, r.hospital_ward, r.hospital_bed ? `bed ${r.hospital_bed}` : ''].filter(Boolean).join(', ')}</div>}
       <div className="small muted truncate">{r.service_names || r.services_requested || 'Services not added yet'}</div>
       <div className="row wrap gap-4 mt-8">
         <StageBadge stage={r.stage} /><PriorityBadge p={r.priority} />

@@ -98,6 +98,7 @@ function IntakeView({ c }) {
       {c.action_taken && dl('Action taken', c.action_taken)}
       {dl('Spoke with', SPOKE_LABEL[c.spoke_with])}
       {c.care_type === 'post_discharge' && <>
+        {c.referring_doctor_id && dl('Ward request', `Dr ${c.referring_doctor_name || 'Doctor'} · ${[c.branch, c.hospital_building, c.hospital_floor, c.hospital_ward, c.hospital_bed ? `bed ${c.hospital_bed}` : ''].filter(Boolean).join(', ')}`)}
         {dl('Decision-maker', [c.decision_maker_name, c.decision_maker_relation, c.decision_maker_mobile_display].filter(Boolean).join(', '))}
         {dl('Hospital', [c.hospital_name, c.hospital_ward, c.hospital_room].filter(Boolean).join(', '))}
         {dl('Treating doctor', c.treating_doctor)}
