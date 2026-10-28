@@ -9,7 +9,7 @@ import { useAuth } from '../lib/auth.jsx';
 import { dial, sendQuote, sendMessage, sendWhatsAppChat, aiBrief, recordingUrl } from '../lib/api.js';
 import {
   inr, ago, time, date, dateTime, dur, STAGES, STAGE_LABEL, SLA_LABEL, CHANNEL_LABEL, toLocalInput, fromLocalInput, dayStr, dayLong, isDay, REFERRAL_SOURCES,
-  daysToServiceEnd, endsInLabel,
+  daysToServiceEnd, endsInLabel, isTimed, unitKey,
 } from '../lib/fmt.js';
 import Icon, { channelIcon } from '../components/icons.jsx';
 import { useCalls, LiveCallBar } from '../components/CallCenter.jsx';
@@ -587,18 +587,9 @@ function OpenItems({ c, gates, escs, cmps, appr, pays, phase }) {
 
 /* =========================================================== services & quote */
 
-export function isTimed(s) {
-  if (!s) return false;
-  const u = (s.unit || '').trim().toLowerCase().replace(/^per\s+/, '');
-  const cat = (s.category || '').trim().toLowerCase();
-  if (u === 'shift' || u === 'day' || u === 'month') return true;
-  if ((u === '12 hours' || u === '24 hours') && ['nursing', 'eldercare', 'caretaker_attendant'].includes(cat)) return true;
-  return false;
-}
-
 function ItemPeriodModal({ item, caseRecord, busy, onClose, onSave }) {
-  const isShift = (item.unit || '').trim().toLowerCase().replace(/^per\s+/, '') === 'shift';
-  const isMonth = (item.unit || '').trim().toLowerCase().replace(/^per\s+/, '') === 'month';
+  const isShift = unitKey(item.unit) === 'shift';
+  const isMonth = unitKey(item.unit) === 'month';
   const defaultPeriod = [7, 15, 30].includes(Number(caseRecord.plan_days)) ? Number(caseRecord.plan_days) : 7;
   const initialDays = item.period_days || defaultPeriod;
   const initialChoice = [7, 15, 30].includes(initialDays) ? String(initialDays) : 'custom';
@@ -729,7 +720,7 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
         case_id: c.id,
         service_id: pick,
         period_days: days,
-        cover_per_day: (s?.unit || '').trim().toLowerCase().replace(/^per\s+/, '') === 'shift' ? (Number(coverPerDay) || 1) : 1,
+        cover_per_day: unitKey(s?.unit) === 'shift' ? (Number(coverPerDay) || 1) : 1,
       };
       if (startDate) {
         if (!isDay(startDate)) {
@@ -845,7 +836,7 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
                     <Input type="number" min="1" max="365" style={{ width: 80 }} value={customDays} onChange={(e) => setCustomDays(e.target.value)} aria-label="Custom days" />
                   )}
                   <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} aria-label="Start date" placeholder="Start date" />
-                  {(avail.find((s) => s.id === pick)?.unit || '').trim().toLowerCase().replace(/^per\s+/, '') === 'shift' && (
+                  {unitKey(avail.find((s) => s.id === pick)?.unit) === 'shift' && (
                     <Select value={coverPerDay} onChange={(e) => setCoverPerDay(Number(e.target.value))} options={[[1, '12-hour (1 shift a day)'], [2, '24-hour (2 shifts a day)']]} aria-label="Cover" />
                   )}
                 </>
@@ -857,7 +848,7 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
             {(() => {
               const s = avail.find((x) => x.id === pick);
               const days = periodChoice === 'custom' ? Number(customDays) : Number(periodChoice);
-              if (isTimed(s) && (s?.unit || '').trim().toLowerCase().replace(/^per\s+/, '') === 'month' && days > 0) {
+              if (isTimed(s) && unitKey(s?.unit) === 'month' && days > 0) {
                 return <div className="tiny muted">Billed per month: {Math.ceil(days / 30)} month(s)</div>;
               }
               return null;

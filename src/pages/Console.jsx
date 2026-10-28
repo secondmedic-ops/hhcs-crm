@@ -7,10 +7,10 @@ import { useLoad, useNow } from '../lib/hooks.js';
 import { useAuth } from '../lib/auth.jsx';
 import { dial, aiExtract } from '../lib/api.js';
 import { downloadQuotationPdf, generateQuotationPdfBytes } from '../lib/pdf.js';
-import { inr, num, pct, dur, time, ago, istDayRange, istDateStr, toLocalInput, fromLocalInput, isDay, REFERRAL_SOURCES } from '../lib/fmt.js';
+import { inr, num, pct, dur, time, ago, istDayRange, istDateStr, toLocalInput, fromLocalInput, isDay, REFERRAL_SOURCES, isTimed, unitKey, daySpan, PERIOD_PRESETS } from '../lib/fmt.js';
 import {
   PageHead, Panel, Kpi, Button, Badge, StageBadge, PriorityBadge, Countdown, TableSkeleton, Skeleton, Empty, AiTag,
-  Field, Input, Select, Textarea, Tabs, Modal, useToast, useAction,
+  Field, Input, Select, Textarea, Tabs, Modal, Segmented, Switch, useToast, useAction,
 } from '../components/ui.jsx';
 import { LiveCallBar, useCalls } from '../components/CallCenter.jsx';
 import Icon from '../components/icons.jsx';
@@ -23,7 +23,7 @@ const BLANK = {
   full_name: '', age: '', gender: '', mobile: '', email: '',
   address: '', landmark: '', locality: '', pincode: '',
   services_requested: '', preferred_slot: '', priority: 'routine', source_channel: 'phone', referral_subtype: '', clinical_notes: '',
-  nursing_shift: '', service_ids: [], consent: false, confirm_mobile: '', branch: '', additional_info: '',
+  nursing_shift: '', service_ids: [], service_days: {}, consent: false, confirm_mobile: '', branch: '', additional_info: '',
   expected_discharge_on: '', requested_service_start_on: '', requested_service_end_on: '',
 };
 const RELATIONS = [['self', 'Self'], ['son', 'Son'], ['daughter', 'Daughter'], ['wife', 'Wife'], ['husband', 'Husband'], ['parent', 'Parent'], ['relative', 'Relative'], ['caregiver', 'Caregiver'], ['doctor', 'Doctor / clinic'], ['other', 'Other']];
@@ -145,7 +145,8 @@ export default function Console() {
   const [mode, setMode] = useState('known'); // known patient on file vs a different patient for this caller
   const [serviceCategory, setServiceCategory] = useState('');
   const [diagnosticType, setDiagnosticType] = useState('');
-  const [servicePick, setServicePick] = useState(''); // known patient on file vs a different patient for this caller
+  const [servicePick, setServicePick] = useState('');
+  const [pickDays, setPickDays] = useState(null); // service days for the product being picked; null = the default below // known patient on file vs a different patient for this caller
   const [quick, setQuick] = useState(''); // quick search: condition ("accident") or product word ("oxygen")
   const [paste, setPaste] = useState('');
   const [extracted, setExtracted] = useState(null);
@@ -231,13 +232,21 @@ export default function Console() {
   const nursingShiftLabel = NURSING_SHIFTS.find(([value]) => value === f.nursing_shift)?.[1];
   const availableServices = categoryServices
     .filter((s) => (serviceCategory !== 'diagnostic' || s.category === diagnosticType) && !f.service_ids.includes(s.id));
+  // products charged by time (shift, day, 12 / 24 hours, month) take service days; SQL turns them into the quantity.
+  // Default: the requested start-to-end span when both dates are filled, else 7 days.
+  const defaultDays = daySpan(f.requested_service_start_on, f.requested_service_end_on) || 7;
+  const daysOf = (id) => f.service_days[id] ?? defaultDays;
+  const setDays = (id, v) => setF((x) => ({ ...x, service_days: { ...x.service_days, [id]: v } }));
+  const timedSelected = selectedServices.filter(isTimed);
+  const badDays = timedSelected.filter((s) => !validDays(daysOf(s.id)));
   const canDownloadQuote = selectedServices.length > 0
     && selectedServices.length === f.service_ids.length
     && selectedServices.every((s) => Number(s.price) > 0);
   const addSvc = () => {
     if (!servicePick || f.service_ids.includes(servicePick) || (svcById[servicePick]?.category === 'nursing' && !nursingShiftLabel)) return;
-    setF((x) => ({ ...x, service_ids: [...x.service_ids, servicePick] }));
-    setServicePick('');
+    const days = isTimed(svcById[servicePick]) && pickDays != null ? { [servicePick]: pickDays } : {};
+    setF((x) => ({ ...x, service_ids: [...x.service_ids, servicePick], service_days: { ...x.service_days, ...days } }));
+    setServicePick(''); setPickDays(null);
   };
   const quickFound = useMemo(() => searchProducts(quick, services.data || [], (cat) => CATEGORY[cat] || cat), [quick, services.data]);
   // from the quick search: added straight away, then the search clears for the next need; a Nursing product asks for its shift below before the enquiry can be saved
@@ -253,7 +262,8 @@ export default function Console() {
   };
   const removeSvc = (id) => setF((x) => {
     const ids = x.service_ids.filter((i) => i !== id);
-    return { ...x, service_ids: ids, nursing_shift: ids.some((i) => svcById[i]?.category === 'nursing') ? x.nursing_shift : '' };
+    const { [id]: _, ...days } = x.service_days;
+    return { ...x, service_ids: ids, service_days: days, nursing_shift: ids.some((i) => svcById[i]?.category === 'nursing') ? x.nursing_shift : '' };
   });
 
   const scriptVars = (body) => body
@@ -279,6 +289,7 @@ export default function Console() {
   if (f.pincode && !/^\d{6}$/.test(f.pincode)) problems.push('6-digit pincode');
   if (!f.service_ids.length && !f.services_requested.trim()) problems.push('services');
   if (hasNursing && !nursingShiftLabel) problems.push('nursing shift');
+  if (badDays.length) problems.push(`service days (1 to 365) for ${badDays.map((s) => s.name).join(', ')}`);
   if (f.caller_mobile && !normMobile(f.caller_mobile)) problems.push('valid caller mobile');
   if (branches.length && !f.branch) problems.push('branch');
   if (!c && f.source_channel === 'referral' && !f.referral_subtype) problems.push('referring source');
@@ -320,6 +331,7 @@ export default function Console() {
           preferred_slot: fromLocalInput(f.preferred_slot),
           expected_discharge_on: f.expected_discharge_on || null, requested_service_start_on: f.requested_service_start_on || null, requested_service_end_on: f.requested_service_end_on || null,
           consent: true, call_id: c?.id || null, service_ids: f.service_ids,
+          service_days: Object.fromEntries(timedSelected.map((s) => [s.id, Number(daysOf(s.id))])),
         },
       }));
       if (out?.case_id) {
@@ -658,13 +670,19 @@ export default function Console() {
                           </Field>
                         )}
                         <Field label="Rate-card product">
-                          <Select value={servicePick} onChange={(e) => setServicePick(e.target.value)}
+                          <Select value={servicePick} onChange={(e) => { setServicePick(e.target.value); setPickDays(null); }}
                             options={availableServices.map((s) => [s.id, `${s.name} · ${Number(s.price) > 0 ? inr(s.price) : 'quote required'}${s.unit && s.unit !== 'unit' ? ` per ${s.unit}` : ''}`])}
                             placeholder={!serviceCategory ? 'Choose a category first' : serviceCategory === 'diagnostic' && !diagnosticType ? 'Choose a diagnostic service first' : 'Choose a product'} aria-label="Rate card product"
                             disabled={!serviceCategory || !availableServices.length} />
                         </Field>
+                        {isTimed(svcById[servicePick]) && (
+                          <div className="f">
+                            <span>Service days<span className="hint"> · how long the customer needs it</span></span>
+                            <DaysPick value={pickDays ?? defaultDays} onChange={setPickDays} name={svcById[servicePick].name} />
+                          </div>
+                        )}
                         <div className="row" style={{ alignItems: 'flex-end' }}>
-                          <Button icon="plus" disabled={!servicePick || (svcById[servicePick]?.category === 'nursing' && !nursingShiftLabel)} onClick={addSvc}>Add product</Button>
+                          <Button icon="plus" disabled={!servicePick || (svcById[servicePick]?.category === 'nursing' && !nursingShiftLabel) || (isTimed(svcById[servicePick]) && !validDays(pickDays ?? defaultDays))} onClick={addSvc}>Add product</Button>
                         </div>
                       </div>
                       {selectedServices.length > 0 && (
@@ -673,7 +691,13 @@ export default function Console() {
                             <div key={s.id} className="list-row">
                               <div className="grow">
                                 <div className="small"><strong>{s.name}</strong></div>
-                                <div className="tiny muted">{CATEGORY[s.category] || s.category}{s.category === 'nursing' && nursingShiftLabel ? ` · ${nursingShiftLabel}` : ''} · {Number(s.price) > 0 ? inr(s.price) : 'provider quote required'}</div>
+                                <div className="tiny muted">{CATEGORY[s.category] || s.category}{s.category === 'nursing' && nursingShiftLabel ? ` · ${nursingShiftLabel}` : ''} · {Number(s.price) > 0 ? `${inr(s.price)}${s.unit && s.unit !== 'unit' ? ` per ${s.unit}` : ''}` : 'provider quote required'}</div>
+                                {isTimed(s) && (
+                                  <div className="mt-4">
+                                    <DaysPick value={daysOf(s.id)} onChange={(v) => setDays(s.id, v)} name={s.name} />
+                                    {unitKey(s.unit) === 'month' && validDays(daysOf(s.id)) && <div className="tiny muted mt-4">Charged per month: {Math.ceil(Number(daysOf(s.id)) / 30)} month{Math.ceil(Number(daysOf(s.id)) / 30) === 1 ? '' : 's'}</div>}
+                                  </div>
+                                )}
                               </div>
                               <Button size="xs" kind="ghost" icon="x" aria-label={`Remove ${s.name}`} onClick={() => removeSvc(s.id)} />
                             </div>
@@ -799,6 +823,37 @@ export default function Console() {
         </div>
       </div>
     </>
+  );
+}
+
+const validDays = (v) => /^\d+$/.test(String(v).trim()) && Number(v) >= 1 && Number(v) <= 365;
+
+// Service days for a product charged by time: 7, 15 or 30, or any 1 to 365 with Manual days on. The quantity and
+// line total are worked out in SQL from the days (period_qty); nothing is priced here.
+function DaysPick({ value, onChange, name }) {
+  const [manualOn, setManualOn] = useState(false);
+  const preset = PERIOD_PRESETS.includes(Number(value)) && String(value).trim() !== '';
+  const manual = manualOn || !preset;
+  const toggle = (on) => {
+    setManualOn(on);
+    if (!on && !preset) {
+      const n = Number(value) || PERIOD_PRESETS[0];
+      onChange(PERIOD_PRESETS.reduce((a, b) => (Math.abs(b - n) < Math.abs(a - n) ? b : a)));
+    }
+  };
+  return (
+    <div className="days-pick">
+      {manual ? (
+        <>
+          <Input type="number" inputMode="numeric" min="1" max="365" value={value} aria-invalid={!validDays(value)}
+            onChange={(e) => { setManualOn(true); onChange(e.target.value); }} aria-label={`Service days for ${name}`} />
+          <span className="small muted">days</span>
+        </>
+      ) : (
+        <Segmented options={PERIOD_PRESETS.map((d) => [d, `${d} days`])} value={Number(value)} onChange={onChange} />
+      )}
+      <Switch label="Manual days" checked={manual} onChange={toggle} />
+    </div>
   );
 }
 

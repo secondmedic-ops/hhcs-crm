@@ -159,6 +159,24 @@ export function daysToServiceEnd(item, stage) {
   const days = Math.round((Date.parse(end) - Date.parse(istDateStr())) / 86400e3);
   return days >= 0 ? days : null;
 }
+// Service period (migration case_item_service_period): rate-card items charged by time take a period in days and SQL
+// works out the quantity; the same rule as period_qty() returning a value.
+export const unitKey = (unit) => (unit || '').trim().toLowerCase().replace(/^per\s+/, '');
+export function isTimed(s) {
+  if (!s) return false;
+  const u = unitKey(s.unit);
+  const cat = (s.category || '').trim().toLowerCase();
+  if (u === 'shift' || u === 'day' || u === 'month') return true;
+  return (u === '12 hours' || u === '24 hours') && ['nursing', 'eldercare', 'caretaker_attendant'].includes(cat);
+}
+export const PERIOD_PRESETS = [7, 15, 30];
+/** Inclusive days from a requested start to a requested end date, or null when either is missing or the span is not 1-365. */
+export function daySpan(start, end) {
+  if (!isDay(start) || !isDay(end)) return null;
+  const n = Math.round((Date.parse(end) - Date.parse(start)) / 86400e3) + 1;
+  return n >= 1 && n <= 365 ? n : null;
+}
+
 export const endsInLabel = (days) => (days === 0 ? 'Ends today' : days === 1 ? 'Ends tomorrow' : `Ends in ${days} days`);
 
 export const toLocalInput = (d) => {

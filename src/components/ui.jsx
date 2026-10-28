@@ -237,6 +237,11 @@ export function Select({ options, className = '', placeholder, ...p }) {
   );
 }
 export const Check = ({ label, ...p }) => <label className="check"><input type="checkbox" {...p} />{label}</label>;
+export const Switch = ({ label, checked, onChange, disabled }) => (
+  <button type="button" role="switch" aria-checked={!!checked} className={`switch ${checked ? 'on' : ''}`} disabled={disabled} onClick={() => onChange(!checked)}>
+    <span className="switch-track" aria-hidden="true"><span className="switch-knob" /></span>{label}
+  </button>
+);
 
 export const Avatar = ({ name, dark }) => <span className={`avatar ${dark ? 'dark' : ''}`}>{initials(name)}</span>;
 
