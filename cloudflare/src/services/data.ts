@@ -81,6 +81,8 @@ export const RPC: Record<string, readonly Role[]> = {
   upsert_sample: [...OPS, 'lab_staff', ...FIELD_ROLES],
   record_payment: [...OPS, ...FIELD_ROLES, 'accounts'],
   reconcile_payment: ['supervisor', 'coordinator', 'accounts'],
+  override_payment_guard: ['supervisor'],
+  case_amount_due: [...OPS, ...FIELD_ROLES],
   decide_approval: ['client_manager', 'client_clinical', 'supervisor', 'coordinator', 'admin'],
   request_rate_change: ['admin', 'supervisor'],
   submit_template: ['admin', 'supervisor'],
@@ -108,7 +110,7 @@ export const RPC: Record<string, readonly Role[]> = {
 };
 /** Read-only actions that may ride in a batch. */
 export const READ_RPC = new Set(['my_live_calls', 'customer_feedback_summary', 'provider_portal','case_gates', 'render_template', 'dashboard_kpis', 'mis_report', 'autodial_settings', 'transition_metrics', 'care_plan_sheet',
-  'rate_import_check', 'case_margins', 'margin_report', 'my_pending_wrapup']);
+  'rate_import_check', 'case_margins', 'margin_report', 'my_pending_wrapup', 'case_amount_due']);
 
 const allowed = (roles: readonly Role[] | undefined, role: Role | null) => allows(roles, role);
 const deny = (what: string) => new ApiError(403, `Your role does not allow ${what}. Ask a supervisor.`);

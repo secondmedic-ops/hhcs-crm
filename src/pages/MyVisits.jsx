@@ -219,7 +219,11 @@ function VisitDetail({ a, now, onBack, reload, gps }) {
   const { workspace, profile } = useAuth();
   const toast = useToast();
   const [run, busy] = useAction();
-  const cs = useLoad(() => q(db.from('v_cases').select('id,total,amount_collected,payment_status,patient_locality,consent_digital_at,caller_name,caller_relation,caller_mobile,patient_mobile').eq('id', a.case_id).maybeSingle()), [a.case_id], ['cases']);
+  const cs = useLoad(
+    () => q(db.from('v_cases').select('id,total,amount_collected,amount_due,payment_status,billing_type,payment_override_at,payment_override_reason,patient_locality,consent_digital_at,caller_name,caller_relation,caller_mobile,patient_mobile').eq('id', a.case_id).maybeSingle()),
+    [a.case_id],
+    ['cases', 'payments', 'case_items', 'approvals'],
+  );
   const callerNumber = (a.caller_mobile || cs.data?.caller_mobile || cs.data?.caller_mobile_display)?.trim();
   const patientNumber = (a.patient_mobile || cs.data?.patient_mobile)?.trim();
   const customerNumber = a.customer_mobile?.trim() || a.customer_phone?.trim() || callerNumber || patientNumber;
@@ -243,7 +247,9 @@ function VisitDetail({ a, now, onBack, reload, gps }) {
   const [labName, setLabName] = useState('Hinduja Hospital Main Lab, Mahim');
   const [barcode, setBarcode] = useState('');
   const codeRef = useRef(null);
-  const due = cs.data ? Math.max(0, Number(cs.data.total) - Number(cs.data.amount_collected)) : null;
+  const due = cs.data?.amount_due != null ? Number(cs.data.amount_due) : null;
+  const isExempt = !!(cs.data?.payment_override_at || (cs.data?.billing_type && cs.data?.billing_type !== 'standard') || ['paid', 'reconciled', 'waived'].includes(cs.data?.payment_status));
+  const paymentPending = !isExempt && due != null && due > 0;
   const [pay, setPay] = useState({ mode: 'upi', txn: '', amount: '' });
   const [signoff, setSignoff] = useState(!!a.patient_signoff);
   const [modal, setModal] = useState(null);
@@ -259,7 +265,7 @@ function VisitDetail({ a, now, onBack, reload, gps }) {
   const codes = samples.data || [];
   const needCode = isPhlebo;
   const checklistOk = checks.consent && checks.id_check && checks.procedure && (!needCode || codes.length > 0);
-  const canComplete = onSite && !done && checklistOk && signoff;
+  const canComplete = onSite && !done && checklistOk && signoff && !paymentPending;
 
   const startTravel = () => run(async () => {
     await rpc('field_update', { p_assignment: a.id, p_action: isPhlebo ? 'started' : 'en_route', p: { eta: fromLocalInput(eta) } });
@@ -469,7 +475,13 @@ function VisitDetail({ a, now, onBack, reload, gps }) {
         )}
 
         {step(4, 'Payment', st(due === 0, onSite && !done && due > 0), cs.loading ? <Skeleton lines={2} /> : due === 0
-          ? <div className="small ok-text">Nothing due · {inr(cs.data?.amount_collected)} collected ({cs.data?.payment_status})</div>
+          ? <div className="small ok-text">
+              {cs.data?.payment_override_at
+                ? `Supervisor payment override (${cs.data.payment_override_reason || 'authorized'}) · Nothing due`
+                : cs.data?.billing_type && cs.data?.billing_type !== 'standard'
+                ? `${cs.data.billing_type.toUpperCase()} billing · Nothing due`
+                : `Nothing due · ${inr(cs.data?.amount_collected)} collected (${cs.data?.payment_status})`}
+            </div>
           : <>
             <div className="row between"><span className="muted small">Amount due</span><span className="mono" style={{ fontSize: 20 }}>{inr(due)}</span></div>
             <Segmented value={pay.mode} onChange={(m) => setPay({ ...pay, mode: m })} options={[['upi', 'UPI'], ['link', 'Payment link'], ['card', 'Card']]} />
@@ -496,6 +508,7 @@ function VisitDetail({ a, now, onBack, reload, gps }) {
             : <>
               <Check label="Patient or family confirmed the visit was completed" checked={signoff} disabled={!onSite} onChange={(e) => setSignoff(e.target.checked)} />
               {onSite && !checklistOk && <div className="tiny warn-text">Tick all checklist items to complete.</div>}
+              {onSite && paymentPending && <div className="tiny warn-text">Payment pending: {inr(due)} due. Collect payment before completing.</div>}
               <Button kind="primary" className="tap block" disabled={busy || !canComplete} onClick={complete}>Complete visit</Button>
             </>)
         )}

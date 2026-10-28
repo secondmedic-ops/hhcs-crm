@@ -92,9 +92,50 @@ const [ci] = await as('field', `select field_update($1,'checkin','{"lat":19.1366
 ok('geo check-in, ' + ci.r.distance_m + ' m from pin');
 await as('coord', `select advance_case($1, null)`, [cid]); ok('deployment → completion');
 await as('field', `select upsert_sample('{"case_id":"${cid}","barcode":"BC0001","kind":"blood"}'::jsonb)`);
+// Change A: No service completion without payment; amount due always current
+// 1. Completing with due > 0 is refused
+await expectError('field', `select field_update($1,'complete','{"signoff":true,"checklist":{"consent":true,"id_check":true,"procedure":true}}'::jsonb)`, [asg], 'Payment pending');
+ok('completing with due > 0 is refused');
+
+// 2. Partial payment is still refused
+await as('field', `select record_payment($1, 1000.00, 'upi', 'UPI-PART1')`, [cid]);
+await expectError('field', `select field_update($1,'complete','{"signoff":true,"checklist":{"consent":true,"id_check":true,"procedure":true}}'::jsonb)`, [asg], 'Payment pending: Rs 2272.50 due');
+ok('partial payment still refused');
+
+// 3. Non-supervisor override is refused
+await expectError('field', `select override_payment_guard($1, 'Field reason')`, [cid], 'Only supervisors');
+await expectError('coord', `select override_payment_guard($1, 'Coord reason')`, [cid], 'Only supervisors');
+ok('non-supervisor override is refused');
+
+// 4. Test supervisor override on a secondary visit/case to prove override works and is audited
+const [{ create_enquiry: enqOvr }] = await as('agent', `select create_enquiry($1::jsonb)`, [JSON.stringify({
+  patient: { full_name: 'Override Patient', mobile: '9820011122', address: '14 Hill Rd', pincode: '400050' },
+  caller_name: 'Test Family', caller_mobile: '9820011122', services_requested: 'Visit',
+  consent: true, service_ids: [svc['VISIT-STD']],
+})]);
+const cidOvr = enqOvr.case_id;
+await as('agent', `select advance_case($1, null)`, [cidOvr]); // enquiry -> pricing
+await as('agent', `select send_quote($1,$2)`, [cidOvr, tpl]);
+await as('agent', `select advance_case($1, null)`, [cidOvr]); // pricing -> booking
+await as('coord', `select confirm_booking($1, now() + interval '10 hours', $2)`, [cidOvr, users.coord]);
+await as('coord', `select advance_case($1, null)`, [cidOvr]); // booking -> deployment
+const [{ assign_staff: asgOvr }] = await as('coord', `select assign_staff($1,$2,'visit', now() + interval '10 hours')`, [cidOvr, users.field]);
+await as('field', `select field_update($1,'checkin','{"lat":19.1366,"lng":72.8299}'::jsonb)`, [asgOvr]);
+await as('coord', `select advance_case($1, null)`, [cidOvr]); // deployment -> completion
+await expectError('field', `select field_update($1,'complete','{"signoff":true,"checklist":{"consent":true,"id_check":true,"procedure":true}}'::jsonb)`, [asgOvr], 'Payment pending');
+
+// Supervisor override works and is audited
+await as('sup', `select override_payment_guard($1, 'Corporate guarantee on file')`, [cidOvr]);
+const ovrAudit = await as('client', `select changes from audit_log where table_name='cases' and record_id=$1 and changes ? 'payment_override_reason'`, [cidOvr]);
+ovrAudit.length >= 1 ? ok('supervisor override works and is audited') : fail('supervisor override audit missing');
+await as('field', `select field_update($1,'complete','{"signoff":true,"checklist":{"consent":true,"id_check":true,"procedure":true}}'::jsonb)`, [asgOvr]);
+ok('visit completed under supervisor override without payment');
+
+// 5. Full payment on primary case then completing succeeds
+await as('field', `select record_payment($1, 2272.50, 'upi', 'UPI123')`, [cid]);
 await as('field', `select field_update($1,'complete','{"signoff":true,"checklist":{"consent":true,"id_check":true,"procedure":true}}'::jsonb)`, [asg]);
+ok('full payment then completing succeeds');
 await as('coord', `select advance_case($1, null)`, [cid]); ok('completion → payment');
-await as('field', `select record_payment($1, 3272.50, 'upi', 'UPI123')`, [cid]);
 await expectError('agent', `select advance_case($1, null)`, [cid], 'Reconciled');
 await as('sup', `select reconcile_payment(id, true) from payments where case_id=$1`, [cid]);
 await as('agent', `select advance_case($1, null)`, [cid]); ok('payment → closure (reconciled)');

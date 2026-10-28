@@ -367,6 +367,10 @@
 | patient_followup_status | text | NO |
 | patient_followup_callback_id | uuid | YES |
 | requested_service_end_on | date | YES |
+| billing_type | text | NO |
+| payment_override_at | timestamp with time zone | YES |
+| payment_override_by | uuid | YES |
+| payment_override_reason | text | YES |
 
 ## complaints
 | column | type | nullable |
@@ -1284,6 +1288,10 @@
 | patient_followup_due_at | timestamp with time zone | YES |
 | patient_followup_sent_at | timestamp with time zone | YES |
 | requested_service_end_on | date | YES |
+| billing_type | text | YES |
+| payment_override_at | timestamp with time zone | YES |
+| payment_override_reason | text | YES |
+| amount_due | numeric | YES |
 
 ## v_complaints
 | column | type | nullable |

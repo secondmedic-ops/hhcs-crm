@@ -2393,6 +2393,24 @@
       "coordinator",
       "accounts"
     ],
+    "override_payment_guard": [
+      "supervisor"
+    ],
+    "case_amount_due": [
+      "agent",
+      "telecaller",
+      "coordinator",
+      "supervisor",
+      "medical_desk",
+      "field_staff",
+      "phlebotomist",
+      "nurse",
+      "physiotherapist",
+      "icu_nurse",
+      "eldercare_attendant",
+      "delivery_executive",
+      "doctor"
+    ],
     "decide_approval": [
       "client_manager",
       "client_clinical",
