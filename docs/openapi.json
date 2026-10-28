@@ -2440,6 +2440,13 @@
       "supervisor",
       "medical_desk"
     ],
+    "set_item_period": [
+      "agent",
+      "telecaller",
+      "coordinator",
+      "supervisor",
+      "medical_desk"
+    ],
     "record_signoff": [
       "agent",
       "telecaller",

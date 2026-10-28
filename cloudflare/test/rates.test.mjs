@@ -369,6 +369,76 @@ check(byCode(await margins(D))['ATTEND-12H'].cost_status === 'no_provider', 'inv
 await owner(`update workspaces set settings = settings || '{"sm_share_pct": 30}'::jsonb where id = $1`, [ws]);
 await expectError('agent', `select ws_sm_share_pct($1)`, [ws], 'permission denied');
 
+console.log('\nCase items: service period, inclusive dates, start defaulting and quantity calculation');
+const serviceRows = await owner(`select code, unit, category from services where code in ('NURSE-12H', 'OXY-CONC', 'CARETAKER-12H', 'O2-CONC-5L-PHILIPS', 'WOUND-DRESSING-STANDARD')`);
+const sMap = Object.fromEntries(serviceRows.map((r) => [r.code, r]));
+check(sMap['NURSE-12H']?.unit === 'shift' && sMap['NURSE-12H']?.category === 'nursing', 'NURSE-12H is shift / nursing', sMap['NURSE-12H']);
+check(sMap['OXY-CONC']?.unit === 'day' && sMap['OXY-CONC']?.category === 'equipment', 'OXY-CONC is day / equipment', sMap['OXY-CONC']);
+check(sMap['CARETAKER-12H']?.unit === '12 hours' && ['eldercare', 'caretaker_attendant'].includes(sMap['CARETAKER-12H']?.category), 'CARETAKER-12H is 12 hours / caretaker_attendant', sMap['CARETAKER-12H']);
+check(sMap['O2-CONC-5L-PHILIPS']?.unit === 'month' && sMap['O2-CONC-5L-PHILIPS']?.category === 'equipment', 'O2-CONC-5L-PHILIPS is month / equipment', sMap['O2-CONC-5L-PHILIPS']);
+check(sMap['WOUND-DRESSING-STANDARD']?.unit === 'visit' && sMap['WOUND-DRESSING-STANDARD']?.category === 'nursing', 'WOUND-DRESSING-STANDARD is visit / nursing', sMap['WOUND-DRESSING-STANDARD']);
+
+const dayOnly = (v) => v ? (typeof v === 'string' ? v.slice(0, 10) : new Date(v).toISOString().slice(0, 10)) : null;
+const startTest = plus(3);
+const E = (await as('agent', `select create_enquiry($1::jsonb) r`, [J({
+  patient: { full_name: 'Period test patient', mobile: '9820011099', address: 'Test road', pincode: '400058' },
+  caller_name: 'Caller Period', consent: true, services_requested: 'Home care',
+  requested_service_start_on: startTest,
+})]))[0].r.case_id;
+
+// NURSE-12H (unit shift) period 7, cover 1 -> qty 7; cover 2 -> qty 14; line_total = unit_price x qty.
+const [n1] = await as('agent', `insert into case_items(case_id, service_id, period_days, cover_per_day) values ($1, $2, 7, 1) returning id, qty, line_total, unit_price, period_days, service_start_on, service_end_on, cover_per_day`, [E, svc['NURSE-12H']]);
+check(Number(n1.qty) === 7 && Number(n1.line_total) === Number(n1.unit_price) * 7 && Number(n1.cover_per_day) === 1, 'NURSE-12H period 7 cover 1 -> qty 7, line_total = unit_price x qty', n1);
+check(dayOnly(n1.service_start_on) === startTest, 'service_start_on defaults to cases.requested_service_start_on', n1);
+const [endCalc1] = await owner(`select ($1::date + 6)::text ed`, [startTest]);
+check(dayOnly(n1.service_end_on) === endCalc1.ed, 'service_end_on = start + period_days - 1', n1);
+
+const [{ r: n1Cover2 }] = await as('agent', `select set_item_period($1, 7, null, 2) r`, [n1.id]);
+check(Number(n1Cover2.qty) === 14 && Number(n1Cover2.line_total) === Number(n1.unit_price) * 14 && Number(n1Cover2.cover_per_day) === 2, 'NURSE-12H cover 2 -> qty 14', n1Cover2);
+
+// OXY-CONC (unit day) period 15 -> qty 15
+const [o1] = await as('agent', `insert into case_items(case_id, service_id, period_days) values ($1, $2, 15) returning id, qty, line_total, unit_price, period_days, service_start_on, service_end_on`, [E, svc['OXY-CONC']]);
+check(Number(o1.qty) === 15 && Number(o1.line_total) === Number(o1.unit_price) * 15, 'OXY-CONC period 15 -> qty 15', o1);
+
+// CARETAKER-12H (unit '12 hours') period 30 -> qty 30
+const [ct1] = await as('agent', `insert into case_items(case_id, service_id, period_days) values ($1, $2, 30) returning id, qty, line_total, unit_price, period_days, service_start_on, service_end_on`, [E, svc['CARETAKER-12H']]);
+check(Number(ct1.qty) === 30 && Number(ct1.line_total) === Number(ct1.unit_price) * 30, 'CARETAKER-12H period 30 -> qty 30', ct1);
+
+// O2-CONC-5L-PHILIPS (unit month) period 7 -> qty 1, period 30 -> qty 1, period 45 -> qty 2
+const [m7] = await as('agent', `insert into case_items(case_id, service_id, period_days) values ($1, $2, 7) returning id, qty, line_total, unit_price, period_days`, [E, svc['O2-CONC-5L-PHILIPS']]);
+check(Number(m7.qty) === 1, 'O2-CONC-5L-PHILIPS period 7 -> qty 1', m7);
+const [{ r: m30 }] = await as('agent', `select set_item_period($1, 30) r`, [m7.id]);
+check(Number(m30.qty) === 1, 'O2-CONC-5L-PHILIPS period 30 -> qty 1', m30);
+const [{ r: m45 }] = await as('agent', `select set_item_period($1, 45) r`, [m7.id]);
+check(Number(m45.qty) === 2, 'O2-CONC-5L-PHILIPS period 45 -> qty 2', m45);
+
+// WOUND-DRESSING-STANDARD (unit visit) with a period -> error 'is not charged by time'
+await expectError('agent', `insert into case_items(case_id, service_id, period_days) values ($1, $2, 7)`, [E, svc['WOUND-DRESSING-STANDARD']], 'is not charged by time');
+
+// An insert with period_days and qty 99 stores the computed qty, not 99
+const [ign] = await as('agent', `insert into case_items(case_id, service_id, period_days, qty) values ($1, $2, 15, 99) returning id, qty, period_days`, [E, svc['OXY-CONC']]);
+check(Number(ign.qty) === 15 && Number(ign.period_days) === 15, 'insert with period_days and qty 99 stores computed qty 15', ign);
+
+// set_item_period as a provider login -> 'Not allowed'
+await expectError('bmm', `select set_item_period($1, 15)`, [o1.id], 'Not allowed');
+
+// p_days 0 and 366 -> error
+await expectError('agent', `select set_item_period($1, 0)`, [o1.id], 'Service period must be 1 to 365 days');
+await expectError('agent', `select set_item_period($1, 366)`, [o1.id], 'Service period must be 1 to 365 days');
+
+// Clearing the period (p_days null) sets period_days and service_start_on to null
+const [{ r: cleared }] = await as('agent', `select set_item_period($1, null) r`, [o1.id]);
+check(cleared.period_days === null && cleared.service_start_on === null && cleared.service_end_on === null, 'clearing period sets period_days, service_start_on and service_end_on to null', cleared);
+const [o1After] = await owner(`select period_days, service_start_on, service_end_on, qty from case_items where id = $1`, [o1.id]);
+check(o1After.period_days === null && o1After.service_start_on === null && o1After.service_end_on === null && Number(o1After.qty) === 15, 'case_items row has null period and preserves last computed qty', o1After);
+
+// on a case past Pricing -> 'Services can only be changed during Enquiry or Pricing'
+await owner(`set session_replication_role = replica`);
+await owner(`update cases set stage = 'booking' where id = $1`, [E]);
+await owner(`set session_replication_role = origin`);
+await expectError('agent', `select set_item_period($1, 15)`, [o1.id], 'Services can only be changed during Enquiry or Pricing');
+await expectError('agent', `insert into case_items(case_id, service_id, period_days) values ($1, $2, 7)`, [E, svc['OXY-CONC']], 'Services can only be changed during Enquiry or Pricing');
+
 console.log(`${checks} checks passed, ${problems.length} failed`);
 expect(problems).toEqual([]);
 }, 180000);

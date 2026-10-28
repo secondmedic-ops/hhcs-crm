@@ -239,6 +239,10 @@
 | price_version | integer | YES |
 | price_tax_basis | text | YES |
 | priced_at | timestamp with time zone | YES |
+| period_days | integer | YES |
+| service_start_on | date | YES |
+| cover_per_day | smallint | NO |
+| service_end_on | date | YES |
 
 ## case_journey_history
 | column | type | nullable |

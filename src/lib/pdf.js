@@ -2,6 +2,8 @@
 // Standards-compliant, dependency-free, supports multi-page layouts, word-wrapping and exact rate-card snapshots.
 
 // Character widths for Helvetica (per 1000 units)
+import { dayLong } from './fmt.js';
+
 const HELVETICA_WIDTHS = {
   ' ': 278, '!': 278, '"': 355, '#': 556, '$': 556, '%': 889, '&': 667, '\'': 191,
   '(': 333, ')': 333, '*': 389, '+': 584, ',': 278, '-': 333, '.': 278, '/': 278,
@@ -232,7 +234,9 @@ BT /F3 9 Tf ${marginX + 20} ${curY - 20} Td (No services selected for this enqui
       const rate = formatInr(it.unit_price);
       const lineTot = formatInr(it.line_total || (Number(it.unit_price) * (it.qty || 1)));
 
-      const rowHeight = Math.max(22, descLines.length * 11 + 8);
+      const periodNote = it.period_days ? `${it.period_days} days, ${dayLong(it.service_start_on)} to ${dayLong(it.service_end_on)}` : null;
+      const extraLines = (periodNote ? 1 : 0) + (it.price_tax_basis ? 1 : 0);
+      const rowHeight = Math.max(22, (descLines.length + extraLines) * 11 + 8);
 
       // Check for page break
       if (curY - rowHeight < 120) {
@@ -255,6 +259,10 @@ BT /F3 9 Tf ${marginX + 20} ${curY - 20} Td (No services selected for this enqui
       let textY = curY - 14;
       for (const line of descLines) {
         curStream.push(`BT /F2 8.5 Tf ${(cols[1].x + 6).toFixed(1)} ${textY.toFixed(1)} Td (${escapePdf(line)}) Tj ET`);
+        textY -= 10;
+      }
+      if (periodNote) {
+        curStream.push(`0.40 0.45 0.55 rg BT /F1 7.5 Tf ${(cols[1].x + 6).toFixed(1)} ${textY.toFixed(1)} Td (${escapePdf(periodNote)}) Tj ET`);
         textY -= 10;
       }
       if (it.price_tax_basis) {

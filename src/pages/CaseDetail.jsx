@@ -581,6 +581,71 @@ function OpenItems({ c, gates, escs, cmps, appr, pays, phase }) {
 
 /* =========================================================== services & quote */
 
+export function isTimed(s) {
+  if (!s) return false;
+  const u = (s.unit || '').trim().toLowerCase().replace(/^per\s+/, '');
+  const cat = (s.category || '').trim().toLowerCase();
+  if (u === 'shift' || u === 'day' || u === 'month') return true;
+  if ((u === '12 hours' || u === '24 hours') && ['nursing', 'eldercare', 'caretaker_attendant'].includes(cat)) return true;
+  return false;
+}
+
+function ItemPeriodModal({ item, caseRecord, busy, onClose, onSave }) {
+  const isShift = (item.unit || '').trim().toLowerCase().replace(/^per\s+/, '') === 'shift';
+  const isMonth = (item.unit || '').trim().toLowerCase().replace(/^per\s+/, '') === 'month';
+  const defaultPeriod = [7, 15, 30].includes(Number(caseRecord.plan_days)) ? Number(caseRecord.plan_days) : 7;
+  const initialDays = item.period_days || defaultPeriod;
+  const initialChoice = [7, 15, 30].includes(initialDays) ? String(initialDays) : 'custom';
+
+  const [choice, setChoice] = useState(initialChoice);
+  const [customDays, setCustomDays] = useState(String(initialDays));
+  const [start, setStart] = useState(() => dayStr(item.service_start_on || caseRecord.requested_service_start_on || caseRecord.expected_discharge_on));
+  const [cover, setCover] = useState(item.cover_per_day || 1);
+
+  const effectiveDays = choice === 'custom' ? Number(customDays) : Number(choice);
+
+  const handleSave = () => {
+    if (!effectiveDays || effectiveDays < 1 || effectiveDays > 365) return;
+    onSave(effectiveDays, start || null, isShift ? Number(cover) : null);
+  };
+
+  const handleClear = () => {
+    onSave(null, null, null);
+  };
+
+  return (
+    <Modal title={`Service period · ${item.service_name}`} onClose={onClose}
+      footer={<>
+        {item.period_days != null && <Button kind="ghost" disabled={busy} onClick={handleClear}>Clear period</Button>}
+        <div className="grow" />
+        <Button onClick={onClose}>Cancel</Button>
+        <Button kind="primary" disabled={busy || !effectiveDays || effectiveDays < 1 || effectiveDays > 365 || (start && !isDay(start))} onClick={handleSave}>Save</Button>
+      </>}>
+      <div className="col gap-12">
+        <Field label="Service period">
+          <Select value={choice} onChange={(e) => setChoice(e.target.value)} options={[['7', '7 days'], ['15', '15 days'], ['30', '30 days'], ['custom', 'Custom']]} />
+        </Field>
+        {choice === 'custom' && (
+          <Field label="Days (1-365)">
+            <Input type="number" min="1" max="365" value={customDays} onChange={(e) => setCustomDays(e.target.value)} />
+          </Field>
+        )}
+        <Field label="Start date" hint="empty defaults to case requested start or expected discharge">
+          <Input type="date" value={start} onChange={(e) => setStart(e.target.value)} />
+        </Field>
+        {isShift && (
+          <Field label="Cover">
+            <Select value={cover} onChange={(e) => setCover(Number(e.target.value))} options={[[1, '12-hour (1 shift a day)'], [2, '24-hour (2 shifts a day)']]} />
+          </Field>
+        )}
+        {isMonth && effectiveDays > 0 && (
+          <div className="tiny muted">Billed per month: {Math.ceil(effectiveDays / 30)} month(s)</div>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
 function ServicesQuote({ c, items, services, templates, approvals, canAct, band, workspace }) {
   const toast = useToast();
   const [run, busy] = useAction();
@@ -588,6 +653,13 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
   const rows = items.data || [];
   const [pick, setPick] = useState('');
   const [qty, setQty] = useState('1');
+  const defaultPeriod = [7, 15, 30].includes(Number(c.plan_days)) ? Number(c.plan_days) : 7;
+  const defaultStart = dayStr(c.requested_service_start_on || c.expected_discharge_on);
+  const [periodChoice, setPeriodChoice] = useState(() => String(defaultPeriod));
+  const [customDays, setCustomDays] = useState(() => String(defaultPeriod));
+  const [startDate, setStartDate] = useState(() => defaultStart);
+  const [coverPerDay, setCoverPerDay] = useState(1);
+  const [editPeriod, setEditPeriod] = useState(null);
   const [drop, setDrop] = useState(null);
   const [pct, setPct] = useState(String(Number(c.discount_pct) || ''));
   const [reason, setReason] = useState('');
@@ -638,8 +710,38 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
 
   const add = async () => {
     if (!pick) return;
-    const r = await run(() => q(db.from('case_items').insert({ case_id: c.id, service_id: pick, qty: Math.max(1, Number(qty) || 1) })), 'Service added from rate card');
-    if (r !== undefined) { setPick(''); setQty('1'); }
+    const s = avail.find((x) => x.id === pick);
+    if (isTimed(s)) {
+      const days = periodChoice === 'custom' ? Number(customDays) : Number(periodChoice);
+      if (!days || days < 1 || days > 365) {
+        toast('Service period must be 1 to 365 days', 'error');
+        return;
+      }
+      const payload = {
+        case_id: c.id,
+        service_id: pick,
+        period_days: days,
+        cover_per_day: (s?.unit || '').trim().toLowerCase().replace(/^per\s+/, '') === 'shift' ? (Number(coverPerDay) || 1) : 1,
+      };
+      if (startDate) {
+        if (!isDay(startDate)) {
+          toast('Enter a valid start date (YYYY-MM-DD)', 'error');
+          return;
+        }
+        payload.service_start_on = startDate;
+      }
+      const r = await run(() => q(db.from('case_items').insert(payload)), 'Service added from rate card');
+      if (r !== undefined) {
+        setPick('');
+        setPeriodChoice(String(defaultPeriod));
+        setCustomDays(String(defaultPeriod));
+        setStartDate(defaultStart);
+        setCoverPerDay(1);
+      }
+    } else {
+      const r = await run(() => q(db.from('case_items').insert({ case_id: c.id, service_id: pick, qty: Math.max(1, Number(qty) || 1) })), 'Service added from rate card');
+      if (r !== undefined) { setPick(''); setQty('1'); }
+    }
   };
   const send = async () => {
     const r = await run(() => sendQuote(c.id, tid));
@@ -665,30 +767,44 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
       {items.loading ? <div className="panel-body"><TableSkeleton rows={3} cols={4} /></div> : (
         <div className="table-wrap">
           <table className="t compact">
-            <thead><tr><th>Service</th><th className="cd-hide-sm">Category</th><th className="num">Rate</th><th className="num">Qty</th><th className="num">Line total</th>{editable && <th />}</tr></thead>
+            <thead><tr><th>Service</th><th className="cd-hide-sm">Category</th><th className="cd-hide-sm">Period</th><th className="num">Rate</th><th className="num">Qty</th><th className="num">Line total</th>{editable && <th />}</tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id} className={r.excluded ? 'muted' : ''}>
                   <td><div style={r.excluded ? { textDecoration: 'line-through' } : null}>{r.service_name}{r.recommended && <> <Badge kind="outline">Recommended</Badge></>}</div>
-                    <div className="tiny muted mono">{r.service_code}<span className="cd-show-sm"> · {CAT_LABEL[r.category] || r.category}</span></div>
+                    <div className="tiny muted mono">{r.service_code}<span className="cd-show-sm"> · {CAT_LABEL[r.category] || r.category}</span>{r.period_days ? <span className="cd-show-sm"> · {r.period_days} days{r.service_start_on && r.service_end_on ? ` (${dayLong(r.service_start_on)} to ${dayLong(r.service_end_on)})` : ''}{r.cover_per_day === 2 ? ' · 24-hour cover' : ''}</span> : null}</div>
                     {r.excluded && <div className="tiny">Dropped{r.exclude_category ? ` (${(DROP_CATS.find((x) => x[0] === r.exclude_category) || [])[1] || r.exclude_category})` : ''}: {r.exclude_reason}</div>}</td>
                   <td className="small cd-hide-sm">{CAT_LABEL[r.category] || r.category}</td>
+                  <td className="small cd-hide-sm">
+                    {r.period_days ? (
+                      <div>
+                        <div>{r.period_days} days</div>
+                        <div className="tiny muted">{dayLong(r.service_start_on)} to {dayLong(r.service_end_on)}</div>
+                        {r.cover_per_day === 2 && <div className="tiny muted">24-hour cover</div>}
+                      </div>
+                    ) : <span className="muted">–</span>}
+                  </td>
                   <td className="num">{Number(r.unit_price) > 0 ? inr(r.unit_price) : <span className="warn-text tiny">Not priced</span>}{r.unit && <div className="tiny muted nowrap">per {r.unit}{r.price_version ? ` · v${r.price_version}` : ''}</div>}</td>
                   <td className="num">{r.qty}</td>
                   <td className="num">{r.excluded ? <span className="tiny">dropped</span> : inr(r.line_total)}</td>
-                  {editable && <td className="right nowrap">{r.recommended
-                    ? (r.excluded
-                      ? <Button size="xs" kind="ghost" disabled={busy} onClick={() => run(() => rpc('set_item_scope', { p_item: r.id, p_included: true, p_reason: null, p_qty: null }), 'Item added back')}>Keep</Button>
-                      : <Button size="xs" kind="ghost" disabled={busy} onClick={() => setDrop(r)}>Drop</Button>)
-                    : <Button size="xs" kind="ghost" icon="x" aria-label={`Remove ${r.service_name}`} disabled={busy} onClick={() => run(() => q(db.from('case_items').delete().eq('id', r.id)), 'Service removed')} />}</td>}
+                  {editable && <td className="right nowrap"><div className="row gap-4" style={{ justifyContent: 'flex-end', display: 'inline-flex', alignItems: 'center' }}>
+                    {isTimed(r) && !r.excluded && (
+                      <Button size="xs" kind="ghost" disabled={busy} onClick={() => setEditPeriod(r)}>Period</Button>
+                    )}
+                    {r.recommended
+                      ? (r.excluded
+                        ? <Button size="xs" kind="ghost" disabled={busy} onClick={() => run(() => rpc('set_item_scope', { p_item: r.id, p_included: true, p_reason: null, p_qty: null }), 'Item added back')}>Keep</Button>
+                        : <Button size="xs" kind="ghost" disabled={busy} onClick={() => setDrop(r)}>Drop</Button>)
+                      : <Button size="xs" kind="ghost" icon="x" aria-label={`Remove ${r.service_name}`} disabled={busy} onClick={() => run(() => q(db.from('case_items').delete().eq('id', r.id)), 'Service removed')} />}
+                  </div></td>}
                 </tr>
               ))}
-              {!rows.length && <tr><td colSpan={editable ? 6 : 5}><div className="small muted" style={{ padding: '10px 0' }}>{c.services_requested ? <>Requested: <strong>{c.services_requested}</strong>. Add the matching rate-card services.</> : 'No services added yet.'}</div></td></tr>}
+              {!rows.length && <tr><td colSpan={editable ? 7 : 6}><div className="small muted" style={{ padding: '10px 0' }}>{c.services_requested ? <>Requested: <strong>{c.services_requested}</strong>. Add the matching rate-card services.</> : 'No services added yet.'}</div></td></tr>}
             </tbody>
             <tfoot className="cd-totals">
-              <tr><td colSpan={3}>Subtotal</td><td className="cd-hide-sm" /><td className="num">{inr(c.subtotal)}</td>{editable && <td />}</tr>
-              <tr><td colSpan={3}>Discount {Number(c.discount_pct) > 0 ? <span className="mono">{Number(c.discount_pct)}%</span> : null}</td><td className="cd-hide-sm" /><td className="num">{Number(c.discount_amount) > 0 ? `− ${inr(c.discount_amount)}` : inr(0)}</td>{editable && <td />}</tr>
-              <tr className="grand"><td colSpan={3}>Total payable</td><td className="cd-hide-sm" /><td className="num">{inr(c.total)}</td>{editable && <td />}</tr>
+              <tr><td colSpan={4}>Subtotal</td><td className="cd-hide-sm" /><td className="num">{inr(c.subtotal)}</td>{editable && <td />}</tr>
+              <tr><td colSpan={4}>Discount {Number(c.discount_pct) > 0 ? <span className="mono">{Number(c.discount_pct)}%</span> : null}</td><td className="cd-hide-sm" /><td className="num">{Number(c.discount_amount) > 0 ? `− ${inr(c.discount_amount)}` : inr(0)}</td>{editable && <td />}</tr>
+              <tr className="grand"><td colSpan={4}>Total payable</td><td className="cd-hide-sm" /><td className="num">{inr(c.total)}</td>{editable && <td />}</tr>
             </tfoot>
           </table>
         </div>
@@ -696,11 +812,45 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
 
       <div className="panel-body col gap-12">
         {editable && (
-          <div className="cd-add">
-            <Select value={pick} onChange={(e) => setPick(e.target.value)} placeholder="Add a service from the rate card" aria-label="Rate card service"
-              options={avail.map((s) => [s.id, `${s.name} · ${Number(s.price) > 0 ? inr(s.price) : 'not priced'}${s.unit && s.unit !== 'unit' ? ` per ${s.unit}` : ''} · ${CAT_LABEL[s.category] || s.category}`])} />
-            <Input type="number" min="1" style={{ width: 80 }} value={qty} onChange={(e) => setQty(e.target.value)} aria-label="Quantity" />
-            <Button icon="plus" disabled={!pick || busy} onClick={add}>Add service</Button>
+          <div className="col gap-6">
+            <div className="cd-add" style={{ flexWrap: 'wrap', alignItems: 'center' }}>
+              <Select value={pick} onChange={(e) => {
+                const sid = e.target.value;
+                setPick(sid);
+                const s = avail.find((x) => x.id === sid);
+                if (isTimed(s)) {
+                  setPeriodChoice(String(defaultPeriod));
+                  setCustomDays(String(defaultPeriod));
+                  setStartDate(defaultStart);
+                  setCoverPerDay(1);
+                }
+              }} placeholder="Add a service from the rate card" aria-label="Rate card service"
+                options={avail.map((s) => [s.id, `${s.name} · ${Number(s.price) > 0 ? inr(s.price) : 'not priced'}${s.unit && s.unit !== 'unit' ? ` per ${s.unit}` : ''} · ${CAT_LABEL[s.category] || s.category}`])} />
+              {isTimed(avail.find((s) => s.id === pick)) ? (
+                <>
+                  <Select value={periodChoice} onChange={(e) => setPeriodChoice(e.target.value)} aria-label="Service period"
+                    options={[['7', '7 days'], ['15', '15 days'], ['30', '30 days'], ['custom', 'Custom']]} />
+                  {periodChoice === 'custom' && (
+                    <Input type="number" min="1" max="365" style={{ width: 80 }} value={customDays} onChange={(e) => setCustomDays(e.target.value)} aria-label="Custom days" />
+                  )}
+                  <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} aria-label="Start date" placeholder="Start date" />
+                  {(avail.find((s) => s.id === pick)?.unit || '').trim().toLowerCase().replace(/^per\s+/, '') === 'shift' && (
+                    <Select value={coverPerDay} onChange={(e) => setCoverPerDay(Number(e.target.value))} options={[[1, '12-hour (1 shift a day)'], [2, '24-hour (2 shifts a day)']]} aria-label="Cover" />
+                  )}
+                </>
+              ) : (
+                <Input type="number" min="1" style={{ width: 80 }} value={qty} onChange={(e) => setQty(e.target.value)} aria-label="Quantity" />
+              )}
+              <Button icon="plus" disabled={!pick || busy} onClick={add}>Add service</Button>
+            </div>
+            {(() => {
+              const s = avail.find((x) => x.id === pick);
+              const days = periodChoice === 'custom' ? Number(customDays) : Number(periodChoice);
+              if (isTimed(s) && (s?.unit || '').trim().toLowerCase().replace(/^per\s+/, '') === 'month' && days > 0) {
+                return <div className="tiny muted">Billed per month: {Math.ceil(days / 30)} month(s)</div>;
+              }
+              return null;
+            })()}
           </div>
         )}
 
@@ -719,6 +869,18 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
         {drop && (
           <DropItem item={drop} signedOff={!!c.signoff_at} busy={busy} onClose={() => setDrop(null)}
             onDrop={async (category, reason) => { await run(() => rpc('set_item_scope', { p_item: drop.id, p_included: false, p_reason: reason, p_qty: null, p_category: category }), 'Item dropped from the plan'); setDrop(null); }} />
+        )}
+        {editPeriod && (
+          <ItemPeriodModal
+            item={editPeriod}
+            caseRecord={c}
+            busy={busy}
+            onClose={() => setEditPeriod(null)}
+            onSave={async (p_days, p_start, p_cover) => {
+              const r = await run(() => rpc('set_item_period', { p_item: editPeriod.id, p_days, p_start, p_cover }), 'Service period updated');
+              if (r !== undefined) setEditPeriod(null);
+            }}
+          />
         )}
         {editable && (
           <div className="cd-discount">

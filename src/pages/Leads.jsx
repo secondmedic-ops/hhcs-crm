@@ -180,6 +180,8 @@ function LeadDrawer({ lead: r, onClose, onOpenCase, reload }) {
   const { profile } = useAuth();
   const [note, setNote] = useState('');
   const [run, busy] = useAction();
+  const items = useLoad(() => q(db.from('case_items').select('id,service_name,category,qty,excluded,period_days,service_start_on,service_end_on,cover_per_day').eq('case_id', r.case_id).order('created_at')), [r.case_id], ['case_items']);
+  const activeItems = (items.data || []).filter((i) => !i.excluded);
   const tl = useLoad(() => q(db.from('interactions').select('id,channel,summary,body,actor_label,occurred_at').eq('case_id', r.case_id).order('occurred_at', { ascending: false }).limit(50)), [r.case_id], ['interactions']);
   const addNote = () => run(async () => {
     await q(db.from('interactions').insert({ workspace_id: profile.workspace_id, case_id: r.case_id, patient_id: r.patient_id, channel: 'note', direction: 'internal',
@@ -202,7 +204,16 @@ function LeadDrawer({ lead: r, onClose, onOpenCase, reload }) {
             {dl('Hospital', r.care_type === 'post_discharge' && [r.hospital_name, r.hospital_ward].filter(Boolean).join(', '))}
             {dl('Discharge', r.expected_discharge_on && `${date(r.expected_discharge_on)}${r.plan_days ? ` · ${r.plan_days}-day plan` : ''}`)}
             {dl('Service start requested', r.requested_service_start_on && dayLong(r.requested_service_start_on))}
-            {dl('Services', r.service_names || r.services_requested)}
+            {activeItems.length > 0 ? (
+              <><dt>Services</dt><dd className="small">
+                {activeItems.map((i) => (
+                  <div key={i.id}>
+                    {i.service_name} × {i.qty}
+                    {i.period_days ? ` (${i.period_days} days, ${dayLong(i.service_start_on)} to ${dayLong(i.service_end_on)}${i.cover_per_day === 2 ? ', 24-hour cover' : ''})` : ''}
+                  </div>
+                ))}
+              </dd></>
+            ) : dl('Services', r.service_names || r.services_requested)}
             {dl('Requirements', r.additional_info)}
             {dl('Clinical notes', r.clinical_notes)}
             {dl('Preferred slot', r.preferred_slot && dateTime(r.preferred_slot))}
@@ -297,7 +308,7 @@ function WorkOrders({ lead }) {
   const { profile } = useAuth();
   const can = !lead.fulfilment_managed && canMove(profile, lead) && ['accepted', 'scheduled', 'dispatched', 'in_progress'].includes(lead.status);
   const wo = useLoad(() => q(db.from('v_deployments').select('*').eq('referral_id', lead.id).order('created_at')), [lead.id], ['partner_deployments']);
-  const items = useLoad(() => q(db.from('case_items').select('id,service_name,category,qty,excluded').eq('case_id', lead.case_id).order('created_at')), [lead.case_id]);
+  const items = useLoad(() => q(db.from('case_items').select('id,service_name,category,qty,excluded,period_days,service_start_on,service_end_on,cover_per_day').eq('case_id', lead.case_id).order('created_at')), [lead.case_id]);
   const NON_BMM_CATEGORIES = ['lab', 'xray', 'ecg', 'visit'];
   const mine = (items.data || []).filter((i) => !i.excluded && (!lead.categories?.length || lead.categories.includes(i.category)) && !NON_BMM_CATEGORIES.includes(i.category));
   const [form, setForm] = useState(null);
@@ -339,7 +350,7 @@ function WorkOrders({ lead }) {
       </div>}
       {form && (
         <div className="col gap-8">
-          <Field label="For item"><Select value={form.case_item_id} onChange={set('case_item_id')} placeholder="Choose" options={mine.map((i) => [i.id, `${i.service_name} × ${i.qty}`])} /></Field>
+          <Field label="For item"><Select value={form.case_item_id} onChange={set('case_item_id')} placeholder="Choose" options={mine.map((i) => [i.id, `${i.service_name} × ${i.qty}${i.period_days ? ` (${i.period_days} days, ${dayLong(i.service_start_on)} to ${dayLong(i.service_end_on)}${i.cover_per_day === 2 ? ', 24-hour cover' : ''})` : ''}`])} /></Field>
           {form.resource_type === 'staff' ? (
             <div className="grid g3" style={{ gap: 8 }}>
               <Field label="Name"><Input value={form.staff_name} onChange={set('staff_name')} /></Field>
