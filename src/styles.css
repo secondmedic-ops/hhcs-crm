@@ -225,6 +225,7 @@ textarea.input { height: auto; padding: 8px 9px; resize: vertical; min-height: 6
 .check input { accent-color: var(--accent); width: 15px; height: 15px; }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
 .form-grid .span2 { grid-column: span 2; }
+.form-grid.g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
 /* tabs */
 /* the row's line is drawn inside the row (inset shadow), so tabs need no -1px overlap: that overlap made every tab
@@ -362,7 +363,7 @@ textarea.input { height: auto; padding: 8px 9px; resize: vertical; min-height: 6
   .menu-btn { display: inline-flex !important; }
   .page { padding: 14px 16px 40px; }
   .g2, .g3, .g4 { grid-template-columns: minmax(0, 1fr); }
-  .form-grid { grid-template-columns: minmax(0, 1fr); }
+  .form-grid, .form-grid.g3 { grid-template-columns: minmax(0, 1fr); }
   .form-grid .span2 { grid-column: auto; }
   .stepper { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .login { grid-template-columns: minmax(0, 1fr); }

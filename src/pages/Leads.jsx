@@ -20,7 +20,7 @@ const OPEN = ['new', 'accepted', 'scheduled', 'dispatched', 'in_progress'];
 const COLS = 'id,case_id,case_no,provider_id,provider_code,provider_name,status,categories,branch,priority,patient_id,patient_name,patient_age,patient_gender,'
   + 'patient_mobile,caller_name,caller_relation,address,landmark,locality,pincode,services_requested,additional_info,clinical_notes,service_names,'
   + 'preferred_slot,scheduled_at,accepted_at,completed_at,decline_reason,last_note,assigned_name,created_at,case_created_at,fulfilment_managed,'
-  + 'care_type,hospital_name,hospital_ward,expected_discharge_on,plan_days,dispatched_at,started_at,requested_service_start_on';
+  + 'care_type,hospital_name,hospital_ward,expected_discharge_on,plan_days,dispatched_at,started_at,requested_service_start_on,requested_service_end_on';
 
 // The next steps a lead can take, for whoever may move it.
 const NEXT = {
@@ -204,6 +204,7 @@ function LeadDrawer({ lead: r, onClose, onOpenCase, reload }) {
             {dl('Hospital', r.care_type === 'post_discharge' && [r.hospital_name, r.hospital_ward].filter(Boolean).join(', '))}
             {dl('Discharge', r.expected_discharge_on && `${date(r.expected_discharge_on)}${r.plan_days ? ` · ${r.plan_days}-day plan` : ''}`)}
             {dl('Service start requested', r.requested_service_start_on && dayLong(r.requested_service_start_on))}
+            {dl('Service end requested', r.requested_service_end_on && dayLong(r.requested_service_end_on))}
             {activeItems.length > 0 ? (
               <><dt>Services</dt><dd className="small">
                 {activeItems.map((i) => (

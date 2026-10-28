@@ -366,6 +366,7 @@
 | patient_followup_sent_at | timestamp with time zone | YES |
 | patient_followup_status | text | NO |
 | patient_followup_callback_id | uuid | YES |
+| requested_service_end_on | date | YES |
 
 ## complaints
 | column | type | nullable |
@@ -1271,6 +1272,7 @@
 | patient_followup_status | text | YES |
 | patient_followup_due_at | timestamp with time zone | YES |
 | patient_followup_sent_at | timestamp with time zone | YES |
+| requested_service_end_on | date | YES |
 
 ## v_complaints
 | column | type | nullable |
@@ -1510,6 +1512,7 @@
 | fulfilment_managed | boolean | YES |
 | requested_service_start_on | date | YES |
 | referral_subtype | text | YES |
+| requested_service_end_on | date | YES |
 
 ## v_services
 | column | type | nullable |

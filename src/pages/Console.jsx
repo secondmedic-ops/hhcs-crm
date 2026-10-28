@@ -24,7 +24,7 @@ const BLANK = {
   address: '', landmark: '', locality: '', pincode: '',
   services_requested: '', preferred_slot: '', priority: 'routine', source_channel: 'phone', referral_subtype: '', clinical_notes: '',
   nursing_shift: '', service_ids: [], consent: false, confirm_mobile: '', branch: '', additional_info: '',
-  expected_discharge_on: '', requested_service_start_on: '',
+  expected_discharge_on: '', requested_service_start_on: '', requested_service_end_on: '',
 };
 const RELATIONS = [['self', 'Self'], ['son', 'Son'], ['daughter', 'Daughter'], ['wife', 'Wife'], ['husband', 'Husband'], ['parent', 'Parent'], ['relative', 'Relative'], ['caregiver', 'Caregiver'], ['doctor', 'Doctor / clinic'], ['other', 'Other']];
 const GENDERS = [['M', 'Male'], ['F', 'Female'], ['O', 'Other']];
@@ -284,6 +284,8 @@ export default function Console() {
   if (!c && f.source_channel === 'referral' && !f.referral_subtype) problems.push('referring source');
   if (f.expected_discharge_on && !isDay(f.expected_discharge_on)) problems.push('valid expected discharge date');
   if (f.requested_service_start_on && !isDay(f.requested_service_start_on)) problems.push('valid requested service start date');
+  if (f.requested_service_end_on && !isDay(f.requested_service_end_on)) problems.push('valid requested service end date');
+  if (f.requested_service_start_on && f.requested_service_end_on && f.requested_service_end_on < f.requested_service_start_on) problems.push('service end date on or after start date');
   if (!f.consent) problems.push('consent');
 
   const submit = async (e, downloadPdf = false, sharePdf = false) => {
@@ -316,7 +318,7 @@ export default function Console() {
           priority: f.priority,
           services_requested: f.services_requested, clinical_notes: f.clinical_notes, branch: f.branch || null, additional_info: [f.additional_info.trim(), hasNursing ? `Nursing shift: ${nursingShiftLabel}` : ''].filter(Boolean).join('\n') || null,
           preferred_slot: fromLocalInput(f.preferred_slot),
-          expected_discharge_on: f.expected_discharge_on || null, requested_service_start_on: f.requested_service_start_on || null,
+          expected_discharge_on: f.expected_discharge_on || null, requested_service_start_on: f.requested_service_start_on || null, requested_service_end_on: f.requested_service_end_on || null,
           consent: true, call_id: c?.id || null, service_ids: f.service_ids,
         },
       }));
@@ -365,6 +367,18 @@ export default function Console() {
       trigger_text: `Emergency on call${c ? ` ${c.customer_number}` : ''}: ${text || 'caller reports an emergency at home'}. Script S-09 followed.`,
     }));
   }, 'Emergency escalation raised. Hinduja clinical notified.');
+
+  const canDialNumber = profile?.role !== 'agent';
+  const validMobile = normMobile(f.mobile);
+  const validCallerMobile = normMobile(f.caller_mobile);
+
+  const dialMobile = (targetNumber, label = 'patient') => {
+    const num = targetNumber;
+    if (!num) return;
+    run(async () => {
+      await dial({ number: num });
+    }, `Dialling ${label} through MyOperator — your phone rings first`);
+  };
 
   const callAi = c?.ai_processed_at && c?.ai_extracted && Object.keys(c.ai_extracted).some((k) => !['consent_given', 'language'].includes(k)) ? c.ai_extracted : null;
   const callMissing = callAi ? Object.entries(normaliseAi(callAi, services.data || [])).filter(([k, v]) => empty(v) && !['priority', 'mobile'].includes(k) && !(useKnown && PATIENT_KEYS.includes(k))).map(([k]) => LABEL[k]) : [];
@@ -486,7 +500,32 @@ export default function Console() {
                     <Field label="Caller name"><input ref={firstRef} className={`input ${cls('caller_name')}`} value={f.caller_name} onChange={set('caller_name')} autoComplete="off" /></Field>
                     <Field label="Relation to patient"><Select className={cls('caller_relation')} value={f.caller_relation} onChange={set('caller_relation')} options={RELATIONS} placeholder="Select" /></Field>
                     <Field label="Caller mobile" hint={c ? 'from call' : 'optional'}>
-                      <Input inputMode="tel" value={f.caller_mobile} onChange={set('caller_mobile')} placeholder={c ? `On the call record (${c.customer_number})` : '98XXXXXXXX'} />
+                      {!c ? (
+                        <div className="row gap-4" style={{ alignItems: 'stretch' }}>
+                          <Input inputMode="tel" className="grow" value={f.caller_mobile} onChange={set('caller_mobile')} placeholder="98XXXXXXXX" />
+                          <Button
+                            type="button"
+                            kind="call"
+                            icon="phone"
+                            disabled={!validCallerMobile || busy || !!active || !canDialNumber}
+                            onClick={() => dialMobile(validCallerMobile, 'caller')}
+                            title={
+                              !validCallerMobile
+                                ? 'Enter a valid 10-digit mobile number to call'
+                                : active
+                                ? 'Already on an active call'
+                                : !canDialNumber
+                                ? 'Agents dial from cases, patients or callback queue'
+                                : 'Call caller via MyOperator'
+                            }
+                            style={{ height: 32, flexShrink: 0 }}
+                          >
+                            Call
+                          </Button>
+                        </div>
+                      ) : (
+                        <Input inputMode="tel" value={f.caller_mobile} onChange={set('caller_mobile')} placeholder={`On the call record (${c.customer_number})`} />
+                      )}
                     </Field>
                     {!c && <Field label="Source channel"><Select value={f.source_channel} onChange={set('source_channel')} options={CHANNELS} /></Field>}
                     {!c && f.source_channel === 'referral' && (
@@ -523,7 +562,28 @@ export default function Console() {
                       <Field label="Age"><Input inputMode="numeric" className={cls('age')} value={f.age} onChange={set('age')} /></Field>
                       <Field label="Gender"><Select className={cls('gender')} value={f.gender} onChange={set('gender')} options={GENDERS} placeholder="Select" /></Field>
                       <Field label="Patient mobile" hint={c ? 'leave blank to use the calling number' : 'WhatsApp quote goes here'}>
-                        <Input inputMode="tel" className={cls('mobile')} value={f.mobile} onChange={set('mobile')} placeholder="98XXXXXXXX" />
+                        <div className="row gap-4" style={{ alignItems: 'stretch' }}>
+                          <Input inputMode="tel" className={`grow ${cls('mobile')}`} value={f.mobile} onChange={set('mobile')} placeholder="98XXXXXXXX" />
+                          <Button
+                            type="button"
+                            kind="call"
+                            icon="phone"
+                            disabled={!validMobile || busy || !!active || !canDialNumber}
+                            onClick={() => dialMobile(validMobile, 'patient')}
+                            title={
+                              !validMobile
+                                ? 'Enter a valid 10-digit mobile number to call'
+                                : active
+                                ? 'Already on an active call'
+                                : !canDialNumber
+                                ? 'Agents dial from cases, patients or callback queue'
+                                : 'Call patient via MyOperator'
+                            }
+                            style={{ height: 32, flexShrink: 0 }}
+                          >
+                            Call
+                          </Button>
+                        </div>
                       </Field>
                       <Field label="Email" hint="optional"><Input type="email" value={f.email} onChange={set('email')} /></Field>
                     </div>
@@ -641,10 +701,11 @@ export default function Console() {
                     )}
                     <Field label="Request note" hint="as the caller said it" className="span2"><Input value={f.services_requested} onChange={set('services_requested')} placeholder="e.g. Fasting blood sugar, doctor's prescription on WhatsApp" /></Field>
                     <div className="span2">
-                      <div className="section-title mb-8">Discharge and service start</div>
-                      <div className="form-grid">
+                      <div className="section-title mb-8">Discharge and service dates</div>
+                      <div className="form-grid g3">
                         <Field label="Expected discharge date" hint="when the family expects discharge, not confirmed"><Input type="date" value={f.expected_discharge_on} onChange={set('expected_discharge_on')} /></Field>
                         <Field label="Requested service start date" hint="when the family wants home care to begin"><Input type="date" value={f.requested_service_start_on} onChange={set('requested_service_start_on')} /></Field>
+                        <Field label="Requested service end date" hint="when the family wants home care to end"><Input type="date" value={f.requested_service_end_on} onChange={set('requested_service_end_on')} /></Field>
                       </div>
                       <div className="tiny faint mt-8">Optional. Saving these books nothing and starts nothing. Callbacks are scheduled in the callback queue; the preferred slot is the visit time.</div>
                     </div>

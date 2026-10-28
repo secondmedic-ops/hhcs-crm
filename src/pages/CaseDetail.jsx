@@ -170,6 +170,7 @@ export default function CaseDetail() {
             {c.branch && <span><span className="muted">Branch</span> {c.branch}</span>}
             {c.expected_discharge_on && <span><span className="muted">Discharge expected</span> {dayLong(c.expected_discharge_on)}</span>}
             {c.requested_service_start_on && <span><span className="muted">Service start requested</span> {dayLong(c.requested_service_start_on)}</span>}
+            {c.requested_service_end_on && <span><span className="muted">Service end requested</span> {dayLong(c.requested_service_end_on)}</span>}
             <span className="muted">{c.zone_name || 'Zone not mapped'}</span>
             <span><span className="muted">Owner</span> {c.owner_name || DASH}{c.owner_code ? <span className="mono muted"> {c.owner_code}</span> : null}</span>
             <span><span className="muted">Coordinator</span> {c.coordinator_name || DASH}{can('supervisor', 'coordinator') && open && <Button size="xs" kind="ghost" icon="edit" onClick={() => setModal({ k: 'coordinator' })} style={{ marginLeft: 4 }} title="Assign Care Coordinator SPOC" />}</span>
@@ -464,17 +465,18 @@ function RequirementsPanel({ c, canEdit, branches }) {
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
   const start = () => {
     setF({ branch: c.branch || '', services_requested: c.services_requested || '', additional_info: c.additional_info || '',
-      expected_discharge_on: dayStr(c.expected_discharge_on), requested_service_start_on: dayStr(c.requested_service_start_on),
+      expected_discharge_on: dayStr(c.expected_discharge_on), requested_service_start_on: dayStr(c.requested_service_start_on), requested_service_end_on: dayStr(c.requested_service_end_on),
       referral_subtype: c.referral_subtype || '' });
     setEdit(true);
   };
   const referral = c.source_channel === 'referral';
-  const badDate = (f.expected_discharge_on && !isDay(f.expected_discharge_on)) || (f.requested_service_start_on && !isDay(f.requested_service_start_on));
+  const badDate = (f.expected_discharge_on && !isDay(f.expected_discharge_on)) || (f.requested_service_start_on && !isDay(f.requested_service_start_on)) || (f.requested_service_end_on && !isDay(f.requested_service_end_on));
+  const badOrder = f.requested_service_start_on && f.requested_service_end_on && f.requested_service_end_on < f.requested_service_start_on;
   // one database action: only these five fields change, so editing one date never touches the other
   const save = () => run(async () => {
     await rpc('set_case_requirements', { p_case: c.id, p: {
       branch: f.branch || null, services_requested: f.services_requested.trim() || null, additional_info: f.additional_info.trim() || null,
-      expected_discharge_on: f.expected_discharge_on || null, requested_service_start_on: f.requested_service_start_on || null,
+      expected_discharge_on: f.expected_discharge_on || null, requested_service_start_on: f.requested_service_start_on || null, requested_service_end_on: f.requested_service_end_on || null,
       ...(referral ? { referral_subtype: f.referral_subtype || null } : {}),
     } });
     setEdit(false);
@@ -484,6 +486,7 @@ function RequirementsPanel({ c, canEdit, branches }) {
       <dl className="kv">
         <dt>Expected discharge</dt><dd>{c.expected_discharge_on ? <strong>{dayLong(c.expected_discharge_on)}</strong> : DASH}</dd>
         <dt>Service start requested</dt><dd>{c.requested_service_start_on ? <strong>{dayLong(c.requested_service_start_on)}</strong> : DASH}</dd>
+        <dt>Service end requested</dt><dd>{c.requested_service_end_on ? <strong>{dayLong(c.requested_service_end_on)}</strong> : DASH}</dd>
         <dt>Branch</dt><dd>{c.branch || <span className="warn-text">Not set</span>}</dd>
         {referral && <><dt>Referral through</dt><dd>{c.referral_subtype || <span className="warn-text">Not set</span>}</dd></>}
         <dt>Request</dt><dd className="small">{c.services_requested || DASH}</dd>
@@ -491,16 +494,18 @@ function RequirementsPanel({ c, canEdit, branches }) {
         {c.external_ref && <><dt>Old CRM ID</dt><dd className="mono small">{c.external_ref}</dd></>}
       </dl>
       {edit && (
-        <Modal title={`Requirements · ${c.case_no}`} onClose={() => setEdit(false)} footer={<><Button onClick={() => setEdit(false)}>Cancel</Button><Button kind="primary" disabled={busy || badDate} onClick={save}>Save</Button></>}>
+        <Modal title={`Requirements · ${c.case_no}`} onClose={() => setEdit(false)} footer={<><Button onClick={() => setEdit(false)}>Cancel</Button><Button kind="primary" disabled={busy || badDate || badOrder} onClick={save}>Save</Button></>}>
           <div className="form-grid">
             <Field label="Expected discharge date" hint="expected, not confirmed"><Input type="date" value={f.expected_discharge_on} onChange={set('expected_discharge_on')} /></Field>
             <Field label="Requested service start date" hint="requested, not booked"><Input type="date" value={f.requested_service_start_on} onChange={set('requested_service_start_on')} /></Field>
+            <Field label="Requested service end date" hint="requested, not booked"><Input type="date" value={f.requested_service_end_on} onChange={set('requested_service_end_on')} /></Field>
             <Field label="Branch"><Select value={f.branch} onChange={set('branch')} placeholder="Not set" options={branches} /></Field>
             {referral && <Field label="Referral through"><Select value={f.referral_subtype} onChange={set('referral_subtype')} placeholder="Select referral source" options={REFERRAL_SOURCES} /></Field>}
             <Field label="Request" hint="as the caller said it" className="span2"><Input value={f.services_requested} onChange={set('services_requested')} /></Field>
             <Field label="Additional information" hint="customer requirements, timings, preferences" className="span2"><Textarea rows={4} value={f.additional_info} onChange={set('additional_info')} /></Field>
           </div>
           {badDate && <div className="tiny danger-text mt-8">Enter real calendar dates.</div>}
+          {badOrder && <div className="tiny danger-text mt-8">Requested service end date cannot be before start date.</div>}
         </Modal>
       )}
     </Panel>
@@ -654,7 +659,9 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
   const rows = items.data || [];
   const [pick, setPick] = useState('');
   const [qty, setQty] = useState('1');
-  const defaultPeriod = [7, 15, 30].includes(Number(c.plan_days)) ? Number(c.plan_days) : 7;
+  const reqSpan = (c.requested_service_start_on && c.requested_service_end_on && isDay(c.requested_service_start_on) && isDay(c.requested_service_end_on))
+    ? Math.round((Date.parse(c.requested_service_end_on) - Date.parse(c.requested_service_start_on)) / 86400e3) + 1 : null;
+  const defaultPeriod = [7, 15, 30].includes(Number(c.plan_days)) ? Number(c.plan_days) : (reqSpan && reqSpan >= 1 && reqSpan <= 365 ? reqSpan : 7);
   const defaultStart = dayStr(c.requested_service_start_on || c.expected_discharge_on);
   const [periodChoice, setPeriodChoice] = useState(() => String(defaultPeriod));
   const [customDays, setCustomDays] = useState(() => String(defaultPeriod));

@@ -103,6 +103,7 @@ function IntakeView({ c }) {
         {dl('Treating doctor', c.treating_doctor)}
         {dl('Discharge expected', c.expected_discharge_on && dayLong(c.expected_discharge_on))}
         {dl('Service start requested', c.requested_service_start_on && dayLong(c.requested_service_start_on))}
+        {dl('Service end requested', c.requested_service_end_on && dayLong(c.requested_service_end_on))}
         {dl('Plan', `${c.plan_days} days`)}
       </>}
     </dl>

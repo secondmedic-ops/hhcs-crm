@@ -51,7 +51,7 @@ test('expected discharge and requested service start: persistence and independen
     catch (e) { check(e.message.includes(match), `wrong error for ${user}: ${e.message}`); }
   }
   // dates read back as text: exactly what was stored, no Date conversion in the test
-  const dates = async (id, user = 'agent') => (await as(user, `select expected_discharge_on::text d, requested_service_start_on::text s,
+  const dates = async (id, user = 'agent') => (await as(user, `select expected_discharge_on::text d, requested_service_start_on::text s, requested_service_end_on::text e,
     stage::text, booked_slot, booking_confirmed_at, preferred_slot, journey_state::text j from v_cases where id = $1`, [id]))[0];
   const setReq = (user, id, p) => as(user, `select set_case_requirements($1, $2::jsonb) r`, [id, JSON.stringify(p)]);
   const enquiry = async (extra) => (await as('agent', `select create_enquiry($1::jsonb) r`, [JSON.stringify({
@@ -61,20 +61,20 @@ test('expected discharge and requested service start: persistence and independen
 
   // A. captured on the enquiry: discharge on the 18th, service from the 20th
   const slot = '2026-10-21T04:30:00.000Z';
-  const a = await enquiry({ expected_discharge_on: '2026-10-18', requested_service_start_on: '2026-10-20', preferred_slot: slot });
+  const a = await enquiry({ expected_discharge_on: '2026-10-18', requested_service_start_on: '2026-10-20', requested_service_end_on: '2026-10-27', preferred_slot: slot });
   let r = await dates(a.case_id);
-  check(r.d === '2026-10-18' && r.s === '2026-10-20', 'A: saved dates ' + JSON.stringify(r));
+  check(r.d === '2026-10-18' && r.s === '2026-10-20' && r.e === '2026-10-27', 'A: saved dates ' + JSON.stringify(r));
   check(new Date(r.preferred_slot).toISOString() === slot, 'A: preferred slot kept separately');
   for (const u of ['coord', 'sup', 'client']) {
     const x = await dates(a.case_id, u);
-    check(x.d === '2026-10-18' && x.s === '2026-10-20', `A: ${u} sees the same dates`);
+    check(x.d === '2026-10-18' && x.s === '2026-10-20' && x.e === '2026-10-27', `A: ${u} sees the same dates`);
   }
 
   // H. date-only meaning: the session time zone never moves the day
   for (const tz of ['UTC', 'Asia/Kolkata', 'America/Los_Angeles', 'Pacific/Kiritimati']) {
     await db.exec(`set timezone = '${tz}'`);
     const x = await dates(a.case_id);
-    check(x.d === '2026-10-18' && x.s === '2026-10-20', `H: day shifted in ${tz}: ${JSON.stringify(x)}`);
+    check(x.d === '2026-10-18' && x.s === '2026-10-20' && x.e === '2026-10-27', `H: day shifted in ${tz}: ${JSON.stringify(x)}`);
   }
   await db.exec(`set timezone = 'UTC'`);
 
@@ -124,16 +124,24 @@ test('expected discharge and requested service start: persistence and independen
   const notes = (await db.query(`select summary from interactions where case_id = $1 and summary ~ '^(Dates|Details) updated:' order by occurred_at`, [a.case_id])).rows.map((x) => x.summary);
   check(notes.some((x) => x.includes('requested service start 21 Oct 2026')), 'E: timeline note ' + JSON.stringify(notes));
 
+  // end date validation: end cannot be before start
+  await refused('agent', `select create_enquiry($1::jsonb)`, [JSON.stringify({ patient: { full_name: 'X', mobile: '9811122235', address: 'a' }, consent: true, requested_service_start_on: '2026-10-25', requested_service_end_on: '2026-10-20' })], 'before start date');
+  await refused('agent', `select set_case_requirements($1, $2::jsonb)`, [a.case_id, JSON.stringify({ requested_service_end_on: '2026-10-19' })], 'before start date');
+
   // validation: real calendar dates only, on both paths
   await refused('agent', `select create_enquiry($1::jsonb)`, [JSON.stringify({ patient: { full_name: 'X', mobile: '9811122233', address: 'a' }, consent: true, requested_service_start_on: '2026-02-30' })], 'not a real calendar date');
   await refused('agent', `select create_enquiry($1::jsonb)`, [JSON.stringify({ patient: { full_name: 'X', mobile: '9811122234', address: 'a' }, consent: true, expected_discharge_on: '18/10/2026' })], 'must be a date');
   await refused('agent', `select set_case_requirements($1, $2::jsonb)`, [a.case_id, JSON.stringify({ requested_service_start_on: '2026-13-01' })], 'not a real calendar date');
   check((await dates(a.case_id)).s === '2026-10-21', 'refused edit changed the date');
 
+  await setReq('agent', a.case_id, { requested_service_end_on: '2026-10-28' });
+  r = await dates(a.case_id);
+  check(r.e === '2026-10-28', 'end date updated ' + JSON.stringify(r));
+
   // F. older records without the dates stay readable and editable; one date can be set alone
   const f = await enquiry({});
   r = await dates(f.case_id);
-  check(r.d === null && r.s === null, 'F: no defaults ' + JSON.stringify(r));
+  check(r.d === null && r.s === null && r.e === null, 'F: no defaults ' + JSON.stringify(r));
   await setReq('agent', f.case_id, { branch: 'Khar', services_requested: 'ECG at home', additional_info: 'Lift available', expected_discharge_on: null, requested_service_start_on: null });
   const [fx] = await as('agent', `select branch, additional_info, expected_discharge_on, requested_service_start_on from v_cases where id = $1`, [f.case_id]);
   check(fx.branch === 'Khar' && fx.additional_info === 'Lift available' && fx.expected_discharge_on === null && fx.requested_service_start_on === null, 'F: legacy edit ' + JSON.stringify(fx));

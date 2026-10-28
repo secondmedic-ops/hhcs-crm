@@ -8,11 +8,12 @@ import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 
 export async function startLocalDb({ root, port = 54330, demoData = false }) {
+  const normRoot = typeof root === 'string' ? root.replace(/^\/([A-Za-z]:)/, '$1') : root;
   const db = await PGlite.create();
   await db.exec(`create schema if not exists auth;
     create table if not exists auth.users (id uuid primary key, email text, aud text, role text,
       created_at timestamptz default now(), last_sign_in_at timestamptz);`);
-  const dir = join(root, 'supabase', 'migrations');
+  const dir = join(normRoot, 'supabase', 'migrations');
   for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
     try {
       await db.exec(readFileSync(join(dir, f), 'utf8'));
@@ -22,7 +23,7 @@ export async function startLocalDb({ root, port = 54330, demoData = false }) {
   }
   if (demoData) {
     // the same week of sample MMR operations the browser demo shows (src/demo/seed.js builds it as SQL)
-    const { buildSeedSql } = await import(pathToFileURL(join(root, 'src', 'demo', 'seed.js')).href);
+    const { buildSeedSql } = await import(pathToFileURL(join(normRoot, 'src', 'demo', 'seed.js')).href);
     const ws = (await db.query(`select id from workspaces where code = 'HHC'`)).rows[0].id;
     const services = (await db.query(`select id, code, name, category, price from services`)).rows;
     const templates = (await db.query(`select id, code from templates`)).rows;
