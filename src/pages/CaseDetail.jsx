@@ -114,6 +114,8 @@ export default function CaseDetail() {
   const services = useLoad(() => q(db.from('services').select('id,code,name,category,price,tat_hours,unit,version').is('active', true).order('category').order('price')), []);
   const templates = useLoad(() => q(db.from('templates').select('id,kind,code,title,body,status,version').eq('status', 'approved').order('code')), []);
   const people = useLoad(() => q(db.from('profiles').select('id,full_name,role,skills,on_duty,agent_code,zone_id').in('role', ['coordinator', 'supervisor', 'field_staff', 'phlebotomist', 'nurse', 'physiotherapist', 'icu_nurse', 'eldercare_attendant', 'delivery_executive', 'doctor']).is('active', true).order('full_name')), []);
+  const myTeam = useLoad(() => (can('coordinator', 'supervisor') ? rpc('my_team', {}) : null), [profile?.id], ['staff_reporting']);
+  const teamStaffIds = useMemo(() => new Set((Array.isArray(myTeam.data) ? myTeam.data : []).map((t) => t.staff_id)), [myTeam.data]);
   const activeBookings = useLoad(() => q(db.from('v_assignments').select('id,staff_id,case_id,case_no,task,eta,booked_slot,status').in('status', ['assigned', 'en_route', 'started', 'checked_in', 'reached'])), [], ['assignments']);
 
   const c = cs.data;
@@ -229,7 +231,7 @@ export default function CaseDetail() {
           <ServicesQuote c={c} items={items} services={services.data || []} templates={tpl} approvals={appr.data || []} canAct={canAct} band={workspace?.discount_band_pct} workspace={workspace} />
           {can('supervisor', 'coordinator') && (items.data || []).length > 0 && <CaseMargins c={c} />}
           {phase >= 2 && <Booking c={c} coordinators={(people.data || []).filter((p) => p.role === 'coordinator')} templates={tpl} canAct={canAct} me={profile} />}
-          {phase >= 2 && <FieldPanel c={c} items={items.data || []} asg={asg} staff={(people.data || []).filter((p) => ['field_staff', 'phlebotomist', 'nurse', 'physiotherapist', 'icu_nurse', 'eldercare_attendant', 'delivery_executive', 'doctor'].includes(p.role))} activeBookings={activeBookings.data || []} canDispatch={canDispatch && open} isSupervisor={can('supervisor')} />}
+          {phase >= 2 && <FieldPanel c={c} items={items.data || []} asg={asg} staff={(people.data || []).filter((p) => ['field_staff', 'phlebotomist', 'nurse', 'physiotherapist', 'icu_nurse', 'eldercare_attendant', 'delivery_executive', 'doctor'].includes(p.role))} teamStaffIds={teamStaffIds} activeBookings={activeBookings.data || []} canDispatch={canDispatch && open} isSupervisor={can('supervisor')} />}
           {(phase >= 3 || (samples.data || []).length > 0) && <LabPanel c={c} samples={samples} canAct={canAct && open} />}
           {(phase >= 2 || (pays.data || []).length > 0) && <PaymentPanel c={c} pays={pays} canAct={canAct && open} canReconcile={can('supervisor', 'coordinator')} allowCash={!!workspace?.settings?.allow_cash} templates={tpl} />}
           {(c.stage === 'closure' || c.feedback_rating != null) && <Feedback c={c} canAct={canAct && c.stage === 'closure'} />}
@@ -1026,7 +1028,7 @@ function findStaffClash(staffId, targetEtaIso, activeBookings, currentCaseId) {
   });
 }
 
-function FieldPanel({ c, items, asg, staff, activeBookings = [], canDispatch, isSupervisor }) {
+function FieldPanel({ c, items, asg, staff, teamStaffIds = new Set(), activeBookings = [], canDispatch, isSupervisor }) {
   const [modal, setModal] = useState(null);
   const locs = useLoad(() => q(db.from('v_staff_locations').select('*').eq('case_id', c.id)), [c.id], ['staff_locations']);
   const locByStaff = Object.fromEntries((locs.data || []).map((l) => [l.staff_id, l]));
@@ -1133,6 +1135,7 @@ function FieldPanel({ c, items, asg, staff, activeBookings = [], canDispatch, is
         <AssignModal
           c={c}
           staff={staff}
+          teamStaffIds={teamStaffIds}
           activePrimaryByTask={activePrimaryByTask}
           activeBookings={activeBookings}
           task={modal.task}
@@ -1144,6 +1147,7 @@ function FieldPanel({ c, items, asg, staff, activeBookings = [], canDispatch, is
         <ReassignModal
           c={c}
           staff={staff}
+          teamStaffIds={teamStaffIds}
           assignment={modal.assignment}
           activeBookings={activeBookings}
           isSupervisor={isSupervisor}
@@ -1154,6 +1158,7 @@ function FieldPanel({ c, items, asg, staff, activeBookings = [], canDispatch, is
         <BackupModal
           c={c}
           staff={staff}
+          teamStaffIds={teamStaffIds}
           assignment={modal.assignment}
           activeBookings={activeBookings}
           isSupervisor={isSupervisor}
@@ -1164,17 +1169,41 @@ function FieldPanel({ c, items, asg, staff, activeBookings = [], canDispatch, is
   );
 }
 
-function AssignModal({ c, staff, activePrimaryByTask = {}, activeBookings = [], task: t0, isSupervisor, onClose }) {
+function AssignModal({ c, staff, teamStaffIds = new Set(), activePrimaryByTask = {}, activeBookings = [], task: t0, isSupervisor, onClose }) {
   const [run, busy] = useAction();
   const [task, setTask] = useState(t0);
   const requiredSkill = TASK_SKILL[task] || task;
-  const fit = staff.filter((s) => s.active !== false && (task === 'visit' || (s.skills || []).includes(requiredSkill)));
-  const [who, setWho] = useState('');
+  const fit = useMemo(() => {
+    return staff
+      .filter((s) => s.active !== false && (task === 'visit' || (s.skills || []).includes(requiredSkill)))
+      .sort((a, b) => {
+        const aTeam = teamStaffIds.has(a.id);
+        const bTeam = teamStaffIds.has(b.id);
+        if (aTeam && !bTeam) return -1;
+        if (!aTeam && bTeam) return 1;
+        return a.full_name.localeCompare(b.full_name);
+      });
+  }, [staff, task, requiredSkill, teamStaffIds]);
+
   const [eta, setEta] = useState(toLocalInput(c.booked_slot || new Date(Date.now() + 3600e3).toISOString()));
+  const [who, setWho] = useState(() => {
+    const freeMyTeam = fit.find((s) => teamStaffIds.has(s.id) && !findStaffClash(s.id, fromLocalInput(eta), activeBookings, c.id));
+    const firstMyTeam = fit.find((s) => teamStaffIds.has(s.id));
+    const freeOther = fit.find((s) => !findStaffClash(s.id, fromLocalInput(eta), activeBookings, c.id));
+    return (freeMyTeam || firstMyTeam || freeOther || fit[0])?.id || '';
+  });
   const [overrideClash, setOverrideClash] = useState(false);
   const [overrideReason, setOverrideReason] = useState('');
 
-  useEffect(() => { if (!fit.some((s) => s.id === who)) setWho(''); }, [task]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!fit.some((s) => s.id === who)) {
+      const freeMyTeam = fit.find((s) => teamStaffIds.has(s.id) && !findStaffClash(s.id, fromLocalInput(eta), activeBookings, c.id));
+      const firstMyTeam = fit.find((s) => teamStaffIds.has(s.id));
+      const freeOther = fit.find((s) => !findStaffClash(s.id, fromLocalInput(eta), activeBookings, c.id));
+      const pick = freeMyTeam || firstMyTeam || freeOther || fit[0];
+      setWho(pick?.id || '');
+    }
+  }, [task, fit]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const clash = who ? findStaffClash(who, fromLocalInput(eta), activeBookings, c.id) : null;
   const clashBlocked = clash && (!isSupervisor || !overrideClash || !overrideReason.trim());
@@ -1205,9 +1234,11 @@ function AssignModal({ c, staff, activePrimaryByTask = {}, activeBookings = [], 
         <Field label={`Staff with ${TASK_LABEL[task].toLowerCase()} skill`} className="span2">
           <Select value={who} onChange={(e) => setWho(e.target.value)} placeholder={fit.length ? 'Choose staff' : 'Nobody has this skill'}
             options={fit.map((s) => {
+              const isTeam = teamStaffIds.has(s.id);
               const csh = findStaffClash(s.id, fromLocalInput(eta), activeBookings, c.id);
               const statusStr = csh ? `Busy (${csh.case_no} @ ${time(csh.eta || csh.booked_slot)})` : 'Free';
-              return [s.id, `${s.full_name} · ${statusStr}${s.on_duty ? ' · on duty' : ''} · ${(s.skills || []).join(', ') || 'no skills listed'}`];
+              const teamTag = isTeam ? '[My team] ' : '';
+              return [s.id, `${teamTag}${s.full_name} · ${statusStr}${s.on_duty ? ' · on duty' : ''} · ${(s.skills || []).join(', ') || 'no skills listed'}`];
             })} />
         </Field>
       </div>
@@ -1238,17 +1269,43 @@ function AssignModal({ c, staff, activePrimaryByTask = {}, activeBookings = [], 
   );
 }
 
-function ReassignModal({ c, staff, assignment, activeBookings = [], isSupervisor, onClose }) {
+function ReassignModal({ c, staff, teamStaffIds = new Set(), assignment, activeBookings = [], isSupervisor, onClose }) {
   const [run, busy] = useAction();
   const task = assignment.task;
   const requiredSkill = TASK_SKILL[task] || task;
-  const fit = staff.filter((s) => s.id !== assignment.staff_id && s.active !== false && (task === 'visit' || (s.skills || []).includes(requiredSkill)));
-  const [who, setWho] = useState('');
+  const fit = useMemo(() => {
+    return staff
+      .filter((s) => s.id !== assignment.staff_id && s.active !== false && (task === 'visit' || (s.skills || []).includes(requiredSkill)))
+      .sort((a, b) => {
+        const aTeam = teamStaffIds.has(a.id);
+        const bTeam = teamStaffIds.has(b.id);
+        if (aTeam && !bTeam) return -1;
+        if (!aTeam && bTeam) return 1;
+        return a.full_name.localeCompare(b.full_name);
+      });
+  }, [staff, assignment.staff_id, task, requiredSkill, teamStaffIds]);
+
   const [eta, setEta] = useState(toLocalInput(assignment.eta || c.booked_slot || new Date().toISOString()));
+  const [who, setWho] = useState(() => {
+    const freeMyTeam = fit.find((s) => teamStaffIds.has(s.id) && !findStaffClash(s.id, fromLocalInput(eta), activeBookings, c.id));
+    const firstMyTeam = fit.find((s) => teamStaffIds.has(s.id));
+    const freeOther = fit.find((s) => !findStaffClash(s.id, fromLocalInput(eta), activeBookings, c.id));
+    return (freeMyTeam || firstMyTeam || freeOther || fit[0])?.id || '';
+  });
   const [reason, setReason] = useState('staff_unavailable');
   const [note, setNote] = useState('');
   const [overrideClash, setOverrideClash] = useState(false);
   const [overrideReason, setOverrideReason] = useState('');
+
+  useEffect(() => {
+    if (!fit.some((s) => s.id === who)) {
+      const freeMyTeam = fit.find((s) => teamStaffIds.has(s.id) && !findStaffClash(s.id, fromLocalInput(eta), activeBookings, c.id));
+      const firstMyTeam = fit.find((s) => teamStaffIds.has(s.id));
+      const freeOther = fit.find((s) => !findStaffClash(s.id, fromLocalInput(eta), activeBookings, c.id));
+      const pick = freeMyTeam || firstMyTeam || freeOther || fit[0];
+      setWho(pick?.id || '');
+    }
+  }, [task, fit]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const clash = who ? findStaffClash(who, fromLocalInput(eta), activeBookings, c.id) : null;
   const clashBlocked = clash && (!isSupervisor || !overrideClash || !overrideReason.trim());
@@ -1293,9 +1350,11 @@ function ReassignModal({ c, staff, assignment, activeBookings = [], isSupervisor
         <Field label={`New staff with ${TASK_LABEL[task].toLowerCase()} skill`} className="span2">
           <Select value={who} onChange={(e) => setWho(e.target.value)} placeholder={fit.length ? 'Choose replacement staff' : 'Nobody available with this skill'}
             options={fit.map((s) => {
+              const isTeam = teamStaffIds.has(s.id);
               const csh = findStaffClash(s.id, fromLocalInput(eta), activeBookings, c.id);
               const statusStr = csh ? `Busy (${csh.case_no} @ ${time(csh.eta || csh.booked_slot)})` : 'Free';
-              return [s.id, `${s.full_name} · ${statusStr}${s.on_duty ? ' · on duty' : ''} · ${(s.skills || []).join(', ') || 'no skills'}`];
+              const teamTag = isTeam ? '[My team] ' : '';
+              return [s.id, `${teamTag}${s.full_name} · ${statusStr}${s.on_duty ? ' · on duty' : ''} · ${(s.skills || []).join(', ') || 'no skills'}`];
             })} />
         </Field>
       </div>
@@ -1324,15 +1383,41 @@ function ReassignModal({ c, staff, assignment, activeBookings = [], isSupervisor
   );
 }
 
-function BackupModal({ c, staff, assignment, activeBookings = [], isSupervisor, onClose }) {
+function BackupModal({ c, staff, teamStaffIds = new Set(), assignment, activeBookings = [], isSupervisor, onClose }) {
   const [run, busy] = useAction();
   const task = assignment.task;
   const requiredSkill = TASK_SKILL[task] || task;
-  const fit = staff.filter((s) => s.id !== assignment.staff_id && s.active !== false && (task === 'visit' || (s.skills || []).includes(requiredSkill)));
-  const [who, setWho] = useState('');
+  const fit = useMemo(() => {
+    return staff
+      .filter((s) => s.id !== assignment.staff_id && s.active !== false && (task === 'visit' || (s.skills || []).includes(requiredSkill)))
+      .sort((a, b) => {
+        const aTeam = teamStaffIds.has(a.id);
+        const bTeam = teamStaffIds.has(b.id);
+        if (aTeam && !bTeam) return -1;
+        if (!aTeam && bTeam) return 1;
+        return a.full_name.localeCompare(b.full_name);
+      });
+  }, [staff, assignment.staff_id, task, requiredSkill, teamStaffIds]);
+
   const [eta, setEta] = useState(toLocalInput(assignment.eta || c.booked_slot || new Date().toISOString()));
+  const [who, setWho] = useState(() => {
+    const freeMyTeam = fit.find((s) => teamStaffIds.has(s.id) && !findStaffClash(s.id, fromLocalInput(eta), activeBookings, c.id));
+    const firstMyTeam = fit.find((s) => teamStaffIds.has(s.id));
+    const freeOther = fit.find((s) => !findStaffClash(s.id, fromLocalInput(eta), activeBookings, c.id));
+    return (freeMyTeam || firstMyTeam || freeOther || fit[0])?.id || '';
+  });
   const [overrideClash, setOverrideClash] = useState(false);
   const [overrideReason, setOverrideReason] = useState('');
+
+  useEffect(() => {
+    if (!fit.some((s) => s.id === who)) {
+      const freeMyTeam = fit.find((s) => teamStaffIds.has(s.id) && !findStaffClash(s.id, fromLocalInput(eta), activeBookings, c.id));
+      const firstMyTeam = fit.find((s) => teamStaffIds.has(s.id));
+      const freeOther = fit.find((s) => !findStaffClash(s.id, fromLocalInput(eta), activeBookings, c.id));
+      const pick = freeMyTeam || firstMyTeam || freeOther || fit[0];
+      setWho(pick?.id || '');
+    }
+  }, [task, fit]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const clash = who ? findStaffClash(who, fromLocalInput(eta), activeBookings, c.id) : null;
   const clashBlocked = clash && (!isSupervisor || !overrideClash || !overrideReason.trim());
@@ -1363,9 +1448,11 @@ function BackupModal({ c, staff, assignment, activeBookings = [], isSupervisor, 
         <Field label={`Backup staff with ${TASK_LABEL[task].toLowerCase()} skill`} className="span2">
           <Select value={who} onChange={(e) => setWho(e.target.value)} placeholder={fit.length ? 'Choose backup staff' : 'Nobody available with this skill'}
             options={fit.map((s) => {
+              const isTeam = teamStaffIds.has(s.id);
               const csh = findStaffClash(s.id, fromLocalInput(eta), activeBookings, c.id);
               const statusStr = csh ? `Busy (${csh.case_no} @ ${time(csh.eta || csh.booked_slot)})` : 'Free';
-              return [s.id, `${s.full_name} · ${statusStr}${s.on_duty ? ' · on duty' : ''} · ${(s.skills || []).join(', ') || 'no skills'}`];
+              const teamTag = isTeam ? '[My team] ' : '';
+              return [s.id, `${teamTag}${s.full_name} · ${statusStr}${s.on_duty ? ' · on duty' : ''} · ${(s.skills || []).join(', ') || 'no skills'}`];
             })} />
         </Field>
       </div>

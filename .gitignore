@@ -47,3 +47,5 @@ __pycache__/
 *.jks
 sm-ra*
 smra/
+
+scripts/generate_work_report*.py

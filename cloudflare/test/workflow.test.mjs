@@ -246,6 +246,12 @@ unassigned[0]?.effective_to && unassigned[0]?.ended_reason === 'Shifted departme
 const auditEntries = await as('client', "select action, record_id from audit_log where table_name='staff_reporting' and action in ('insert', 'update')");
 auditEntries.length >= 4 ? ok('staff_reporting changes audited to audit_log') : fail('missing audit log entries');
 
+// 10. Coordinator assignment picker team query:
+const coordPickerTeam = await as('coord', 'select staff_id, full_name from my_team()');
+coordPickerTeam.length === 1 && coordPickerTeam[0].staff_id === users.field
+  ? ok('coordinator assignment picker team query prioritizes active junior')
+  : fail('coord assignment picker team: ' + JSON.stringify(coordPickerTeam));
+
 
 await db.exec(`reset role; select set_config('request.jwt.claim.role','service_role',false); select set_config('request.jwt.claim.sub','',false)`);
 await db.query(`insert into callbacks(workspace_id, number, due_at) values ($1, '+919800000000', now() - interval '1 minute')`, [ws]);

@@ -189,11 +189,13 @@ async function runSelect(tx: Tx, spec: QuerySpec, userRole?: Role | null) {
 
 async function runRpc(tx: Tx, fn: string, args: Record<string, unknown>) {
   const keys = Object.keys(args ?? {});
-  const text = `select ${ident(fn)}(${keys.map((k, i) => `${ident(k)} => $${i + 1}`).join(', ')}) as r`;
+  const text = fn === 'my_team'
+    ? `select coalesce(jsonb_agg(to_jsonb(t)), '[]'::jsonb) as r from ${ident(fn)}(${keys.map((k, i) => `${ident(k)} => $${i + 1}`).join(', ')}) t`
+    : `select ${ident(fn)}(${keys.map((k, i) => `${ident(k)} => $${i + 1}`).join(', ')}) as r`;
   // a list of objects (e.g. import_cases rows) is a jsonb argument; plain lists stay Postgres arrays (text[] / uuid[])
   const param = (v: unknown) => (Array.isArray(v) && v.some((x) => x !== null && typeof x === 'object') ? tx.json(v as never) : toParam(v, 'raw'));
   const [row] = await tx.unsafe(text, keys.map((k) => param(args[k])) as never[]);
-  return row?.r ?? null;
+  return row?.r ?? (fn === 'my_team' ? [] : null);
 }
 
 export interface BatchOp { kind?: 'select' | 'rpc'; spec?: QuerySpec; fn?: string; args?: Record<string, unknown> }

@@ -69,13 +69,13 @@ const neededTasks = (cats) => [...new Set(String(cats || '').split(',').map((c) 
 
 export default function Field() {
   const nav = useNavigate();
-  const { can } = useAuth();
+  const { profile, can } = useAuth();
   const canAssign = can('coordinator', 'supervisor');
   const now = useNow(30000);
   const [from, to] = istDayRange(0);
   const [assignFor, setAssignFor] = useState(null);
   const [backupFor, setBackupFor] = useState(null);
-  const live = ['assignments', 'cases', 'escalations', 'staff_locations'];
+  const live = ['assignments', 'cases', 'escalations', 'staff_locations', 'staff_reporting'];
 
   const board = useLoad(async () => {
     const cols = 'id,visit_id,case_id,order_id,staff_id,staff_name,task,status,role,assignment_role,eta,checkin_at,actual_arrival_at,eta_vs_ata_variance_min,checkin_distance_m,checkout_at,delay_reason,backup_for,backup_staff_name,backup_status,backup_eta,case_no,booked_slot,priority,stage,order_status,patient_name,zone_name,patient_lat,patient_lng,service_names,pincode,latest_log_text';
@@ -93,6 +93,8 @@ export default function Field() {
   }, [from], live);
 
   const staff = useLoad(() => q(db.from('profiles').select('id,full_name,role,skills,on_duty,phone,active').in('role', FIELD_ROLES).is('active', true).order('full_name')), [], []);
+  const myTeam = useLoad(() => (can('coordinator', 'supervisor') ? rpc('my_team', {}) : null), [profile?.id], ['staff_reporting']);
+  const teamStaffIds = useMemo(() => new Set((Array.isArray(myTeam.data) ? myTeam.data : []).map((t) => t.staff_id)), [myTeam.data]);
 
   const needs = useLoad(async () => {
     const cases = await q(db.from('v_cases').select('id,case_no,patient_name,patient_age,patient_gender,zone_name,booked_slot,priority,stage,order_status,service_names,service_categories,pincode')
@@ -247,8 +249,8 @@ export default function Field() {
         </div>
       </div>
 
-      {assignFor && <AssignModal c={assignFor} staff={staff.data || []} load={load} onClose={() => setAssignFor(null)} onDone={() => { setAssignFor(null); board.reload(); needs.reload(); }} />}
-      {backupFor && <AssignModal backup={backupFor} staff={staff.data || []} load={load} onClose={() => setBackupFor(null)} onDone={() => { setBackupFor(null); board.reload(); needs.reload(); }} />}
+      {assignFor && <AssignModal c={assignFor} staff={staff.data || []} teamStaffIds={teamStaffIds} load={load} onClose={() => setAssignFor(null)} onDone={() => { setAssignFor(null); board.reload(); needs.reload(); }} />}
+      {backupFor && <AssignModal backup={backupFor} staff={staff.data || []} teamStaffIds={teamStaffIds} load={load} onClose={() => setBackupFor(null)} onDone={() => { setBackupFor(null); board.reload(); needs.reload(); }} />}
     </>
   );
 }
@@ -297,14 +299,23 @@ function VisitCard({ a, now, loc, canAssign, onBackup, onOpen }) {
   );
 }
 
-function AssignModal({ c, backup, staff, load, onClose, onDone }) {
+function AssignModal({ c, backup, staff, teamStaffIds = new Set(), load, onClose, onDone }) {
   const [run, busy] = useAction();
   const slot = backup ? backup.booked_slot : c.booked_slot;
   const tasks = backup ? [backup.task] : (c.missing?.length ? c.missing : ['visit']);
   const [task, setTask] = useState(tasks[0] || 'visit');
   const requiredSkill = TASK_SKILL[task] || task;
-  const eligible = staff.filter((s) => s.active !== false && (task === 'visit' || (s.skills || []).includes(requiredSkill)) && (!backup || s.id !== backup.staff_id))
-    .sort((a, b) => (load[a.id] || 0) - (load[b.id] || 0));
+  const eligible = useMemo(() => {
+    return staff
+      .filter((s) => s.active !== false && (task === 'visit' || (s.skills || []).includes(requiredSkill)) && (!backup || s.id !== backup.staff_id))
+      .sort((a, b) => {
+        const aTeam = teamStaffIds.has(a.id);
+        const bTeam = teamStaffIds.has(b.id);
+        if (aTeam && !bTeam) return -1;
+        if (!aTeam && bTeam) return 1;
+        return (load[a.id] || 0) - (load[b.id] || 0);
+      });
+  }, [staff, task, requiredSkill, backup, teamStaffIds, load]);
   const [who, setWho] = useState('');
   const pickDefault = who || eligible[0]?.id || '';
   const base = slot ? new Date(slot).getTime() - 10 * 60000 : Date.now() + 45 * 60000;
@@ -376,10 +387,14 @@ function AssignModal({ c, backup, staff, load, onClose, onDone }) {
             )}
           </>
         )}
-        <F label="Technician" hint="skilled for this task, lightest load first" className="span2">
+        <F label="Technician" hint="skilled for this task, team members and lightest load first" className="span2">
           {eligible.length ? (
             <Select value={pickDefault} onChange={(e) => setWho(e.target.value)}
-              options={eligible.map((s) => [s.id, `${s.full_name} · ${load[s.id] || 0} visit${(load[s.id] || 0) === 1 ? '' : 's'} today${s.on_duty ? ' · on duty' : ''}`])} />
+              options={eligible.map((s) => {
+                const isTeam = teamStaffIds.has(s.id);
+                const teamTag = isTeam ? '[My team] ' : '';
+                return [s.id, `${teamTag}${s.full_name} · ${load[s.id] || 0} visit${(load[s.id] || 0) === 1 ? '' : 's'} today${s.on_duty ? ' · on duty' : ''}`];
+              })} />
           ) : <div className="small danger-text">No field staff with the {TASK_LABEL[task]} skill. Add the skill in Settings.</div>}
         </F>
       </div>
