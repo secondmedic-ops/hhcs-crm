@@ -65,13 +65,18 @@ class BufferStreamReader {
         const idx = c.indexOf(10); // \n
         if (idx >= 0) {
           const cut = offset + idx + 1;
-          const merged = new Uint8Array(cut);
-          let pos = 0;
-          for (let j = 0; j < i; j++) {
-            merged.set(this.chunks[j], pos);
-            pos += this.chunks[j].length;
+          let merged: Uint8Array;
+          if (i === 0) {
+            merged = c.subarray(0, idx + 1);
+          } else {
+            merged = new Uint8Array(cut);
+            let pos = 0;
+            for (let j = 0; j < i; j++) {
+              merged.set(this.chunks[j], pos);
+              pos += this.chunks[j].length;
+            }
+            merged.set(c.subarray(0, idx + 1), pos);
           }
-          merged.set(c.subarray(0, idx + 1), pos);
 
           const remainder = c.subarray(idx + 1);
           if (remainder.length > 0) {
@@ -195,10 +200,13 @@ export async function syncGmailInbox(
     }
 
     const uids: string[] = [];
+    const uidRe = /\b\d+\b/g;
     for (const l of searchRes.untagged) {
-      if (l.startsWith('* SEARCH')) {
-        const parts = l.replace(/^\*\s*SEARCH\s*/i, '').trim().split(/\s+/).filter(Boolean);
-        uids.push(...parts);
+      if (/^\*\s*SEARCH/i.test(l)) {
+        let m: RegExpExecArray | null;
+        while ((m = uidRe.exec(l)) !== null) {
+          uids.push(m[0]);
+        }
       }
     }
 
@@ -211,7 +219,9 @@ export async function syncGmailInbox(
       return { ok: true, checked: 0, fetched: 0, skipped: 0 };
     }
 
-    const toProcess = uids.slice(0, maxFetch);
+    // Sort numerically to ensure ascending order, then process newest UIDs first
+    uids.sort((a, b) => Number(a) - Number(b));
+    const toProcess = uids.slice(-maxFetch).reverse();
 
     // 5. Fetch each unread message
     for (const uid of toProcess) {
@@ -220,6 +230,7 @@ export async function syncGmailInbox(
 
       // Read until we see the FETCH literal specification {length}
       let rawBytes: Uint8Array | null = null;
+      let taggedRead = false;
       for (;;) {
         const line = await stream.readLine();
         const litMatch = line.match(/\{(\d+)\}\s*$/);
@@ -229,6 +240,7 @@ export async function syncGmailInbox(
           break;
         }
         if (line.startsWith(fetchTag + ' ')) {
+          taggedRead = true;
           break; // Done without literal
         }
       }
@@ -239,7 +251,7 @@ export async function syncGmailInbox(
 
         // Parse and ingest the email
         try {
-          const parsed = await PostalMime.parse(rawBytes.buffer as ArrayBuffer);
+          const parsed = await PostalMime.parse(rawBytes);
           const fromAddr = String(parsed.from?.address || '').toLowerCase();
           // Skip if sent by the support account itself
           if (fromAddr && fromAddr === c.cfg.username.toLowerCase()) {
@@ -248,15 +260,18 @@ export async function syncGmailInbox(
             await ingestParsedEmail(sql, env, exec, parsed, c.cfg.username);
             fetched++;
           }
-          // Mark seen on Gmail so it's not repeatedly ingested
-          const storeTag = nextTag();
-          await send(`${storeTag} UID STORE ${uid} +FLAGS (\\Seen)`);
-          await readResponse(storeTag);
         } catch (err) {
           console.log(`Failed to ingest email UID ${uid}:`, (err as Error).message);
           skipped++;
+        } finally {
+          // Always mark seen on Gmail so it's not repeatedly ingested
+          try {
+            const storeTag = nextTag();
+            await send(`${storeTag} UID STORE ${uid} +FLAGS (\\Seen)`);
+            await readResponse(storeTag);
+          } catch {}
         }
-      } else {
+      } else if (!taggedRead) {
         await readResponse(fetchTag).catch(() => {});
       }
     }

@@ -119,4 +119,30 @@ describe('Gmail IMAP Inbox Sync', () => {
     // Never leaks the password in error messages
     expect(res.error).not.toContain(PASSWORD);
   });
+
+  it('handles huge unseen list without call stack overflow and processes newest UIDs first', async () => {
+    // 50,000 unseen UIDs like an active mailbox with backlog
+    const manyUids = Array.from({ length: 50000 }, (_, i) => String(i + 1));
+    const s = mockImapServer({ unseenUids: manyUids });
+    const fakeSql: any = vi.fn();
+    const res = await syncGmailInbox(env, fakeSql, undefined, {
+      connect: s.connect,
+      commandTimeoutMs: 500,
+      totalTimeoutMs: 3000,
+      maxMessages: 5,
+    });
+
+    expect(res.ok).toBe(true);
+    expect(res.checked).toBe(50000);
+    expect(res.fetched).toBe(5);
+
+    // Verify it fetched the NEWEST UIDs (50000 down to 49996), not the oldest (1, 2, 3...)
+    const fetchLines = s.log.filter((l) => l.includes('UID FETCH'));
+    expect(fetchLines.length).toBe(5);
+    expect(fetchLines[0]).toContain('UID FETCH 50000');
+    expect(fetchLines[1]).toContain('UID FETCH 49999');
+    expect(fetchLines[2]).toContain('UID FETCH 49998');
+    expect(fetchLines[3]).toContain('UID FETCH 49997');
+    expect(fetchLines[4]).toContain('UID FETCH 49996');
+  });
 });
