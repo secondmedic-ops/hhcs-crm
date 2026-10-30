@@ -9,7 +9,7 @@ vi.mock('../src/services/myoperator', () => ({
 }));
 vi.mock('../src/services/live', () => ({ notifyLive: vi.fn() }));
 
-const mo = { MYOPERATOR_COMPANY_ID: 'co', MYOPERATOR_WABA_API_KEY: 'key', MYOPERATOR_WABA_PHONE_ID: '123' } as Env;
+const mo = { MYOPERATOR_COMPANY_ID: 'co', MYOPERATOR_WABA_API_KEY: 'secret-waba-key', MYOPERATOR_WABA_PHONE_ID: '123' } as Env;
 const exec = { waitUntil: () => {} } as unknown as ExecutionContext;
 afterEach(() => { clearWaSyncCache(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.mocked(processEvents).mockClear(); });
 
@@ -70,16 +70,29 @@ test('new messages after the watermark become one event each; older ones are ski
   expect(evs.map((e) => [e.event_id, e.event_type])).toEqual([['wa:m-new', 'message.received'], ['wa:m-out', 'message.sent']]);
   expect(vi.mocked(fetch).mock.calls.some(([u]) => /c2\/messages/.test(String(u)))).toBe(false); // untouched conversation not read
   expect(db.state()?.conversation_shape).toMatch(/HTTP 200/);
-  expect(JSON.stringify(db.state())).not.toMatch(/9811122233|ICU nurse|key/);
+  expect(JSON.stringify(db.state())).not.toMatch(/9811122233|ICU nurse|secret-waba/);
 });
 
-test('a refused key is kept as a readable error without provider text', async () => {
-  vi.stubGlobal('fetch', vi.fn(async () => new Response('{"detail":"Invalid token for +919811122233"}', { status: 401 })));
+test('a refused read tells a key without read access apart from a wrong key, and waits 10 minutes', async () => {
+  // conversations refused, phone-number lookup accepted: the key works but cannot read chats
+  const fetch = vi.fn(async (url: string) => /phonenumbers/.test(url)
+    ? Response.json({ status: 'success', data: { results: [] } })
+    : new Response('{"detail":"Invalid token for +919811122233"}', { status: 403 }));
+  vi.stubGlobal('fetch', fetch);
   const db = fakeSql({ last_at: Date.now() - 60_000 });
-  const r = await syncWhatsApp({} as Env, db.sql, exec, { mo });
-  expect(r.ok).toBe(false);
-  expect(String(db.state()?.last_error)).toMatch(/refused the WhatsApp API key/);
+  expect((await syncWhatsApp({} as Env, db.sql, exec, { mo })).ok).toBe(false);
+  expect(String(db.state()?.last_error)).toMatch(/does not let it read conversations/);
   expect(String(db.state()?.last_error)).not.toMatch(/9811122233/);
+  expect(fetch.mock.calls[0][1]).toMatchObject({ headers: { 'X-WABA-PHONENUMBER-ID': '123' } });
+  // the next minute asks nobody
+  fetch.mockClear(); db.sql.mockClear();
+  expect(await syncWhatsApp({} as Env, db.sql, exec, { mo })).toMatchObject({ skipped: expect.any(String) });
+  expect(fetch).not.toHaveBeenCalled();
+  expect(db.sql).not.toHaveBeenCalled();
+  // a new key is tried at once; both calls refused = wrong key or Company ID
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('{"message":"Forbidden"}', { status: 403 })));
+  expect((await syncWhatsApp({} as Env, db.sql, exec, { mo: { ...mo, MYOPERATOR_WABA_API_KEY: 'other' } })).ok).toBe(false);
+  expect(String(db.state()?.last_error)).toMatch(/refused the WhatsApp API key \(HTTP 403, Forbidden\)/);
 });
 
 test('without WhatsApp credentials nothing is fetched or queried', async () => {

@@ -15,6 +15,7 @@ type J = Record<string, any>;
 const OVERLAP_MS = 5 * 60_000;   // re-read the last 5 minutes: a message can be listed a little after it was sent
 const MAX_CONVERSATIONS = 5;      // message reads per run (Workers Free: 50 subrequests per cron run, shared)
 const SAVE_EVERY_MS = 5 * 60_000; // an idle run saves the watermark at most every 5 minutes (query budget)
+const REFUSED_RETRY_MS = 10 * 60_000; // a refused key is tried again every 10 minutes, not every minute
 
 const first = (o: J, keys: string[]) => { for (const k of keys) { const v = o?.[k]; if (v != null && v !== '') return v; } return null; };
 
@@ -91,15 +92,36 @@ async function get(env: Env, path: string, params: Record<string, string>): Prom
   const url = new URL(path, env.MYOPERATOR_WABA_URL || 'https://publicapi.myoperator.co/chat/messages');
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
   const res = await fetch(url.toString(), {
-    headers: { Accept: 'application/json', Authorization: 'Bearer ' + env.MYOPERATOR_WABA_API_KEY, 'X-MYOP-COMPANY-ID': env.MYOPERATOR_COMPANY_ID! },
+    // the phone-number header scopes chat reads to this WhatsApp number, as MyOperator's campaign reads do
+    headers: { Accept: 'application/json', Authorization: 'Bearer ' + env.MYOPERATOR_WABA_API_KEY, 'X-MYOP-COMPANY-ID': env.MYOPERATOR_COMPANY_ID!,
+      'X-WABA-PHONENUMBER-ID': env.MYOPERATOR_WABA_PHONE_ID! },
     signal: AbortSignal.timeout(15_000),
   });
   let j: J = {};
   try { j = await res.json() as J; } catch { j = {}; }
   // provider bodies can hold customer data: only the status and field names leave this function
-  if (res.status === 401 || res.status === 403) throw new Error(`MyOperator refused the WhatsApp API key (HTTP ${res.status}). Check the WhatsApp API key and Company ID in Settings > Telephony.`);
+  if (res.status === 401 || res.status === 403) throw new Refused(res.status, providerNote(j));
   if (!res.ok) throw new Error(`MyOperator WhatsApp ${path.split('/')[0]} failed (HTTP ${res.status}) ${shapeOf(j, res.status)}`);
   return { j, status: res.status };
+}
+
+/** MyOperator said no (401 / 403). `note` is the provider's reason only when it holds no digits (never a number). */
+class Refused extends Error {
+  constructor(public status: number, public note: string) { super(`MyOperator refused the WhatsApp request (HTTP ${status})${note ? ': ' + note : ''}`); }
+}
+function providerNote(j: J): string {
+  const t = String(first(j, ['message', 'detail', 'error', 'errors']) ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  return /\d{4,}/.test(t) ? '' : t;
+}
+
+/** Refused conversations: does the same key pass MyOperator's documented phone-number lookup? Tells "read access not
+ *  enabled for this key" apart from "wrong key or Company ID". */
+async function refusedReason(env: Env, e: Refused): Promise<string> {
+  let keyWorks = false;
+  try { await get(env, 'phonenumbers', { limit: '1', offset: '0' }); keyWorks = true; } catch { keyWorks = false; }
+  return keyWorks
+    ? `The WhatsApp API key works, but MyOperator does not let it read conversations (HTTP ${e.status}${e.note ? ', ' + e.note : ''}). Ask MyOperator support to enable conversation and message read access (GET /chat/conversations) for this API key.`
+    : `MyOperator refused the WhatsApp API key (HTTP ${e.status}${e.note ? ', ' + e.note : ''}). Check that the WhatsApp API key, Company ID and phone number ID in Settings > Telephony all belong to the same MyOperator account.`;
 }
 
 let cache: J | null = null; // state kept between minute runs while the Worker stays warm (one query fewer per run)
@@ -124,7 +146,11 @@ export async function syncWhatsApp(env0: Env, sql: Sql, exec: ExecutionContext, 
   if (wabaConfiguration(env).missing.length) return { skipped: 'WhatsApp API not configured' };
   const prev = cache ?? await waSyncState(sql);
   const now = Date.now();
-  const state: J = { ...prev, last_run_at: new Date(now).toISOString() };
+  // a refused key keeps the screen's error and is asked again after 10 minutes (no fetch, no query in between),
+  // unless the saved key changed since
+  const keyTag = String(env.MYOPERATOR_WABA_API_KEY).slice(-4) + ':' + env.MYOPERATOR_COMPANY_ID + ':' + env.MYOPERATOR_WABA_PHONE_ID;
+  if (prev.refused_at && prev.key_tag === keyTag && now - prev.refused_at < REFUSED_RETRY_MS) return { skipped: 'Refused, retrying later' };
+  const state: J = { ...prev, last_run_at: new Date(now).toISOString(), key_tag: keyTag, refused_at: null };
   // first run: start from now, so the WhatsApp number's older history never opens cases
   if (!prev.last_at) { Object.assign(state, { last_at: now, last_ok_at: state.last_run_at, last_error: null, saved_at: now }); await saveState(sql, state); return { ok: true, started: true }; }
   const since = prev.last_at - OVERLAP_MS;
@@ -160,7 +186,8 @@ export async function syncWhatsApp(env0: Env, sql: Sql, exec: ExecutionContext, 
     await saveState(sql, state);
     return { ok: true, new: r.stored, applied: r.applied, failed: r.failed };
   } catch (e) {
-    state.last_error = String((e as Error).message || e).slice(0, 400);
+    if (e instanceof Refused) { state.last_error = (await refusedReason(env, e)).slice(0, 400); state.refused_at = now; }
+    else state.last_error = String((e as Error).message || e).slice(0, 400);
     state.saved_at = now;
     await saveState(sql, state).catch(() => {});
     return { ok: false, error: state.last_error };
