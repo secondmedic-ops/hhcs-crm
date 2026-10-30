@@ -964,7 +964,8 @@
       "eldercare_attendant",
       "delivery_executive",
       "doctor",
-      "provider"
+      "provider",
+      "ward_doctor"
     ],
     "zones": [
       "agent",
@@ -1006,7 +1007,8 @@
       "eldercare_attendant",
       "delivery_executive",
       "doctor",
-      "provider"
+      "provider",
+      "ward_doctor"
     ],
     "services": [
       "agent",

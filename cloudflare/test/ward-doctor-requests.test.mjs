@@ -357,4 +357,13 @@ test('ward doctor requests: intake, notifications, scoping, validations, note an
     expect(s.buying_price).toBeUndefined();
     expect(s.tax_basis).toBeUndefined();
   }
+
+  // -------------------------------------------------------------------------
+  // 9. Sign-in reads: own profile and workspace only, never other staff
+  // -------------------------------------------------------------------------
+  const docProfiles = await asUser(doc1Id, `select id from profiles`);
+  expect(docProfiles.map((r) => r.id)).toEqual([doc1Id]);
+  expect((await asUser(doc1Id, `select id from workspaces`)).map((r) => r.id)).toEqual([ws]);
+  const agentSees = await asUser(agentId, `select id from profiles where id = any($1::uuid[])`, [[doc1Id, doc2Id, coordId]]);
+  expect(agentSees.length).toBe(3);
 }, 120000);

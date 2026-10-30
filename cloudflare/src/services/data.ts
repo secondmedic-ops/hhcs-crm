@@ -30,7 +30,8 @@ const WITH_PROVIDER: readonly Role[] = [...ALL, 'provider'];
  *  case-page tables; calls and clinical assessments are denied here, with RLS as a second wall. */
 export const READ: Record<string, readonly Role[]> = {
   v_customer_feedback: ['agent', 'coordinator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'],
-  workspaces: WITH_PROVIDER, zones: WITH_PROVIDER, profiles: WITH_PROVIDER, services: WITH_PROVIDER, v_services: WITH_PROVIDER, templates: WITH_PROVIDER, sla_policies: WITH_PROVIDER, escalation_matrix: WITH_PROVIDER,
+  // hospital doctors: own workspace and own profile only (RLS profiles_ward_doctor_self), needed to sign in
+  workspaces: [...WITH_PROVIDER, 'ward_doctor'], zones: WITH_PROVIDER, profiles: [...WITH_PROVIDER, 'ward_doctor'], services: WITH_PROVIDER, v_services: WITH_PROVIDER, templates: WITH_PROVIDER, sla_policies: WITH_PROVIDER, escalation_matrix: WITH_PROVIDER,
   patients: WITH_PROVIDER, cases: WITH_PROVIDER, case_items: WITH_PROVIDER, case_stage_history: WITH_PROVIDER, calls: ALL, interactions: WITH_PROVIDER, callbacks: WITH_PROVIDER,
   approvals: ALL, sla_timers: WITH_PROVIDER, complaints: WITH_PROVIDER, escalations: WITH_PROVIDER, assignments: WITH_PROVIDER, samples: WITH_PROVIDER, payments: WITH_PROVIDER, staff_locations: WITH_PROVIDER,
   qa_reviews: WITH_PROVIDER, notifications: [...WITH_PROVIDER, 'ward_doctor'], inbound_emails: WITH_PROVIDER,
