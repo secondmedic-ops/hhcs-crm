@@ -7,7 +7,7 @@ import { db, q } from '../lib/db.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useLoad, useDebounced } from '../lib/hooks.js';
 import { ago, dateTime as dt } from '../lib/fmt.js';
-import { sendEmail } from '../lib/api.js';
+import { sendEmail, syncEmail } from '../lib/api.js';
 import Icon from '../components/icons.jsx';
 import { Badge, Button, Empty, Field, Input, Modal, PageHead, PriorityBadge, Segmented, TableSkeleton, StageBadge, useToast } from '../components/ui.jsx';
 
@@ -25,8 +25,26 @@ export default function Email() {
   const [subject, setSubject] = useState('');
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [newMail, setNewMail] = useState(false);
   const endRef = useRef(null);
+
+  const handleSync = async () => {
+    setSyncing(true);
+    try {
+      const r = await syncEmail();
+      if (r.ok) {
+        if (r.fetched > 0) toast(`Checked inbox: ${r.fetched} new email${r.fetched === 1 ? '' : 's'}`);
+        else toast('Inbox is up to date (no new messages)');
+        reload();
+      } else {
+        toast.error(r.error || 'Sync failed');
+      }
+    } catch (err) {
+      toast.error(err.message);
+    }
+    setSyncing(false);
+  };
 
   const { data, loading, reload } = useLoad(() => q(db.from('v_email_threads').select('*').order('last_message_at', { ascending: false }).limit(200)),
     [profile?.id], ['interactions', 'cases', 'patients']);
@@ -78,6 +96,7 @@ export default function Email() {
         <div className="row gap-8 wrap">
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search patient, e-mail, Case ID, subject…" aria-label="Search e-mail" />
           <Segmented value={filter} onChange={setFilter} options={[['all', `All (${threads.length})`], ['needs_reply', `Awaiting reply (${waiting})`], ['open', 'Open case'], ['mine', 'My queue']]} />
+          <Button kind="ghost" icon="refresh" onClick={handleSync} disabled={syncing}>{syncing ? 'Checking…' : 'Check mail'}</Button>
           {isOps && <Button onClick={() => setNewMail(true)}><Icon name="plus" /> New e-mail</Button>}
         </div>
       </PageHead>

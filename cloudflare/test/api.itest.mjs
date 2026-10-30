@@ -330,6 +330,10 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
     'v_email_threads shows the e-mail thread', JSON.stringify(emT));
   const emProv = await batch('bmm', [sel('v_email_threads')]);
   check(emProv.status === 200 && (emProv.body?.results?.[0]?.data || []).length === 0, 'provider sees no e-mail threads', JSON.stringify(emProv.body).slice(0, 200));
+  const emSync = await call('agent', 'POST', '/api/v1/email/sync', {});
+  check(emSync.status === 200 && emSync.body?.ok === false && /missing/i.test(emSync.body?.error),
+    'email sync endpoint checks credentials safely when unconfigured', JSON.stringify(emSync.body));
+  check((await call('bmm', 'POST', '/api/v1/email/sync', {})).status === 403, 'provider cannot sync email inbox');
   const wh = await call('sup', 'GET', '/api/v1/admin/webhooks');
   check(wh.status === 200 && wh.body.length >= 8, 'webhook log visible in Settings', String(wh.body?.length));
 

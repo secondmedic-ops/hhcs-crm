@@ -89,3 +89,12 @@ export async function sendEmailChat(c: Ctx, body: J) {
   c.changed.push(...changed);
   return { id: row.id, occurred_at: row.occurred_at, case_id: m.caseId, patient_id: m.patientId, subject, to, delivery: { status, error } };
 }
+
+export async function syncEmailChat(c: Ctx) {
+  const { syncGmailInbox } = await import('./imap');
+  const r = await syncGmailInbox(c.env, c.sql, c.exec);
+  if (r.fetched > 0) {
+    c.changed.push('interactions', 'cases', 'patients', 'inbound_emails');
+  }
+  return r;
+}

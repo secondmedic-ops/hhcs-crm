@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import { db, q, rpc, isDemo, supabase } from '../lib/db.js';
-import { createUser, webhookEvents, webhookHealth, integrations, moSettings, saveMoSettings, testMo, testWaba, moUsers, linkMoUsers, setTelephony, syncMo, aiSettings, saveAiSettings, testAi, emailStatus, testEmail } from '../lib/api.js';
+import { createUser, webhookEvents, webhookHealth, integrations, moSettings, saveMoSettings, testMo, testWaba, moUsers, linkMoUsers, setTelephony, syncMo, aiSettings, saveAiSettings, testAi, emailStatus, testEmail, syncEmail } from '../lib/api.js';
 import { useLoad } from '../lib/hooks.js';
 import { homeFor, roleAllows, useAuth } from '../lib/auth.jsx';
 import { dateTime, ago, ROLE_LABEL, DEPARTMENTS } from '../lib/fmt.js';
@@ -1190,21 +1190,36 @@ function AiSummaries({ onSaved }) {
 function OutboundEmail() {
   const s = useLoad(() => emailStatus(), []);
   const [test, setTest] = useState(null);
+  const [syncRes, setSyncRes] = useState(null);
   const [run, busy] = useAction();
   const d = s.data;
   const runTest = (debug) => run(async () => { setTest(await testEmail(debug)); s.reload(); });
+  const runSync = () => run(async () => { const r = await syncEmail(); setSyncRes(r); s.reload(); });
   return (
-    <Panel title="Outbound e-mail" sub="MIS and e-mail templates are sent from the Second Medic Gmail account (smtp.gmail.com, port 465, TLS). The app password is a Worker secret, never shown here."
-      actions={<Button size="sm" kind="ghost" icon="refresh" onClick={() => runTest()} disabled={busy || !d?.ready}>Send test e-mail</Button>}>
+    <Panel title="Two-way e-mail (Gmail)" sub="Outbound e-mail uses Gmail SMTP (smtp.gmail.com:465, TLS). Inbound patient e-mail is polled automatically every minute via Gmail IMAP (imap.gmail.com:993, TLS). Uses the Second Medic Gmail account without requiring external domain hosting."
+      actions={
+        <div className="row gap-8">
+          <Button size="sm" kind="ghost" icon="refresh" onClick={runSync} disabled={busy || !d?.ready}>Check inbox now</Button>
+          <Button size="sm" kind="ghost" onClick={() => runTest()} disabled={busy || !d?.ready}>Send test e-mail</Button>
+        </div>
+      }>
       <ErrorNote error={s.error} />
       {s.loading ? <Skeleton lines={2} /> : d && (
         <div className="col gap-8">
           <div className="row wrap gap-8">
-            {d.ready ? <Badge kind="ok" dot>Ready, sender {d.sender}</Badge> : <Badge kind="warn" dot>{d.demo ? 'Demo mode' : `Not configured: ${(d.missing || []).join(', ')}`}</Badge>}
+            {d.ready ? <Badge kind="ok" dot>Two-way ready, {d.sender}</Badge> : <Badge kind="warn" dot>{d.demo ? 'Demo mode' : `Not configured: ${(d.missing || []).join(', ')}`}</Badge>}
+            {d.ready && <Badge kind="info">Inbound IMAP: every 1 min</Badge>}
             {!d.demo && <Badge kind="outline">MIS recipients: {d.mis_recipients}</Badge>}
             {d.last_mis && <Badge kind={d.last_mis.email_status === 'accepted' ? 'ok' : 'warn'} dot>Last MIS: {d.last_mis.email_status}{d.last_mis.email_error ? `, ${d.last_mis.email_error}` : ''}</Badge>}
           </div>
-          <div className="tiny muted">The test goes only to the sender address. Accepted by Gmail means queued for delivery: confirm it arrived in that mailbox.</div>
+          <div className="tiny muted">Outbound tests go to the sender address. Inbound checking connects to imap.gmail.com over TLS using the app password.</div>
+          {syncRes && (
+            <div className="row gap-8">
+              <Badge kind={syncRes.ok ? 'ok' : 'warn'}>
+                {syncRes.ok ? `Inbox checked: ${syncRes.checked} unseen, ${syncRes.fetched} ingested, ${syncRes.skipped} skipped` : `IMAP error: ${syncRes.error}`}
+              </Badge>
+            </div>
+          )}
           {test && <div className="row gap-8">{okBadge(test)}<span className="small">{test.message}</span></div>}
           {test?.transcript && <pre className="tiny">{test.transcript.join('\n')}</pre>}
           {d.ready && <div><Button size="sm" kind="ghost" onClick={() => runTest(2)} disabled={busy}>Test with redacted SMTP log</Button></div>}
@@ -1248,7 +1263,7 @@ function TelephonyTab() {
       {roleAllows(['supervisor'], profile?.role) && <AdvisorCheck />}
       {isAdmin && <OutboundEmail />}
       <Panel title="Mailbox">
-        <div className="small">In Cloudflare <strong>Email Routing</strong>, route the HHCS support address to the CareDesk Worker (action: Send to a Worker). Each e-mail becomes a ticket on the patient timeline, matched by the case number in the subject or the sender address, and starts the 5-minute acknowledgement SLA.</div>
+        <div className="small">Inbound customer emails to <strong>customer.support@secondmedic.com</strong> are polled automatically every minute via Gmail IMAP. Each email becomes a ticket or update on the patient timeline, matched by the case number in the subject or sender address, and starts the 5-minute acknowledgement SLA.</div>
       </Panel>
 
       <Panel tight title="Webhook event log" sub="Latest 50 events received from MyOperator" actions={<Button size="sm" kind="ghost" icon="refresh" onClick={w.reload}>Refresh</Button>}>

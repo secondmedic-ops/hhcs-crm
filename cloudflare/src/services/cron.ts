@@ -12,6 +12,7 @@ import { inQuickHours, quickCallLogChecks, syncCallLogs } from './mo-sync';
 import { runAutodial, type Claim } from './autodial';
 import { missingCallingSettings, moEnv } from './myoperator-config';
 import { safeSmtpError, sendMail, smtpReady, SmtpError } from './smtp';
+import { syncGmailInbox } from './imap';
 import { deliverFeedbackEmail, type FeedbackEmailClaim } from './feedback';
 import { deliverPatientFollowup, type PatientFollowupClaim } from './patient-followup';
 
@@ -68,6 +69,17 @@ export async function runScheduled(cron: string, env: Env, exec: ExecutionContex
       if (followupClaim) {
         try { const sent = await deliverPatientFollowup(env, sql, followupClaim); changed.push(...sent.changed); }
         catch (e) { console.log('patient followup delivery failed', (e as Error).message); }
+      }
+      if (smtpReady(env)) {
+        try {
+          const imapRes = await syncGmailInbox(env, sql, exec);
+          if (imapRes.fetched > 0) {
+            console.log('gmail imap fetched', imapRes.fetched);
+            changed.push('interactions', 'cases', 'patients', 'inbound_emails');
+          }
+        } catch (e) {
+          console.log('gmail imap sync error', (e as Error).message);
+        }
       }
       notifyLive(env, exec, [...new Set(changed)]);
       // last, so it never delays the SLA scan: one recorded call without an AI summary (webhook missed it, synced call, retry)
