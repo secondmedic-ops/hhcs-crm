@@ -10,7 +10,7 @@ import type { Ctx } from '../api/context';
 import type { Env } from '../env';
 import { notifyLive } from './live';
 import { missingCallingSettings, moEnv, wabaCompanyId, wabaConfiguration } from './myoperator-config';
-import { sendAuthKey, templateValues } from './authkey';
+import { replyValue, sendAuthKey, templateValues } from './authkey';
 import { ApiError } from '../domain/errors';
 import { parseFeedbackReply, receiveFeedbackReply } from './feedback-replies';
 
@@ -763,7 +763,8 @@ export async function recordingUrl(env: Env, filename: string): Promise<string> 
 
 // ---------- WhatsApp Business API only (QR linking disabled) ----------
 export async function whatsappSession(c: Ctx) {
-  const config = wabaConfiguration(await moEnv(c.env, c.sql));
+  const env = await moEnv(c.env, c.sql);
+  const config = wabaConfiguration(env);
   // Inbound chats come from the minute inbox sync (or MyOperator's message webhooks), and sends outside the 24-hour
   // window need each approved template's Meta name. Timestamps, counts and our own error text only, no payloads.
   const [gaps] = await c.sql`select
@@ -773,6 +774,8 @@ export async function whatsappSession(c: Ctx) {
       (select settings - 'conversation_shape' - 'message_shape' from integration_settings where provider = 'whatsapp_sync') as sync`;
   return {
     status: config.status, connected: false, mode: 'waba', provider: config.provider, qr_enabled: false,
+    // typed replies: always on MyOperator; on AuthKey only through the approved reply template
+    free_text: config.provider !== 'authkey' || !!env.AUTHKEY_REPLY_WID?.trim(),
     waba_ready: !config.missing.length, waba_configured: !config.missing.length,
     qr_svg: null, pairing_code: null, queued_count: 0,
     message: config.message,
@@ -850,7 +853,11 @@ export async function sendWhatsApp(env: Env, a: { to: string; text: string; temp
   if (config.missing.length) return { skipped: config.message };
   if (config.provider === 'authkey') {
     // AuthKey: the template's Provider template name is its AuthKey template ID (wid); values in template order
-    if (!a.templateName) throw new Error('AuthKey sends approved templates only: choose a template with its AuthKey template ID');
+    // free text goes as the one value of the approved reply template
+    if (!a.templateName) {
+      if (!env.AUTHKEY_REPLY_WID?.trim()) throw new Error('AuthKey sends approved templates only: set the AuthKey reply template WID in Settings > Telephony to send typed replies');
+      return sendAuthKey(env, { to: a.to, wid: env.AUTHKEY_REPLY_WID.trim(), values: [replyValue(a.text)] });
+    }
     return sendAuthKey(env, { to: a.to, wid: a.templateName, values: a.params?.length ? a.params : templateValues(a.templateBody, a.text) });
   }
   const digits = a.to.replace(/\D/g, '');

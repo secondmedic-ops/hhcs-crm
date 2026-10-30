@@ -9,6 +9,20 @@ CareDesk sends WhatsApp through AuthKey with approved templates only (no free te
 
 Meta rejects a body that starts or ends with a variable, so the bodies below end with a full stop or text after the last variable. The fixed text may be reworded; the number and order of variables may not.
 
+## Reply template (typed replies, create this first)
+
+Agents type normal replies in WhatsApp chats; AuthKey has no free-text API, so CareDesk sends each typed reply as the
+one value of this template. Put its WID in **Settings > Telephony > AuthKey reply template WID** (not in Templates & scripts).
+Line breaks in a reply are sent as " | " (Meta does not allow line breaks inside a value); at most 1,024 characters.
+
+```
+Message from Hinduja Home Care:
+{{1}}
+For help call 08049368621.
+```
+
+Variable: 1 the typed reply (Hi Pritesh, how can I help you?)
+
 ## T-01 Enquiry acknowledgement
 
 AuthKey body:

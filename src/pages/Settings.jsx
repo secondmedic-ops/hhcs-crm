@@ -900,6 +900,7 @@ const MO_WHERE = {
   waba_phone_id: 'APIs & Webhooks › Developer API › WhatsApp API › Manage',
   authkey_key: 'console.authkey.io › My Account › Profile (Authkey)',
   authkey_number: 'The WhatsApp number on AuthKey, e.g. 919082078172',
+  authkey_reply_wid: 'WID of the approved AuthKey template whose only variable is the typed message (see the steps below)',
   authkey_forward_url: 'The address AuthKey used before (Webhook › Configure Webhook list); CareDesk sends each chat on to it unchanged',
   waba_company_id: 'Same page as the WhatsApp API key, on the account that owns the WhatsApp number; leave empty if it is this account',
 };
@@ -933,6 +934,7 @@ function WhatsAppSetup({ authkeyUrl, copy }) {
             : <div className="tiny muted mt-4">Generate the webhook key below first.</div>}</li>
         <li>Every message to the number then reaches CareDesk: the mobile is matched, a case opens if none is active (5-minute acknowledgement timer) and the thread shows in <strong>WhatsApp chats</strong>.</li>
         <li>AuthKey sends approved templates only. Put each template's AuthKey <strong>WID</strong> in its <strong>Provider template name</strong> under <strong>Templates &amp; scripts</strong>; the values go in the template's order ({'{{1}}'}, {'{{2}}'} ...).</li>
+        <li>For typed replies, create one Utility template in AuthKey whose only variable is the message, e.g. <span className="mono">Message from Hinduja Home Care: {'{{1}}'}. For help call 08049368621.</span> Once Meta approves it, put its WID in <strong>AuthKey reply template WID</strong> above: every typed reply then goes out through it (line breaks become " | ").</li>
       </ol>
       <div className="small strong mt-12">Through MyOperator WABA</div>
       <ol className="st-steps small">

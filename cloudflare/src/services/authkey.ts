@@ -26,6 +26,12 @@ export function templateValues(body: string | null | undefined, text: string): s
   return m ? m.slice(1).map((v) => v.trim()) : [];
 }
 
+/** Free text as the one value of the approved reply template (Settings: AuthKey reply template WID). Meta refuses
+ *  newlines, tabs and runs of spaces inside a value, and values over 1,024 characters. */
+export function replyValue(text: string): string {
+  return text.replace(/\s*\n+\s*/g, ' | ').replace(/[\t ]{2,}/g, ' ').trim().slice(0, 1024);
+}
+
 /** Send one approved template. The AuthKey log id comes back as id (it is what status webhooks refer to). */
 export async function sendAuthKey(env: Env, a: { to: string; wid: string; values?: string[] }): Promise<J> {
   const digits = a.to.replace(/\D/g, '');

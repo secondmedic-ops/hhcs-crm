@@ -35,6 +35,7 @@ export interface Env {
   AUTHKEY_API_KEY?: string;
   AUTHKEY_WHATSAPP_NUMBER?: string;
   AUTHKEY_FORWARD_URL?: string;
+  AUTHKEY_REPLY_WID?: string;
   MYOPERATOR_CALLER_ID?: string;
   MYOPERATOR_REGION?: string;
   /** Overridable endpoints (tests point these at a stand-in). */

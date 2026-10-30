@@ -2,7 +2,7 @@
 // refusals without provider data, and incoming chats turned into message events whatever the field names.
 import { afterEach, expect, test, vi } from 'vitest';
 import type { Env } from '../src/env';
-import { authkeyEvent, forwardAuthKey, sendAuthKey, templateValues } from '../src/services/authkey';
+import { authkeyEvent, forwardAuthKey, replyValue, sendAuthKey, templateValues } from '../src/services/authkey';
 import { sendWhatsApp } from '../src/services/myoperator';
 import { wabaConfiguration } from '../src/services/myoperator-config';
 
@@ -33,8 +33,14 @@ test('templates go to AuthKey by wid with Basic auth and positional values; the 
   expect(JSON.parse(String(init.body))).toEqual({ country_code: '91', mobile: '9811122233', wid: '53333', type: 'text', bodyValues: { 1: 'Meera', 2: 'HHC-1' } });
 });
 
-test('free text cannot go through AuthKey, and a refusal never repeats the number', async () => {
-  await expect(sendWhatsApp(env, { to: '+919811122233', text: 'Hello' })).rejects.toThrow(/templates only/);
+test('typed replies go through the reply template as its one value, and a refusal never repeats the number', async () => {
+  await expect(sendWhatsApp(env, { to: '+919811122233', text: 'Hello' })).rejects.toThrow(/reply template WID/);
+  const fetch0 = vi.fn(async () => Response.json({ Message: 'Submitted Successfully', LogID: 'R1' }));
+  vi.stubGlobal('fetch', fetch0);
+  const r = await sendWhatsApp({ ...env, AUTHKEY_REPLY_WID: '60001' }, { to: '+919811122233', text: 'Hi Pritesh,\n\nHow can I   help you?' });
+  expect(r).toMatchObject({ id: 'R1', via: 'authkey' });
+  expect(JSON.parse(String((fetch0.mock.calls[0] as unknown as [string, RequestInit])[1].body))).toMatchObject({ wid: '60001', bodyValues: { 1: 'Hi Pritesh, | How can I help you?' } });
+  expect(replyValue('a'.repeat(2000))).toHaveLength(1024);
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({ Message: 'Invalid template for 919811122233' })));
   const err = await sendAuthKey(env, { to: '+919811122233', wid: '1' }).catch((e) => e as Error);
   expect(err.message).toMatch(/AuthKey refused the message/);

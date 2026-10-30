@@ -219,7 +219,8 @@ export default function Whatsapp() {
   const unnamed = waSession?.templates_unnamed || 0;
   // AuthKey sends approved templates by their AuthKey ID only: no free text, no template without a WID
   const tplBlocked = viaAuthkey && !templates.find((t) => t.id === tplId)?.provider_template_name?.trim();
-  useEffect(() => { if (viaAuthkey) setMode('template'); }, [viaAuthkey]);
+  const noFreeText = viaAuthkey && waSession?.free_text === false;
+  useEffect(() => { if (noFreeText) setMode('template'); }, [noFreeText]);
 
   return (
     <>
@@ -273,7 +274,7 @@ export default function Whatsapp() {
 
       {isOps && waSession && !waSession.waba_configured && <div className="banner mb-12"><span>WhatsApp is not set up. An administrator enters the MyOperator WhatsApp API key and phone number ID in <Link to="/settings?tab=telephony">Settings &gt; Telephony</Link>. QR scanning stays disabled for enterprise compliance.</span></div>}
       {isOps && waSession?.waba_configured && syncFailing && <div className="banner danger mb-12"><span>New WhatsApp messages cannot be read from MyOperator: {sync.last_error} Last try {ago(sync.last_run_at)}.</span></div>}
-      {isOps && viaAuthkey && !inboundLive && <div className="banner mb-12"><span>No WhatsApp message has come from AuthKey yet. In console.authkey.io, add a <strong>Whastapp Conversation</strong> webhook (POST, JSON) with the address from <Link to="/settings?tab=telephony">Settings &gt; Telephony</Link>, then send a test message to the WhatsApp number. AuthKey sends approved templates only, so replies from here use a template.</span></div>}
+      {isOps && viaAuthkey && !inboundLive && <div className="banner mb-12"><span>No WhatsApp message has come from AuthKey yet. In console.authkey.io, add a <strong>Whastapp Conversation</strong> webhook (POST, JSON) with the address from <Link to="/settings?tab=telephony">Settings &gt; Telephony</Link>, then send a test message to the WhatsApp number.</span></div>}
       {isOps && waSession?.waba_configured && !viaAuthkey && !syncFailing && !inboundLive && <div className="banner mb-12"><span>CareDesk checks MyOperator for new WhatsApp messages every minute. Messages sent to the WhatsApp number from now on appear here within about a minute; older history is not imported.</span></div>}
       {isOps && waSession?.waba_configured && unnamed > 0 && <div className="banner mb-12"><span>{unnamed} approved WhatsApp template{unnamed === 1 ? ' has' : 's have'} no {viaAuthkey ? 'AuthKey template ID (WID), so AuthKey cannot send ' + (unnamed === 1 ? 'it' : 'them') : 'Meta template name, so ' + (unnamed === 1 ? 'it' : 'they') + ' can only go out inside the 24-hour reply window'}. Add each one as the Provider template name in <Link to="/settings?tab=templates">Settings &gt; Templates &amp; scripts</Link>.</span></div>}
 
@@ -459,8 +460,8 @@ export default function Whatsapp() {
                         </div>
                       )}
                     </div>
-                    {viaAuthkey && mode === 'reply' && (
-                      <span className="tiny warn-text">AuthKey cannot send free text · switch to Approved template</span>
+                    {noFreeText && mode === 'reply' && (
+                      <span className="tiny warn-text">Typed replies need the AuthKey reply template (Settings &gt; Telephony) · or use an approved template</span>
                     )}
                     {!viaAuthkey && !activeChat.window_open && mode === 'reply' && !waSession?.connected && (
                       <span className="tiny warn-text">Last inbound message was over 24h ago · use an approved template if session is expired</span>
@@ -482,7 +483,7 @@ export default function Whatsapp() {
                         }}
                         placeholder={`Reply to ${activeChat.patient_name} on WhatsApp (Enter to send, Shift+Enter for new line)…`}
                       />
-                      <Button kind="primary" type="submit" disabled={sending || !text.trim() || viaAuthkey}>
+                      <Button kind="primary" type="submit" disabled={sending || !text.trim() || noFreeText}>
                         <Icon name="send" /> {sending ? 'Sending…' : 'Send'}
                       </Button>
                     </div>

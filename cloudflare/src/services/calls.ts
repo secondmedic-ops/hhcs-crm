@@ -227,8 +227,11 @@ export async function sendWhatsAppChat(c: Ctx, body: J) {
 
   if (!reqCaseId && !reqPatientId && !rawMobile) throw new ApiError(400, 'Choose a patient, case or mobile number to message');
   if (!templateId && !rawText) throw new ApiError(400, 'Write a reply or choose an approved WhatsApp template');
-  if (!templateId && wabaConfiguration(await moEnv(c.env, c.sql)).provider === 'authkey') {
-    throw new ApiError(400, 'WhatsApp goes through AuthKey, which sends approved templates only. Choose a template.');
+  if (!templateId) {
+    const env = await moEnv(c.env, c.sql);
+    if (wabaConfiguration(env).provider === 'authkey' && !env.AUTHKEY_REPLY_WID?.trim()) {
+      throw new ApiError(400, 'Typed replies need the AuthKey reply template: set its WID in Settings > Telephony, or choose a template.');
+    }
   }
   if (rawText.length > 4000) throw new ApiError(400, 'WhatsApp message cannot exceed 4,000 characters');
 
