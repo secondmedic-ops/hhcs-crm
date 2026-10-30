@@ -685,6 +685,7 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
     on conflict(provider) do update set settings=excluded.settings`;
   const wa0 = await call('agent', 'GET', '/api/v1/whatsapp/session');
   check(wa0.status === 200 && wa0.body?.status === 'missing_credentials' && !wa0.body.connected && !wa0.body.qr_enabled && !wa0.body.qr_svg, 'legacy QR state cannot report Connected or expose a QR');
+  check(wa0.body?.last_message_at && typeof wa0.body.templates_unnamed === 'number', 'WhatsApp status reports the last message webhook and unnamed templates', JSON.stringify(wa0.body));
   for (const action of ['start','refresh_qr','sync','logout','disconnect']) {
     check((await call('agent', 'POST', '/api/v1/whatsapp/session', {action})).status === 403, 'QR session action disabled: ' + action);
   }

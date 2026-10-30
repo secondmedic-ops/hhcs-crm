@@ -302,7 +302,7 @@ export async function demoApi(path, body = {}, method) {
     return { text, delivery: { simulated: true } };
   }
   if (path === '/whatsapp/session') {
-    return { ...demoWaState, last_seen_at: new Date().toISOString() };
+    return { ...demoWaState, last_seen_at: new Date().toISOString(), last_message_at: new Date().toISOString(), templates_unnamed: 0 };
   }
   if (path === '/whatsapp/session/action') {
     const act = body?.action || 'start';

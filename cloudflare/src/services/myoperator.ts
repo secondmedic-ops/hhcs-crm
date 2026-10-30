@@ -758,11 +758,18 @@ export async function recordingUrl(env: Env, filename: string): Promise<string> 
 // ---------- WhatsApp Business API only (QR linking disabled) ----------
 export async function whatsappSession(c: Ctx) {
   const config = wabaConfiguration(await moEnv(c.env, c.sql));
+  // Credentials only cover sending: inbound chats need MyOperator's message webhooks, and sends outside the 24-hour
+  // window need each approved template's Meta name. Timestamps and counts only, no payloads.
+  const [gaps] = await c.sql`select
+      (select max(received_at) from webhook_events where source = 'myoperator' and event_type like 'message.%') as last_message_at,
+      (select count(*)::int from templates where workspace_id = ${c.user.workspaceId}::uuid and kind = 'whatsapp' and status = 'approved'
+        and coalesce(trim(provider_template_name), '') = '') as templates_unnamed`;
   return {
     status: config.status, connected: false, mode: 'waba', qr_enabled: false,
     waba_ready: !config.missing.length, waba_configured: !config.missing.length,
     qr_svg: null, pairing_code: null, queued_count: 0,
     message: config.message,
+    last_message_at: gaps?.last_message_at ?? null, templates_unnamed: gaps?.templates_unnamed ?? 0,
   };
 }
 
