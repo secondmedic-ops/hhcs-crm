@@ -217,6 +217,9 @@ export default function Whatsapp() {
   const connLabel = !waSession?.waba_configured ? 'Missing WABA credentials' : viaAuthkey ? (inboundLive ? 'AuthKey connected' : 'AuthKey: no message received yet')
     : syncFailing ? 'WABA inbox sync failing' : inboundLive ? 'WABA connected' : 'WABA inbox sync starting';
   const unnamed = waSession?.templates_unnamed || 0;
+  // AuthKey sends approved templates by their AuthKey ID only: no free text, no template without a WID
+  const tplBlocked = viaAuthkey && !templates.find((t) => t.id === tplId)?.provider_template_name?.trim();
+  useEffect(() => { if (viaAuthkey) setMode('template'); }, [viaAuthkey]);
 
   return (
     <>
@@ -456,7 +459,10 @@ export default function Whatsapp() {
                         </div>
                       )}
                     </div>
-                    {!activeChat.window_open && mode === 'reply' && !waSession?.connected && (
+                    {viaAuthkey && mode === 'reply' && (
+                      <span className="tiny warn-text">AuthKey cannot send free text · switch to Approved template</span>
+                    )}
+                    {!viaAuthkey && !activeChat.window_open && mode === 'reply' && !waSession?.connected && (
                       <span className="tiny warn-text">Last inbound message was over 24h ago · use an approved template if session is expired</span>
                     )}
                   </div>
@@ -476,7 +482,7 @@ export default function Whatsapp() {
                         }}
                         placeholder={`Reply to ${activeChat.patient_name} on WhatsApp (Enter to send, Shift+Enter for new line)…`}
                       />
-                      <Button kind="primary" type="submit" disabled={sending || !text.trim()}>
+                      <Button kind="primary" type="submit" disabled={sending || !text.trim() || viaAuthkey}>
                         <Icon name="send" /> {sending ? 'Sending…' : 'Send'}
                       </Button>
                     </div>
@@ -486,14 +492,15 @@ export default function Whatsapp() {
                         <select className="grow" value={tplId} onChange={(e) => setTplId(e.target.value)}>
                           {templates.map((t) => (
                             <option key={t.id} value={t.id}>
-                              {t.code} · {t.title} ({t.category})
+                              {t.code} · {t.title} ({t.category}){viaAuthkey && !t.provider_template_name?.trim() ? ' · no AuthKey ID' : ''}
                             </option>
                           ))}
                         </select>
-                        <Button kind="primary" type="submit" disabled={sending || !tplId}>
+                        <Button kind="primary" type="submit" disabled={sending || !tplId || tplBlocked}>
                           <Icon name="send" /> {sending ? 'Sending…' : 'Send template'}
                         </Button>
                       </div>
+                      {tplBlocked && <span className="tiny warn-text">This template has no AuthKey template ID (WID). Create it in AuthKey, then put its WID as the Provider template name in Settings &gt; Templates &amp; scripts.</span>}
                       <pre className="wa-tpl-preview">{preview || '–'}</pre>
                     </div>
                   )}
