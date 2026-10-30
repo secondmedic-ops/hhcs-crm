@@ -922,7 +922,7 @@ function WhatsAppSetup() {
     <Panel title="Two-way WhatsApp Business (WABA) chats" sub="Receive inbound patient enquiries, send approved templates (T-01 to T-08) and reply inside the 24-hour customer care window.">
       <ol className="st-steps small">
         <li>In MyOperator, open <strong>APIs &amp; Webhooks › Developer API › WhatsApp API › Manage</strong> and copy the <strong>WhatsApp API key</strong> and <strong>WhatsApp phone number ID</strong> into the table above.</li>
-        <li>Enable <strong>Webhooks v2</strong> for <strong>Message received</strong>, <strong>Message sent</strong>, <strong>Message delivered</strong> and <strong>Message read</strong> pointing to the webhook address below.</li>
+        <li>Nothing else to set up: every minute CareDesk reads new messages from MyOperator's WhatsApp API with the same key (no webhook needed). Messages from the moment the key is saved arrive; older history is not imported. Webhooks v2 message events can be added later and each message still lands once.</li>
         <li>When a patient messages the Hinduja Home Care WhatsApp number, CareDesk matches their mobile, opens a case if none is active, starts the 5-minute acknowledgement SLA timer and shows the thread in <strong>WhatsApp chats</strong>.</li>
         <li>For approved Meta templates, set each template's <strong>Provider template name</strong> under the <strong>Templates &amp; scripts</strong> tab so quotes (T-03) and confirmations (T-04) deliver outside the 24-hour session window.</li>
       </ol>

@@ -642,6 +642,11 @@ async function onMessageEvent(tx: Tx, env: Env, ev: J) {
   if (!number) return;
   const inbound = evType === 'message.received';
   if (!inbound && evType !== 'message.sent') return;
+  // the same message from the webhook and the inbox sync (different event ids) lands once
+  if (msgId && inbound) {
+    const [seen] = await tx`select 1 from interactions where workspace_id = ${ws}::uuid and channel = 'whatsapp' and meta->>'message_id' = ${msgId} limit 1`;
+    if (seen) return;
+  }
 
   const mediaType = String(p.data?.type || p.type || 'text').toLowerCase();
   const rawText = String(
@@ -689,8 +694,8 @@ async function onMessageEvent(tx: Tx, env: Env, ev: J) {
     const [existing] = await tx`
       select id::text from interactions
       where workspace_id = ${ws}::uuid and patient_id = ${patient.id}::uuid and channel = 'whatsapp' and direction = 'outbound'
-        and occurred_at > now() - interval '2 minutes'
-        and (coalesce(body, '') = ${text} or (${msgId}::text is not null and meta->>'message_id' = ${msgId}))
+        and ((${msgId}::text is not null and meta->>'message_id' = ${msgId})
+          or (occurred_at > now() - interval '10 minutes' and coalesce(body, '') = ${text}))
       order by occurred_at desc limit 1`;
     if (existing) {
       await tx`update interactions set meta = coalesce(meta, '{}'::jsonb) || ${tx.json({ message_id: msgId, delivery_status: 'sent' })}
@@ -758,18 +763,20 @@ export async function recordingUrl(env: Env, filename: string): Promise<string> 
 // ---------- WhatsApp Business API only (QR linking disabled) ----------
 export async function whatsappSession(c: Ctx) {
   const config = wabaConfiguration(await moEnv(c.env, c.sql));
-  // Credentials only cover sending: inbound chats need MyOperator's message webhooks, and sends outside the 24-hour
-  // window need each approved template's Meta name. Timestamps and counts only, no payloads.
+  // Inbound chats come from the minute inbox sync (or MyOperator's message webhooks), and sends outside the 24-hour
+  // window need each approved template's Meta name. Timestamps, counts and our own error text only, no payloads.
   const [gaps] = await c.sql`select
-      (select max(received_at) from webhook_events where source = 'myoperator' and event_type like 'message.%') as last_message_at,
+      (select max(received_at) from webhook_events where source in ('myoperator', 'whatsapp_sync') and event_type like 'message.%') as last_message_at,
       (select count(*)::int from templates where workspace_id = ${c.user.workspaceId}::uuid and kind = 'whatsapp' and status = 'approved'
-        and coalesce(trim(provider_template_name), '') = '') as templates_unnamed`;
+        and coalesce(trim(provider_template_name), '') = '') as templates_unnamed,
+      (select settings - 'conversation_shape' - 'message_shape' from integration_settings where provider = 'whatsapp_sync') as sync`;
   return {
     status: config.status, connected: false, mode: 'waba', qr_enabled: false,
     waba_ready: !config.missing.length, waba_configured: !config.missing.length,
     qr_svg: null, pairing_code: null, queued_count: 0,
     message: config.message,
     last_message_at: gaps?.last_message_at ?? null, templates_unnamed: gaps?.templates_unnamed ?? 0,
+    sync: gaps?.sync ? { last_ok_at: gaps.sync.last_ok_at ?? null, last_run_at: gaps.sync.last_run_at ?? null, last_error: gaps.sync.last_error ?? null } : null,
   };
 }
 

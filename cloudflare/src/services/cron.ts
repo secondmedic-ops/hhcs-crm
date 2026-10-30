@@ -9,6 +9,7 @@ import { misNarrative, summariseBacklog } from './ai';
 import { aiEnv } from './ai-config';
 import { notifyLive } from './live';
 import { inQuickHours, quickCallLogChecks, syncCallLogs } from './mo-sync';
+import { syncWhatsApp } from './wa-sync';
 import { runAutodial, type Claim } from './autodial';
 import { missingCallingSettings, moEnv } from './myoperator-config';
 import { safeSmtpError, sendMail, smtpReady, SmtpError } from './smtp';
@@ -30,6 +31,9 @@ export async function runScheduled(cron: string, env: Env, exec: ExecutionContex
       let synced = false;
       try { const r = await syncCallLogs(env, sql, exec, { mo, seen }); synced = r.ok === true; if (r.ok === false) console.log('myoperator sync', r.error); }
       catch (e) { console.log('myoperator sync', (e as Error).message); }
+      // WhatsApp inbox without webhooks: new WABA messages -> chats, new enquiry cases (their SLA timer runs this minute)
+      try { const r = await syncWhatsApp(env, sql, exec, { mo }); if (r.ok === false) console.log('whatsapp sync', r.error); else if (r.new) console.log('whatsapp sync new', r.new); }
+      catch (e) { console.log('whatsapp sync', (e as Error).message); }
       // 08:00-20:00 IST: read the call log again at +15, +30 and +45 s alongside the rest of this minute's work, so a call
       // that just ended is announced within seconds; an empty read asks MyOperator only, never the database
       const quick = synced && inQuickHours()

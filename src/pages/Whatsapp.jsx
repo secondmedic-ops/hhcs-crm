@@ -209,9 +209,11 @@ export default function Whatsapp() {
 
   const waitingCount = chats.filter((c) => c.needs_reply).length;
 
-  // Credentials only cover sending; patient messages arrive only once MyOperator posts message webhooks.
-  const inboundLive = !!waSession?.last_message_at;
-  const connLabel = !waSession?.waba_configured ? 'Missing WABA credentials' : inboundLive ? 'WABA receiving messages' : 'WABA inbound not connected';
+  // Patient messages come from the minute inbox sync (MyOperator's WhatsApp API), or from message webhooks if added.
+  const sync = waSession?.sync || null;
+  const syncFailing = !!sync?.last_error;
+  const inboundLive = !syncFailing && (!!waSession?.last_message_at || !!sync?.last_ok_at);
+  const connLabel = !waSession?.waba_configured ? 'Missing WABA credentials' : syncFailing ? 'WABA inbox sync failing' : inboundLive ? 'WABA connected' : 'WABA inbox sync starting';
   const unnamed = waSession?.templates_unnamed || 0;
 
   return (
@@ -265,7 +267,8 @@ export default function Whatsapp() {
       )}
 
       {isOps && waSession && !waSession.waba_configured && <div className="banner mb-12"><span>WhatsApp is not set up. An administrator enters the MyOperator WhatsApp API key and phone number ID in <Link to="/settings?tab=telephony">Settings &gt; Telephony</Link>. QR scanning stays disabled for enterprise compliance.</span></div>}
-      {isOps && waSession?.waba_configured && !inboundLive && <div className="banner mb-12"><span>No WhatsApp message has reached CareDesk yet, so patient messages cannot appear here. In MyOperator, add <strong>Webhooks v2</strong> for <span className="mono">message.received</span>, <span className="mono">message.sent</span>, <span className="mono">message.delivered</span> and <span className="mono">message.read</span> with the webhook address and key from <Link to="/settings?tab=telephony">Settings &gt; Telephony</Link>, then send a test message to the WhatsApp number.</span></div>}
+      {isOps && waSession?.waba_configured && syncFailing && <div className="banner danger mb-12"><span>New WhatsApp messages cannot be read from MyOperator: {sync.last_error} Last try {ago(sync.last_run_at)}.</span></div>}
+      {isOps && waSession?.waba_configured && !syncFailing && !inboundLive && <div className="banner mb-12"><span>CareDesk checks MyOperator for new WhatsApp messages every minute. Messages sent to the WhatsApp number from now on appear here within about a minute; older history is not imported.</span></div>}
       {isOps && waSession?.waba_configured && unnamed > 0 && <div className="banner mb-12"><span>{unnamed} approved WhatsApp template{unnamed === 1 ? ' has' : 's have'} no Meta template name, so {unnamed === 1 ? 'it' : 'they'} can only go out inside the 24-hour reply window. Add each name from MyOperator in <Link to="/settings?tab=templates">Settings &gt; Templates &amp; scripts</Link>.</span></div>}
 
       <div className="wa-shell">
