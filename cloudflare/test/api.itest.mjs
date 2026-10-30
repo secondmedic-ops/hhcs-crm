@@ -366,6 +366,17 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   const newKey = gk.body?.webhook?.key;
   check(gk.status === 200 && /^hhcs_[0-9a-f]{48}$/.test(newKey || '') && gk.body.webhook.url_with_key.includes(newKey), 'new webhook key generated in the app', JSON.stringify(gk.body?.webhook));
   check((await hook({ event_type: 'call.initiated' }, 'rehearsal-hook')).status === 401, 'old webhook key stops working');
+  // AuthKey.io WhatsApp Conversation webhook: same key in the URL, any field names AuthKey uses, a retry lands once
+  check(gk.body.webhook.authkey_url?.includes('/webhooks/authkey?key=' + newKey), 'AuthKey webhook address shown with the key');
+  const ak = (body, key = newKey) => fetch(base + '/webhooks/authkey?key=' + encodeURIComponent(key), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  check((await ak({ mobile: '9811155566', message: 'x' }, 'wrong-key')).status === 401, 'AuthKey webhook refuses a wrong key');
+  const akMsg = { mobile: '9811155566', country_code: '91', message: 'Need physiotherapy at home in Bandra', name: 'Ravi Kumar', message_id: 'ak-1' };
+  check((await ak(akMsg)).status === 200 && (await ak(akMsg)).status === 200, 'AuthKey webhook accepts a message and its retry');
+  const akCase = await one(`select c.source_channel, (select count(*)::int from interactions i where i.patient_id = p.id and i.channel = 'whatsapp' and i.meta->>'message_id' = 'ak-1') n
+    from cases c join patients p on p.id = c.patient_id where p.mobile = '+919811155566'`);
+  check(akCase?.source_channel === 'whatsapp' && akCase?.n === 1, 'AuthKey message opens a WhatsApp case once', JSON.stringify(akCase));
+  check((await ak({ foo: 'bar' })).status === 200 && !!(await one(`select 1 from webhook_events where source = 'authkey' and event_type = 'unknown' and payload->'fields' ? 'foo'`)),
+    'unknown AuthKey format stored with field names only');
   const hookAs = (body, { key = newKey, type = 'application/json', auth } = {}) => fetch(base + '/webhooks/myoperator' + (auth ? '' : '?key=' + encodeURIComponent(key)), {
     method: 'POST', headers: { 'Content-Type': type, ...(auth ? { Authorization: 'Basic ' + btoa('myoperator:' + key) } : {}) }, body });
   await sql`update profiles set phone = '+919800000088' where id = ${U.agent2}`;

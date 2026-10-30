@@ -898,6 +898,8 @@ const MO_WHERE = {
   region: 'Only if MyOperator support gives one',
   waba_api_key: 'APIs & Webhooks › Developer API › WhatsApp API › Manage',
   waba_phone_id: 'APIs & Webhooks › Developer API › WhatsApp API › Manage',
+  authkey_key: 'console.authkey.io › My Account › Profile (Authkey)',
+  authkey_number: 'The WhatsApp number on AuthKey, e.g. 919082078172',
   waba_company_id: 'Same page as the WhatsApp API key, on the account that owns the WhatsApp number; leave empty if it is this account',
 };
 const okBadge = (r) => (!r ? null : r.ok ? <Badge kind="ok" dot>OK</Badge> : <Badge kind="warn" dot>Check</Badge>);
@@ -918,14 +920,24 @@ function CallingSetup() {
   );
 }
 
-function WhatsAppSetup() {
+function WhatsAppSetup({ authkeyUrl, copy }) {
   return (
-    <Panel title="Two-way WhatsApp Business (WABA) chats" sub="Receive inbound patient enquiries, send approved templates (T-01 to T-08) and reply inside the 24-hour customer care window.">
+    <Panel title="Two-way WhatsApp Business (WABA) chats" sub="Receive inbound patient enquiries and send approved templates. Use AuthKey.io or MyOperator; an AuthKey key, once saved, takes over WhatsApp.">
+      <div className="small strong">Through AuthKey.io (console.authkey.io)</div>
+      <ol className="st-steps small">
+        <li>Copy the key from <strong>My Account › Profile</strong> into <strong>AuthKey.io API key</strong> above, and the WhatsApp number into <strong>AuthKey WhatsApp number</strong>, then Save and Test connection.</li>
+        <li>In AuthKey, open <strong>Webhook › Configure Webhook</strong>: channel <strong>Whastapp Conversation</strong>, method <strong>POST</strong>, tick <strong>Is JSON</strong>, URL:
+          {authkeyUrl
+            ? <div className="row mt-4"><code className="st-code grow">{authkeyUrl.replace(/key=.*/, 'key=••••••')}</code><Button size="xs" onClick={() => copy(authkeyUrl)}>Copy</Button></div>
+            : <div className="tiny muted mt-4">Generate the webhook key below first.</div>}</li>
+        <li>Every message to the number then reaches CareDesk: the mobile is matched, a case opens if none is active (5-minute acknowledgement timer) and the thread shows in <strong>WhatsApp chats</strong>.</li>
+        <li>AuthKey sends approved templates only. Put each template's AuthKey <strong>WID</strong> in its <strong>Provider template name</strong> under <strong>Templates &amp; scripts</strong>; the values go in the template's order ({'{{1}}'}, {'{{2}}'} ...).</li>
+      </ol>
+      <div className="small strong mt-12">Through MyOperator WABA</div>
       <ol className="st-steps small">
         <li>In MyOperator, open <strong>APIs &amp; Webhooks › Developer API › WhatsApp API › Manage</strong> and copy the <strong>WhatsApp API key</strong> and <strong>WhatsApp phone number ID</strong> into the table above.</li>
-        <li>Nothing else to set up: every minute CareDesk reads new messages from MyOperator's WhatsApp API with the same key (no webhook needed). Messages from the moment the key is saved arrive; older history is not imported. Webhooks v2 message events can be added later and each message still lands once.</li>
-        <li>When a patient messages the Hinduja Home Care WhatsApp number, CareDesk matches their mobile, opens a case if none is active, starts the 5-minute acknowledgement SLA timer and shows the thread in <strong>WhatsApp chats</strong>.</li>
-        <li>For approved Meta templates, set each template's <strong>Provider template name</strong> under the <strong>Templates &amp; scripts</strong> tab so quotes (T-03) and confirmations (T-04) deliver outside the 24-hour session window.</li>
+        <li>Every minute CareDesk reads new messages from MyOperator's WhatsApp API with the same key (no webhook needed); older history is not imported.</li>
+        <li>Set each approved template's Meta name as its <strong>Provider template name</strong> so quotes (T-03) and confirmations (T-04) deliver outside the 24-hour window.</li>
       </ol>
     </Panel>
   );
@@ -1030,7 +1042,7 @@ function MyOperatorConnection() {
       </Panel>
       <TelephonySettings result={changed ? null : test?.whatsapp || d?.waba} loading={s.loading} busy={busy} dirty={changed} demo={d?.demo} onTest={runWabaTest} />
       <CallingSetup />
-      <WhatsAppSetup />
+      <WhatsAppSetup authkeyUrl={wh.authkey_url} copy={copy} />
 
       <Panel title="Calls into the CRM (webhooks)" sub="Add these in MyOperator so incoming calls pop up for the agent, and ended calls, missed calls and recordings reach the case."
         actions={<Button size="sm" onClick={() => setConfirmKey(true)} disabled={busy || d?.demo}>{wh.key ? 'New key' : 'Generate key'}</Button>}>

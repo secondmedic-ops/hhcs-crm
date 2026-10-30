@@ -8,7 +8,7 @@ import { asSystem, asUser, normMobile, readAsUser } from '../db';
 import { clickToCall, recordingUrl, sendWhatsApp } from './myoperator';
 import { fetchMoUsers, rangFirst, type MoUser } from './mo-users';
 import type { Env } from '../env';
-import { missingCallingSettings, moEnv } from './myoperator-config';
+import { missingCallingSettings, moEnv, wabaConfiguration } from './myoperator-config';
 import { dbMessage } from './data';
 import { isAddress, safeSmtpError, sendMail, smtpReady, SmtpError } from './smtp';
 
@@ -163,7 +163,7 @@ async function deliverEmail(c: Ctx, caseId: string, out: { text: string; subject
   return meta.delivery_status === 'accepted' ? { accepted: true, note: 'Accepted by Gmail for delivery (not proof of inbox delivery)' } : { error: meta.error, status: meta.delivery_status };
 }
 
-async function deliver(c: Ctx, caseId: string, out: { text: string; channel: string; provider_template_name?: string | null; subject?: string | null }) {
+async function deliver(c: Ctx, caseId: string, out: { text: string; channel: string; provider_template_name?: string | null; template_body?: string | null; subject?: string | null }) {
   if (out.channel === 'email') return deliverEmail(c, caseId, out);
   if (out.channel !== 'whatsapp') return { skipped: `${out.channel} delivery handled by mailbox / SMS gateway` };
   try {
@@ -173,7 +173,7 @@ async function deliver(c: Ctx, caseId: string, out: { text: string; channel: str
     }).catch(wrap);
     const to = k?.caller_mobile || k?.mobile;
     if (!to) return { skipped: 'No mobile number on the case' };
-    const res = await sendWhatsApp(c.env, { to, text: out.text, templateName: out.provider_template_name }, c.sql);
+    const res = await sendWhatsApp(c.env, { to, text: out.text, templateName: out.provider_template_name, templateBody: out.template_body }, c.sql);
     if ((res as J)?.queued) {
       const { changed } = await asSystem(c.sql, (tx) => tx`update interactions set meta = coalesce(meta, '{}'::jsonb) || '{"delivery_status":"queued","via":"qr"}'::jsonb
         where id = (select id from interactions where case_id = ${caseId}::uuid and channel = 'whatsapp' and direction = 'outbound' order by occurred_at desc limit 1)`);
@@ -190,10 +190,12 @@ export async function sendQuote(c: Ctx, body: J) {
   const caseId = c.params.id;
   const { result, changed } = await asUser(c.sql, c.user.id, async (tx) => {
     const [r] = await tx`select send_quote(${caseId}, ${body.template_id}) as r`;
-    return r.r as J;
+    const [t] = await tx`select body from templates where id = ${body.template_id}`; // AuthKey needs the values in template order
+    return { ...(r.r as J), template_body: t?.body ?? null } as J;
   }).catch(wrap);
   c.changed.push(...changed);
-  return { ...result, delivery: await deliver(c, caseId, result as never) };
+  const { template_body, ...shown } = result;
+  return { ...shown, delivery: await deliver(c, caseId, { ...(shown as { text: string; channel: string }), template_body }) };
 }
 
 export async function sendMessage(c: Ctx, body: J) {
@@ -201,7 +203,7 @@ export async function sendMessage(c: Ctx, body: J) {
   // rendered as the user (they must be able to see the case); the timeline entry is written by the system,
   // because users may only add notes to the timeline themselves
   const m = await readAsUser(c.sql, c.user.id, async (tx) => {
-    const [t] = await tx`select id, code, title, kind, provider_template_name from templates where id = ${body.template_id} and status = 'approved'`;
+    const [t] = await tx`select id, code, title, kind, body, provider_template_name from templates where id = ${body.template_id} and status = 'approved'`;
     if (!t || t.kind === 'script') throw new ApiError(400, 'Only approved message templates can be sent');
     const [k] = await tx`select workspace_id, patient_id from cases where id = ${caseId}`; // RLS decides visibility
     if (!k) throw new ApiError(404, 'Case not found');
@@ -212,7 +214,7 @@ export async function sendMessage(c: Ctx, body: J) {
     values (${m.k.workspace_id}, ${caseId}, ${m.k.patient_id}, ${m.t.kind}, 'outbound', ${c.user.id}, ${c.user.agentCode || c.user.fullName},
       ${`${m.t.title} sent (template ${m.t.code})`}, ${m.text}, 'Message copy', ${m.t.id})`);
   c.changed.push(...changed);
-  return { text: m.text, delivery: await deliver(c, caseId, { text: m.text, channel: m.t.kind, provider_template_name: m.t.provider_template_name, subject: m.t.title }) };
+  return { text: m.text, delivery: await deliver(c, caseId, { text: m.text, channel: m.t.kind, provider_template_name: m.t.provider_template_name, template_body: m.t.body, subject: m.t.title }) };
 }
 
 export async function sendWhatsAppChat(c: Ctx, body: J) {
@@ -225,6 +227,9 @@ export async function sendWhatsAppChat(c: Ctx, body: J) {
 
   if (!reqCaseId && !reqPatientId && !rawMobile) throw new ApiError(400, 'Choose a patient, case or mobile number to message');
   if (!templateId && !rawText) throw new ApiError(400, 'Write a reply or choose an approved WhatsApp template');
+  if (!templateId && wabaConfiguration(await moEnv(c.env, c.sql)).provider === 'authkey') {
+    throw new ApiError(400, 'WhatsApp goes through AuthKey, which sends approved templates only. Choose a template.');
+  }
   if (rawText.length > 4000) throw new ApiError(400, 'WhatsApp message cannot exceed 4,000 characters');
 
   if (!reqCaseId && !reqPatientId && rawMobile) {
@@ -292,7 +297,7 @@ export async function sendWhatsAppChat(c: Ctx, body: J) {
     }).catch(wrap);
     const to = target?.mobile || target?.caller_mobile;
     if (!to) delivery = { skipped: 'No mobile number on the patient' };
-    else delivery = await sendWhatsApp(c.env, { to, text: m.text, templateName: m.t?.provider_template_name }, c.sql);
+    else delivery = await sendWhatsApp(c.env, { to, text: m.text, templateName: m.t?.provider_template_name, templateBody: m.t?.body }, c.sql);
   } catch (e) {
     delivery = { error: (e as Error).message };
   }

@@ -18,6 +18,8 @@ export const MO_FIELDS = [
   { key: 'region', env: 'MYOPERATOR_REGION', label: 'Region (optional)', secret: false },
   { key: 'waba_api_key', env: 'MYOPERATOR_WABA_API_KEY', label: 'WhatsApp API key (optional)', secret: true },
   { key: 'waba_phone_id', env: 'MYOPERATOR_WABA_PHONE_ID', label: 'WhatsApp phone number ID (optional)', secret: false },
+  { key: 'authkey_key', env: 'AUTHKEY_API_KEY', label: 'AuthKey.io API key (WhatsApp through AuthKey)', secret: true },
+  { key: 'authkey_number', env: 'AUTHKEY_WHATSAPP_NUMBER', label: 'AuthKey WhatsApp number', secret: false },
   { key: 'waba_company_id', env: 'MYOPERATOR_WABA_COMPANY_ID', label: 'WhatsApp Company ID (only if WhatsApp is on another MyOperator account)', secret: false },
 ] as const;
 export type MoKey = (typeof MO_FIELDS)[number]['key'];
@@ -33,15 +35,20 @@ export function wabaCompanyId(env: Env): string {
   return env.MYOPERATOR_WABA_COMPANY_ID?.trim() || env.MYOPERATOR_COMPANY_ID?.trim() || '';
 }
 
-/** Presence is configuration, not proof that MyOperator accepts the credentials. */
+/** Presence is configuration, not proof that the provider accepts the credentials. An AuthKey key means WhatsApp goes
+ *  through AuthKey.io; otherwise through MyOperator WABA. */
 export function wabaConfiguration(env: Env) {
+  if (env.AUTHKEY_API_KEY?.trim()) {
+    return { ok: false, provider: 'authkey' as const, status: 'configured', missing: [] as string[],
+      message: 'AuthKey key present. Test connection to verify it with AuthKey.' };
+  }
   const missing = [
     !wabaCompanyId(env) && 'Company ID',
     !env.MYOPERATOR_WABA_API_KEY?.trim() && 'WhatsApp API key',
     !env.MYOPERATOR_WABA_PHONE_ID?.trim() && 'WhatsApp phone number ID',
   ].filter((v): v is string => !!v);
   return {
-    ok: false, status: missing.length ? 'missing_credentials' : 'configured', missing,
+    ok: false, provider: 'myoperator' as const, status: missing.length ? 'missing_credentials' : 'configured', missing,
     message: missing.length ? 'Missing: ' + missing.join(', ') : 'Credentials present. Test WABA connection to verify them with MyOperator.',
   };
 }

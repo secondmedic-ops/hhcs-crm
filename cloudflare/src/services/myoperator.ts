@@ -10,6 +10,7 @@ import type { Ctx } from '../api/context';
 import type { Env } from '../env';
 import { notifyLive } from './live';
 import { missingCallingSettings, moEnv, wabaCompanyId, wabaConfiguration } from './myoperator-config';
+import { sendAuthKey, templateValues } from './authkey';
 import { ApiError } from '../domain/errors';
 import { parseFeedbackReply, receiveFeedbackReply } from './feedback-replies';
 
@@ -766,17 +767,17 @@ export async function whatsappSession(c: Ctx) {
   // Inbound chats come from the minute inbox sync (or MyOperator's message webhooks), and sends outside the 24-hour
   // window need each approved template's Meta name. Timestamps, counts and our own error text only, no payloads.
   const [gaps] = await c.sql`select
-      (select max(received_at) from webhook_events where source in ('myoperator', 'whatsapp_sync') and event_type like 'message.%') as last_message_at,
+      (select max(received_at) from webhook_events where source in ('myoperator', 'whatsapp_sync', 'authkey') and event_type like 'message.%') as last_message_at,
       (select count(*)::int from templates where workspace_id = ${c.user.workspaceId}::uuid and kind = 'whatsapp' and status = 'approved'
         and coalesce(trim(provider_template_name), '') = '') as templates_unnamed,
       (select settings - 'conversation_shape' - 'message_shape' from integration_settings where provider = 'whatsapp_sync') as sync`;
   return {
-    status: config.status, connected: false, mode: 'waba', qr_enabled: false,
+    status: config.status, connected: false, mode: 'waba', provider: config.provider, qr_enabled: false,
     waba_ready: !config.missing.length, waba_configured: !config.missing.length,
     qr_svg: null, pairing_code: null, queued_count: 0,
     message: config.message,
     last_message_at: gaps?.last_message_at ?? null, templates_unnamed: gaps?.templates_unnamed ?? 0,
-    sync: gaps?.sync ? { last_ok_at: gaps.sync.last_ok_at ?? null, last_run_at: gaps.sync.last_run_at ?? null, last_error: gaps.sync.last_error ?? null } : null,
+    sync: config.provider === 'myoperator' && gaps?.sync ? { last_ok_at: gaps.sync.last_ok_at ?? null, last_run_at: gaps.sync.last_run_at ?? null, last_error: gaps.sync.last_error ?? null } : null,
   };
 }
 
@@ -793,6 +794,23 @@ export async function testWaba(c: Ctx) {
   const checked_at = new Date().toISOString();
   const result = (ok: boolean, message: string) => ({ ...config, ok, status: ok ? 'connected' : config.status, message, checked_at });
   if (config.missing.length) return result(false, config.message);
+  if (config.provider === 'authkey') {
+    // read-only balance lookup (AuthKey's documented check); no message is sent
+    try {
+      const u = new URL('https://console.authkey.io/restapi/getbalance.php');
+      u.searchParams.set('authkey', env.AUTHKEY_API_KEY!.trim());
+      const res = await fetch(u, { redirect: 'manual', signal: AbortSignal.timeout(10_000) });
+      const t = await res.text();
+      let j: J = {};
+      try { j = JSON.parse(t); } catch { j = {}; }
+      const bal = j.Balance ?? j.balance ?? j.data?.balance ?? (/^\s*[\d.]+\s*$/.test(t) ? t.trim() : null);
+      return bal != null && res.ok
+        ? result(true, `AuthKey accepted the key (balance INR ${bal}). No message was sent; incoming chats arrive once the AuthKey webhook is added.`)
+        : result(false, 'AuthKey did not accept the key. Copy it again from console.authkey.io (My Account > Profile).');
+    } catch {
+      return result(false, 'AuthKey did not answer. Try again.');
+    }
+  }
   const url = new URL('phonenumbers', env.MYOPERATOR_WABA_URL || 'https://publicapi.myoperator.co/chat/messages');
   url.search = '';
   url.searchParams.set('limit', '100');
@@ -826,10 +844,15 @@ export async function testWaba(c: Ctx) {
   }
 }
 
-export async function sendWhatsApp(env: Env, a: { to: string; text: string; templateName?: string | null; language?: string; params?: string[] }, sql?: Sql) {
+export async function sendWhatsApp(env: Env, a: { to: string; text: string; templateName?: string | null; templateBody?: string | null; language?: string; params?: string[] }, sql?: Sql) {
   if (sql) env = await moEnv(env, sql);
   const config = wabaConfiguration(env);
   if (config.missing.length) return { skipped: config.message };
+  if (config.provider === 'authkey') {
+    // AuthKey: the template's Provider template name is its AuthKey template ID (wid); values in template order
+    if (!a.templateName) throw new Error('AuthKey sends approved templates only: choose a template with its AuthKey template ID');
+    return sendAuthKey(env, { to: a.to, wid: a.templateName, values: a.params?.length ? a.params : templateValues(a.templateBody, a.text) });
+  }
   const digits = a.to.replace(/\D/g, '');
   const data = a.templateName
     ? { type: 'template', context: { template_name: a.templateName, language: a.language || 'en', body: Object.fromEntries((a.params || []).map((v, i) => [String(i + 1), v])) } }

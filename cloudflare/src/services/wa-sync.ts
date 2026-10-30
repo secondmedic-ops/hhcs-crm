@@ -143,7 +143,8 @@ async function saveState(sql: Sql, s: J) {
 /** One sync run. Never throws: errors are kept in the state for Settings and the WhatsApp chats screen. */
 export async function syncWhatsApp(env0: Env, sql: Sql, exec: ExecutionContext, opts: { mo?: Env } = {}): Promise<J> {
   const env = opts.mo ?? await moEnv(env0, sql);
-  if (wabaConfiguration(env).missing.length) return { skipped: 'WhatsApp API not configured' };
+  const config = wabaConfiguration(env);
+  if (config.provider !== 'myoperator' || config.missing.length) return { skipped: 'MyOperator WhatsApp API not configured' };
   const prev = cache ?? await waSyncState(sql);
   const now = Date.now();
   // a refused key keeps the screen's error and is asked again after 10 minutes (no fetch, no query in between),

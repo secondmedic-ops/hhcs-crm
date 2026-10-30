@@ -1,6 +1,7 @@
 // CareDesk CRM on Cloudflare (Workers FREE plan) - the whole app in one Worker:
 //   /api/*                 the backend (TypeScript: src/api, src/services, src/domain) on Supabase Postgres via Hyperdrive
 //   /webhooks/myoperator   MyOperator Webhook v2 (calls + WhatsApp), checked with the shared x-webhook-key
+//   /webhooks/authkey      AuthKey.io WhatsApp Conversation webhook (incoming chats), same key as ?key=
 //   scheduled()            SLA scan every minute, MIS packs at 08:00 IST
 //   email()                inbound mailbox -> ticket on the patient timeline (Cloudflare Email Routing)
 //   everything else        the React build (../dist) as static assets
@@ -14,6 +15,7 @@ import type { Env } from './env';
 import { ApiError } from './domain/errors';
 import { dbMessage } from './services/data';
 import { handleMyOperatorWebhook } from './services/myoperator';
+import { handleAuthKeyWebhook } from './services/authkey';
 import { handleIvr } from './services/ivr';
 import { liveToken, notifyLive, openLive } from './services/live';
 import { runScheduled } from './services/cron';
@@ -178,6 +180,9 @@ async function route(req: Request, env: Env, ctx: ExecutionContext, url: URL): P
   }
   if (url.pathname === '/webhooks/myoperator/ivr' && req.method === 'POST') {
     try { return await handleIvr(req, env, ctx); } catch (e) { return toResponse(e); }
+  }
+  if (url.pathname === '/webhooks/authkey' && (req.method === 'POST' || req.method === 'GET')) {
+    try { return await handleAuthKeyWebhook(req, env, ctx); } catch (e) { return toResponse(e); }
   }
   if (url.pathname === '/webhooks/myoperator' && req.method === 'POST') {
     try { return await handleMyOperatorWebhook(req, env, ctx); } catch (e) { return toResponse(e); }

@@ -121,7 +121,8 @@ export async function moSettings(c: Ctx) {
   return {
     fields: await describeMo(c.env, c.sql),
     waba: wabaConfiguration(env),
-    webhook: { key, url: origin + '/webhooks/myoperator', url_with_key: key ? `${origin}/webhooks/myoperator?key=${encodeURIComponent(key)}` : null },
+    webhook: { key, url: origin + '/webhooks/myoperator', url_with_key: key ? `${origin}/webhooks/myoperator?key=${encodeURIComponent(key)}` : null,
+      authkey_url: key ? `${origin}/webhooks/authkey?key=${encodeURIComponent(key)}` : null },
     last_event: last ?? null,
     agents: agents ?? { ops: 0, linked: 0 },
     sync: await syncState(c.sql),
