@@ -46,6 +46,18 @@ test('incoming chats become message events from the usual field names', () => {
   expect(a).toMatchObject({ event_id: 'ak:w1', event_type: 'message.received', customer_identifier: '+919811122233',
     payload: { id: 'w1', profile: { name: 'Meera' }, data: { context: { body: 'Need a nurse' } } } });
   expect(a!.fields).toEqual(['mobile', 'country_code', 'message', 'name', 'message_id']);
+  // AuthKey's own nested post (WhatsApp Conversation webhook): sender, text and id inside eventContent / events
+  const nested = authkeyEvent({ channel: 'WABA', appDetails: { type: 'LIVE' }, recipient: { to: '919082078172' },
+    events: { eventType: 'User initiated', timestamp: '1793360134', date: '2026-10-30', mid: 'mid-1' },
+    eventContent: { message: { from: '919811122233', id: 'wamid.X', to: '919082078172', contentType: 'text', text: { body: 'Need ICU nurse' }, senderName: 'Meera' } },
+    aCode: 'x', media_url: '' });
+  expect(nested).toMatchObject({ event_id: 'ak:mid-1', event_type: 'message.received', customer_identifier: '+919811122233',
+    payload: { profile: { name: 'Meera' }, data: { context: { body: 'Need ICU nurse' } } } });
+  expect(nested!.fields).toContain('eventContent.message.text.body');
+  const delivered = authkeyEvent({ channel: 'WABA', recipient: { to: '919811122233' }, events: { eventType: 'DELIVERY EVENTS', mid: 'L9' },
+    notificationAttributes: { status: 'delivered' }, eventContent: {}, media_url: '' });
+  // a delivery report updates the sent message by its id; the recipient is never taken as a sender
+  expect(delivered).toMatchObject({ event_type: 'message.status', customer_identifier: null, payload: { id: 'L9', status: 'delivered' } });
   const b = authkeyEvent({ data: { from: '919811122233', text: { body: 'Hi' }, id: 'w2' } });
   expect(b).toMatchObject({ event_type: 'message.received', customer_identifier: '+919811122233', payload: { data: { context: { body: 'Hi' } } } });
   const st = authkeyEvent({ Mobile: '9811122233', Status: 'Delivered', 'Log ID': 'L123', Time: '2026-10-30 14:00:00' });

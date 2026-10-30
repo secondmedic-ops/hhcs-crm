@@ -51,39 +51,62 @@ export async function sendAuthKey(env: Env, a: { to: string; wid: string; values
   return { id: j.LogID ?? j.logid ?? j.log_id ?? j.id ?? j.message_id ?? null, via: 'authkey', status: 'sent' };
 }
 
-const first = (o: J, keys: string[]) => {
-  for (const k of keys) { const v = o?.[k]; if (v != null && v !== '' && typeof v !== 'object') return v; }
-  return null;
-};
+/** Every value of a post by its dotted path: {eventContent: {message: {text: {body}}}} -> "eventContent.message.text.body". */
+export function flatten(o: unknown, prefix = '', out: Record<string, unknown> = {}, depth = 0): Record<string, unknown> {
+  if (o == null || typeof o !== 'object' || depth > 6) { if (prefix) out[prefix] = o; return out; }
+  const entries = Array.isArray(o) ? o.slice(0, 5).map((v, i) => [String(i), v] as const) : Object.entries(o as J);
+  for (const [k, v] of entries) flatten(v, prefix ? prefix + '.' + k : k, out, depth + 1);
+  return out;
+}
 
-/** One AuthKey post -> the message.* event onMessageEvent applies, or null when it holds neither a message nor a status. */
+/** The first non-empty value whose path is one of the names or ends with ".name", in the order of the names. */
+function pick(f: Record<string, unknown>, names: string[]): string | null {
+  const paths = Object.keys(f);
+  for (const n of names) {
+    const lower = n.toLowerCase();
+    for (const p of paths) {
+      const v = f[p];
+      if (v == null || v === '' || typeof v === 'object') continue;
+      const pl = p.toLowerCase();
+      if (pl === lower || pl.endsWith('.' + lower)) return String(v);
+    }
+  }
+  return null;
+}
+
+/** One AuthKey post -> the message.* event onMessageEvent applies, or null when it holds neither a message nor a status.
+ *  AuthKey's WhatsApp Conversation post is nested (channel, appDetails, recipient, events, eventContent, aCode, media_url:
+ *  the sender in eventContent.message.from, the text in eventContent.message.text.body, the id in events.mid); flat
+ *  posts (mobile, message, ...) are read the same way. The recipient (our own number) is never taken as the sender. */
 export function authkeyEvent(raw: J): J | null {
-  const o: J = { ...(raw.data && typeof raw.data === 'object' && !Array.isArray(raw.data) ? raw.data : {}), ...raw };
-  const msg = o.message && typeof o.message === 'object' ? o.message : null;
-  const src: J = msg ? { ...o, ...msg } : o;
-  const textObj = src.text && typeof src.text === 'object' ? src.text : null;
-  const text = String(first(src, ['message', 'Message', 'msg', 'body', 'text', 'content', 'message_text', 'caption', 'reply']) ?? textObj?.body ?? '').trim();
-  const cc = String(first(src, ['country_code', 'CountryCode', 'countrycode']) ?? '').replace(/\D/g, '');
-  const rawNum = String(first(src, ['mobile', 'Mobile', 'from', 'sender', 'wa_id', 'waId', 'customer_number', 'phone', 'phone_number', 'msisdn', 'contact', 'mobile_number', 'number']) ?? '').replace(/\D/g, '');
+  const f = flatten(raw);
+  for (const p of Object.keys(f)) if (/^recipient\b|(^|\.)to$/i.test(p)) delete f[p];
+  const text = (pick(f, ['text.body', 'message.body', 'caption', 'body', 'message_text', 'msg', 'message', 'text', 'content', 'reply', 'title']) ?? '').trim();
+  const cc = (pick(f, ['country_code', 'countrycode']) ?? '').replace(/\D/g, '');
+  const rawNum = (pick(f, ['message.from', 'from', 'mobile', 'wa_id', 'waid', 'sender', 'customer_number', 'mobile_number', 'msisdn', 'phone', 'phone_number', 'contact', 'number']) ?? '').replace(/\D/g, '');
   const number = rawNum ? normMobile('+' + (cc && rawNum.length <= 10 ? cc + rawNum : rawNum.length === 10 ? '91' + rawNum : rawNum)) : null;
-  const id = first(src, ['message_id', 'messageId', 'wamid', 'msg_id', 'LogID', 'log_id', 'logid', 'Log ID', 'id']);
-  const status = String(first(src, ['Status', 'status', 'delivery_status']) ?? '').toLowerCase();
-  const dir = String(first(src, ['direction', 'Direction', 'message_direction', 'flow', 'msg_type', 'event', 'type']) ?? '').toLowerCase();
-  const outbound = /out|sent|agent|business/.test(dir) && !/in(bound|coming)/.test(dir);
-  const mediaType = String(first(src, ['media_type', 'message_type', 'content_type']) ?? (text ? 'text' : '')).toLowerCase();
-  const mediaUrl = first(src, ['media_url', 'url', 'link', 'file', 'media']);
-  const name = first(src, ['name', 'profile_name', 'customer_name', 'contact_name', 'sender_name', 'Name']);
+  const id = pick(f, ['events.mid', 'mid', 'message_id', 'messageid', 'wamid', 'msg_id', 'message.id', 'logid', 'log_id', 'log id', 'id']);
+  const status = (pick(f, ['notificationattributes.status', 'delivery_status', 'status']) ?? '').toLowerCase();
+  const kind = (pick(f, ['events.eventtype', 'eventtype', 'direction', 'message_direction', 'flow', 'msg_type', 'event']) ?? '').toLowerCase();
+  const outbound = /out(bound|going)?\b|sent|agent|business|mt\b/.test(kind) && !/user|in(bound|coming)|received|\bmo\b/.test(kind);
+  const statusOnly = /deliver|status|read|fail|notification/.test(kind) && !/user/.test(kind);
+  const mediaType = (pick(f, ['contenttype', 'content_type', 'media_type', 'message_type', 'type']) ?? (text ? 'text' : '')).toLowerCase();
+  const mediaUrl = pick(f, ['media_url', 'attachment.url', 'url', 'link', 'file']);
+  const name = pick(f, ['sendername', 'profile.name', 'profile_name', 'customer_name', 'contact_name', 'sender_name', 'name']);
   if (!number && !id) return null;
-  const event_type = text || mediaUrl ? (outbound ? 'message.sent' : 'message.received')
+  const event_type = !statusOnly && (text || mediaUrl) ? (outbound ? 'message.sent' : 'message.received')
     : status ? 'message.status' : null;
   if (!event_type) return null;
-  const key = id != null ? String(id) : `${number}:${first(src, ['time', 'Time', 'timestamp', 'created_at']) ?? ''}:${text.slice(0, 40)}`;
+  const key = id != null ? id : `${number}:${pick(f, ['timestamp', 'time', 'date', 'created_at']) ?? ''}:${text.slice(0, 40)}`;
   return {
     event_id: `ak:${event_type === 'message.status' ? 'st:' + status + ':' : ''}${key}`, event_type, source: 'authkey', customer_identifier: number,
-    payload: { id: id != null ? String(id) : null, status, type: mediaType || 'text', profile: { name }, data: { context: { body: text, link: mediaUrl } } },
-    fields: Object.keys(raw).slice(0, 40), // field names only, for checking the format
+    payload: { id, status, type: mediaType || 'text', profile: { name }, data: { context: { body: text, link: mediaUrl } } },
+    fields: fieldPaths(raw), // field names only, for checking the format
   };
 }
+
+/** The dotted field paths of a post (no values), for the webhook event log. */
+export const fieldPaths = (raw: J) => Object.keys(flatten(raw)).slice(0, 60);
 
 function parseBody(method: string, type: string, text: string, url: URL): J[] {
   const params = Object.fromEntries(url.searchParams.entries());
@@ -129,7 +152,7 @@ export async function handleAuthKeyWebhook(req: Request, env0: Env, exec: Execut
       if (st == null || st >= 400) console.log('authkey forward failed', st);
     }));
     const posts = parseBody(req.method, type, text, url);
-    const events = posts.map((p) => authkeyEvent(p) ?? { event_type: 'unknown', source: 'authkey', raw: { fields: Object.keys(p).slice(0, 40) } });
+    const events = posts.map((p) => authkeyEvent(p) ?? { event_type: 'unknown', source: 'authkey', raw: { fields: fieldPaths(p) } });
     if (events.length) changed = [...(await processEvents(sql, env, env0, exec, events)).changed];
   } finally {
     exec.waitUntil(sql.end({ timeout: 2 }).catch(() => {}));
