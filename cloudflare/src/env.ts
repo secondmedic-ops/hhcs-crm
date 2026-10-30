@@ -34,6 +34,7 @@ export interface Env {
   MYOPERATOR_WABA_COMPANY_ID?: string;
   AUTHKEY_API_KEY?: string;
   AUTHKEY_WHATSAPP_NUMBER?: string;
+  AUTHKEY_FORWARD_URL?: string;
   MYOPERATOR_CALLER_ID?: string;
   MYOPERATOR_REGION?: string;
   /** Overridable endpoints (tests point these at a stand-in). */

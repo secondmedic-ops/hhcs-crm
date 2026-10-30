@@ -900,6 +900,7 @@ const MO_WHERE = {
   waba_phone_id: 'APIs & Webhooks › Developer API › WhatsApp API › Manage',
   authkey_key: 'console.authkey.io › My Account › Profile (Authkey)',
   authkey_number: 'The WhatsApp number on AuthKey, e.g. 919082078172',
+  authkey_forward_url: 'The address AuthKey used before (Webhook › Configure Webhook list); CareDesk sends each chat on to it unchanged',
   waba_company_id: 'Same page as the WhatsApp API key, on the account that owns the WhatsApp number; leave empty if it is this account',
 };
 const okBadge = (r) => (!r ? null : r.ok ? <Badge kind="ok" dot>OK</Badge> : <Badge kind="warn" dot>Check</Badge>);
@@ -926,7 +927,7 @@ function WhatsAppSetup({ authkeyUrl, copy }) {
       <div className="small strong">Through AuthKey.io (console.authkey.io)</div>
       <ol className="st-steps small">
         <li>Copy the key from <strong>My Account › Profile</strong> into <strong>AuthKey.io API key</strong> above, and the WhatsApp number into <strong>AuthKey WhatsApp number</strong>, then Save and Test connection.</li>
-        <li>In AuthKey, open <strong>Webhook › Configure Webhook</strong>: channel <strong>Whastapp Conversation</strong>, method <strong>POST</strong>, tick <strong>Is JSON</strong>, URL:
+        <li>In AuthKey, open <strong>Webhook › Configure Webhook</strong>: channel <strong>Whastapp Conversation</strong>, method <strong>POST</strong>, URL below. AuthKey allows one such webhook: if another address already has it, put that address in <strong>AuthKey webhook: also pass chats on to</strong> first (CareDesk sends every chat on to it unchanged), then replace it in AuthKey with the same method and Is JSON setting:
           {authkeyUrl
             ? <div className="row mt-4"><code className="st-code grow">{authkeyUrl.replace(/key=.*/, 'key=••••••')}</code><Button size="xs" onClick={() => copy(authkeyUrl)}>Copy</Button></div>
             : <div className="tiny muted mt-4">Generate the webhook key below first.</div>}</li>

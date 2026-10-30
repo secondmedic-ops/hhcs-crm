@@ -2,7 +2,7 @@
 // refusals without provider data, and incoming chats turned into message events whatever the field names.
 import { afterEach, expect, test, vi } from 'vitest';
 import type { Env } from '../src/env';
-import { authkeyEvent, sendAuthKey, templateValues } from '../src/services/authkey';
+import { authkeyEvent, forwardAuthKey, sendAuthKey, templateValues } from '../src/services/authkey';
 import { sendWhatsApp } from '../src/services/myoperator';
 import { wabaConfiguration } from '../src/services/myoperator-config';
 
@@ -51,4 +51,17 @@ test('incoming chats become message events from the usual field names', () => {
   const st = authkeyEvent({ Mobile: '9811122233', Status: 'Delivered', 'Log ID': 'L123', Time: '2026-10-30 14:00:00' });
   expect(st).toMatchObject({ event_type: 'message.status', payload: { id: 'L123', status: 'delivered' } });
   expect(authkeyEvent({ hello: 'world' })).toBeNull();
+});
+
+test('each AuthKey post is passed on unchanged to the previous webhook, without the CareDesk key', async () => {
+  const fetch = vi.fn(async () => new Response('', { status: 302 }));
+  vi.stubGlobal('fetch', fetch);
+  const url = new URL('https://caredesk.example/webhooks/authkey?key=secret-hook&Mobile=9811122233&Status=read');
+  const st = await forwardAuthKey('https://script.google.com/macros/s/abc/exec', 'POST', 'application/x-www-form-urlencoded', 'mobile=9811122233&message=Hi', url);
+  expect(st).toBe(302);
+  const [to, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+  expect(to).toBe('https://script.google.com/macros/s/abc/exec?Mobile=9811122233&Status=read');
+  expect(init).toMatchObject({ method: 'POST', redirect: 'manual', body: 'mobile=9811122233&message=Hi', headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+  expect(await forwardAuthKey('http://plain.example/x', 'POST', '', '', url)).toBeNull(); // https only
+  expect(fetch).toHaveBeenCalledTimes(1);
 });

@@ -85,17 +85,31 @@ export function authkeyEvent(raw: J): J | null {
   };
 }
 
-async function readBody(req: Request, url: URL): Promise<J[]> {
+function parseBody(method: string, type: string, text: string, url: URL): J[] {
   const params = Object.fromEntries(url.searchParams.entries());
   delete params.key;
-  if (req.method === 'GET') return [params];
-  const type = req.headers.get('content-type') || '';
-  const text = await req.text();
+  if (method === 'GET') return [params];
   let body: unknown = {};
   if (/json/i.test(type) || /^\s*[[{]/.test(text)) { try { body = JSON.parse(text); } catch { body = {}; } }
   else body = Object.fromEntries(new URLSearchParams(text).entries());
   const list = (Array.isArray(body) ? body : [body]).filter((x) => x && typeof x === 'object') as J[];
   return list.map((b) => ({ ...params, ...b }));
+}
+
+/** AuthKey allows one webhook per channel: CareDesk takes it and passes each post on unchanged (method, body, content
+ *  type, AuthKey's URL parameters; never CareDesk's key) to the address that had it before, e.g. a Google Apps Script. */
+export async function forwardAuthKey(target: string, method: string, type: string, text: string, url: URL): Promise<number | null> {
+  let to: URL;
+  try { to = new URL(target); } catch { return null; }
+  if (to.protocol !== 'https:') return null;
+  url.searchParams.forEach((v, k) => { if (k !== 'key') to.searchParams.append(k, v); });
+  try {
+    const res = await fetch(to.toString(), {
+      method, redirect: 'manual', signal: AbortSignal.timeout(15_000), // Apps Script answers 302 after running; no need to follow
+      headers: type ? { 'Content-Type': type } : undefined, body: method === 'GET' ? undefined : text,
+    });
+    return res.status;
+  } catch { return null; }
 }
 
 /** POST (or GET) /webhooks/authkey?key=... from AuthKey's WhatsApp Conversation webhook. */
@@ -108,7 +122,13 @@ export async function handleAuthKeyWebhook(req: Request, env0: Env, exec: Execut
     const expected = env.MYOPERATOR_WEBHOOK_KEY;
     if (!expected) return new Response('webhook key not configured', { status: 503 });
     if (url.searchParams.get('key') !== expected) return new Response('unauthorized', { status: 401 });
-    const posts = await readBody(req, url);
+    const type = req.headers.get('content-type') || '';
+    const text = req.method === 'GET' ? '' : await req.text();
+    const forwardTo = env.AUTHKEY_FORWARD_URL?.trim();
+    if (forwardTo) exec.waitUntil(forwardAuthKey(forwardTo, req.method, type, text, new URL(url)).then((st) => {
+      if (st == null || st >= 400) console.log('authkey forward failed', st);
+    }));
+    const posts = parseBody(req.method, type, text, url);
     const events = posts.map((p) => authkeyEvent(p) ?? { event_type: 'unknown', source: 'authkey', raw: { fields: Object.keys(p).slice(0, 40) } });
     if (events.length) changed = [...(await processEvents(sql, env, env0, exec, events)).changed];
   } finally {

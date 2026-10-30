@@ -20,6 +20,7 @@ export const MO_FIELDS = [
   { key: 'waba_phone_id', env: 'MYOPERATOR_WABA_PHONE_ID', label: 'WhatsApp phone number ID (optional)', secret: false },
   { key: 'authkey_key', env: 'AUTHKEY_API_KEY', label: 'AuthKey.io API key (WhatsApp through AuthKey)', secret: true },
   { key: 'authkey_number', env: 'AUTHKEY_WHATSAPP_NUMBER', label: 'AuthKey WhatsApp number', secret: false },
+  { key: 'authkey_forward_url', env: 'AUTHKEY_FORWARD_URL', label: 'AuthKey webhook: also pass chats on to (optional)', secret: true },
   { key: 'waba_company_id', env: 'MYOPERATOR_WABA_COMPANY_ID', label: 'WhatsApp Company ID (only if WhatsApp is on another MyOperator account)', secret: false },
 ] as const;
 export type MoKey = (typeof MO_FIELDS)[number]['key'];
