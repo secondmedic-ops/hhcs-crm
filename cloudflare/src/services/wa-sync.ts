@@ -7,7 +7,7 @@
 // The shape holds field names and counts only, never the key, numbers or message text.
 import type { Sql } from '../db';
 import type { Env } from '../env';
-import { moEnv, wabaConfiguration } from './myoperator-config';
+import { moEnv, wabaCompanyId, wabaConfiguration } from './myoperator-config';
 import { processEvents } from './myoperator';
 import { notifyLive } from './live';
 
@@ -93,7 +93,7 @@ async function get(env: Env, path: string, params: Record<string, string>): Prom
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
   const res = await fetch(url.toString(), {
     // the phone-number header scopes chat reads to this WhatsApp number, as MyOperator's campaign reads do
-    headers: { Accept: 'application/json', Authorization: 'Bearer ' + env.MYOPERATOR_WABA_API_KEY, 'X-MYOP-COMPANY-ID': env.MYOPERATOR_COMPANY_ID!,
+    headers: { Accept: 'application/json', Authorization: 'Bearer ' + env.MYOPERATOR_WABA_API_KEY, 'X-MYOP-COMPANY-ID': wabaCompanyId(env),
       'X-WABA-PHONENUMBER-ID': env.MYOPERATOR_WABA_PHONE_ID! },
     signal: AbortSignal.timeout(15_000),
   });
@@ -121,7 +121,7 @@ async function refusedReason(env: Env, e: Refused): Promise<string> {
   try { await get(env, 'phonenumbers', { limit: '1', offset: '0' }); keyWorks = true; } catch { keyWorks = false; }
   return keyWorks
     ? `The WhatsApp API key works, but MyOperator does not let it read conversations (HTTP ${e.status}${e.note ? ', ' + e.note : ''}). Ask MyOperator support to enable conversation and message read access (GET /chat/conversations) for this API key.`
-    : `MyOperator refused the WhatsApp API key (HTTP ${e.status}${e.note ? ', ' + e.note : ''}). Check that the WhatsApp API key, Company ID and phone number ID in Settings > Telephony all belong to the same MyOperator account.`;
+    : `MyOperator refused the WhatsApp API key (HTTP ${e.status}${e.note ? ', ' + e.note : ''}). The key, phone number ID and Company ID must come from the same MyOperator account: if WhatsApp is on another account than calling, enter that account's Company ID as WhatsApp Company ID in Settings > Telephony.`;
 }
 
 let cache: J | null = null; // state kept between minute runs while the Worker stays warm (one query fewer per run)
@@ -148,7 +148,7 @@ export async function syncWhatsApp(env0: Env, sql: Sql, exec: ExecutionContext, 
   const now = Date.now();
   // a refused key keeps the screen's error and is asked again after 10 minutes (no fetch, no query in between),
   // unless the saved key changed since
-  const keyTag = String(env.MYOPERATOR_WABA_API_KEY).slice(-4) + ':' + env.MYOPERATOR_COMPANY_ID + ':' + env.MYOPERATOR_WABA_PHONE_ID;
+  const keyTag = String(env.MYOPERATOR_WABA_API_KEY).slice(-4) + ':' + wabaCompanyId(env) + ':' + env.MYOPERATOR_WABA_PHONE_ID;
   if (prev.refused_at && prev.key_tag === keyTag && now - prev.refused_at < REFUSED_RETRY_MS) return { skipped: 'Refused, retrying later' };
   const state: J = { ...prev, last_run_at: new Date(now).toISOString(), key_tag: keyTag, refused_at: null };
   // first run: start from now, so the WhatsApp number's older history never opens cases

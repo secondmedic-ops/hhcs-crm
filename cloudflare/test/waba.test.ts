@@ -106,3 +106,12 @@ test('missing WABA credentials cannot queue through a legacy QR session', async 
   expect(await sendWhatsApp({} as Env, { to: '+919800000001', text: 'test' }, sql({ status: 'connected' }))).toHaveProperty('skipped');
   expect(fetcher).not.toHaveBeenCalled();
 });
+
+test('a WhatsApp Company ID is used for WhatsApp only, so WhatsApp can run on another MyOperator account than calling', async () => {
+  const fetcher = vi.fn(async () => Response.json({ id: 'wamid.1' })); vi.stubGlobal('fetch', fetcher);
+  await sendWhatsApp({ ...env, MYOPERATOR_WABA_COMPANY_ID: ' wa-company ' }, { to: '+919811122233', text: 'Hi' });
+  expect((fetcher.mock.calls[0] as unknown[])[1]).toMatchObject({ headers: { 'X-MYOP-COMPANY-ID': 'wa-company' } });
+  const resolved = await moEnv(env, sql({ waba_company_id: 'wa-company' }));
+  expect(resolved.MYOPERATOR_COMPANY_ID).toBe('company');            // calling keeps its own account
+  expect(resolved.MYOPERATOR_WABA_COMPANY_ID).toBe('wa-company');
+});

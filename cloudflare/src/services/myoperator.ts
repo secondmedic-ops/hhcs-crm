@@ -9,7 +9,7 @@ import { asSystem, connect, normMobile, pgArray, type Sql, type Tx } from '../db
 import type { Ctx } from '../api/context';
 import type { Env } from '../env';
 import { notifyLive } from './live';
-import { missingCallingSettings, moEnv, wabaConfiguration } from './myoperator-config';
+import { missingCallingSettings, moEnv, wabaCompanyId, wabaConfiguration } from './myoperator-config';
 import { ApiError } from '../domain/errors';
 import { parseFeedbackReply, receiveFeedbackReply } from './feedback-replies';
 
@@ -803,7 +803,7 @@ export async function testWaba(c: Ctx) {
       url.searchParams.set('offset', String(page * 100));
       const res = await fetch(url, {
         method: 'GET', redirect: 'manual', signal,
-        headers: { Accept: 'application/json', Authorization: 'Bearer ' + env.MYOPERATOR_WABA_API_KEY, 'X-MYOP-COMPANY-ID': env.MYOPERATOR_COMPANY_ID! },
+        headers: { Accept: 'application/json', Authorization: 'Bearer ' + env.MYOPERATOR_WABA_API_KEY, 'X-MYOP-COMPANY-ID': wabaCompanyId(env) },
       });
       if (res.status === 401 || res.status === 403) return result(false, 'MyOperator refused WABA access. Check the WhatsApp API key, Company ID and account permissions.');
       if (!res.ok) return result(false, 'MyOperator WABA check failed (HTTP ' + res.status + '). Try again later or contact MyOperator support.');
@@ -836,7 +836,7 @@ export async function sendWhatsApp(env: Env, a: { to: string; text: string; temp
     : { type: 'text', context: { body: a.text } };
   const res = await fetch(env.MYOPERATOR_WABA_URL || 'https://publicapi.myoperator.co/chat/messages', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.MYOPERATOR_WABA_API_KEY}`, 'X-MYOP-COMPANY-ID': env.MYOPERATOR_COMPANY_ID || '' },
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.MYOPERATOR_WABA_API_KEY}`, 'X-MYOP-COMPANY-ID': wabaCompanyId(env) },
     body: JSON.stringify({ phone_number_id: env.MYOPERATOR_WABA_PHONE_ID, customer_country_code: digits.slice(0, 2), customer_number: digits.slice(2), data }),
   });
   const t = await res.text();

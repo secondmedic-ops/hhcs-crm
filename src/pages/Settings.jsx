@@ -898,6 +898,7 @@ const MO_WHERE = {
   region: 'Only if MyOperator support gives one',
   waba_api_key: 'APIs & Webhooks › Developer API › WhatsApp API › Manage',
   waba_phone_id: 'APIs & Webhooks › Developer API › WhatsApp API › Manage',
+  waba_company_id: 'Same page as the WhatsApp API key, on the account that owns the WhatsApp number; leave empty if it is this account',
 };
 const okBadge = (r) => (!r ? null : r.ok ? <Badge kind="ok" dot>OK</Badge> : <Badge kind="warn" dot>Check</Badge>);
 

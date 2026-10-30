@@ -18,6 +18,7 @@ export const MO_FIELDS = [
   { key: 'region', env: 'MYOPERATOR_REGION', label: 'Region (optional)', secret: false },
   { key: 'waba_api_key', env: 'MYOPERATOR_WABA_API_KEY', label: 'WhatsApp API key (optional)', secret: true },
   { key: 'waba_phone_id', env: 'MYOPERATOR_WABA_PHONE_ID', label: 'WhatsApp phone number ID (optional)', secret: false },
+  { key: 'waba_company_id', env: 'MYOPERATOR_WABA_COMPANY_ID', label: 'WhatsApp Company ID (only if WhatsApp is on another MyOperator account)', secret: false },
 ] as const;
 export type MoKey = (typeof MO_FIELDS)[number]['key'];
 
@@ -27,10 +28,15 @@ export function missingCallingSettings(env: Env): string[] {
     .filter((f) => !String(env[f.env] || '').trim()).map((f) => f.label);
 }
 
+/** The MyOperator account the WhatsApp number is on: its own Company ID when WhatsApp runs on another account than calling. */
+export function wabaCompanyId(env: Env): string {
+  return env.MYOPERATOR_WABA_COMPANY_ID?.trim() || env.MYOPERATOR_COMPANY_ID?.trim() || '';
+}
+
 /** Presence is configuration, not proof that MyOperator accepts the credentials. */
 export function wabaConfiguration(env: Env) {
   const missing = [
-    !env.MYOPERATOR_COMPANY_ID?.trim() && 'Company ID',
+    !wabaCompanyId(env) && 'Company ID',
     !env.MYOPERATOR_WABA_API_KEY?.trim() && 'WhatsApp API key',
     !env.MYOPERATOR_WABA_PHONE_ID?.trim() && 'WhatsApp phone number ID',
   ].filter((v): v is string => !!v);

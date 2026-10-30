@@ -31,6 +31,7 @@ export interface Env {
   MYOPERATOR_API_TOKEN?: string;
   MYOPERATOR_WABA_API_KEY?: string;
   MYOPERATOR_WABA_PHONE_ID?: string;
+  MYOPERATOR_WABA_COMPANY_ID?: string;
   MYOPERATOR_CALLER_ID?: string;
   MYOPERATOR_REGION?: string;
   /** Overridable endpoints (tests point these at a stand-in). */
