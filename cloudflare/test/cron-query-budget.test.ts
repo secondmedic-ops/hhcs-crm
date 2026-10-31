@@ -34,9 +34,9 @@ test('an idle minute of the cron stays within its query budget, and still closes
   vi.setSystemTime(t0 + 60_000);
   queries = [];
   await runScheduled('* * * * *', env, exec);
-  // 12 (was 27 before 27 Oct 2026, about 39,000 a day): MyOperator settings, call-log sync state read + save,
-  // cron_minute (5 with its transaction), AI settings + pause, short / long call skip, next call to summarise
-  expect(queries.length, queries.join('\n')).toBeLessThanOrEqual(12);
+  // 10 (27 before 27 Oct 2026, about 39,000 a day; 12 before 31 Oct): MyOperator settings with the call-log sync state,
+  // sync state save, cron_minute (5 with its transaction), AI settings with the pause, short / long call skip, next call to summarise
+  expect(queries.length, queries.join('\n')).toBeLessThanOrEqual(10);
 
   // the 2-minute sweep of calls left ringing still runs inside the minute
   const postgres = ((await vi.importActual('postgres')) as any).default;

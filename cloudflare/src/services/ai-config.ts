@@ -12,15 +12,19 @@ export const AI_DEFAULT_MODEL = 'gemini-2.5-flash';
 const TTL = 30_000;
 let cache: { at: number; values: J } | null = null;
 
-export function clearAiCache() { cache = null; }
+// The pause row read in the same query, so aiPause() right after needs no query of its own (one query fewer a minute).
+let pauseRow: { at: number; state: J } | null = null;
+
+export function clearAiCache() { cache = null; pauseRow = null; }
 
 /** Values saved in the app: { api_key?, model?, auto? ('on' | 'off') }. */
 export async function loadAiSettings(sql: Sql): Promise<J> {
   if (cache && Date.now() - cache.at < TTL) return cache.values;
   let values: J = {};
   try {
-    const [row] = await sql`select settings from integration_settings where provider = 'ai'`;
-    values = (row?.settings as J) || {};
+    const rows = await sql`select provider, settings from integration_settings where provider in ('ai', 'ai_state')`;
+    values = (rows.find((r) => r.provider === 'ai')?.settings as J) || {};
+    pauseRow = { at: Date.now(), state: (rows.find((r) => r.provider === 'ai_state')?.settings as J) || {} };
   } catch { values = {}; }
   cache = { at: Date.now(), values };
   return values;
@@ -47,19 +51,22 @@ export async function aiEnv(env: Env, sql: Sql): Promise<Env> {
  *  summaries pause instead of failing call after call: { paused_until (ISO), reason }. Row 'ai_state'. */
 export async function aiPause(sql: Sql): Promise<{ paused_until: string; reason: string } | null> {
   try {
-    const [row] = await sql`select settings from integration_settings where provider = 'ai_state'`;
-    const s = (row?.settings as J) || {};
+    const primed = pauseRow && Date.now() - pauseRow.at < 5_000 ? pauseRow.state : null;
+    pauseRow = null;
+    const s = primed ?? ((await sql`select settings from integration_settings where provider = 'ai_state'`)[0]?.settings as J) ?? {};
     return s.paused_until && new Date(s.paused_until).getTime() > Date.now() ? { paused_until: s.paused_until, reason: s.reason || '' } : null;
   } catch { return null; }
 }
 
 export async function setAiPause(sql: Sql, seconds: number, reason: string) {
+  pauseRow = null;
   const until = new Date(Date.now() + Math.max(30, Math.min(seconds, 24 * 3600)) * 1000).toISOString();
   await sql`insert into integration_settings (provider, settings, updated_at) values ('ai_state', ${sql.json({ paused_until: until, reason })}, now())
     on conflict (provider) do update set settings = excluded.settings, updated_at = now()`;
 }
 
 export async function clearAiPause(sql: Sql) {
+  pauseRow = null;
   await sql`delete from integration_settings where provider = 'ai_state'`;
 }
 

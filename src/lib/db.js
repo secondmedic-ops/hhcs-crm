@@ -101,7 +101,15 @@ function startLive() {
   if (liveStarted || mode === 'demo' || !mode) return;
   liveStarted = true;
   let pending = new Set();
-  const deliver = () => { const t = [...pending]; pending = new Set(); t.forEach((x) => emitChange(x)); };
+  let last = 0;
+  let timer = null;
+  const deliver = () => { timer = null; last = Date.now(); const t = [...pending]; pending = new Set(); t.forEach((x) => emitChange(x)); };
+  // Other people's changes reload open screens at most once every 3 s: the minute sync sends several notices in a burst
+  // (call log, quick reads, WhatsApp, e-mail), and each used to reload every screen. The first notice still goes at once.
+  const schedule = () => {
+    if (timer || !pending.size || document.visibilityState !== 'visible') return;
+    timer = setTimeout(deliver, Math.max(0, last + 3000 - Date.now()));
+  };
   openLive((tables) => {
     tables.forEach((t) => pending.add(t));
     // Telephony must alert immediately even when the CRM tab is behind another app, and so must a notice for this
@@ -110,9 +118,9 @@ function startLive() {
     const hidden = document.visibilityState !== 'visible';
     if (pending.delete('calls') || (hidden && pending.has('*'))) emitChange('calls');
     if (pending.delete('notifications') || (hidden && pending.has('*'))) emitChange('notifications');
-    if (document.visibilityState === 'visible') deliver();
+    schedule();
   });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && pending.size) deliver(); });
+  document.addEventListener('visibilitychange', schedule);
 }
 
 export function subscribe(tables, cb) {

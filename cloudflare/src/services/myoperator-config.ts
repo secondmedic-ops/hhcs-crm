@@ -58,15 +58,26 @@ export function wabaConfiguration(env: Env) {
 const TTL = 30_000;
 let cache: { at: number; values: J } | null = null;
 
-export function clearMoCache() { cache = null; }
+// The call-log sync state read in the same query, handed once to the sync that runs right after (one query fewer a minute).
+let syncRow: { at: number; state: J } | null = null;
+
+export function clearMoCache() { cache = null; syncRow = null; }
+
+/** The 'myoperator_sync' row read with the settings a moment ago, once; null when it was not (then read it yourself). */
+export function takeSyncState(): J | null {
+  const r = syncRow;
+  syncRow = null;
+  return r && Date.now() - r.at < 5_000 ? r.state : null;
+}
 
 /** Values saved in the app (empty object before the migration ran or when nothing was saved). */
 export async function loadMoSettings(sql: Sql): Promise<J> {
   if (cache && Date.now() - cache.at < TTL) return cache.values;
   let values: J = {};
   try {
-    const [row] = await sql`select settings from integration_settings where provider = 'myoperator'`;
-    values = (row?.settings as J) || {};
+    const rows = await sql`select provider, settings from integration_settings where provider in ('myoperator', 'myoperator_sync')`;
+    values = (rows.find((r) => r.provider === 'myoperator')?.settings as J) || {};
+    syncRow = { at: Date.now(), state: (rows.find((r) => r.provider === 'myoperator_sync')?.settings as J) || {} };
   } catch { values = {}; }
   cache = { at: Date.now(), values };
   return values;

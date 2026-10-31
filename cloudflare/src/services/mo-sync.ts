@@ -5,7 +5,7 @@
 // State (last run, window, counts, last error) is kept in integration_settings under provider 'myoperator_sync'.
 import type { Sql } from '../db';
 import type { Env } from '../env';
-import { moEnv } from './myoperator-config';
+import { moEnv, takeSyncState } from './myoperator-config';
 import { afterCallEvent, processEvents } from './myoperator';
 import { notifyLive } from './live';
 
@@ -166,7 +166,7 @@ async function saveState(sql: Sql, s: J) {
 export async function syncCallLogs(env0: Env, sql: Sql, exec: ExecutionContext, opts: { force?: boolean; mo?: Env; seen?: Set<string> } = {}): Promise<J> {
   const env = opts.mo ?? await moEnv(env0, sql);
   if (!env.MYOPERATOR_API_TOKEN) return { skipped: 'No MyOperator API token' };
-  const prev = await syncState(sql);
+  const prev = takeSyncState() ?? await syncState(sql);
   if (prev.paused && !opts.force) return { skipped: 'Paused' };
   const now = Math.floor(Date.now() / 1000);
   // "Sync now" re-reads the last 24 hours (each call is still applied once), so calls an earlier run missed come in too

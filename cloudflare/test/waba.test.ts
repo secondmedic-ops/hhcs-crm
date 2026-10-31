@@ -8,7 +8,7 @@ import { sendWhatsApp, testWaba } from '../src/services/myoperator';
 vi.mock('../src/services/live', () => ({ notifyLive: vi.fn() }));
 afterEach(() => { clearMoCache(); vi.unstubAllGlobals(); });
 const env = { MYOPERATOR_COMPANY_ID: 'company', MYOPERATOR_WABA_API_KEY: 'secret-key', MYOPERATOR_WABA_PHONE_ID: '123' } as Env;
-const sql = (settings = {}) => vi.fn(async () => [{ settings }]) as unknown as Sql;
+const sql = (settings = {}) => vi.fn(async () => [{ provider: 'myoperator', settings }]) as unknown as Sql;
 const ctx = (settings = {}) => ({ env, sql: sql(settings) }) as Ctx;
 const phone = { phone_number_id: '123', status: 'active', phone_number_status: 'connected', onboarding_status: 'success' };
 const response = (results: unknown[], next: string | null = null) => Response.json({ status: 'success', code: '200', data: { results, next } });
