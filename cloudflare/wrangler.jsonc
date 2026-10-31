@@ -12,6 +12,9 @@
   // postgres.js talks to Supabase over TCP (cloudflare:sockets) and needs the Node.js compatibility layer.
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
+  // Run the Worker next to the database (Supabase ap-south-1, Mumbai). A screen load makes ~10 sequential database round
+  // trips; Indian users were being served from Marseille, ~130 ms per round trip. Static /assets/* still come from the edge.
+  "placement": { "region": "aws:ap-south-1" },
 
   "assets": {
     "directory": "../dist",
