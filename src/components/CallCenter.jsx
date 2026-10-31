@@ -1,6 +1,6 @@
 ﻿// Live telephony state for the signed-in user: incoming-call screen-pop and the active call bar.
 // Fed by realtime changes on `calls` (MyOperator webhooks write them; demo mode simulates them).
-import { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { db, q, rpc, isDemo, isLocal, subscribe } from '../lib/db.js';
 import { roleAllows, useAuth } from '../lib/auth.jsx';
@@ -12,6 +12,7 @@ import { alertIncomingCall, prepareCallAlerts, unlockCallAudio } from '../lib/ca
 import LiveTranscription from './LiveTranscription.jsx';
 
 const Ctx = createContext({ active: null, ringing: [], calls: [] });
+const NO_CALLS = [];
 export const useCalls = () => useContext(Ctx);
 
 export function CallProvider({ children }) {
@@ -22,12 +23,13 @@ export function CallProvider({ children }) {
   const alerted = useRef(new Set()); // calls already rung on this screen
   const notifications = useRef(new Map());
   const sequence = useRef(0);
-  const now = useNow(1000);
+  // only the 10-minute cutoffs below use it; the pop-up and call bar keep their own 1 s clocks
+  const now = useNow(15000);
   // Call handlers get their own live calls and the helpline queue. Platform admins get generic alerts only.
   const ops = profile && roleAllows(['agent', 'telecaller', 'coordinator', 'supervisor', 'medical_desk', 'admin'], profile.role);
   const takesInbound = profile && roleAllows(['agent', 'telecaller', 'coordinator', 'supervisor', 'admin'], profile.role);
   const callTools = profile && roleAllows(['agent', 'coordinator', 'supervisor', 'medical_desk'], profile.role);
-  const calls = ops && snapshot.owner === owner ? snapshot.rows : [];
+  const calls = ops && snapshot.owner === owner ? snapshot.rows : NO_CALLS;
   const load = useCallback(async () => {
     if (!ops) return;
     const seq = ++sequence.current;
@@ -82,8 +84,11 @@ export function CallProvider({ children }) {
       notifications.current.set(c.id, alertIncomingCall(c, () => window.focus?.()));
     }
   }, [ringingKey]);
+  const dismiss = useCallback((id) => setDismissed((d) => ({ ...d, [id]: true })), []);
+  // a new value only when the calls change, so the console and case page do not re-render on every clock tick
+  const value = useMemo(() => ({ active, ringing, calls, reload: load, dismiss }), [active, ringingKey, calls, load, dismiss]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <Ctx.Provider value={{ active, ringing, calls, reload: load, dismiss: (id) => setDismissed((d) => ({ ...d, [id]: true })) }}>
+    <Ctx.Provider value={value}>
       {children}
       {ringing[0] && <ScreenPop key={ringing[0].id} call={ringing[0]} />}
       {callTools && <LiveTranscription call={active} />}
