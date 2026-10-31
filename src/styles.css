@@ -183,7 +183,7 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
 .btn-group .btn { border-radius: 0; margin-left: -1px; flex-shrink: 0; }
 .btn-group .btn:first-child { border-radius: var(--r) 0 0 var(--r); margin-left: 0; }
 .btn-group .btn:last-child { border-radius: 0 var(--r) var(--r) 0; }
-.btn-group .btn.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.btn.on, .btn-group .btn.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 
 /* badges */
 .badge { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px; border-radius: 2px; font-size: 11.5px; font-weight: 500; border: 1px solid transparent; white-space: nowrap; background: var(--paper-2); color: var(--ink-2); }

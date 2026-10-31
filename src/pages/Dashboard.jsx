@@ -4,23 +4,95 @@ import { useNavigate } from 'react-router-dom';
 import { db, q, rpc } from '../lib/db.js';
 import { useLoad, useNow } from '../lib/hooks.js';
 import { useAuth } from '../lib/auth.jsx';
-import { inr, num, pct, istDayRange, ago, time, SLA_LABEL } from '../lib/fmt.js';
-import { PageHead, Panel, Kpi, Segmented, Badge, StageBadge, SlaBadge, Countdown, TableSkeleton, Empty, AiTag } from '../components/ui.jsx';
+import { inr, num, pct, istDayRange, istDateStr, date, dayLong, ago, time, SLA_LABEL } from '../lib/fmt.js';
+import { PageHead, Panel, Kpi, Segmented, Button, Modal, Field, Input, Badge, StageBadge, SlaBadge, Countdown, TableSkeleton, Empty, AiTag } from '../components/ui.jsx';
 import { Bars, HBars, Funnel, Meter } from '../components/charts.jsx';
 import StaffWorkspace from '../components/StaffWorkspace.jsx';
 
 const RANGES = [['today', 'Today'], ['yesterday', 'Yesterday'], ['7d', '7 days'], ['30d', '30 days']];
 const rangeOf = (r) => ({ today: istDayRange(0), yesterday: istDayRange(-1), '7d': istDayRange(-6, 7), '30d': istDayRange(-29, 30) }[r]);
+const customDayRange = (fromDay, toDay) => {
+  const f = fromDay <= toDay ? fromDay : toDay;
+  const t = fromDay <= toDay ? toDay : fromDay;
+  const start = new Date(f + 'T00:00:00+05:30');
+  const end = new Date(new Date(t + 'T00:00:00+05:30').getTime() + 86400e3);
+  return [start.toISOString(), end.toISOString()];
+};
+
+function CustomDateModal({ initialDates, onClose, onApply }) {
+  const today = istDateStr(0);
+  const [f, setF] = useState(initialDates?.[0] || today);
+  const [t, setT] = useState(initialDates?.[1] || today);
+
+  const pickPreset = (presetFrom, presetTo) => {
+    setF(presetFrom);
+    setT(presetTo);
+  };
+
+  const handleApply = () => {
+    if (!f || !t) return;
+    const [cleanF, cleanT] = f <= t ? [f, t] : [t, f];
+    onApply(cleanF, cleanT);
+    onClose();
+  };
+
+  const days = f && t ? Math.round(Math.abs(new Date(t + 'T00:00:00Z') - new Date(f + 'T00:00:00Z')) / 86400e3) + 1 : 0;
+
+  return (
+    <Modal title="Select custom date range" onClose={onClose} footer={<>
+      <Button onClick={onClose}>Cancel</Button>
+      <Button kind="primary" disabled={!f || !t} onClick={handleApply}>Apply range</Button>
+    </>}>
+      <div className="grid g2 gap-12 mb-16">
+        <Field label="From date (IST)">
+          <Input type="date" value={f} onChange={(e) => setF(e.target.value)} autoFocus />
+        </Field>
+        <Field label="To date (IST)">
+          <Input type="date" value={t} onChange={(e) => setT(e.target.value)} />
+        </Field>
+      </div>
+
+      <div className="col gap-8 mb-12">
+        <span className="tiny muted" style={{ textTransform: 'uppercase', letterSpacing: '0.04em', fontWeight: 600 }}>Quick presets</span>
+        <div className="row wrap gap-6">
+          <Button size="xs" kind="ghost" onClick={() => pickPreset(istDateStr(0), istDateStr(0))}>Today</Button>
+          <Button size="xs" kind="ghost" onClick={() => pickPreset(istDateStr(-1), istDateStr(-1))}>Yesterday</Button>
+          <Button size="xs" kind="ghost" onClick={() => pickPreset(istDateStr(-6), istDateStr(0))}>Last 7 days</Button>
+          <Button size="xs" kind="ghost" onClick={() => pickPreset(istDateStr(-13), istDateStr(0))}>Last 14 days</Button>
+          <Button size="xs" kind="ghost" onClick={() => pickPreset(istDateStr(-29), istDateStr(0))}>Last 30 days</Button>
+          <Button size="xs" kind="ghost" onClick={() => pickPreset(today.slice(0, 7) + '-01', today)}>This month</Button>
+          <Button size="xs" kind="ghost" onClick={() => {
+            const d = new Date(today.slice(0, 7) + '-01T00:00:00Z');
+            d.setUTCMonth(d.getUTCMonth() - 1);
+            const start = d.toISOString().slice(0, 10);
+            const endD = new Date(today.slice(0, 7) + '-01T00:00:00Z');
+            endD.setUTCDate(0);
+            const end = endD.toISOString().slice(0, 10);
+            pickPreset(start, end);
+          }}>Last month</Button>
+        </div>
+      </div>
+
+      {f && t && (
+        <div className="small muted">
+          Selected: <strong>{f === t ? dayLong(f) : `${dayLong(f)} to ${dayLong(t)}`}</strong> · {days} {days === 1 ? 'day' : 'days'}
+        </div>
+      )}
+    </Modal>
+  );
+}
 
 export default function Dashboard() {
   const nav = useNavigate();
   const { workspace, isClient, can } = useAuth();
   const [range, setRange] = useState('today');
+  const [customDates, setCustomDates] = useState(() => [istDateStr(-6), istDateStr(0)]);
+  const [customOpen, setCustomOpen] = useState(false);
   const now = useNow(30000);
   const feedback = useLoad(() => rpc('customer_feedback_summary'), [], ['feedback_requests', 'feedback_responses']);
-  const [from, to] = rangeOf(range);
+  const [from, to] = range === 'custom' ? customDayRange(customDates[0], customDates[1]) : (rangeOf(range) || istDayRange(0));
   const live = ['calls', 'cases', 'callbacks', 'escalations', 'complaints', 'payments', 'approvals'];
-  const { data: k, error } = useLoad(() => rpc('dashboard_kpis', { p_from: from, p_to: to }), [range], live);
+  const { data: k, error } = useLoad(() => rpc('dashboard_kpis', { p_from: from, p_to: to }), [from, to], live);
   const watch = useLoad(() => q(db.from('v_cases').select('id,case_no,patient_name,stage,priority,sla_state,next_sla_due,next_sla_key,zone_name,service_names,owner_code,open_escalations')
     .not('stage', 'in', '(closed,cancelled)').neq('sla_state', 'ok').order('next_sla_due', { ascending: true }).limit(8)), [], ['cases']);
   const esc = useLoad(() => q(db.from('v_escalations').select('*').neq('status', 'resolved').order('raised_at', { ascending: false }).limit(5)), [], ['escalations']);
@@ -28,6 +100,16 @@ export default function Dashboard() {
   const c = k?.calls || {};
   const answeredPct = c.total ? (100 * c.answered) / c.total : null;
   const caseLink = (params) => `/cases?${new URLSearchParams(params)}`;
+
+  const fromDay = range === 'custom' ? customDates[0] : range === 'today' ? istDateStr(0) : range === 'yesterday' ? istDateStr(-1) : range === '7d' ? istDateStr(-6) : istDateStr(-29);
+  const toDay = range === 'custom' ? customDates[1] : range === 'yesterday' ? istDateStr(-1) : istDateStr(0);
+
+  const customBtnLabel = range === 'custom'
+    ? (customDates[0] === customDates[1]
+        ? date(customDates[0] + 'T00:00:00+05:30')
+        : `${date(customDates[0] + 'T00:00:00+05:30')} – ${date(customDates[1] + 'T00:00:00+05:30')}`)
+    : 'Custom date';
+
   const hourly = Array.from({ length: 16 }, (_, i) => {
     const h = i + 7;
     const row = (k?.hourly || []).find((x) => x.h === h) || {};
@@ -37,8 +119,27 @@ export default function Dashboard() {
   return (
     <>
       <PageHead title="Live dashboard" sub={<>{workspace?.name} · updated {k ? ago(k.generated_at, now) : '…'} · every number opens the cases behind it</>}>
+        <Button
+          size="sm"
+          icon="calendar"
+          className={range === 'custom' ? 'on' : ''}
+          onClick={() => setCustomOpen(true)}
+          title={range === 'custom' ? 'Change custom date range' : 'Select custom date range'}
+        >
+          {customBtnLabel}
+        </Button>
         <Segmented options={RANGES} value={range} onChange={setRange} />
       </PageHead>
+      {customOpen && (
+        <CustomDateModal
+          initialDates={customDates}
+          onClose={() => setCustomOpen(false)}
+          onApply={(f, t) => {
+            setCustomDates([f, t]);
+            setRange('custom');
+          }}
+        />
+      )}
       {can('supervisor') && <div className="mb-12"><StaffWorkspace /></div>}
       {error && <div className="badge danger mb-12">{error}</div>}
 
@@ -51,7 +152,7 @@ export default function Dashboard() {
         <Kpi label="Callbacks pending" value={k && num(k.callbacks_pending)} detail={k && `${k.callbacks_overdue} overdue`} tone={k?.callbacks_overdue ? 'danger' : ''} to="/callbacks" />
         <Kpi label="Bookings" value={k && num(k.bookings)} detail={k && inr(k.commercial.booking_value)} to={caseLink({ stage: 'booking,deployment,completion,payment,closure,closed' })} />
         <Kpi label="In progress" value={k && num(k.in_progress)} detail="deployed or on site" to={caseLink({ stage: 'deployment,completion' })} />
-        <Kpi label="Within SLA" value={k && pct(k.sla.pct, 0)} detail={k && `${k.sla.breached} breached · ${k.at_risk} at risk`} tone={k?.sla.pct != null && k.sla.pct < 90 ? 'warn' : 'ok'} to={caseLink({ sla_state: 'breached' })} />
+        <Kpi label="Within SLA" value={k && pct(k.sla.pct, 0)} detail={k && `${k.sla.breached} breached · ${k.at_risk} at risk`} tone={k?.sla.pct != null && k.sla.pct < 90 ? 'warn' : 'ok'} to={caseLink({ stage: 'deployment,completion' })} />
         <Kpi label="Open complaints" value={k && num(k.complaints_open)} detail={k && `${k.complaints_new} new in period`} tone={k?.complaints_open ? 'warn' : ''} to="/complaints" />
         <Kpi label="Clinical escalations" value={k && num(k.escalations_open.clinical)} detail={k && `${k.escalations_open.operational} operational open`} tone={k?.escalations_open.clinical ? 'danger' : 'ok'} to="/escalations" />
         <Kpi label="Collections" value={k && inr(k.collections)} detail={k && `${k.unreconciled} unreconciled`} to={caseLink({ stage: 'payment' })} />
@@ -64,7 +165,7 @@ export default function Dashboard() {
           <div className="grid g2">
             <Panel title="Enquiry funnel" sub="Enquiry → quote → booking → completion">
               {k ? <Funnel steps={[
-                { label: 'Enquiries', value: k.funnel.enquiries, onClick: () => nav(caseLink({ from: from.slice(0, 10) })) },
+                { label: 'Enquiries', value: k.funnel.enquiries, onClick: () => nav(caseLink({ from: fromDay, to: toDay })) },
                 { label: 'Quoted', value: k.funnel.quoted },
                 { label: 'Booked', value: k.funnel.booked },
                 { label: 'Completed', value: k.funnel.completed },
