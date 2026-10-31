@@ -3,10 +3,9 @@
 -- nested me_ws() / has_role() lookups. Same rules, less work:
 --   1. can_see_case() reads the caller's profile once (checked against the old version: same answer for every login
 --      and every case on the live data).
---   2. Helpers whose answer is the same for every row are wrapped in (select ...) so Postgres runs them once per query
---      (integration_confinement on every table that has it, interactions_read).
---   3. v_email_threads keeps its columns and stays security_invoker, but reads email_threads_rows(), which applies the
+--   2. v_email_threads keeps its columns and stays security_invoker, but reads email_threads_rows(), which applies the
 --      interactions / cases / patients / profiles read rules once per case instead of once per message.
+-- Policies are not touched here: re-creating them locks busy tables one by one and deadlocked with live traffic.
 
 create or replace function can_see_case(p_case uuid) returns boolean
 language sql stable security definer set search_path = public as $$
@@ -35,21 +34,6 @@ language sql stable security definer set search_path = public as $$
       or (me.role::text = 'lab_staff' and exists (select 1 from samples sm where sm.case_id = c.id))
     ))
 $$;
-
--- only where the policy already exists (tables added later were never confined; that stays as it is)
-do $$ declare t text; begin
-  for t in select tablename from pg_policies where schemaname = 'public' and policyname = 'integration_confinement' loop
-    execute format('drop policy if exists integration_confinement on public.%I', t);
-    execute format('create policy integration_confinement on public.%I as restrictive for all to caredesk_app using (not (select integration_principal())) with check (not (select integration_principal()))', t);
-  end loop;
-end $$;
-
-drop policy if exists interactions_read on interactions;
-create policy interactions_read on interactions for select using (
-  workspace_id = (select me_ws())
-  and ((case_id is not null and can_see_case(case_id))
-       or (case_id is null and (select has_role('agent','coordinator','supervisor','medical_desk','client_manager','client_clinical'))))
-);
 
 -- One row per patient with e-mail on the timeline, for the caller only (app_uid()). Owner rights, so the read rules are
 -- written out here: interactions_read + integration_confinement, cases_read (can_see_case, once per case), patients_read
