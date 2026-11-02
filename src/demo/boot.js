@@ -6,7 +6,7 @@ import { buildSeedSql } from './seed.js';
 const MIGRATIONS = Object.entries(import.meta.glob('../../supabase/migrations/*.sql', { query: '?raw', import: 'default', eager: true }))
   .sort(([a], [b]) => a.localeCompare(b)).map(([, sql]) => sql);
 
-const DB_VERSION = 'caredesk-demo-v11';
+const DB_VERSION = 'caredesk-demo-v12';
 
 export async function seedDatabase(pg, onStep = () => {}) {
   onStep('Creating schema');
@@ -17,23 +17,24 @@ export async function seedDatabase(pg, onStep = () => {}) {
   const templates = (await pg.query(`select id, code from templates`)).rows;
   const zones = (await pg.query(`select id, name from zones`)).rows;
   const sql = buildSeedSql({ ws, services, templates, zones });
-  await pg.exec(`set session_replication_role = replica;\n${sql}\nset session_replication_role = origin;`);
+  await pg.exec(`set session_replication_role = replica;\nselect set_config('request.jwt.claim.role', 'service_role', false);\n${sql}\nset session_replication_role = origin;`);
   await pg.exec(`create table if not exists _demo_meta (k text primary key, v text); insert into _demo_meta values ('version', '${DB_VERSION}') on conflict (k) do update set v = excluded.v;`);
 }
 
 export async function bootDemo(onStep, { fresh = false } = {}) {
-  const dataDir = 'idb://caredesk-demo';
-  if (fresh) await deleteDb();
+  console.log('[bootDemo] starting with version', DB_VERSION);
+  const dataDir = fresh ? undefined : 'idb://caredesk-demo-' + DB_VERSION;
+  console.log('[bootDemo] opening PGlite with', dataDir || 'memory');
   let pg = new PGlite(dataDir);
   await pg.waitReady;
+  console.log('[bootDemo] waitReady finished');
   let ready = false;
   try { ready = (await pg.query(`select v from _demo_meta where k = 'version'`)).rows[0]?.v === DB_VERSION; } catch { ready = false; }
+  console.log('[bootDemo] ready:', ready);
   if (!ready) {
-    await pg.close();
-    await deleteDb();
-    pg = new PGlite(dataDir);
-    await pg.waitReady;
+    console.log('[bootDemo] seeding database');
     await seedDatabase(pg, onStep);
+    console.log('[bootDemo] seedDatabase finished!');
   }
   return pg;
 }

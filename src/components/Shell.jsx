@@ -14,7 +14,7 @@ import { alertNotification, prepareCallAlerts } from '../lib/call-alerts.js';
 const GROUPS = [
   ['Hospital ward', ['/ward']],
   ['Book My Medicare', ['/bmm']],
-  ['Operate', ['/', '/fulfilment', '/leads', '/console', '/cases', '/callbacks', '/calls', '/whatsapp', '/email', '/patients', '/field', '/my-visits', '/checklist', '/knowledge']],
+  ['Operate', ['/', '/activated-cases', '/fulfilment', '/leads', '/console', '/cases', '/callbacks', '/calls', '/whatsapp', '/email', '/patients', '/field', '/my-visits', '/checklist', '/knowledge']],
   ['Govern', ['/approvals', '/escalations', '/complaints', '/feedback-list', '/mis', '/audit']],
   ['Configure', ['/settings']],
 ];
