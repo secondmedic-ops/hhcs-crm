@@ -501,11 +501,21 @@ begin
   if nullif(p->>'location_id', '') is not null then
     select * into v_loc from hospital_locations
     where id = (p->>'location_id')::uuid and workspace_id = me_ws() and active;
-    if found then
-      v_branch := v_loc.branch;
-      v_building := v_loc.building;
-      v_floor := v_loc.floor;
-      v_ward := v_loc.ward;
+    if not found then
+      raise exception 'Pick the patient''s ward';
+    end if;
+    v_branch := v_loc.branch;
+    v_building := v_loc.building;
+    v_floor := v_loc.floor;
+    v_ward := v_loc.ward;
+  else
+    v_building := coalesce(nullif(trim(p->>'building'), ''), nullif(trim(p->>'hospital_building'), ''));
+    v_floor := coalesce(nullif(trim(p->>'floor'), ''), nullif(trim(p->>'hospital_floor'), ''));
+    v_ward := coalesce(nullif(trim(p->>'ward'), ''), nullif(trim(p->>'hospital_ward'), ''));
+    v_block := coalesce(nullif(trim(p->>'block'), ''), nullif(trim(p->>'hospital_block'), ''));
+    v_branch := coalesce(nullif(trim(p->>'branch'), ''), 'Mahim');
+    if v_ward is null and v_building is null then
+      raise exception 'Pick the patient''s ward';
     end if;
   end if;
 
@@ -513,16 +523,12 @@ begin
   v_building := coalesce(nullif(trim(p->>'building'), ''), nullif(trim(p->>'hospital_building'), ''), v_building);
   v_floor := coalesce(nullif(trim(p->>'floor'), ''), nullif(trim(p->>'hospital_floor'), ''), v_floor);
   v_ward := coalesce(nullif(trim(p->>'ward'), ''), nullif(trim(p->>'hospital_ward'), ''), v_ward);
-  v_block := coalesce(nullif(trim(p->>'block'), ''), nullif(trim(p->>'hospital_block'), ''));
+  v_block := coalesce(nullif(trim(p->>'block'), ''), nullif(trim(p->>'hospital_block'), ''), v_block);
   v_branch := coalesce(nullif(trim(p->>'branch'), ''), v_branch, 'Mahim');
-
-  if v_ward is null and v_building is null then
-    raise exception 'Pick or enter the patient''s ward / building';
-  end if;
 
   -- 2. Bed
   v_bed := trim(coalesce(p->>'bed', ''));
-  if length(v_bed) < 1 or length(v_bed) > 30 then
+  if length(v_bed) < 1 or length(v_bed) > 20 or v_bed !~ '^[A-Za-z0-9 /-]+$' then
     raise exception 'Enter the bed number';
   end if;
 
@@ -552,34 +558,32 @@ begin
   v_dm_name := trim(coalesce(p->>'decision_maker_name', ''));
   v_dm_mobile := norm_mobile(p->>'decision_maker_mobile');
   if v_dm_name = '' or v_dm_mobile is null or length(v_dm_mobile) <> 13 or left(v_dm_mobile, 3) <> '+91' then
-    raise exception 'Family decision-maker name and 10-digit mobile are required';
+    raise exception 'Enter a valid 10-digit family mobile';
+  end if;
+  v_dm_rel := nullif(trim(coalesce(p->>'decision_maker_relation', '')), '');
+
+  -- 5. Family agreement
+  if coalesce((p->>'family_agreed')::boolean, false) is not true then
+    raise exception 'Confirm the family agrees to be called by HHCS';
   end if;
 
-  v_dm_rel := trim(coalesce(p->>'decision_maker_relation', ''));
-  if v_dm_rel = '' then
-    raise exception 'Family relation is required';
+  -- 6. Requirements
+  v_req_text := coalesce(nullif(trim(coalesce(p->>'requirements', '')), ''), nullif(trim(coalesce(p->>'other_requirements', '')), ''), nullif(trim(coalesce(p->>'clinical_notes', '')), ''));
+  select array_agg(id) into v_valid_sids from services
+  where workspace_id = me_ws() and active
+    and id in (select (jsonb_array_elements_text(coalesce(p->'service_ids', '[]'::jsonb)))::uuid);
+
+  if (v_valid_sids is null or array_length(v_valid_sids, 1) = 0) and v_req_text is null then
+    raise exception 'Add at least one requirement';
   end if;
 
-  -- 5. Services or requirement text
-  v_req_text := nullif(trim(coalesce(p->>'requirement_text', p->>'other_requirements', p->>'clinical_notes', '')), '');
-  select coalesce(array_agg(s.id), '{}') into v_valid_sids
-  from services s
-  where s.id = any(
-    select (value)::uuid from jsonb_array_elements_text(coalesce(p->'service_ids', '[]'::jsonb))
-  )
-  and s.workspace_id = me_ws() and s.active;
-
-  if v_req_text is null and array_length(v_valid_sids, 1) is null then
-    raise exception 'Select at least one service or enter patient requirements';
+  -- 7. Priority
+  v_priority := lower(trim(coalesce(p->>'priority', 'routine')));
+  if v_priority not in ('routine', 'urgent') then
+    v_priority := 'routine';
   end if;
 
-  -- Priority
-  v_priority := lower(trim(coalesce(p->>'priority', 'standard')));
-  if v_priority not in ('standard', 'urgent', 'emergency') then
-    v_priority := 'standard';
-  end if;
-
-  -- Duplicate check within 24h
+  -- Duplicate guard: open case in last 24h for same MRN by same doctor
   select c.case_no into v_dup_no
   from cases c
   join patients pt on pt.id = c.patient_id
@@ -630,6 +634,7 @@ begin
     'hospital_floor', v_floor,
     'hospital_block', v_block,
     'hospital_ward', v_ward,
+    'hospital_room', null,
     'hospital_bed', v_bed,
     'treating_doctor', v_doc_name,
     'services_requested', v_services_requested,
@@ -651,10 +656,13 @@ begin
   v_case_no := v_res->>'case_no';
   v_pat_id := (v_res->>'patient_id')::uuid;
 
+  -- Ensure patient MRN is preserved
   update patients set mrn = v_mrn where id = v_pat_id and (mrn is null or mrn like 'P-%');
 
+  -- Update case details
   update cases set
     owner_id = null,
+    branch = coalesce(v_branch, branch),
     hospital_building = v_building,
     hospital_floor = v_floor,
     hospital_block = v_block,
@@ -665,12 +673,12 @@ begin
     hospital_room = null
   where id = v_case_id;
 
+  -- Log interactions
   perform log_interaction(
     v_case_id,
     'referral',
     'inbound',
-    'Ward request from Dr ' || coalesce(v_doc_name, 'Doctor') || ' · ' ||
-    concat_ws(', ', v_branch, v_building, v_floor, v_block, v_ward, 'bed ' || v_bed),
+    'Ward request from Dr ' || coalesce(v_doc_name, 'Doctor') || ' · ' || coalesce(v_branch, 'Mahim') || ', ' || coalesce(v_building, '') || ', ' || coalesce(v_floor, '') || ', ' || coalesce(v_ward, '') || ', bed ' || v_bed,
     null
   );
   perform log_interaction(
@@ -678,15 +686,16 @@ begin
     'note',
     'internal',
     'Family agreed to be called (doctor confirmed)',
-    'Doctor confirmed family decision-maker (' || v_dm_name || ', ' || v_dm_rel || ', ' || v_dm_mobile || ') expects a call from the home-care desk.'
+    null
   );
 
-  return jsonb_build_object(
-    'case_id', v_case_id,
-    'case_no', v_case_no,
-    'patient_id', v_pat_id,
-    'location_line', concat_ws(', ', v_branch, v_building, v_floor, v_block, v_ward, 'bed ' || v_bed)
-  );
+  -- Notify the desk (agent and coordinator)
+  insert into notifications(workspace_id, user_id, role, kind, title, body, link)
+  values
+    (me_ws(), null, 'agent', 'doctor_request', 'New ward request · ' || v_case_no, coalesce(v_branch, 'Mahim') || ' · ' || coalesce(v_ward, 'Ward') || ' · bed ' || v_bed || ' · ' || v_priority, '/cases/' || v_case_id),
+    (me_ws(), null, 'coordinator', 'doctor_request', 'New ward request · ' || v_case_no, coalesce(v_branch, 'Mahim') || ' · ' || coalesce(v_ward, 'Ward') || ' · bed ' || v_bed || ' · ' || v_priority, '/cases/' || v_case_id);
+
+  return jsonb_build_object('case_id', v_case_id, 'case_no', v_case_no);
 end $$;
 
 grant execute on function doctor_raise_requirement(jsonb) to caredesk_app;
