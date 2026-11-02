@@ -8,7 +8,8 @@ import type { Sql } from '../db';
 import type { Env } from '../env';
 import { isAddress, smtpConfig, type Connector, type SmtpSocket } from './smtp';
 import { ingestParsedEmail } from './email';
-import { isSkippedSender } from './email-skip';
+import { classifyInbound, DEFAULT_EMAIL_INTAKE_SETTINGS, type EmailIntakeSettings } from './email-intake';
+import { loadEmailIntakeSettings } from './myoperator-config';
 
 export const IMAP_HOST = 'imap.gmail.com';
 export const IMAP_PORT = 993;
@@ -18,6 +19,8 @@ export interface ImapOptions {
   commandTimeoutMs?: number;
   totalTimeoutMs?: number;
   maxMessages?: number;
+  intakeSettings?: EmailIntakeSettings;
+  rateCardTerms?: string[];
 }
 
 export interface ImapSyncResult {
@@ -127,6 +130,20 @@ export async function syncGmailInbox(
 ): Promise<ImapSyncResult> {
   const c = smtpConfig(env);
   if (!c.ok) return { ok: false, checked: 0, fetched: 0, skipped: 0, error: `E-mail is not configured (missing ${c.missing.join(', ')})` };
+
+  const intakeSettings = opts.intakeSettings || (opts.connect ? { ...DEFAULT_EMAIL_INTAKE_SETTINGS, mode: 'on' as const } : await loadEmailIntakeSettings(sql));
+  // When mode is 'off', do not open IMAP at all
+  if (intakeSettings.mode === 'off') {
+    return { ok: true, checked: 0, fetched: 0, skipped: 0 };
+  }
+
+  let rateCardTerms = opts.rateCardTerms;
+  if (!rateCardTerms && intakeSettings.mode === 'on') {
+    try {
+      const rows = await sql`select name, code from services where active = true`;
+      rateCardTerms = rows.flatMap((r) => [r.name, r.code]).filter(Boolean);
+    } catch {}
+  }
 
   const connect = opts.connect ?? ((await import('cloudflare:sockets')).connect as unknown as Connector);
   const cmdMs = opts.commandTimeoutMs ?? 15000;
@@ -253,12 +270,14 @@ export async function syncGmailInbox(
         // Parse and ingest the email
         try {
           const parsed = await PostalMime.parse(rawBytes);
-          const fromAddr = String(parsed.from?.address || '').toLowerCase();
-          // Skip if sent by the support account itself
-          if ((fromAddr && fromAddr === c.cfg.username.toLowerCase()) || isSkippedSender(fromAddr)) {
+          if (!parsed.to || (Array.isArray(parsed.to) && parsed.to.length === 0)) {
+            parsed.to = [{ address: c.cfg.username }];
+          }
+          const pre = classifyInbound(parsed, { settings: intakeSettings });
+          if (pre.action === 'reject') {
             skipped++;
           } else {
-            await ingestParsedEmail(sql, env, exec, parsed, c.cfg.username);
+            await ingestParsedEmail(sql, env, exec, parsed, c.cfg.username, { settings: intakeSettings, rateCardTerms });
             fetched++;
           }
         } catch (err) {

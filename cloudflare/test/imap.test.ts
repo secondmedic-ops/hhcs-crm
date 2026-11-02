@@ -53,7 +53,7 @@ function mockImapServer(opts: {
             const list = (opts.unseenUids ?? ['101']).join(' ');
             writeLine(`* SEARCH ${list}\r\n${tag} OK SEARCH completed`);
           } else if (cmd === 'UID' && line.includes('FETCH')) {
-            const raw = opts.rawMessage ?? 'From: patient@example.com\r\nSubject: Need care [HHC-261021-00001]\r\n\r\nHello, please update.';
+            const raw = opts.rawMessage ?? 'From: patient@example.com\r\nTo: customer.support@secondmedic.com\r\nSubject: Need care [HHC-261021-00001]\r\n\r\nHello, please update.';
             const bytes = new TextEncoder().encode(raw);
             writeLine(`* 1 FETCH (UID 101 BODY[] {${bytes.length}}`);
             writeBytes(bytes);

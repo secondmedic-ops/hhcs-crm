@@ -50,6 +50,7 @@ export function toResponse(e: unknown): Response {
       if (msg.includes('case_no')) return errorResponse(409, 'Case number already exists. Please submit again.');
       return errorResponse(409, 'That record already exists.');
     }
+    if (pg.code === '23514' || pg.code === '23502') return errorResponse(400, 'Invalid value: ' + String(pg.message));
     if (pg.code.startsWith('23')) return errorResponse(409, 'Record conflicts with existing data');
     console.error('Database error', pg.code, pg.message);
     return errorResponse(503, 'Database is unavailable');

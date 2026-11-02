@@ -219,7 +219,8 @@ function WorkspaceTab() {
   }, 'Workspace saved');
   if (!workspace) return <Skeleton lines={6} />;
   return (
-    <div className="grid g-main-side">
+    <>
+      <div className="grid g-main-side">
       <Panel title="Workspace" sub={`${workspace.name} · code ${workspace.code} · case numbers ${workspace.code}-YYMMDD-NNNNN`}>
         <div className="form-grid">
           <Field label="Brand name" hint="shown to patients in messages"><Input value={f.brand_name} onChange={set('brand_name')} /></Field>
@@ -261,6 +262,148 @@ function WorkspaceTab() {
         </ul>
       </Panel>
     </div>
+    <div className="grid g-main-side mt-16">
+      <EmailIntakePanel />
+      <Panel title="How email intake works">
+        <ul className="au-list small">
+          <li><strong>Off:</strong> IMAP polling is paused. No Gmail round trips and zero database queries. Suitable for test or shared support inboxes.</li>
+          <li><strong>Attach only:</strong> Inbound emails are attached if they match an existing case or open patient in this workspace. Unknown emails go to the Needs Review queue.</li>
+          <li><strong>On:</strong> Verified home-care inquiries automatically create new enquiry cases. Inquiries with exclusions or unknown replies are held for human review.</li>
+          <li><strong>Safety:</strong> Every intake decision is audited with its exact reason code.</li>
+        </ul>
+      </Panel>
+    </div>
+    </>
+  );
+}
+
+function EmailIntakePanel() {
+  const { can } = useAuth();
+  const isAdmin = can('admin', 'client_manager');
+  const [loading, setLoading] = useState(true);
+  const [settings, setSettings] = useState({
+    mode: 'off',
+    mailbox: '',
+    own_domains: [],
+    blocked_domains: [],
+    blocked_senders: [],
+  });
+  const [ownDomainsText, setOwnDomainsText] = useState('');
+  const [blockedDomainsText, setBlockedDomainsText] = useState('');
+  const [blockedSendersText, setBlockedSendersText] = useState('');
+  const [run, busy] = useAction();
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const res = await rpc('email_intake_settings_get');
+      if (res) {
+        setSettings(res);
+        setOwnDomainsText((res.own_domains || []).join('\n'));
+        setBlockedDomainsText((res.blocked_domains || []).join('\n'));
+        setBlockedSendersText((res.blocked_senders || []).join('\n'));
+      }
+    } catch {
+      // keep defaults
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { load(); }, []);
+
+  const splitLines = (text) =>
+    String(text || '')
+      .split('\n')
+      .map((l) => l.trim().toLowerCase())
+      .filter(Boolean);
+
+  const save = () =>
+    run(async () => {
+      const payload = {
+        mode: settings.mode,
+        mailbox: (settings.mailbox || '').trim().toLowerCase(),
+        own_domains: splitLines(ownDomainsText),
+        blocked_domains: splitLines(blockedDomainsText),
+        blocked_senders: splitLines(blockedSendersText),
+      };
+      const updated = await rpc('email_intake_settings_set', { p_settings: payload });
+      if (updated) {
+        setSettings(updated);
+        setOwnDomainsText((updated.own_domains || []).join('\n'));
+        setBlockedDomainsText((updated.blocked_domains || []).join('\n'));
+        setBlockedSendersText((updated.blocked_senders || []).join('\n'));
+      }
+    }, 'Email intake settings saved');
+
+  if (loading) {
+    return (
+      <Panel title="Email intake" sub="Rule-based intake for incoming emails">
+        <Skeleton lines={6} />
+      </Panel>
+    );
+  }
+
+  return (
+    <Panel title="Email intake" sub="Rule-based intake for incoming emails">
+      <div className="form-grid">
+        <Field label="Intake mode" hint="Off pauses IMAP polling. Attach only links known cases. On enables auto-enquiries.">
+          <Select
+            value={settings.mode}
+            onChange={(e) => setSettings({ ...settings, mode: e.target.value })}
+            disabled={!isAdmin}
+            options={[
+              ['off', 'Off (test mailbox - IMAP poll paused)'],
+              ['attach_only', 'Attach only (link to existing cases, hold others)'],
+              ['on', 'On (auto-create verified home-care enquiries)'],
+            ]}
+          />
+        </Field>
+        <Field label="Intake mailbox" hint="Only mail sent to this address is processed">
+          <Input
+            type="email"
+            value={settings.mailbox}
+            onChange={(e) => setSettings({ ...settings, mailbox: e.target.value })}
+            disabled={!isAdmin}
+            placeholder="customer.support@secondmedic.com"
+          />
+        </Field>
+        <Field label="Own domains" hint="One domain per line. Mail from these is rejected from auto-intake." className="span2">
+          <Textarea
+            rows={2}
+            value={ownDomainsText}
+            onChange={(e) => setOwnDomainsText(e.target.value)}
+            disabled={!isAdmin}
+            placeholder="secondmedic.com"
+          />
+        </Field>
+        <Field label="Blocked domains" hint="One domain per line. Mail from these is dropped with zero DB cost." className="span2">
+          <Textarea
+            rows={4}
+            value={blockedDomainsText}
+            onChange={(e) => setBlockedDomainsText(e.target.value)}
+            disabled={!isAdmin}
+            placeholder="sbigeneral.in&#10;googlemail.com&#10;justdial.com"
+          />
+        </Field>
+        <Field label="Blocked senders" hint="One email address per line." className="span2">
+          <Textarea
+            rows={3}
+            value={blockedSendersText}
+            onChange={(e) => setBlockedSendersText(e.target.value)}
+            disabled={!isAdmin}
+            placeholder="spammer@example.com"
+          />
+        </Field>
+      </div>
+      {isAdmin && (
+        <div className="row mt-16">
+          <Button kind="primary" onClick={save} disabled={busy || !settings.mailbox?.trim()}>
+            Save email intake
+          </Button>
+        </div>
+      )}
+    </Panel>
   );
 }
 

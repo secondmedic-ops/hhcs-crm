@@ -525,6 +525,10 @@
 | patient_id | uuid | YES |
 | case_id | uuid | YES |
 | received_at | timestamp with time zone | NO |
+| intake_status | text | YES |
+| intake_reason | text | YES |
+| decided_by | uuid | YES |
+| decided_at | timestamp with time zone | YES |
 
 ## integration_settings
 | column | type | nullable |
@@ -793,6 +797,18 @@
 | created_by | uuid | YES |
 | created_at | timestamp with time zone | NO |
 | sell_decided_at | timestamp with time zone | YES |
+
+## rate_unit_mappings
+| column | type | nullable |
+|---|---|---|
+| id | uuid | NO |
+| workspace_id | uuid | NO |
+| service_name | text | NO |
+| unit | text | NO |
+| unit_key | text | NO |
+| code | text | YES |
+| created_at | timestamp with time zone | NO |
+| updated_at | timestamp with time zone | NO |
 
 ## samples
 | column | type | nullable |

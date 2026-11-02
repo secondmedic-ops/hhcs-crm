@@ -1740,6 +1740,10 @@
       "supervisor",
       "admin"
     ],
+    "rate_unit_mappings": [
+      "supervisor",
+      "admin"
+    ],
     "service_price_history": [
       "agent",
       "telecaller",
@@ -2260,6 +2264,24 @@
         "supervisor",
         "medical_desk"
       ]
+    },
+    "rate_unit_mappings": {
+      "insert": [
+        "supervisor",
+        "admin"
+      ],
+      "update": [
+        "supervisor",
+        "admin"
+      ],
+      "upsert": [
+        "supervisor",
+        "admin"
+      ],
+      "delete": [
+        "supervisor",
+        "admin"
+      ]
     }
   },
   "x-rpc": {
@@ -2757,6 +2779,10 @@
       "supervisor",
       "admin"
     ],
+    "save_rate_unit_mapping": [
+      "supervisor",
+      "admin"
+    ],
     "save_service_knowledge": [
       "supervisor",
       "admin"
@@ -2798,6 +2824,23 @@
     "margin_report": [
       "supervisor",
       "coordinator"
+    ],
+    "email_intake_decide": [
+      "agent",
+      "telecaller",
+      "coordinator",
+      "supervisor",
+      "medical_desk",
+      "admin"
+    ],
+    "email_intake_settings_get": [
+      "admin",
+      "supervisor",
+      "client_manager"
+    ],
+    "email_intake_settings_set": [
+      "admin",
+      "client_manager"
     ]
   }
 }

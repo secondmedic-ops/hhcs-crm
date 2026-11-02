@@ -89,6 +89,24 @@ test('ward doctor requests: intake, notifications, scoping, validations, note an
   expect(caseId).toBeDefined();
   expect(caseNo).toMatch(/^HHC-\d{6}-\d{5}$/);
 
+  const [p1] = (await db.query(`select gender from patients where mobile = '+919820123456'`)).rows;
+  expect(p1.gender).toBe('M');
+
+  const reqPayload2 = {
+    ...reqPayload,
+    bed: '8',
+    patient: {
+      ...reqPayload.patient,
+      mrn: 'HND-2026-9902',
+      gender: 'Female',
+    },
+  };
+  const [res2] = await asUser(doc1Id, `select doctor_raise_requirement($1::jsonb) as res`, [JSON.stringify(reqPayload2)]);
+  expect(res2.res.case_id).toBeDefined();
+
+  const [p2] = (await db.query(`select gender from patients where mobile = '+919820123456'`)).rows;
+  expect(p2.gender).toBe('F');
+
   // Verify created case fields
   const [createdCase] = (await db.query(
     `select source_channel, referral_subtype, care_type, validation_status, owner_id, referring_doctor_id,
@@ -158,8 +176,8 @@ test('ward doctor requests: intake, notifications, scoping, validations, note an
   expect(doc2Requests.rows).toEqual([]);
 
   const [doc1Requests] = await asUser(doc1Id, `select my_ward_requests() as rows`);
-  expect(doc1Requests.rows.length).toBe(1);
-  const myReq = doc1Requests.rows[0];
+  expect(doc1Requests.rows.length).toBe(2);
+  const myReq = doc1Requests.rows.find((r) => r.id === caseId);
   expect(myReq.id).toBe(caseId);
   expect(myReq.case_no).toBe(caseNo);
   expect(myReq.patient_name).toBe('Ramesh Patel');

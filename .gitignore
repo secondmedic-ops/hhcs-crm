@@ -34,6 +34,7 @@ MY-SETUP-DETAILS.json
 
 # Android APK & Python cache
 *.apk
+android/build_apk.bat
 __pycache__/
 *.pyc
 

@@ -3,6 +3,7 @@
 // Every MyOperator call goes through moEnv(), so click-to-call, recordings, WhatsApp and the webhook key all use it.
 import type { Sql } from '../db';
 import type { Env } from '../env';
+import { DEFAULT_EMAIL_INTAKE_SETTINGS, type EmailIntakeSettings } from './email-intake';
 
 type J = Record<string, any>;
 
@@ -60,8 +61,9 @@ let cache: { at: number; values: J } | null = null;
 
 // The call-log sync state read in the same query, handed once to the sync that runs right after (one query fewer a minute).
 let syncRow: { at: number; state: J } | null = null;
+let emailIntakeRow: { at: number; settings: EmailIntakeSettings } | null = null;
 
-export function clearMoCache() { cache = null; syncRow = null; }
+export function clearMoCache() { cache = null; syncRow = null; emailIntakeRow = null; }
 
 /** The 'myoperator_sync' row read with the settings a moment ago, once; null when it was not (then read it yourself). */
 export function takeSyncState(): J | null {
@@ -75,12 +77,20 @@ export async function loadMoSettings(sql: Sql): Promise<J> {
   if (cache && Date.now() - cache.at < TTL) return cache.values;
   let values: J = {};
   try {
-    const rows = await sql`select provider, settings from integration_settings where provider in ('myoperator', 'myoperator_sync')`;
+    const rows = await sql`select provider, settings from integration_settings where provider in ('myoperator', 'myoperator_sync', 'email_intake')`;
     values = (rows.find((r) => r.provider === 'myoperator')?.settings as J) || {};
     syncRow = { at: Date.now(), state: (rows.find((r) => r.provider === 'myoperator_sync')?.settings as J) || {} };
+    emailIntakeRow = { at: Date.now(), settings: (rows.find((r) => r.provider === 'email_intake')?.settings as EmailIntakeSettings) || DEFAULT_EMAIL_INTAKE_SETTINGS };
   } catch { values = {}; }
   cache = { at: Date.now(), values };
   return values;
+}
+
+/** The email_intake settings read in the same query (or cached). */
+export async function loadEmailIntakeSettings(sql: Sql): Promise<EmailIntakeSettings> {
+  if (emailIntakeRow && Date.now() - emailIntakeRow.at < TTL) return emailIntakeRow.settings;
+  await loadMoSettings(sql);
+  return emailIntakeRow?.settings || DEFAULT_EMAIL_INTAKE_SETTINGS;
 }
 
 /** The Worker's env with the app's MyOperator values laid over the secrets. */

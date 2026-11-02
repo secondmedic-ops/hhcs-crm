@@ -9,6 +9,13 @@ import { ApiError } from '../domain/errors';
 import { buildQuery, QueryError, shape, type QuerySpec, ident, toParam } from '../domain/query';
 import { asUser, readAsUser, type Tx } from '../db';
 import { missingCallingSettings, moEnv } from './myoperator-config';
+import {
+  deriveUnit,
+  deriveCode,
+  parseUnitText,
+  type ServiceCatalogueItem,
+  type LearnedMapping,
+} from '../domain/rate-parser';
 
 const FIELD_ROLES: readonly Role[] = ['field_staff', 'phlebotomist', 'nurse', 'physiotherapist', 'icu_nurse', 'eldercare_attendant', 'delivery_executive', 'doctor'];
 const ALL: readonly Role[] = [
@@ -43,7 +50,7 @@ export const READ: Record<string, readonly Role[]> = {
   audit_log: MANAGERS, access_log: MANAGERS, v_audit: MANAGERS, v_access: MANAGERS,
   // buying rates and imports: SecondMedic rate managers (and coordinators for the buying card); RLS narrows again.
   // Booking costs and margins are not tables here: only case_margins / margin_report return them.
-  provider_rates: COMMERCIAL_RATES, rate_imports: RATE_MANAGERS, service_price_history: ALL,
+  provider_rates: COMMERCIAL_RATES, rate_imports: RATE_MANAGERS, rate_unit_mappings: RATE_MANAGERS, service_price_history: ALL,
   // product details: staff see all; provider logins (Book My Medicare) only their categories (RLS, provider_product_knowledge)
   service_knowledge: WITH_PROVIDER,
   staff_reporting: ['admin', 'supervisor', 'coordinator'], v_staff_hierarchy: ['admin', 'supervisor', 'coordinator'],
@@ -69,6 +76,7 @@ export const WRITE: Record<string, Partial<Record<'insert' | 'update' | 'upsert'
   workspaces: { update: ['admin', 'client_manager'] },
   zones: { insert: ['admin', 'supervisor'], update: ['admin', 'supervisor'], delete: ['admin', 'supervisor'] },
   callbacks: { insert: OPS },
+  rate_unit_mappings: { insert: RATE_MANAGERS, update: RATE_MANAGERS, upsert: RATE_MANAGERS, delete: RATE_MANAGERS },
 };
 
 /** Business actions and who may call them (each function checks again inside the database). */
@@ -112,6 +120,7 @@ export const RPC: Record<string, readonly Role[]> = {
   // SQL mis_report aggregates collections.by_account by destination_account; pass through unchanged.
   mis_report: ['supervisor', 'coordinator', 'client_manager', 'client_clinical'],
   rate_import_check: RATE_MANAGERS, submit_rate_import: RATE_MANAGERS, set_provider_rate: RATE_MANAGERS, end_provider_rate: RATE_MANAGERS,
+  save_rate_unit_mapping: RATE_MANAGERS,
   save_service_knowledge: RATE_MANAGERS, import_service_knowledge: RATE_MANAGERS,
   doctor_raise_requirement: ['ward_doctor'],
   doctor_form_options: ['ward_doctor'],
@@ -119,10 +128,13 @@ export const RPC: Record<string, readonly Role[]> = {
   ward_request_note: ['ward_doctor'],
   ward_request_move: ['ward_doctor'],
   refresh_case_prices: OPS, set_item_provider: COMMERCIAL, case_margins: COMMERCIAL, margin_report: COMMERCIAL,
+  email_intake_decide: [...OPS, 'admin'],
+  email_intake_settings_get: ['admin', 'supervisor', 'client_manager'],
+  email_intake_settings_set: ['admin', 'client_manager'],
 };
 /** Read-only actions that may ride in a batch. */
 export const READ_RPC = new Set(['my_live_calls', 'customer_feedback_summary', 'provider_portal','case_gates', 'render_template', 'dashboard_kpis', 'mis_report', 'autodial_settings', 'transition_metrics', 'care_plan_sheet',
-  'rate_import_check', 'case_margins', 'margin_report', 'my_pending_wrapup', 'case_amount_due', 'my_team', 'doctor_form_options', 'my_ward_requests']);
+  'rate_import_check', 'case_margins', 'margin_report', 'my_pending_wrapup', 'case_amount_due', 'my_team', 'doctor_form_options', 'my_ward_requests', 'email_intake_settings_get']);
 
 const allowed = (roles: readonly Role[] | undefined, role: Role | null) => allows(roles, role);
 const deny = (what: string) => new ApiError(403, `Your role does not allow ${what}. Ask a supervisor.`);
@@ -147,6 +159,7 @@ export function dbMessage(e: unknown): ApiError | null {
     if (msg.includes('case_no')) return new ApiError(409, 'Case number already exists. Please submit again.');
     return new ApiError(409, 'That record already exists.');
   }
+  if (pg.code === '23514' || pg.code === '23502') return new ApiError(400, 'Invalid value: ' + String(pg.message));
   if (pg.code.startsWith('23')) return new ApiError(409, 'Record conflicts with existing data.');
   if (pg.code === '22P02' || pg.code === '22007' || pg.code === '22008' || pg.code === '22003') return new ApiError(400, 'Invalid value: ' + String(pg.message));
   if (pg.code === '42703' || pg.code === '42P01' || pg.code === '42883') return new ApiError(400, String(pg.message));
@@ -253,8 +266,104 @@ export async function write(c: Ctx, table: string, spec: QuerySpec) {
   return { body: shape({ ...spec, table }, result as unknown as Record<string, unknown>[], null), changed };
 }
 
+async function enforceRateImportRules(tx: Tx, fn: string, args: Record<string, unknown>, user: { workspaceId: string | null }) {
+  const rows = Array.isArray(args.p_rows) ? (args.p_rows as Record<string, unknown>[]) : [];
+  if (rows.length === 0) return;
+
+  const wsRow = user.workspaceId ? { ws: user.workspaceId } : (await tx.unsafe<{ ws: string }[]>('select me_ws() as ws'))[0];
+  const wsId = wsRow?.ws;
+  if (!wsId) return;
+
+  const catalogue = (await tx.unsafe(
+    'select id, code, name, unit, category, active from services where workspace_id = $1',
+    [wsId]
+  )) as ServiceCatalogueItem[];
+
+  const overrides = (await tx.unsafe(
+    'select service_name, unit, unit_key, code from rate_unit_mappings where workspace_id = $1',
+    [wsId]
+  )) as LearnedMapping[];
+
+  const assignedCodes = new Set<string>(catalogue.map((s) => String(s.code || '').toUpperCase()));
+
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    const rowNum = r.row ?? i + 1;
+    const ns = (r.new_service && typeof r.new_service === 'object') ? (r.new_service as Record<string, unknown>) : null;
+    const name = String(ns?.name || r.service_name || '').trim();
+
+    const derived = deriveUnit(
+      {
+        row: rowNum as number,
+        unit: r.unit,
+        b2b: r.b2b,
+        b2c: r.b2c,
+        service_name: name,
+      },
+      { overrides },
+      catalogue
+    );
+
+    if (ns) {
+      const unitOverride = Boolean(ns.unit_override || r.unit_override);
+      if (!unitOverride) {
+        if (derived.unitLabel) {
+          ns.unit = derived.unitLabel;
+          r.unit = derived.unitLabel;
+        } else if (!ns.unit && !r.unit) {
+          throw new ApiError(400, `Row ${rowNum}: unit not found in file`);
+        }
+      } else {
+        if (!ns.unit && !r.unit) {
+          throw new ApiError(400, `Row ${rowNum}: unit not found in file`);
+        }
+        if (!r.unit) r.unit = ns.unit;
+      }
+
+      const codeOverride = Boolean(ns.code_override || r.code_override);
+      const uKey = parseUnitText(String(ns.unit || r.unit))?.unitKey || null;
+      if (!codeOverride) {
+        const derivedCode = deriveCode(name, uKey, catalogue, assignedCodes);
+        ns.code = derivedCode.code;
+        r.service_code = derivedCode.code;
+      }
+      if (ns.code) {
+        assignedCodes.add(String(ns.code).toUpperCase());
+      }
+
+      if (fn === 'submit_rate_import' && (unitOverride || codeOverride) && name && ns.unit) {
+        await tx.unsafe(
+          `insert into rate_unit_mappings (workspace_id, service_name, unit, unit_key, code, updated_at)
+           values ($1, $2, $3, $4, $5, now())
+           on conflict (workspace_id, service_name) do update
+           set unit = excluded.unit, unit_key = excluded.unit_key, code = coalesce(excluded.code, rate_unit_mappings.code), updated_at = now()`,
+          [wsId, name, String(ns.unit), uKey || String(ns.unit), ns.code ? String(ns.code) : null]
+        );
+      }
+    } else if (!r.service_id && !r.service_code && (r.b2b || r.b2c)) {
+      if (!r.unit && derived.unitLabel) {
+        r.unit = derived.unitLabel;
+      }
+    }
+  }
+}
+
 export async function rpc(c: Ctx, fn: string, args: Record<string, unknown>) {
   if (!allowed(RPC[fn], c.user.role)) throw deny(`"${fn}"`);
+  if (fn === 'rate_import_check') {
+    const result = await readAsUser(c.sql, c.user.id, async (tx) => {
+      await enforceRateImportRules(tx, fn, args, c.user);
+      return runRpc(tx, fn, args ?? {});
+    }).catch(wrap);
+    return { body: { data: result }, changed: [] as string[] };
+  }
+  if (fn === 'submit_rate_import') {
+    const { result, changed } = await asUser(c.sql, c.user.id, async (tx) => {
+      await enforceRateImportRules(tx, fn, args, c.user);
+      return runRpc(tx, fn, args ?? {});
+    }).catch(wrap);
+    return { body: { data: result }, changed };
+  }
   if (READ_RPC.has(fn)) {
     const result = await readAsUser(c.sql, c.user.id, (tx) => runRpc(tx, fn, args ?? {})).catch(wrap);
     if (fn === 'autodial_settings') result.calling_configured = missingCallingSettings(await moEnv(c.env, c.sql)).length === 0;

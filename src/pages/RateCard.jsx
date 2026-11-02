@@ -9,6 +9,15 @@ import { useLoad } from '../lib/hooks.js';
 import { roleAllows, useAuth } from '../lib/auth.jsx';
 import { inr, dateTime, dateLong, ago, istDateStr } from '../lib/fmt.js';
 import {
+  deriveUnit,
+  deriveCode,
+  parseUnitText,
+  cleanServiceName,
+  buildSheetContext,
+  KNOWN_UNITS,
+  normText,
+} from '../../cloudflare/src/domain/rate-parser.ts';
+import {
   Panel, Badge, Button, Modal, Field, Input, Select, Textarea, Segmented, Kpi, TableSkeleton, Skeleton, Empty, ErrorNote, useAction,
 } from '../components/ui.jsx';
 
@@ -235,7 +244,7 @@ const FIELDS = [
   ['service_name', 'Service Name', ['servicename', 'service', 'name', 'serviceequipmentdiagnostics', 'serviceequipment', 'item']],
   ['provider_code', 'Provider Code', ['providercode', 'provider', 'suppliercode', 'supplier']],
   ['category', 'Category', ['category', 'clinicalcategory']],
-  ['unit', 'Unit', ['unit', 'uom', 'unitperdaypervisitpermonth', 'unitperdayvisitmonth']],
+  ['unit', 'Unit', ['unit', 'uom', 'unitperdaypervisitpermonth', 'unitperdayvisitmonth', 'billingbasis', 'basis', 'per', 'unitfrequency', 'unitofmeasure', 'duration', 'shiftduration']],
   ['b2b', 'B2B Rate', ['b2brate', 'b2b', 'buyingrate', 'partnerbuyingrateb2b', 'partnerbuyingrate', 'buyingrateb2b']],
   // never "BMM B2C / Listed Tariff": that is a provider's own customer price, not ours
   ['b2c', 'B2C Rate', ['b2crate', 'b2c', 'sellingrate', 'proposedhindujapatientprice', 'hindujapatientprice', 'patientprice', 'sellingpriceb2c', 'sellingprice']],
@@ -323,6 +332,7 @@ function ImportRates() {
   const svcs = useLoad(() => q(db.from('services').select('id,code,name,category,unit,price,tax_basis,active').order('code')), [], ['services']);
   const provs = useLoad(() => q(db.from('providers').select('id,code,name,active,categories').order('code')), []);
   const hist = useLoad(() => q(db.from('rate_imports').select('id,file_name,sheet_name,summary,buy_status,sell_status,created_at,approval_id').order('created_at', { ascending: false }).limit(15)), [], ['rate_imports', 'approvals']);
+  const mappings = useLoad(() => q(db.from('rate_unit_mappings').select('service_name,unit,unit_key,code')), [], ['rate_unit_mappings']);
 
   const touch = () => { setStale(true); setDone(null); };
   const openFile = async (f) => {
@@ -343,11 +353,26 @@ function ImportRates() {
   };
   const headers = file ? (file.grid.rows[file.head]?.cells || []) : [];
   const dataRows = useMemo(() => (file ? file.grid.rows.slice(file.head + 1).filter((g) => FIELDS.some(([k]) => map[k] !== '' && map[k] != null && g.cells[Number(map[k])])) : []), [file, map]);
-  const sent = useMemo(() => dataRows.map((g) => {
-    const o = { row: g.n };
-    for (const [k] of FIELDS) if (map[k] !== '' && map[k] != null) o[k] = g.cells[Number(map[k])] ?? '';
-    return { ...o, ...(resolve[g.n] || {}) };
-  }), [dataRows, map, resolve]);
+  const sent = useMemo(() => {
+    if (!file) return [];
+    const ctx = buildSheetContext(file.grid.rows, file.head, map, mappings.data || []);
+    return dataRows.map((g) => {
+      const o = { row: g.n };
+      for (const [k] of FIELDS) if (map[k] !== '' && map[k] != null) o[k] = g.cells[Number(map[k])] ?? '';
+      // If unit not in dedicated column, auto-detect from rate cell, header, section, or name
+      if (!o.unit || String(o.unit).trim() === '') {
+        const du = deriveUnit(
+          { row: g.n, unit: o.unit, b2b: o.b2b, b2c: o.b2c, service_name: o.service_name },
+          ctx,
+          svcs.data || []
+        );
+        if (du.unitLabel) {
+          o.unit = du.unitLabel;
+        }
+      }
+      return { ...o, ...(resolve[g.n] || {}) };
+    });
+  }, [dataRows, map, resolve, file, mappings.data, svcs.data]);
   const sentBy = useMemo(() => Object.fromEntries(sent.map((o) => [o.row, o])), [sent]);
   // "By category" in the Provider choice = the provider_by_routing option (the server picks by the case-routing categories)
   const options = () => {
@@ -544,7 +569,7 @@ function ImportRates() {
       </Panel>
 
       {reviewing && <NewServices rows={unknownCodes.map((r) => sentBy[Number(r.row)]).filter(Boolean)} existing={svcs.data || []}
-        onClose={() => setReviewing(false)} onSave={confirmNew} />}
+        overrides={mappings.data || []} onClose={() => setReviewing(false)} onSave={confirmNew} />}
       {fixing && <ResolveRow r={fixing} current={resolve[Number(fixing.row)]} row={sentBy[Number(fixing.row)]} services={svcs.data || []} providers={(provs.data || []).filter((p) => p.active)}
         onClose={() => setFixing(null)} onSave={(v) => { setResolve({ ...resolve, [Number(fixing.row)]: v }); setFixing(null); touch(); }} />}
       {confirm && (
@@ -561,62 +586,255 @@ function ImportRates() {
   );
 }
 
-/** Every not-yet-known service of the sheet in one list: one line per service (rows of the same code, or the same name and
- *  unit, share it). Codes and categories are suggestions to review; nothing is added until the import is submitted. */
-function NewServices({ rows, existing, onClose, onSave }) {
+/** Every not-yet-known service of the sheet in one list: one line per service.
+ *  Code and Unit are fully automatic and shown as read-only "Auto" values.
+ *  Only genuine exceptions (unit not found, conflicting units, code clash, missing category) are flagged.
+ *  When staff override a unit or code, the mapping is saved to DB for future imports. */
+function NewServices({ rows, existing, overrides = [], onClose, onSave }) {
+  const [editing, setEditing] = useState({});
   const [list, setList] = useState(() => {
-    const taken = new Set(existing.map((s) => String(s.code).toUpperCase()));
-    const unitsOf = {};
-    for (const o of rows) { const k = String(o.service_name || '').trim().toLowerCase(); (unitsOf[k] = unitsOf[k] || new Set()).add(unitWords(o.unit).toLowerCase()); }
+    const fileCodes = new Set();
     const groups = new Map();
+
     for (const o of rows) {
-      const fileCode = String(o.service_code || '').trim().toUpperCase();
       const name = String(o.service_name || '').trim();
-      const key = fileCode || `${name.toLowerCase()}|${unitWords(o.unit).toLowerCase()}`;
+      const derived = deriveUnit(
+        { row: o.row, unit: o.unit, b2b: o.b2b, b2c: o.b2c, service_name: name },
+        { overrides },
+        existing
+      );
+
+      const unit = o.unit ? String(o.unit).trim() : derived.unitLabel;
+      const uKey = derived.unitKey || parseUnitText(unit)?.unitKey || null;
+      const fileCode = String(o.service_code || '').trim().toUpperCase();
+
+      const cleanName = cleanServiceName(name);
+      const key = fileCode || `${cleanName.toLowerCase()}|${String(uKey || unit || '').toLowerCase()}`;
+
       if (!groups.has(key)) {
         const fileCat = CAT_IN[String(o.category || '').trim().toLowerCase()];
         let code = fileCode;
+        let isExisting = false;
         if (!code) {
-          const base = suggestCode(name, (unitsOf[name.toLowerCase()]?.size || 0) > 1 ? unitWords(o.unit) : null);
-          code = base; for (let i = 2; taken.has(code); i++) code = `${base.slice(0, 27).replace(/-+$/, '')}-${i}`;
+          const dc = deriveCode(name, uKey, existing, fileCodes);
+          code = dc.code;
+          isExisting = dc.isExisting;
         }
-        taken.add(code);
-        groups.set(key, { key, rows: [], code, suggested: !fileCode, name, unit: String(o.unit || '').trim(), category: fileCat || guessCategory(name), guessed: !fileCat });
+        fileCodes.add(code);
+
+        groups.set(key, {
+          key,
+          rows: [],
+          name,
+          cleanName,
+          code,
+          suggestedCode: code,
+          codeOverride: false,
+          unit: unit || '',
+          unitKey: uKey,
+          unitOverride: false,
+          unitException: !unit ? (derived.exception || 'unit not found in file') : null,
+          category: fileCat || guessCategory(name),
+          guessed: !fileCat,
+          isExisting,
+        });
       }
       groups.get(key).rows.push(o.row);
     }
     return [...groups.values()];
   });
+
   const onCard = new Set(existing.map((s) => String(s.code).toUpperCase()));
-  const count = {}; list.forEach((g) => { count[g.code] = (count[g.code] || 0) + 1; });
-  const problem = (g) => (!/^[A-Z0-9][A-Z0-9-]{1,29}$/.test(g.code) ? '2-30 letters, digits or hyphens'
-    : count[g.code] > 1 ? 'used twice in this list' : onCard.has(g.code) ? 'already on the rate card: use Resolve on the row instead'
-    : !g.name ? 'needs a name' : !g.unit ? 'needs a unit' : !g.category ? 'choose a category' : null);
-  const bad = list.filter(problem).length;
-  const set = (key, k, v) => setList(list.map((g) => (g.key === key ? { ...g, [k]: v, ...(k === 'category' ? { guessed: false } : {}) } : g)));
-  const save = () => {
+  const count = {};
+  list.forEach((g) => { count[g.code] = (count[g.code] || 0) + 1; });
+
+  const problem = (g) => {
+    if (!g.name) return 'needs a name';
+    if (!g.unit) return g.unitException || 'unit not found in file';
+    if (!/^[A-Z0-9][A-Z0-9-]{1,39}$/.test(g.code)) return '2-40 letters, digits or hyphens';
+    if (count[g.code] > 1) return 'code used twice in this list';
+    if (!g.isExisting && onCard.has(g.code)) {
+      const same = existing.find((s) => s.code.toUpperCase() === g.code);
+      if (!same || normText(cleanServiceName(same.name)) !== normText(cleanServiceName(g.name))) {
+        return 'code already on rate card for another service';
+      }
+    }
+    if (!g.category) return 'choose a category';
+    return null;
+  };
+
+  const exceptions = list.filter((g) => Boolean(problem(g)));
+  const bad = exceptions.length;
+
+  const setField = (key, field, val) => {
+    setList((prev) =>
+      prev.map((g) => {
+        if (g.key !== key) return g;
+        const updated = { ...g, [field]: val };
+        if (field === 'category') updated.guessed = false;
+        if (field === 'unit') {
+          updated.unitOverride = true;
+          updated.unitException = !val ? 'unit not found in file' : null;
+          updated.unitKey = parseUnitText(val)?.unitKey || null;
+          if (!updated.codeOverride) {
+            const dc = deriveCode(updated.name, updated.unitKey, existing, new Set());
+            updated.code = dc.code;
+          }
+        }
+        if (field === 'code') {
+          updated.codeOverride = true;
+        }
+        return updated;
+      })
+    );
+  };
+
+  const toggleEdit = (key, field, val) => {
+    setEditing((prev) => ({
+      ...prev,
+      [key]: { ...(prev[key] || {}), [field]: val !== undefined ? val : !prev[key]?.[field] },
+    }));
+  };
+
+  const jumpToException = (targetKey) => {
+    toggleEdit(targetKey, 'unit', true);
+    toggleEdit(targetKey, 'code', true);
+    const el = document.getElementById(`review-row-${targetKey}`);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+
+  const save = async () => {
     const defs = {};
-    for (const g of list) for (const row of g.rows) defs[row] = { code: g.code, name: g.name, category: g.category, unit: g.unit };
+    for (const g of list) {
+      for (const row of g.rows) {
+        defs[row] = {
+          code: g.code,
+          name: g.name,
+          category: g.category,
+          unit: g.unit,
+          unit_override: g.unitOverride,
+          code_override: g.codeOverride,
+        };
+      }
+    }
+    // Learn from corrections: save mappings for overridden rows
+    for (const g of list) {
+      if ((g.unitOverride || g.codeOverride) && g.name && g.unit) {
+        try {
+          await rpc('save_rate_unit_mapping', {
+            p_service_name: g.name,
+            p_unit: g.unit,
+            p_unit_key: g.unitKey || g.unit,
+            p_code: g.code,
+          });
+        } catch (e) {
+          console.warn('Could not save learned unit mapping:', e);
+        }
+      }
+    }
     onSave(defs);
   };
+
   return (
     <Modal wide title={`Review ${list.length} new service${list.length === 1 ? '' : 's'}`} onClose={onClose}
       footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={bad > 0} onClick={save}>Use these {list.length} services</Button></>}>
-      <div className="small muted mb-8">Check each code and category. The category decides which provider a case is routed to (X-ray, ECG and lab to SecondMedic; nursing, physiotherapy, beds, equipment, elder care and other home care to Book My Medicare). Units are kept as written and never converted. The services are added only when you submit the import, off the quotable card until Hinduja approves their price.</div>
-      {bad > 0 && <div className="small danger-text mb-8">{bad} line(s) need attention.</div>}
+      <div className="small muted mb-8">Codes and units are auto-detected from the file. Categories are suggested from clinical names. Units are kept exactly as written and never converted. Services are added only when you submit the import, and stay off the quotable card until priced.</div>
+      {bad > 0 && (
+        <div className="cd-banner warn mb-8 row items-center justify-between" style={{ padding: '8px 12px' }}>
+          <div className="small grow">
+            <strong>{bad} line(s) need attention:</strong> {problem(exceptions[0])} ({exceptions[0].name || `row ${exceptions[0].rows[0]}`})
+          </div>
+          <Button size="sm" onClick={() => jumpToException(exceptions[0].key)}>Fix exceptions</Button>
+        </div>
+      )}
       <div className="table-wrap"><table className="t compact">
         <thead><tr><th>File rows</th><th>Service</th><th>Unit</th><th>Code</th><th>Category</th></tr></thead>
         <tbody>{list.map((g) => {
           const p = problem(g);
+          const isEditUnit = editing[g.key]?.unit;
+          const isEditCode = editing[g.key]?.code;
+          const isCustomUnit = editing[g.key]?.customUnit;
           return (
-            <tr key={g.key}>
+            <tr key={g.key} id={`review-row-${g.key}`}>
               <td className="mono small">{g.rows.join(', ')}</td>
               <td className="small">{g.name || <span className="danger-text">no name</span>}</td>
-              <td className="small nowrap">{g.unit || <span className="danger-text">no unit</span>}</td>
-              <td><Input className="mono sm" style={{ width: 210 }} value={g.code} aria-label={`Code for ${g.name}`} onChange={(e) => set(g.key, 'code', e.target.value.toUpperCase().trim())} />
-                {p && <div className="tiny danger-text">{p}</div>}</td>
-              <td><Select className="sm" value={g.category} aria-label={`Category for ${g.name}`} onChange={(e) => set(g.key, 'category', e.target.value)} placeholder="Choose" options={Object.entries(CAT)} />
-                {g.guessed && g.category && <div className="tiny faint">suggested from the name</div>}</td>
+              <td className="small nowrap">
+                {isEditUnit ? (
+                  <div className="row items-center gap-4">
+                    {isCustomUnit ? (
+                      <Input
+                        className="sm"
+                        style={{ width: 110 }}
+                        placeholder="Unit..."
+                        value={g.unit}
+                        onChange={(e) => setField(g.key, 'unit', e.target.value)}
+                      />
+                    ) : (
+                      <Select
+                        className="sm"
+                        style={{ width: 120 }}
+                        value={KNOWN_UNITS.some((u) => normText(u.label) === normText(g.unit)) ? g.unit : '__other__'}
+                        onChange={(e) => {
+                          if (e.target.value === '__other__') {
+                            setEditing((prev) => ({
+                              ...prev,
+                              [g.key]: { ...(prev[g.key] || {}), customUnit: true },
+                            }));
+                          } else {
+                            setField(g.key, 'unit', e.target.value);
+                          }
+                        }}
+                        options={[
+                          ...KNOWN_UNITS.map((u) => [u.label, u.label]),
+                          ['__other__', 'Other…'],
+                        ]}
+                      />
+                    )}
+                    <Button size="xs" kind="ghost" onClick={() => toggleEdit(g.key, 'unit', false)}>Done</Button>
+                  </div>
+                ) : (
+                  <div className="row items-center gap-6">
+                    <span>{g.unit || <span className="danger-text">no unit</span>}</span>
+                    {g.unit ? (
+                      g.unitOverride ? <Badge kind="info">Custom</Badge> : <Badge kind="ghost">Auto</Badge>
+                    ) : null}
+                    <Button size="xs" kind="ghost" onClick={() => toggleEdit(g.key, 'unit', true)}>Edit</Button>
+                  </div>
+                )}
+                {g.unitException && !g.unit && <div className="tiny danger-text">{g.unitException}</div>}
+              </td>
+              <td>
+                {isEditCode ? (
+                  <div className="row items-center gap-4">
+                    <Input
+                      className="mono sm"
+                      style={{ width: 180 }}
+                      value={g.code}
+                      aria-label={`Code for ${g.name}`}
+                      onChange={(e) => setField(g.key, 'code', e.target.value.toUpperCase().trim())}
+                    />
+                    <Button size="xs" kind="ghost" onClick={() => toggleEdit(g.key, 'code', false)}>Done</Button>
+                  </div>
+                ) : (
+                  <div className="row items-center gap-6">
+                    <span className="mono small">{g.code}</span>
+                    {g.codeOverride ? <Badge kind="info">Custom</Badge> : <Badge kind="ghost">Auto</Badge>}
+                    <Button size="xs" kind="ghost" onClick={() => toggleEdit(g.key, 'code', true)}>Edit</Button>
+                  </div>
+                )}
+                {p && <div className="tiny danger-text">{p}</div>}
+              </td>
+              <td>
+                <Select
+                  className="sm"
+                  value={g.category}
+                  aria-label={`Category for ${g.name}`}
+                  onChange={(e) => setField(g.key, 'category', e.target.value)}
+                  placeholder="Choose"
+                  options={Object.entries(CAT)}
+                />
+                {g.guessed && g.category && <div className="tiny faint">suggested from the name</div>}
+              </td>
             </tr>
           );
         })}</tbody>
