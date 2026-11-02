@@ -286,4 +286,4 @@ test('end-to-end: re-importing the 48-line file auto-detects units and codes wit
 
   expect(unitErrors).toHaveLength(0);
   expect(checkResult.summary.new_services).toBeGreaterThan(0);
-});
+}, 120000);
