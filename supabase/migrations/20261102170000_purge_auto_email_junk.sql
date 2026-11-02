@@ -42,18 +42,15 @@ begin
     create schema if not exists archive;
     revoke all on schema archive from caredesk_app, public, anon, authenticated;
 
-    drop table if exists archive.email_purge_20261102b_cases;
-    create table archive.email_purge_20261102b_cases as
+    create table if not exists archive.email_purge_20261102b_cases as
     select c.* from cases c join _target_junk t on c.id = t.id;
     alter table archive.email_purge_20261102b_cases enable row level security;
 
-    drop table if exists archive.email_purge_20261102b_inbound_emails;
-    create table archive.email_purge_20261102b_inbound_emails as
+    create table if not exists archive.email_purge_20261102b_inbound_emails as
     select e.* from inbound_emails e join _target_junk t on e.case_id = t.id;
     alter table archive.email_purge_20261102b_inbound_emails enable row level security;
 
-    drop table if exists archive.email_purge_20261102b_escalations;
-    create table archive.email_purge_20261102b_escalations as
+    create table if not exists archive.email_purge_20261102b_escalations as
     select esc.* from escalations esc join _target_junk t on esc.case_id = t.id;
     alter table archive.email_purge_20261102b_escalations enable row level security;
 
@@ -82,8 +79,7 @@ begin
       and not exists (select 1 from feedback_requests where patient_id = p.id)
       and not exists (select 1 from inbound_emails where patient_id = p.id);
 
-    drop table if exists archive.email_purge_20261102b_patients;
-    create table archive.email_purge_20261102b_patients as
+    create table if not exists archive.email_purge_20261102b_patients as
     select p.* from patients p join _target_orphan_patients tp on p.id = tp.id;
     alter table archive.email_purge_20261102b_patients enable row level security;
 
