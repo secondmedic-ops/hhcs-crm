@@ -25,6 +25,7 @@ export default function Shell() {
   const [menu, setMenu] = useState(false);
   const loc = useLocation();
   useKey('mod+k', useCallback(() => setCmd(true), []));
+  useKey('escape', useCallback(() => setMenu(false), []));
   useEffect(() => setMenu(false), [loc.pathname]);
 
   const counts = useLoad(async () => {
@@ -48,6 +49,7 @@ export default function Shell() {
   }, [profile?.role]);
   return (
     <div className="shell">
+      {menu && <div className="side-scrim" onClick={() => setMenu(false)} />}
       <aside className={`side ${menu ? 'open' : ''}`}>
         <div className="brand">
           <div className="brand-mark">HC</div>
@@ -55,8 +57,9 @@ export default function Shell() {
             <span className="brand-name">{workspace?.brand_name || 'CareDesk'}</span>
             <span className="brand-sub">CareDesk · operated by SecondMedic</span>
           </div>
+          <button className="btn ghost sm menu-close-btn" onClick={() => setMenu(false)} aria-label="Close navigation" style={{ color: 'var(--side-ink)', marginLeft: 'auto' }}><Icon name="x" /></button>
         </div>
-        <nav className="nav" aria-label="Main">
+        <nav className="nav" aria-label="Main" onClick={() => setMenu(false)}>
           {GROUPS.map(([g, paths]) => {
             const list = items.filter((i) => paths.includes(i.to));
             if (!list.length) return null;
