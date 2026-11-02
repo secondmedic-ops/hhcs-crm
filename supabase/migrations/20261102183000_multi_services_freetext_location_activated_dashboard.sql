@@ -159,6 +159,7 @@ begin
   update cases set
     care_type = v_type,
     intake_disposition = v_disp,
+    action_taken = coalesce(nullif(p->>'action_taken',''), action_taken),
     hospital_name = coalesce(nullif(p->>'hospital_name',''), hospital_name),
     hospital_building = coalesce(nullif(p->>'hospital_building',''), hospital_building),
     hospital_floor = coalesce(nullif(p->>'hospital_floor',''), hospital_floor),
@@ -171,7 +172,8 @@ begin
     spoke_with = coalesce(nullif(p->>'spoke_with',''), spoke_with),
     decision_maker_name = coalesce(nullif(p->>'decision_maker_name',''), decision_maker_name),
     decision_maker_relation = coalesce(nullif(p->>'decision_maker_relation',''), decision_maker_relation),
-    clinical_notes = coalesce(nullif(p->>'clinical_status',''), clinical_notes),
+    decision_maker_mobile = coalesce(norm_mobile(nullif(p->>'decision_maker_phone','')), norm_mobile(nullif(p->>'decision_maker_mobile','')), decision_maker_mobile),
+    clinical_notes = coalesce(nullif(p->>'clinical_notes',''), nullif(p->>'clinical_status',''), clinical_notes),
     services_requested = coalesce(nullif(p->>'services_requested',''), services_requested),
     plan_days = coalesce(nullif(p->>'plan_days','')::int, plan_days)
   where id = p_case;
@@ -189,9 +191,11 @@ begin
   end if;
   v_label := initcap(replace(v_disp, '_', ' '));
   perform log_interaction(p_case, 'system', 'internal',
-    'Intake' || case when v_type = 'post_discharge' then ' (post-discharge)' else '' end || ': ' || v_label,
-    null, null, jsonb_build_object('disposition', v_disp));
+    'Intake' || case when v_type = 'post_discharge' then ' (post-discharge)' else '' end || ': ' || v_label
+    || case when nullif(p->>'action_taken','') is not null then ' · ' || (p->>'action_taken') else '' end,
+    null, null, jsonb_build_object('disposition', v_disp, 'action_taken', p->>'action_taken'));
   return (select jsonb_build_object('care_type', care_type, 'intake_disposition', intake_disposition,
+                                    'action_taken', action_taken,
                                     'validation_status', validation_status) from cases where id = p_case);
 end $$;
 
@@ -200,7 +204,7 @@ grant execute on function set_intake(uuid, jsonb) to caredesk_app;
 -- Update record_validation to persist free-text location fields
 create or replace function record_validation(p_case uuid, p jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare c record; a record; v_ready text; v_items int := 0; x jsonb;
+declare c record; a record; v_ready text; v_items int := 0; x jsonb; v_type text;
 begin
   select * into c from cases where id = p_case for update;
   if not found or not can_see_case(p_case) then raise exception 'Case not found'; end if;
@@ -210,23 +214,40 @@ begin
   end if;
   if c.care_type <> 'post_discharge' then raise exception 'Mark the case as post-discharge first'; end if;
   if c.stage not in ('enquiry','pricing') then raise exception 'Validation is done before the commercials'; end if;
+  v_type := coalesce(nullif(p->>'assessment_type',''), a.assessment_type, c.assessment_type, 'hospital_bedside');
+  if v_type not in ('hospital_bedside', 'home_visit') then raise exception 'Invalid assessment type %', v_type; end if;
   v_ready := nullif(p->>'readiness','');
   if v_ready is null or v_ready not in ('ready','not_ready','deferred') then raise exception 'Record discharge readiness'; end if;
-  if v_ready = 'ready' and not coalesce((p->>'met_doctor')::boolean, false) then
-    raise exception 'Meet the treating doctor before confirming discharge readiness';
+
+  if v_type = 'hospital_bedside' and v_ready = 'ready' then
+    if not coalesce((p->>'met_doctor')::boolean, false) then
+      raise exception 'Meet the treating doctor before confirming discharge readiness';
+    end if;
+    if not coalesce((p->>'met_ward_staff')::boolean, false) then
+      raise exception 'Meet the ward nurse or staff before confirming discharge readiness';
+    end if;
+    if not coalesce((p->>'met_family')::boolean, false) then
+      raise exception 'Meet the family before confirming discharge readiness';
+    end if;
   end if;
-  if v_ready = 'ready' and not coalesce((p->>'met_family')::boolean, false) then
-    raise exception 'Meet the family before confirming discharge readiness';
+
+  if v_type = 'home_visit' and v_ready = 'ready' then
+    if not coalesce((p->>'met_family')::boolean, false) then
+      raise exception 'Meet the family before confirming discharge readiness';
+    end if;
   end if;
+
   if a.id is null then
-    insert into discharge_assessments (workspace_id, case_id, nurse_id, status, scheduled_at, created_by)
-    values (c.workspace_id, p_case, app_uid(), 'scheduled', now(), app_uid()) returning * into a;
+    insert into discharge_assessments (workspace_id, case_id, nurse_id, status, scheduled_at, assessment_type, created_by)
+    values (c.workspace_id, p_case, app_uid(), 'scheduled', now(), v_type, app_uid()) returning * into a;
   end if;
   update discharge_assessments set status = 'done', visited_at = coalesce(nullif(p->>'visited_at','')::timestamptz, now()),
+    assessment_type = v_type,
     met_doctor = coalesce((p->>'met_doctor')::boolean, false), doctor_name = nullif(p->>'doctor_name',''),
     met_ward_staff = coalesce((p->>'met_ward_staff')::boolean, false), met_family = coalesce((p->>'met_family')::boolean, false),
     readiness = v_ready, revised_discharge_on = nullif(p->>'revised_discharge_on','')::date,
     home_setup_notes = nullif(p->>'home_setup_notes',''), clinical_summary = nullif(p->>'clinical_summary',''),
+    doctor_recommendations = nullif(p->>'doctor_recommendations',''),
     hospital_building = coalesce(nullif(p->>'hospital_building',''), hospital_building),
     hospital_floor = coalesce(nullif(p->>'hospital_floor',''), hospital_floor),
     hospital_block = coalesce(nullif(p->>'hospital_block',''), hospital_block),
@@ -236,6 +257,7 @@ begin
     updated_at = now()
   where id = a.id;
 
+  -- the recommended list replaces the earlier recommended list; items added by hand stay
   if jsonb_typeof(p->'items') = 'array' then
     delete from case_items where case_id = p_case and recommended;
     for x in select * from jsonb_array_elements(p->'items') loop
@@ -255,6 +277,7 @@ begin
   end if;
   perform rpc_on();
   update cases set validation_status = case when v_ready = 'ready' then 'done' else 'not_ready' end,
+    assessment_type = v_type,
     expected_discharge_on = coalesce(nullif(p->>'revised_discharge_on','')::date, expected_discharge_on),
     treating_doctor = coalesce(nullif(p->>'doctor_name',''), treating_doctor),
     hospital_building = coalesce(nullif(p->>'hospital_building',''), hospital_building),
@@ -268,11 +291,16 @@ begin
     perform sla_meet('validation', p_case);
     perform sla_start(c.workspace_id, 'signoff', p_case, null, null);
   end if;
-  perform log_interaction(p_case, 'field', 'internal', 'Hospital validation: ' || case v_ready when 'ready' then 'discharge ready'
-      when 'not_ready' then 'not ready for discharge' else 'discharge deferred' end ||
-      coalesce(' · ' || nullif(concat_ws(', ', nullif(p->>'hospital_building',''), nullif(p->>'hospital_floor',''), nullif(p->>'hospital_block',''), nullif(p->>'hospital_ward','')), ''), ''));
-  return (select jsonb_build_object('validation_status', validation_status, 'items_recommended', v_items,
-                                    'signoff_status', signoff_status) from cases where id = p_case);
+  perform log_interaction(p_case, 'field', 'internal',
+    (case when v_type = 'home_visit' then 'Home assessment: ' else 'Hospital validation: ' end)
+    || case v_ready when 'ready' then 'discharge ready'
+       when 'not_ready' then 'not ready for discharge' else 'discharge deferred' end
+    || case when v_items > 0 then ' · ' || v_items || ' items recommended' else '' end,
+    concat_ws(' · ', case when (p->>'met_doctor')::boolean then 'Doctor met' end,
+                    case when (p->>'met_ward_staff')::boolean then 'Ward staff met' end,
+                    case when (p->>'met_family')::boolean then 'Family met' end),
+    case when v_type = 'home_visit' then 'Home assessment record' else 'Validation record' end);
+  return jsonb_build_object('validation_status', case when v_ready = 'ready' then 'done' else 'not_ready' end, 'items', v_items, 'assessment_type', v_type);
 end $$;
 
 grant execute on function record_validation(uuid, jsonb) to caredesk_app;
@@ -922,10 +950,4 @@ end $$;
 
 grant execute on function activated_cases_dashboard(timestamptz, timestamptz, text) to caredesk_app;
 
--- Table triggers for live change tracking
-do $$ declare t text; begin
-  foreach t in array array['case_items', 'cases'] loop
-    execute format('drop trigger if exists zz_note_change on public.%I', t);
-    execute format('create trigger zz_note_change after insert or update or delete on public.%I for each statement execute function public.note_change()', t);
-  end loop;
-end $$;
+
