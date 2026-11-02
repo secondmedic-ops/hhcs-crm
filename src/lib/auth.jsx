@@ -14,6 +14,7 @@ export const NAV = [
   { to: '/bmm', label: 'BMM workspace', icon: 'board', roles: ['provider', 'field_staff', 'supervisor', 'coordinator', 'client_manager'], when: (p) => p.role !== 'field_staff' || !!p.provider_id },
   { to: '/fulfilment', label: 'Provider fulfilment', icon: 'swap', roles: ['provider','field_staff','supervisor','coordinator','agent','client_manager','client_clinical','medical_desk'] },
   { to: '/', label: 'Live dashboard', icon: 'pulse', roles: ['supervisor', 'coordinator', 'client_manager', 'client_clinical', 'medical_desk'] },
+  { to: '/activated-cases', label: 'Activated cases', icon: 'board', roles: ['coordinator', 'supervisor', 'administrator', 'client_manager', 'client_clinical'] },
   { to: '/console', label: 'Agent console', icon: 'headset', roles: ['agent', 'telecaller', 'supervisor', 'coordinator'] },
   { to: '/leads', label: 'Provider leads', icon: 'swap', roles: ['provider', 'supervisor', 'coordinator', 'client_manager', 'agent'] },
   { to: '/cases', label: 'Cases', icon: 'folder', roles: ['agent', 'telecaller', 'coordinator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical', 'provider', 'accounts', 'lab_staff', 'doctor'] },

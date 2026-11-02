@@ -259,11 +259,21 @@ export default function Console() {
   const categoryServices = svcGroups.find(([cat]) => cat === serviceCategory)?.[1] || [];
   const diagnosticOptions = [['ecg', 'ECG'], ['xray', 'X-ray']]
     .filter(([cat]) => categoryServices.some((s) => s.category === cat));
-  const selectedServices = f.service_ids.map((id) => svcById[id]).filter(Boolean);
+  const selectedItems = (f.items && f.items.length)
+    ? f.items
+    : f.service_ids.map((id) => ({
+      entry_id: id,
+      service_id: id,
+      shift: f.nursing_shift || '',
+      staff_count: 1,
+      period_days: f.service_days[id] ?? 7,
+      qty: 1,
+    }));
+  const selectedServices = selectedItems.map((it) => svcById[it.service_id]).filter(Boolean);
   const hasNursing = selectedServices.some((s) => s.category === 'nursing');
   const nursingShiftLabel = NURSING_SHIFTS.find(([value]) => value === f.nursing_shift)?.[1];
   const availableServices = categoryServices
-    .filter((s) => (serviceCategory !== 'diagnostic' || s.category === diagnosticType) && !f.service_ids.includes(s.id));
+    .filter((s) => (serviceCategory !== 'diagnostic' || s.category === diagnosticType));
   // products charged by time (shift, day, 12 / 24 hours, month) take service days; SQL turns them into the quantity.
   // Default: the requested start-to-end span when both dates are filled, else 7 days.
   const defaultDays = daySpan(f.requested_service_start_on, f.requested_service_end_on) || 7;
@@ -312,27 +322,107 @@ export default function Console() {
     && selectedServices.length === f.service_ids.length
     && selectedServices.every((s) => Number(s.price) > 0);
   const addSvc = () => {
-    if (!servicePick || f.service_ids.includes(servicePick) || (svcById[servicePick]?.category === 'nursing' && !nursingShiftLabel)) return;
-    const days = isTimed(svcById[servicePick]) && pickDays != null ? { [servicePick]: pickDays } : {};
-    setF((x) => ({ ...x, service_ids: [...x.service_ids, servicePick], service_days: { ...x.service_days, ...days } }));
+    if (!servicePick) return;
+    const s = svcById[servicePick];
+    const isShiftSvc = s?.category === 'nursing' || unitKey(s?.unit) === 'shift';
+    if (isShiftSvc && !nursingShiftLabel) return;
+    const days = isTimed(s) ? (pickDays ?? defaultDays) : null;
+    const entryId = `${servicePick}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const newItem = {
+      entry_id: entryId,
+      service_id: servicePick,
+      shift: isShiftSvc ? f.nursing_shift : '',
+      staff_count: 1,
+      period_days: days,
+      qty: 1,
+    };
+    setF((x) => {
+      const baseItems = (x.items && x.items.length) ? x.items : (x.service_ids || []).map((id) => ({
+        entry_id: id, service_id: id, shift: x.nursing_shift || '', staff_count: 1, period_days: x.service_days[id] ?? defaultDays, qty: 1,
+      }));
+      const nextItems = [...baseItems, newItem];
+      return {
+        ...x,
+        items: nextItems,
+        service_ids: nextItems.map((i) => i.service_id),
+        service_days: { ...x.service_days, ...(days ? { [servicePick]: days } : {}) },
+      };
+    });
     setServicePick(''); setPickDays(null);
   };
   const quickFound = useMemo(() => searchProducts(quick, services.data || [], (cat) => CATEGORY[cat] || cat), [quick, services.data]);
   // from the quick search: added straight away, then the search clears for the next need; a Nursing product asks for its shift below before the enquiry can be saved
   const addById = (id) => {
-    setF((x) => (x.service_ids.includes(id) ? x : { ...x, service_ids: [...x.service_ids, id] }));
+    const s = svcById[id];
+    const defaultDays = s && isTimed(s) ? 30 : null;
+    const newItem = {
+      entry_id: `${id}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      service_id: id,
+      shift: s?.category === 'nursing' ? '12_day' : '',
+      staff_count: 1,
+      period_days: defaultDays,
+      qty: 1,
+    };
+    setF((x) => {
+      const baseItems = (x.items && x.items.length) ? x.items : (x.service_ids || []).map((sid) => ({
+        entry_id: sid, service_id: sid, shift: x.nursing_shift || '', staff_count: 1, period_days: x.service_days[sid] ?? defaultDays, qty: 1,
+      }));
+      const nextItems = [...baseItems, newItem];
+      return {
+        ...x,
+        items: nextItems,
+        service_ids: nextItems.map((i) => i.service_id),
+      };
+    });
     setQuick('');
     quickRef.current?.focus();
   };
   // from the AI care advisor: added and marked as AI-filled, without moving the agent away from the suggestions
   const addFromAdvisor = (id) => {
-    setF((x) => (x.service_ids.includes(id) ? x : { ...x, service_ids: [...x.service_ids, id] }));
+    const s = svcById[id];
+    const defaultDays = s && isTimed(s) ? 30 : null;
+    const newItem = {
+      entry_id: `${id}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      service_id: id,
+      shift: s?.category === 'nursing' ? '12_day' : '',
+      staff_count: 1,
+      period_days: defaultDays,
+      qty: 1,
+    };
+    setF((x) => {
+      const baseItems = (x.items && x.items.length) ? x.items : (x.service_ids || []).map((sid) => ({
+        entry_id: sid, service_id: sid, shift: x.nursing_shift || '', staff_count: 1, period_days: x.service_days[sid] ?? defaultDays, qty: 1,
+      }));
+      const nextItems = [...baseItems, newItem];
+      return {
+        ...x,
+        items: nextItems,
+        service_ids: nextItems.map((i) => i.service_id),
+      };
+    });
     setAiKeys((a) => ({ ...a, service_ids: true }));
   };
-  const removeSvc = (id) => setF((x) => {
-    const ids = x.service_ids.filter((i) => i !== id);
-    const { [id]: _, ...days } = x.service_days;
-    return { ...x, service_ids: ids, service_days: days, nursing_shift: ids.some((i) => svcById[i]?.category === 'nursing') ? x.nursing_shift : '' };
+  const updateItemCount = (entryId, count) => {
+    setF((x) => {
+      const nextItems = (x.items || []).map((it) => it.entry_id === entryId ? { ...it, staff_count: Math.max(1, count) } : it);
+      return { ...x, items: nextItems };
+    });
+  };
+  const updateItemDays = (entryId, days) => {
+    setF((x) => {
+      const nextItems = (x.items || []).map((it) => it.entry_id === entryId ? { ...it, period_days: Math.max(1, Math.min(365, days)) } : it);
+      return { ...x, items: nextItems };
+    });
+  };
+  const removeSvc = (idOrEntryId) => setF((x) => {
+    const nextItems = (x.items || []).filter((i) => i.entry_id !== idOrEntryId && i.service_id !== idOrEntryId);
+    const ids = nextItems.map((i) => i.service_id);
+    return {
+      ...x,
+      items: nextItems,
+      service_ids: ids,
+      nursing_shift: ids.some((i) => svcById[i]?.category === 'nursing') ? x.nursing_shift : '',
+    };
   });
 
   const scriptVars = (body) => body
@@ -403,6 +493,13 @@ export default function Console() {
           expected_discharge_on: f.expected_discharge_on || null, requested_service_start_on: f.requested_service_start_on || null, requested_service_end_on: f.requested_service_end_on || null,
           consent: true, call_id: c?.id || null, service_ids: f.service_ids,
           service_days: Object.fromEntries(timedSelected.map((s) => [s.id, Number(daysOf(s.id))])),
+          items: selectedItems.map((it) => ({
+            service_id: it.service_id,
+            shift: it.shift || null,
+            staff_count: it.staff_count || 1,
+            period_days: it.period_days || null,
+            qty: it.qty || 1,
+          })),
         },
       }));
       if (out?.case_id) {
@@ -766,23 +863,40 @@ export default function Console() {
                           <Button icon="plus" disabled={!servicePick || (svcById[servicePick]?.category === 'nursing' && !nursingShiftLabel) || (isTimed(svcById[servicePick]) && !validDays(pickDays ?? defaultDays))} onClick={addSvc}>Add product</Button>
                         </div>
                       </div>
-                      {selectedServices.length > 0 && (
+                      {selectedItems.length > 0 && (
                         <div className="col gap-4" aria-label="Selected rate-card products">
-                          {selectedServices.map((s) => (
-                            <div key={s.id} className="list-row">
-                              <div className="grow">
-                                <div className="small"><strong>{s.name}</strong></div>
-                                <div className="tiny muted">{CATEGORY[s.category] || s.category}{s.category === 'nursing' && nursingShiftLabel ? ` · ${nursingShiftLabel}` : ''} · {Number(s.price) > 0 ? `${inr(s.price)}${s.unit && s.unit !== 'unit' ? ` per ${s.unit}` : ''}` : 'provider quote required'}</div>
-                                {isTimed(s) && (
-                                  <div className="mt-4">
-                                    <DaysPick value={daysOf(s.id)} onChange={(v) => setDays(s.id, v)} name={s.name} />
-                                    {unitKey(s.unit) === 'month' && validDays(daysOf(s.id)) && <div className="tiny muted mt-4">Charged per month: {Math.ceil(Number(daysOf(s.id)) / 30)} month{Math.ceil(Number(daysOf(s.id)) / 30) === 1 ? '' : 's'}</div>}
+                          {selectedItems.map((item) => {
+                            const s = svcById[item.service_id];
+                            if (!s) return null;
+                            const isShiftSvc = s.category === 'nursing' || unitKey(s.unit) === 'shift';
+                            return (
+                              <div key={item.entry_id || item.service_id} className="list-row">
+                                <div className="grow">
+                                  <div className="small"><strong>{s.name}</strong>{item.shift ? <span className="badge outline ml-4">{item.shift === 'day' ? 'Day Shift (12h)' : item.shift === 'night' ? 'Night Shift (12h)' : item.shift}</span> : null}</div>
+                                  <div className="tiny muted">{CATEGORY[s.category] || s.category} · {Number(s.price) > 0 ? `${inr(s.price)}${s.unit && s.unit !== 'unit' ? ` per ${s.unit}` : ''}` : 'provider quote required'}</div>
+                                  <div className="row gap-8 items-center mt-6">
+                                    {isShiftSvc && (
+                                      <div className="row gap-4 items-center" title="Nurses required">
+                                        <span className="tiny muted">Nurses:</span>
+                                        <Button size="xs" kind="ghost" disabled={item.staff_count <= 1} onClick={() => updateItemCount(item.entry_id, item.staff_count - 1)} aria-label="Decrease nurses">−</Button>
+                                        <span className="mono small font-bold" style={{ minWidth: 20, textAlign: 'center' }}>{item.staff_count}</span>
+                                        <Button size="xs" kind="ghost" onClick={() => updateItemCount(item.entry_id, item.staff_count + 1)} aria-label="Increase nurses">+</Button>
+                                      </div>
+                                    )}
+                                    {isTimed(s) && (
+                                      <div className="row gap-4 items-center" title="Service days">
+                                        <span className="tiny muted">Days:</span>
+                                        <Button size="xs" kind="ghost" disabled={Number(item.period_days || defaultDays) <= 1} onClick={() => updateItemDays(item.entry_id, Number(item.period_days || defaultDays) - 1)} aria-label="Decrease days">−</Button>
+                                        <span className="mono small font-bold" style={{ minWidth: 28, textAlign: 'center' }}>{item.period_days || defaultDays}d</span>
+                                        <Button size="xs" kind="ghost" disabled={Number(item.period_days || defaultDays) >= 365} onClick={() => updateItemDays(item.entry_id, Number(item.period_days || defaultDays) + 1)} aria-label="Increase days">+</Button>
+                                      </div>
+                                    )}
                                   </div>
-                                )}
+                                </div>
+                                <Button size="xs" kind="ghost" icon="x" aria-label={`Remove ${s.name}`} onClick={() => removeSvc(item.entry_id)} />
                               </div>
-                              <Button size="xs" kind="ghost" icon="x" aria-label={`Remove ${s.name}`} onClick={() => removeSvc(s.id)} />
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       )}
                       {f.service_ids.length > 0 && !canDownloadQuote && (

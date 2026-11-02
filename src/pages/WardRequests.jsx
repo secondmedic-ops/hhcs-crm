@@ -180,6 +180,7 @@ function NewRequestForm({ onSubmitted }) {
   const [branch, setBranch] = useState(savedLoc.branch || '');
   const [building, setBuilding] = useState(savedLoc.building || '');
   const [floor, setFloor] = useState(savedLoc.floor || '');
+  const [block, setBlock] = useState(savedLoc.block || '');
   const [ward, setWard] = useState(savedLoc.ward || '');
   const [bed, setBed] = useState('');
 
@@ -259,10 +260,10 @@ function NewRequestForm({ onSubmitted }) {
 
   // Remember chosen ward in localStorage
   useEffect(() => {
-    if (branch && building && floor && ward) {
-      saveLocation({ branch, building, floor, ward });
+    if (branch && (building || ward)) {
+      saveLocation({ branch, building, floor, block, ward });
     }
-  }, [branch, building, floor, ward]);
+  }, [branch, building, floor, block, ward]);
 
   // Services catalog
   const allServices = formOptions.data?.services || [];
@@ -311,8 +312,8 @@ function NewRequestForm({ onSubmitted }) {
     e.preventDefault();
 
     // Client-side validation mirrors SQL order
-    if (!matchedLocation) {
-      toast.error("Pick the patient's ward");
+    if (!ward.trim()) {
+      toast.error("Enter the patient's ward");
       return;
     }
     const trimmedBed = bed.trim();
@@ -360,7 +361,12 @@ function NewRequestForm({ onSubmitted }) {
 
     // Build payload
     const payload = {
-      location_id: matchedLocation.id,
+      location_id: matchedLocation?.id || null,
+      branch: branch || 'Mahim',
+      building: building.trim(),
+      floor: floor.trim(),
+      block: block.trim(),
+      ward: ward.trim(),
       bed: trimmedBed,
       patient: {
         full_name: trimmedName,
@@ -384,7 +390,7 @@ function NewRequestForm({ onSubmitted }) {
 
     run(async () => {
       const res = await rpc('doctor_raise_requirement', { p: payload });
-      const locationLine = `${branch}, ${building}, ${floor}, ${ward}, bed ${trimmedBed}`;
+      const locationLine = [branch, building, floor, block, ward, `bed ${trimmedBed}`].filter(Boolean).join(', ');
       onSubmitted({
         case_id: res.case_id,
         case_no: res.case_no,
@@ -427,34 +433,47 @@ function NewRequestForm({ onSubmitted }) {
                 options={branches.map((b) => [b, b])}
               />
             </Field>
-            <Field label="Building" required>
-              <Select
+            <Field label="Building" hint="e.g. OPD building, IPD building, Khadki" required>
+              <Input
+                list="req-buildings"
                 value={building}
-                onChange={(e) => handleBuildingChange(e.target.value)}
-                options={availableBuildings.map((b) => [b, b])}
-                placeholder="Select building"
-                disabled={!branch}
+                onChange={(e) => setBuilding(e.target.value)}
+                placeholder="Building name"
               />
+              <datalist id="req-buildings">
+                {availableBuildings.map((b) => <option key={b} value={b} />)}
+              </datalist>
             </Field>
           </div>
-          <div className="grid grid-2 gap-12">
-            <Field label="Floor" required>
-              <Select
+          <div className="grid grid-3 gap-12">
+            <Field label="Floor" hint="e.g. S1, S2, 3rd floor" required>
+              <Input
+                list="req-floors"
                 value={floor}
-                onChange={(e) => handleFloorChange(e.target.value)}
-                options={availableFloors.map((f) => [f, f])}
-                placeholder="Select floor"
-                disabled={!building}
+                onChange={(e) => setFloor(e.target.value)}
+                placeholder="Floor"
+              />
+              <datalist id="req-floors">
+                {availableFloors.map((f) => <option key={f} value={f} />)}
+              </datalist>
+            </Field>
+            <Field label="Block / Wing" hint="e.g. West block, South block">
+              <Input
+                value={block}
+                onChange={(e) => setBlock(e.target.value)}
+                placeholder="Block / Wing"
               />
             </Field>
-            <Field label="Ward" required>
-              <Select
+            <Field label="Ward" hint="e.g. ICU 4, Ward 5" required>
+              <Input
+                list="req-wards"
                 value={ward}
                 onChange={(e) => setWard(e.target.value)}
-                options={availableWards.map((w) => [w, w])}
-                placeholder="Select ward"
-                disabled={!floor}
+                placeholder="Ward"
               />
+              <datalist id="req-wards">
+                {availableWards.map((w) => <option key={w} value={w} />)}
+              </datalist>
             </Field>
           </div>
           <Field label="Bed number" hint="e.g. 7, A-12, ICU-3" required>
@@ -855,6 +874,7 @@ function PatientMovedModal({ req, formOptions, onClose, onSaved }) {
   const [branch, setBranch] = useState(req.branch || branches[0] || 'Khar');
   const [building, setBuilding] = useState(req.hospital_building || '');
   const [floor, setFloor] = useState(req.hospital_floor || '');
+  const [block, setBlock] = useState(req.hospital_block || '');
   const [ward, setWard] = useState(req.hospital_ward || '');
   const [bed, setBed] = useState(req.hospital_bed || '');
 
@@ -879,8 +899,8 @@ function PatientMovedModal({ req, formOptions, onClose, onSaved }) {
   }, [allLocations, branch, building, floor, ward]);
 
   const handleSave = () => {
-    if (!matchedLocation) {
-      toast.error("Pick the patient's ward");
+    if (!ward.trim()) {
+      toast.error("Enter the patient's ward");
       return;
     }
     const trimmedBed = bed.trim();
@@ -891,8 +911,13 @@ function PatientMovedModal({ req, formOptions, onClose, onSaved }) {
     run(async () => {
       await rpc('ward_request_move', {
         p_case: req.id,
-        p_location: matchedLocation.id,
+        p_location: matchedLocation?.id || null,
         p_bed: trimmedBed,
+        p_branch: branch,
+        p_building: building.trim(),
+        p_floor: floor.trim(),
+        p_block: block.trim(),
+        p_ward: ward.trim(),
       });
       onSaved();
     });
@@ -904,7 +929,7 @@ function PatientMovedModal({ req, formOptions, onClose, onSaved }) {
       onClose={onClose}
       footer={<>
         <Button onClick={onClose}>Cancel</Button>
-        <Button kind="primary" disabled={busy || !matchedLocation || !bed.trim()} onClick={handleSave}>
+        <Button kind="primary" disabled={busy || !ward.trim() || !bed.trim()} onClick={handleSave}>
           {busy ? 'Updating…' : 'Update location'}
         </Button>
       </>}
@@ -917,35 +942,51 @@ function PatientMovedModal({ req, formOptions, onClose, onSaved }) {
           <Field label="Branch" required>
             <Select
               value={branch}
-              onChange={(e) => { setBranch(e.target.value); setBuilding(''); setFloor(''); setWard(''); }}
+              onChange={(e) => setBranch(e.target.value)}
               options={branches.map((b) => [b, b])}
             />
           </Field>
-          <Field label="Building" required>
-            <Select
+          <Field label="Building" hint="e.g. OPD building, IPD building, Khadki" required>
+            <Input
+              list="move-buildings"
               value={building}
-              onChange={(e) => { setBuilding(e.target.value); setFloor(''); setWard(''); }}
-              options={availableBuildings.map((b) => [b, b])}
-              placeholder="Select building"
+              onChange={(e) => setBuilding(e.target.value)}
+              placeholder="Building name"
             />
+            <datalist id="move-buildings">
+              {availableBuildings.map((b) => <option key={b} value={b} />)}
+            </datalist>
           </Field>
         </div>
-        <div className="grid grid-2 gap-12">
-          <Field label="Floor" required>
-            <Select
+        <div className="grid grid-3 gap-12">
+          <Field label="Floor" hint="e.g. S1, S2, 3rd floor" required>
+            <Input
+              list="move-floors"
               value={floor}
-              onChange={(e) => { setFloor(e.target.value); setWard(''); }}
-              options={availableFloors.map((f) => [f, f])}
-              placeholder="Select floor"
+              onChange={(e) => setFloor(e.target.value)}
+              placeholder="Floor"
+            />
+            <datalist id="move-floors">
+              {availableFloors.map((f) => <option key={f} value={f} />)}
+            </datalist>
+          </Field>
+          <Field label="Block / Wing" hint="e.g. West block, South block">
+            <Input
+              value={block}
+              onChange={(e) => setBlock(e.target.value)}
+              placeholder="Block / Wing"
             />
           </Field>
-          <Field label="Ward" required>
-            <Select
+          <Field label="Ward" hint="e.g. ICU 4, Ward 5" required>
+            <Input
+              list="move-wards"
               value={ward}
               onChange={(e) => setWard(e.target.value)}
-              options={availableWards.map((w) => [w, w])}
-              placeholder="Select ward"
+              placeholder="Ward"
             />
+            <datalist id="move-wards">
+              {availableWards.map((w) => <option key={w} value={w} />)}
+            </datalist>
           </Field>
         </div>
         <Field label="Bed number" required>

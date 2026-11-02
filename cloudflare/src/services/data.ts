@@ -128,13 +128,14 @@ export const RPC: Record<string, readonly Role[]> = {
   ward_request_note: ['ward_doctor'],
   ward_request_move: ['ward_doctor'],
   refresh_case_prices: OPS, set_item_provider: COMMERCIAL, case_margins: COMMERCIAL, margin_report: COMMERCIAL,
+  activated_cases_dashboard: ['coordinator', 'supervisor', 'administrator', 'client_manager', 'client_clinical', 'admin'],
   email_intake_decide: [...OPS, 'admin'],
   email_intake_settings_get: ['admin', 'supervisor', 'client_manager'],
   email_intake_settings_set: ['admin', 'client_manager'],
 };
 /** Read-only actions that may ride in a batch. */
 export const READ_RPC = new Set(['my_live_calls', 'customer_feedback_summary', 'provider_portal','case_gates', 'render_template', 'dashboard_kpis', 'mis_report', 'autodial_settings', 'transition_metrics', 'care_plan_sheet',
-  'rate_import_check', 'case_margins', 'margin_report', 'my_pending_wrapup', 'case_amount_due', 'my_team', 'doctor_form_options', 'my_ward_requests', 'email_intake_settings_get']);
+  'rate_import_check', 'case_margins', 'margin_report', 'my_pending_wrapup', 'case_amount_due', 'my_team', 'doctor_form_options', 'my_ward_requests', 'email_intake_settings_get', 'activated_cases_dashboard']);
 
 const allowed = (roles: readonly Role[] | undefined, role: Role | null) => allows(roles, role);
 const deny = (what: string) => new ApiError(403, `Your role does not allow ${what}. Ask a supervisor.`);

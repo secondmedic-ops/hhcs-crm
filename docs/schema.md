@@ -243,6 +243,8 @@
 | service_start_on | date | YES |
 | cover_per_day | smallint | NO |
 | service_end_on | date | YES |
+| shift | text | YES |
+| staff_count | integer | NO |
 
 ## case_journey_history
 | column | type | nullable |
@@ -376,6 +378,7 @@
 | hospital_bed | text | YES |
 | hospital_location_id | uuid | YES |
 | referring_doctor_id | uuid | YES |
+| hospital_block | text | YES |
 
 ## complaints
 | column | type | nullable |
@@ -432,6 +435,12 @@
 | updated_at | timestamp with time zone | NO |
 | doctor_recommendations | text | YES |
 | assessment_type | text | NO |
+| hospital_building | text | YES |
+| hospital_floor | text | YES |
+| hospital_block | text | YES |
+| hospital_ward | text | YES |
+| hospital_room | text | YES |
+| hospital_bed | text | YES |
 
 ## escalation_matrix
 | column | type | nullable |
@@ -1346,6 +1355,7 @@
 | hospital_location_id | uuid | YES |
 | referring_doctor_id | uuid | YES |
 | referring_doctor_name | text | YES |
+| hospital_block | text | YES |
 
 ## v_complaints
 | column | type | nullable |

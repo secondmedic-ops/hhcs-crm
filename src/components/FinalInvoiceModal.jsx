@@ -4,7 +4,7 @@
 import { Link } from 'react-router-dom';
 import { db, q, rpc } from '../lib/db.js';
 import { useLoad } from '../lib/hooks.js';
-import { inr, dateLong, dateTime, num } from '../lib/fmt.js';
+import { inr, dateLong, dateTime, num, unitKey } from '../lib/fmt.js';
 import Icon from './icons.jsx';
 import { Modal, Button, Skeleton, Empty, useAction } from './ui.jsx';
 
@@ -20,7 +20,9 @@ export function getDeploymentInfo(item, allDeployments) {
   if (!matches.length && item.service_code) {
     matches = (allDeployments || []).filter((d) => d.service_code === item.service_code);
   }
-  if (!matches.length) return '–';
+  if (!matches.length) {
+    return item.shift ? `Shift: ${item.shift === 'day' ? 'Day Shift (12h)' : item.shift === 'night' ? 'Night Shift (12h)' : item.shift}` : '–';
+  }
 
   return matches.map((d) => {
     const parts = [];
@@ -30,8 +32,9 @@ export function getDeploymentInfo(item, allDeployments) {
     if (d.staff_name) {
       parts.push(`Staff: ${d.staff_name}${d.staff_ref ? ` [${d.staff_ref}]` : ''}`);
     }
-    if (d.shift) {
-      parts.push(`Shift: ${d.shift}`);
+    const shiftVal = d.shift || item.shift;
+    if (shiftVal) {
+      parts.push(`Shift: ${shiftVal === 'day' ? 'Day Shift' : shiftVal === 'night' ? 'Night Shift' : shiftVal}`);
     }
     return parts.join(' · ');
   }).filter(Boolean).join('\n') || '–';
@@ -112,32 +115,40 @@ export function InvoiceDocument({ k, patient, items = [], deployments = [], paym
         <table className="inv-t">
           <thead>
             <tr>
-              <th style={{ width: '12%' }}>Code</th>
-              <th style={{ width: '32%' }}>Description of Service / Equipment</th>
-              <th style={{ width: '26%' }}>Installed Serial No / Staff ID / Shift</th>
-              <th className="num" style={{ width: '10%' }}>Duration/Qty</th>
-              <th className="num" style={{ width: '10%' }}>Rate</th>
-              <th className="num" style={{ width: '10%' }}>Line Total</th>
+              <th style={{ width: '10%' }}>Code</th>
+              <th style={{ width: '28%' }}>Description of Service / Equipment</th>
+              <th style={{ width: '14%' }}>Shift</th>
+              <th className="num" style={{ width: '8%' }}>Qty</th>
+              <th className="num" style={{ width: '10%' }}>Days</th>
+              <th className="num" style={{ width: '15%' }}>Rate</th>
+              <th className="num" style={{ width: '15%' }}>Line Total</th>
             </tr>
           </thead>
           <tbody>
             {items.length > 0 ? (
-              items.map((item) => (
-                <tr key={item.id}>
-                  <td className="mono">{item.service_code || '–'}</td>
-                  <td>
-                    <strong>{item.service_name}</strong>
-                    {item.category && <div className="sub-text">{CAT_LABEL[item.category] || item.category}</div>}
-                  </td>
-                  <td className="serial-tag">{getDeploymentInfo(item, deployments)}</td>
-                  <td className="num">{num(item.qty)} {item.unit || ''}</td>
-                  <td className="num">{inr(item.unit_price)}</td>
-                  <td className="num">{inr(item.line_total)}</td>
-                </tr>
-              ))
+              items.map((item) => {
+                const shiftLabel = item.shift ? (item.shift === 'day' ? 'Day Shift (12h)' : item.shift === 'night' ? 'Night Shift (12h)' : item.shift) : null;
+                const qtyVal = item.staff_count || (unitKey(item.unit) === 'shift' || item.period_days ? 1 : item.qty);
+                const daysVal = item.period_days ? `${item.period_days} days` : '–';
+                return (
+                  <tr key={item.id}>
+                    <td className="mono">{item.service_code || '–'}</td>
+                    <td>
+                      <strong>{item.service_name}</strong>
+                      {item.category && <div className="sub-text">{CAT_LABEL[item.category] || item.category}</div>}
+                      <div className="tiny muted">{getDeploymentInfo(item, deployments)}</div>
+                    </td>
+                    <td>{shiftLabel ? <span className="badge outline">{shiftLabel}</span> : '–'}</td>
+                    <td className="num">{qtyVal} {item.unit || ''}</td>
+                    <td className="num">{daysVal}</td>
+                    <td className="num">{inr(item.unit_price)}</td>
+                    <td className="num font-bold">{inr(item.line_total)}</td>
+                  </tr>
+                );
+              })
             ) : (
               <tr>
-                <td colSpan="6" className="c muted" style={{ padding: '14px' }}>No active billable items recorded for this case.</td>
+                <td colSpan="7" className="c muted" style={{ padding: '14px' }}>No active billable items recorded for this case.</td>
               </tr>
             )}
           </tbody>

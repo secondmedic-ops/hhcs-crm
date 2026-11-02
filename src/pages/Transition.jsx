@@ -100,7 +100,7 @@ function IntakeView({ c }) {
       {c.care_type === 'post_discharge' && <>
         {c.referring_doctor_id && dl('Ward request', `Dr ${c.referring_doctor_name || 'Doctor'} · ${[c.branch, c.hospital_building, c.hospital_floor, c.hospital_ward, c.hospital_bed ? `bed ${c.hospital_bed}` : ''].filter(Boolean).join(', ')}`)}
         {dl('Decision-maker', [c.decision_maker_name, c.decision_maker_relation, c.decision_maker_mobile_display].filter(Boolean).join(', '))}
-        {dl('Hospital', [c.hospital_name, c.hospital_ward, c.hospital_room].filter(Boolean).join(', '))}
+        {dl('Hospital', [c.hospital_name, c.hospital_building, c.hospital_floor, c.hospital_block, c.hospital_ward, c.hospital_room, c.hospital_bed ? `bed ${c.hospital_bed}` : ''].filter(Boolean).join(', '))}
         {dl('Treating doctor', c.treating_doctor)}
         {dl('Discharge expected', c.expected_discharge_on && dayLong(c.expected_discharge_on))}
         {dl('Service start requested', c.requested_service_start_on && dayLong(c.requested_service_start_on))}
@@ -116,8 +116,14 @@ function IntakeForm({ c, onDone }) {
     care_type: c.care_type || 'standard', intake_disposition: c.intake_disposition || '', spoke_with: c.spoke_with || '',
     action_taken: c.action_taken || '',
     decision_maker_name: c.decision_maker_name || '', decision_maker_relation: c.decision_maker_relation || '', decision_maker_mobile: '',
+    hospital_name: c.hospital_name || 'P. D. Hinduja Hospital',
+    hospital_building: c.hospital_building || '',
+    hospital_floor: c.hospital_floor || '',
+    hospital_block: c.hospital_block || '',
+    hospital_ward: c.hospital_ward || '',
     hospital_room: c.hospital_room || '',
-    hospital_name: c.hospital_name || 'P. D. Hinduja Hospital', hospital_ward: c.hospital_ward || '', treating_doctor: c.treating_doctor || '',
+    hospital_bed: c.hospital_bed || '',
+    treating_doctor: c.treating_doctor || '',
     expected_discharge_on: dayStr(c.expected_discharge_on), plan_days: String(c.plan_days || 30), clinical_status: '',
   });
   const [run, busy] = useAction();
@@ -144,8 +150,12 @@ function IntakeForm({ c, onDone }) {
           <Field label="Decision-maker mobile" hint={c.decision_maker_mobile_display ? `now ${c.decision_maker_mobile_display}` : null}>
             <Input type="tel" value={f.decision_maker_mobile} onChange={set('decision_maker_mobile')} placeholder="98xxxxxxxx" /></Field>
           <Field label="Hospital"><Input value={f.hospital_name} onChange={set('hospital_name')} /></Field>
+          <Field label="Building" hint="e.g. OPD building, IPD building, Khadki"><Input value={f.hospital_building} onChange={set('hospital_building')} placeholder="Building name" /></Field>
+          <Field label="Floor" hint="e.g. S1, S2, 3rd floor"><Input value={f.hospital_floor} onChange={set('hospital_floor')} placeholder="Floor" /></Field>
+          <Field label="Block / Wing" hint="e.g. West block, South block"><Input value={f.hospital_block} onChange={set('hospital_block')} placeholder="Block / Wing" /></Field>
           <Field label="Ward"><Input value={f.hospital_ward} onChange={set('hospital_ward')} placeholder="ICU 4" /></Field>
-          <Field label="Room / bed"><Input value={f.hospital_room} onChange={set('hospital_room')} placeholder="Room 512, bed 2" /></Field>
+          <Field label="Room"><Input value={f.hospital_room} onChange={set('hospital_room')} placeholder="Room 512" /></Field>
+          <Field label="Bed number"><Input value={f.hospital_bed} onChange={set('hospital_bed')} placeholder="Bed 2" /></Field>
           <Field label="Treating doctor"><Input value={f.treating_doctor} onChange={set('treating_doctor')} /></Field>
           <Field label="Expected discharge date"><Input type="date" value={f.expected_discharge_on} onChange={set('expected_discharge_on')} /></Field>
           <Field label="Plan length" hint="days, for the cost estimate"><Input type="number" min="1" max="365" value={f.plan_days} onChange={set('plan_days')} /></Field>
@@ -171,6 +181,9 @@ function AssessmentView({ a }) {
       <dt>{a.status === 'done' ? 'Visited' : 'Scheduled'}</dt><dd>{dateTime(a.status === 'done' ? a.visited_at : a.scheduled_at)}{a.status === 'scheduled' ? <>{' '}<Badge kind="info">Scheduled</Badge></> : null}</dd>
       {a.status === 'done' && <>
         <dt>{isHome ? 'Handover' : 'Met'}</dt><dd>{met.length ? met.join(', ') : <span className="danger-text">nobody recorded</span>}{(!isHome && a.doctor_name) ? ` · ${a.doctor_name}` : ''}</dd>
+        {!isHome && (a.hospital_building || a.hospital_floor || a.hospital_block || a.hospital_ward || a.hospital_bed) && (
+          <><dt>Location</dt><dd>{[a.hospital_building, a.hospital_floor, a.hospital_block, a.hospital_ward, a.hospital_room, a.hospital_bed ? `bed ${a.hospital_bed}` : ''].filter(Boolean).join(', ')}</dd></>
+        )}
         <dt>Readiness</dt><dd>{(READY.find((r) => r[0] === a.readiness) || [])[1] || DASH}{a.revised_discharge_on ? ` · discharge ${date(a.revised_discharge_on)}` : ''}</dd>
         {a.home_setup_notes && <><dt>Home setup</dt><dd className="small">{a.home_setup_notes}</dd></>}
         {!isHome && a.doctor_recommendations && <><dt>Doctor recommends</dt><dd className="small">{a.doctor_recommendations}</dd></>}
@@ -223,6 +236,12 @@ function ValidationModal({ c, services, items, onClose, onDone }) {
   const prior = (items || []).filter((i) => i.recommended).map((i) => ({ service_id: i.service_id, qty: String(i.qty) }));
   const [f, setF] = useState({
     assessment_type: c.assessment_type || 'hospital_bedside',
+    hospital_building: c.hospital_building || '',
+    hospital_floor: c.hospital_floor || '',
+    hospital_block: c.hospital_block || '',
+    hospital_ward: c.hospital_ward || '',
+    hospital_room: c.hospital_room || '',
+    hospital_bed: c.hospital_bed || '',
     met_doctor: false,
     doctor_name: c.treating_doctor || '',
     met_ward_staff: false,
@@ -267,7 +286,16 @@ function ValidationModal({ c, services, items, onClose, onDone }) {
             </>
           ) : (
             <>
-              <div className="section-title">Who you met</div>
+              <div className="section-title">Hospital location</div>
+              <div className="grid g2" style={{ gap: 8 }}>
+                <Field label="Building" hint="e.g. OPD building, IPD building, Khadki"><Input value={f.hospital_building} onChange={set('hospital_building')} placeholder="Building name" /></Field>
+                <Field label="Floor" hint="e.g. S1, S2, 3rd floor"><Input value={f.hospital_floor} onChange={set('hospital_floor')} placeholder="Floor" /></Field>
+                <Field label="Block / Wing" hint="e.g. West block, South block"><Input value={f.hospital_block} onChange={set('hospital_block')} placeholder="Block / Wing" /></Field>
+                <Field label="Ward"><Input value={f.hospital_ward} onChange={set('hospital_ward')} placeholder="Ward / ICU" /></Field>
+                <Field label="Room"><Input value={f.hospital_room} onChange={set('hospital_room')} placeholder="Room" /></Field>
+                <Field label="Bed number"><Input value={f.hospital_bed} onChange={set('hospital_bed')} placeholder="Bed number" /></Field>
+              </div>
+              <div className="section-title mt-8">Who you met</div>
               <Check label="Treating doctor" checked={f.met_doctor} onChange={set('met_doctor')} />
               <Field label="Doctor's name"><Input value={f.doctor_name} onChange={set('doctor_name')} /></Field>
               <Check label="Ward staff" checked={f.met_ward_staff} onChange={set('met_ward_staff')} />

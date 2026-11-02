@@ -193,7 +193,7 @@ export default function Checklist() {
             <Line label="Age / sex" value={k ? [k.patient_age, k.patient_gender].filter(Boolean).join(' / ') : ''} />
             <Line label="UHID" />
             <Line label="Hospital" value={k?.hospital_name || 'P. D. Hinduja Hospital'} />
-            <Line label="Ward / room / bed" value={k ? [k.hospital_ward, k.hospital_room].filter(Boolean).join(', ') : ''} />
+            <Line label="Location" value={k ? [k.hospital_building, k.hospital_floor, k.hospital_block, k.hospital_ward, k.hospital_room, k.hospital_bed ? `bed ${k.hospital_bed}` : ''].filter(Boolean).join(', ') : ''} />
             <Line label="Treating doctor" value={v?.doctor_name || k?.treating_doctor} />
             <Line label="Expected discharge" value={k?.expected_discharge_on ? dateLong(k.expected_discharge_on) : ''} />
             <Line label="Decision-maker" value={k ? [k.decision_maker_name, k.decision_maker_relation].filter(Boolean).join(', ') : ''} />

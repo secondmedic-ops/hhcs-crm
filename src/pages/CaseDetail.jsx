@@ -170,7 +170,7 @@ export default function CaseDetail() {
           <div className="cd-meta">
             {c.referring_doctor_id && (
               <span className="badge info" style={{ fontWeight: 600 }}>
-                Ward request · Dr {c.referring_doctor_name || 'Doctor'} · {[c.branch, c.hospital_building, c.hospital_floor, c.hospital_ward, c.hospital_bed ? `bed ${c.hospital_bed}` : ''].filter(Boolean).join(', ')}
+                Ward request · Dr {c.referring_doctor_name || 'Doctor'} · {[c.branch, c.hospital_building, c.hospital_floor, c.hospital_block, c.hospital_ward, c.hospital_bed ? `bed ${c.hospital_bed}` : ''].filter(Boolean).join(', ')}
               </span>
             )}
             <span><strong>{c.patient_name}</strong>{ageGender(c) && <span className="muted"> · {ageGender(c)}</span>}</span>
@@ -597,6 +597,7 @@ function OpenItems({ c, gates, escs, cmps, appr, pays, phase }) {
 function ItemPeriodModal({ item, caseRecord, busy, onClose, onSave }) {
   const isShift = unitKey(item.unit) === 'shift';
   const isMonth = unitKey(item.unit) === 'month';
+  const isNursing = item.category === 'nursing' || isShift || ['12 hours', '24 hours'].includes(unitKey(item.unit));
   const defaultPeriod = [7, 15, 30].includes(Number(caseRecord.plan_days)) ? Number(caseRecord.plan_days) : 7;
   const initialDays = item.period_days || defaultPeriod;
   const initialChoice = [7, 15, 30].includes(initialDays) ? String(initialDays) : 'custom';
@@ -605,16 +606,18 @@ function ItemPeriodModal({ item, caseRecord, busy, onClose, onSave }) {
   const [customDays, setCustomDays] = useState(String(initialDays));
   const [start, setStart] = useState(() => dayStr(item.service_start_on || caseRecord.requested_service_start_on || caseRecord.expected_discharge_on));
   const [cover, setCover] = useState(item.cover_per_day || 1);
+  const [shift, setShift] = useState(item.shift || (isNursing ? 'day' : ''));
+  const [staffCount, setStaffCount] = useState(item.staff_count || 1);
 
   const effectiveDays = choice === 'custom' ? Number(customDays) : Number(choice);
 
   const handleSave = () => {
     if (!effectiveDays || effectiveDays < 1 || effectiveDays > 365) return;
-    onSave(effectiveDays, start || null, isShift ? Number(cover) : null);
+    onSave(effectiveDays, start || null, isShift ? Number(cover) : null, shift || null, Number(staffCount) || 1);
   };
 
   const handleClear = () => {
-    onSave(null, null, null);
+    onSave(null, null, null, null, null);
   };
 
   return (
@@ -626,6 +629,16 @@ function ItemPeriodModal({ item, caseRecord, busy, onClose, onSave }) {
         <Button kind="primary" disabled={busy || !effectiveDays || effectiveDays < 1 || effectiveDays > 365 || (start && !isDay(start))} onClick={handleSave}>Save</Button>
       </>}>
       <div className="col gap-12">
+        {isNursing && (
+          <div className="grid g2 gap-8">
+            <Field label="Shift">
+              <Select value={shift} onChange={(e) => setShift(e.target.value)} options={[['day', 'Day Shift (12h)'], ['night', 'Night Shift (12h)'], ['24h', '24-hour Full Day']]} />
+            </Field>
+            <Field label="Staff / Nurse Count">
+              <Input type="number" min="1" max="20" value={staffCount} onChange={(e) => setStaffCount(Math.max(1, Number(e.target.value) || 1))} />
+            </Field>
+          </div>
+        )}
         <Field label="Service period">
           <Select value={choice} onChange={(e) => setChoice(e.target.value)} options={[['7', '7 days'], ['15', '15 days'], ['30', '30 days'], ['custom', 'Custom']]} />
         </Field>
@@ -677,7 +690,9 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
   const showQuote = canAct && c.stage === 'pricing';
   const preview = useLoad(() => (showQuote && tid ? rpc('render_template', { p_template: tid, p_case: c.id }) : null), [showQuote, tid, c.subtotal, c.total, c.discount_amount, rows.length]);
   const used = new Set(rows.map((r) => r.service_id));
-  const avail = services.filter((s) => !used.has(s.id));
+  const avail = services;
+  const [addShift, setAddShift] = useState('day');
+  const [addStaffCount, setAddStaffCount] = useState(1);
   const disc = approvals.filter((a) => a.kind === 'discount');
   const lastDisc = disc[0];
   const current = Object.fromEntries(services.map((s) => [s.id, s]));
@@ -714,9 +729,36 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
     }
   };
 
+  const updateCount = async (r, newCount) => {
+    const cnt = Math.max(1, newCount);
+    if (isTimed(r)) {
+      await run(() => rpc('set_item_period', {
+        p_item: r.id,
+        p_days: r.period_days,
+        p_cover: r.cover_per_day,
+        p_shift: r.shift,
+        p_staff_count: cnt,
+      }), 'Staff quantity updated');
+    } else {
+      await run(() => q(db.from('case_items').update({ qty: cnt, staff_count: cnt }).eq('id', r.id)), 'Quantity updated');
+    }
+  };
+
+  const updateDays = async (r, newDays) => {
+    const days = Math.max(1, Math.min(365, newDays));
+    await run(() => rpc('set_item_period', {
+      p_item: r.id,
+      p_days: days,
+      p_cover: r.cover_per_day,
+      p_shift: r.shift,
+      p_staff_count: r.staff_count || 1,
+    }), 'Service days updated');
+  };
+
   const add = async () => {
     if (!pick) return;
     const s = avail.find((x) => x.id === pick);
+    const isShiftService = s?.category === 'nursing' || unitKey(s?.unit) === 'shift' || ['12 hours', '24 hours'].includes(unitKey(s?.unit));
     if (isTimed(s)) {
       const days = periodChoice === 'custom' ? Number(customDays) : Number(periodChoice);
       if (!days || days < 1 || days > 365) {
@@ -728,6 +770,8 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
         service_id: pick,
         period_days: days,
         cover_per_day: unitKey(s?.unit) === 'shift' ? (Number(coverPerDay) || 1) : 1,
+        shift: isShiftService ? addShift : null,
+        staff_count: isShiftService ? Math.max(1, addStaffCount) : 1,
       };
       if (startDate) {
         if (!isDay(startDate)) {
@@ -743,10 +787,19 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
         setCustomDays(String(defaultPeriod));
         setStartDate(defaultStart);
         setCoverPerDay(1);
+        setAddStaffCount(1);
+        setAddShift('day');
       }
     } else {
-      const r = await run(() => q(db.from('case_items').insert({ case_id: c.id, service_id: pick, qty: Math.max(1, Number(qty) || 1) })), 'Service added from rate card');
-      if (r !== undefined) { setPick(''); setQty('1'); }
+      const cnt = Math.max(1, Number(qty) || 1);
+      const r = await run(() => q(db.from('case_items').insert({
+        case_id: c.id,
+        service_id: pick,
+        qty: cnt,
+        staff_count: cnt,
+        shift: isShiftService ? addShift : null,
+      })), 'Service added from rate card');
+      if (r !== undefined) { setPick(''); setQty('1'); setAddStaffCount(1); }
     }
   };
   const send = async () => {
@@ -773,27 +826,52 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
       {items.loading ? <div className="panel-body"><TableSkeleton rows={3} cols={4} /></div> : (
         <div className="table-wrap">
           <table className="t compact">
-            <thead><tr><th>Service</th><th className="cd-hide-sm">Category</th><th className="cd-hide-sm">Period</th><th className="num">Rate</th><th className="num">Qty</th><th className="num">Line total</th>{editable && <th />}</tr></thead>
+            <thead><tr><th>Service</th><th className="cd-hide-sm">Category</th><th className="cd-hide-sm">Shift</th><th className="num">Rate</th><th className="c">Qty / Nurses & Days</th><th className="num">Line total</th>{editable && <th />}</tr></thead>
             <tbody>
               {rows.map((r) => {
                 const endsIn = daysToServiceEnd(r, c.stage);
                 return (
                 <tr key={r.id} className={r.excluded ? 'muted' : ''}>
                   <td><div style={r.excluded ? { textDecoration: 'line-through' } : null}>{r.service_name}{r.recommended && <> <Badge kind="outline">Recommended</Badge></>}{endsIn != null && endsIn <= 3 && <> <Badge kind={endsIn === 0 ? 'danger' : 'warn'}>{endsInLabel(endsIn)}</Badge></>}</div>
-                    <div className="tiny muted mono">{r.service_code}<span className="cd-show-sm"> · {CAT_LABEL[r.category] || r.category}</span>{r.period_days ? <span className="cd-show-sm"> · {r.period_days} days{r.service_start_on && r.service_end_on ? ` (${dayLong(r.service_start_on)} to ${dayLong(r.service_end_on)})` : ''}{r.cover_per_day === 2 ? ' · 24-hour cover' : ''}</span> : null}</div>
+                    <div className="tiny muted mono">{r.service_code}<span className="cd-show-sm"> · {CAT_LABEL[r.category] || r.category}</span>{r.shift ? <span className="cd-show-sm"> · {r.shift === 'day' ? 'Day Shift' : r.shift === 'night' ? 'Night Shift' : r.shift}</span> : null}{r.period_days ? <span className="cd-show-sm"> · {r.period_days} days{r.service_start_on && r.service_end_on ? ` (${dayLong(r.service_start_on)} to ${dayLong(r.service_end_on)})` : ''}{r.cover_per_day === 2 ? ' · 24-hour cover' : ''}</span> : null}</div>
                     {r.excluded && <div className="tiny">Dropped{r.exclude_category ? ` (${(DROP_CATS.find((x) => x[0] === r.exclude_category) || [])[1] || r.exclude_category})` : ''}: {r.exclude_reason}</div>}</td>
                   <td className="small cd-hide-sm">{CAT_LABEL[r.category] || r.category}</td>
                   <td className="small cd-hide-sm">
-                    {r.period_days ? (
-                      <div>
-                        <div>{r.period_days} days</div>
-                        <div className="tiny muted">{dayLong(r.service_start_on)} to {dayLong(r.service_end_on)}</div>
-                        {r.cover_per_day === 2 && <div className="tiny muted">24-hour cover</div>}
-                      </div>
-                    ) : <span className="muted">–</span>}
+                    {r.shift ? <Badge kind="outline">{r.shift === 'day' ? 'Day Shift (12h)' : r.shift === 'night' ? 'Night Shift (12h)' : r.shift}</Badge> : <span className="muted">–</span>}
                   </td>
                   <td className="num">{Number(r.unit_price) > 0 ? inr(r.unit_price) : <span className="warn-text tiny">Not priced</span>}{r.unit && <div className="tiny muted nowrap">per {r.unit}{r.price_version ? ` · v${r.price_version}` : ''}</div>}</td>
-                  <td className="num">{r.qty}</td>
+                  <td className="c">
+                    {editable && !r.excluded ? (
+                      isTimed(r) ? (
+                        <div className="col gap-2 items-center" style={{ alignItems: 'center' }}>
+                          <div className="row gap-8 items-center" style={{ justifyContent: 'center' }}>
+                            <div className="row gap-2 items-center" title="Number of nurses / staff">
+                              <Button size="xs" kind="ghost" disabled={busy || (r.staff_count || 1) <= 1} onClick={() => updateCount(r, (r.staff_count || 1) - 1)} aria-label="Decrease nurses">−</Button>
+                              <span className="mono small font-bold" style={{ minWidth: 20, textAlign: 'center' }}>{r.staff_count || 1}N</span>
+                              <Button size="xs" kind="ghost" disabled={busy} onClick={() => updateCount(r, (r.staff_count || 1) + 1)} aria-label="Increase nurses">+</Button>
+                            </div>
+                            <div className="row gap-2 items-center" title="Service days">
+                              <Button size="xs" kind="ghost" disabled={busy || (r.period_days || 1) <= 1} onClick={() => updateDays(r, (r.period_days || 1) - 1)} aria-label="Decrease days">−</Button>
+                              <span className="mono small font-bold" style={{ minWidth: 28, textAlign: 'center' }}>{r.period_days || 1}d</span>
+                              <Button size="xs" kind="ghost" disabled={busy || (r.period_days || 1) >= 365} onClick={() => updateDays(r, (r.period_days || 1) + 1)} aria-label="Increase days">+</Button>
+                            </div>
+                          </div>
+                          <div className="tiny muted">{r.qty} {r.unit || 'shifts'} total{r.service_start_on && r.service_end_on ? ` · ${dayLong(r.service_start_on)} to ${dayLong(r.service_end_on)}` : ''}</div>
+                        </div>
+                      ) : (
+                        <div className="row gap-2 items-center" style={{ justifyContent: 'center' }}>
+                          <Button size="xs" kind="ghost" disabled={busy || (r.qty || 1) <= 1} onClick={() => updateCount(r, (r.qty || 1) - 1)} aria-label="Decrease quantity">−</Button>
+                          <span className="mono small font-bold" style={{ minWidth: 24, textAlign: 'center' }}>{r.qty || 1}</span>
+                          <Button size="xs" kind="ghost" disabled={busy} onClick={() => updateCount(r, (r.qty || 1) + 1)} aria-label="Increase quantity">+</Button>
+                        </div>
+                      )
+                    ) : (
+                      <div>
+                        <span className="mono font-bold">{r.qty}</span> {r.unit || ''}
+                        {r.staff_count > 1 ? <div className="tiny muted">{r.staff_count} staff · {r.period_days} days</div> : r.period_days ? <div className="tiny muted">{r.period_days} days</div> : null}
+                      </div>
+                    )}
+                  </td>
                   <td className="num">{r.excluded ? <span className="tiny">dropped</span> : inr(r.line_total)}</td>
                   {editable && <td className="right nowrap"><div className="row gap-4" style={{ justifyContent: 'flex-end', display: 'inline-flex', alignItems: 'center' }}>
                     {isTimed(r) && !r.excluded && (
@@ -822,7 +900,7 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
       <div className="panel-body col gap-12">
         {editable && (
           <div className="col gap-6">
-            <div className="cd-add" style={{ flexWrap: 'wrap', alignItems: 'center' }}>
+            <div className="cd-add" style={{ flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
               <Select value={pick} onChange={(e) => {
                 const sid = e.target.value;
                 setPick(sid);
@@ -832,24 +910,54 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
                   setCustomDays(String(defaultPeriod));
                   setStartDate(defaultStart);
                   setCoverPerDay(1);
+                  setAddStaffCount(1);
+                  setAddShift('day');
                 }
               }} placeholder="Add a service from the rate card" aria-label="Rate card service"
                 options={avail.map((s) => [s.id, `${s.name} · ${Number(s.price) > 0 ? inr(s.price) : 'not priced'}${s.unit && s.unit !== 'unit' ? ` per ${s.unit}` : ''} · ${CAT_LABEL[s.category] || s.category}`])} />
-              {isTimed(avail.find((s) => s.id === pick)) ? (
-                <>
-                  <Select value={periodChoice} onChange={(e) => setPeriodChoice(e.target.value)} aria-label="Service period"
-                    options={[['7', '7 days'], ['15', '15 days'], ['30', '30 days'], ['custom', 'Custom']]} />
-                  {periodChoice === 'custom' && (
-                    <Input type="number" min="1" max="365" style={{ width: 80 }} value={customDays} onChange={(e) => setCustomDays(e.target.value)} aria-label="Custom days" />
-                  )}
-                  <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} aria-label="Start date" placeholder="Start date" />
-                  {unitKey(avail.find((s) => s.id === pick)?.unit) === 'shift' && (
-                    <Select value={coverPerDay} onChange={(e) => setCoverPerDay(Number(e.target.value))} options={[[1, '12-hour (1 shift a day)'], [2, '24-hour (2 shifts a day)']]} aria-label="Cover" />
-                  )}
-                </>
-              ) : (
-                <Input type="number" min="1" style={{ width: 80 }} value={qty} onChange={(e) => setQty(e.target.value)} aria-label="Quantity" />
-              )}
+
+              {(() => {
+                const s = avail.find((x) => x.id === pick);
+                if (!s) return null;
+                const isShiftSvc = s.category === 'nursing' || unitKey(s.unit) === 'shift' || ['12 hours', '24 hours'].includes(unitKey(s.unit));
+                return (
+                  <>
+                    {isShiftSvc && (
+                      <Select value={addShift} onChange={(e) => setAddShift(e.target.value)} aria-label="Shift"
+                        options={[['day', 'Day Shift (12h)'], ['night', 'Night Shift (12h)'], ['24h', '24-hour Full Day']]} />
+                    )}
+                    {isShiftSvc && (
+                      <div className="row gap-4 items-center" title="Nurses count">
+                        <span className="tiny muted">Nurses:</span>
+                        <Button size="xs" kind="ghost" disabled={addStaffCount <= 1} onClick={() => setAddStaffCount(Math.max(1, addStaffCount - 1))}>−</Button>
+                        <span className="mono small font-bold">{addStaffCount}</span>
+                        <Button size="xs" kind="ghost" onClick={() => setAddStaffCount(addStaffCount + 1)}>+</Button>
+                      </div>
+                    )}
+                    {isTimed(s) ? (
+                      <>
+                        <Select value={periodChoice} onChange={(e) => { setPeriodChoice(e.target.value); if (e.target.value !== 'custom') setCustomDays(e.target.value); }} aria-label="Service period"
+                          options={[['7', '7 days'], ['15', '15 days'], ['30', '30 days'], ['custom', 'Custom']]} />
+                        <div className="row gap-4 items-center" title="Days">
+                          <span className="tiny muted">Days:</span>
+                          <Button size="xs" kind="ghost" disabled={Number(customDays) <= 1} onClick={() => { setPeriodChoice('custom'); setCustomDays(String(Math.max(1, Number(customDays) - 1))); }}>−</Button>
+                          <span className="mono small font-bold">{customDays}d</span>
+                          <Button size="xs" kind="ghost" disabled={Number(customDays) >= 365} onClick={() => { setPeriodChoice('custom'); setCustomDays(String(Math.min(365, Number(customDays) + 1))); }}>+</Button>
+                        </div>
+                        <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} aria-label="Start date" placeholder="Start date" />
+                        {unitKey(s.unit) === 'shift' && (
+                          <Select value={coverPerDay} onChange={(e) => setCoverPerDay(Number(e.target.value))} options={[[1, '12-hour (1 shift a day)'], [2, '24-hour (2 shifts a day)']]} aria-label="Cover" />
+                        )}
+                      </>
+                    ) : (
+                      <div className="row gap-4 items-center" title="Quantity">
+                        <span className="tiny muted">Qty:</span>
+                        <Input type="number" min="1" style={{ width: 80 }} value={qty} onChange={(e) => setQty(e.target.value)} aria-label="Quantity" />
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
               <Button icon="plus" disabled={!pick || busy} onClick={add}>Add service</Button>
             </div>
             {(() => {
@@ -885,8 +993,8 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
             caseRecord={c}
             busy={busy}
             onClose={() => setEditPeriod(null)}
-            onSave={async (p_days, p_start, p_cover) => {
-              const r = await run(() => rpc('set_item_period', { p_item: editPeriod.id, p_days, p_start, p_cover }), 'Service period updated');
+            onSave={async (p_days, p_start, p_cover, p_shift, p_staff_count) => {
+              const r = await run(() => rpc('set_item_period', { p_item: editPeriod.id, p_days, p_start, p_cover, p_shift, p_staff_count }), 'Service period updated');
               if (r !== undefined) setEditPeriod(null);
             }}
           />

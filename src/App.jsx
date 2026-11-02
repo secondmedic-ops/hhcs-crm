@@ -36,6 +36,7 @@ export const routeLoaders = {
   '/invoice': () => import('./pages/Invoice.jsx'),
   '/bmm': () => import('./pages/BmmWorkspace.jsx'),
   '/ward': () => import('./pages/WardRequests.jsx'),
+  '/activated-cases': () => import('./pages/ActivatedCasesDashboard.jsx'),
 };
 
 export function preloadRoute(path) {
@@ -75,6 +76,7 @@ const BmmWorkspace = lazy(routeLoaders['/bmm']);
 const Email = lazy(routeLoaders['/email']);
 const Feedback = lazy(routeLoaders['/feedback-list']);
 const WardRequests = lazy(routeLoaders['/ward']);
+const ActivatedCasesDashboard = lazy(routeLoaders['/activated-cases']);
 const PublicFeedback = lazy(() => import('./pages/PublicFeedback.jsx'));
 
 function Boot({ children }) {
@@ -165,6 +167,7 @@ function Routed() {
           <Route path="invoice" element={g('/cases', <Invoice />)} />
           <Route path="invoice/:id" element={g('/cases', <Invoice />)} />
           <Route path="ward" element={g('/ward', <WardRequests />)} />
+          <Route path="activated-cases" element={g('/activated-cases', <ActivatedCasesDashboard />)} />
           <Route path="*" element={<Navigate to={homeFor(profile.role, profile.provider_id)} replace />} />
         </Route>
       </Routes>

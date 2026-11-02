@@ -2825,6 +2825,14 @@
       "supervisor",
       "coordinator"
     ],
+    "activated_cases_dashboard": [
+      "coordinator",
+      "supervisor",
+      "administrator",
+      "client_manager",
+      "client_clinical",
+      "admin"
+    ],
     "email_intake_decide": [
       "agent",
       "telecaller",
