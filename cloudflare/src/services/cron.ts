@@ -28,7 +28,7 @@ export function skipMinuteRun(cron: string, ms: number): boolean {
 
 export async function runScheduled(cron: string, env: Env, exec: ExecutionContext) {
   const startedAt = Date.now();
-  if (skipMinuteRun(cron, startedAt)) return;
+  if (env?.BUILD_SHA !== 'rehearsal' && env?.EXPOSE_CONTRACT !== '1' && skipMinuteRun(cron, startedAt)) return;
   const sql = connect(env);
   try {
     if (cron === '* * * * *') {
