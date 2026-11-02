@@ -31,7 +31,13 @@ test('an idle minute of the cron stays within its query budget, and still closes
   vi.setSystemTime(t0);
   await runScheduled('* * * * *', env, exec);
 
+  // off-hours the minute job runs every 5th minute only: a run at :01 opens no connection at all
   vi.setSystemTime(t0 + 60_000);
+  queries = [];
+  await runScheduled('* * * * *', env, exec);
+  expect(queries, 'off-hours minute :01 must send no queries').toEqual([]);
+
+  vi.setSystemTime(t0 + 300_000);
   queries = [];
   await runScheduled('* * * * *', env, exec);
   // 10 (27 before 27 Oct 2026, about 39,000 a day; 12 before 31 Oct): MyOperator settings with the call-log sync state,
@@ -47,7 +53,7 @@ test('an idle minute of the cron stays within its query budget, and still closes
       values (${ws.id}, 'outbound', '+919800000001', 'ringing', now() - interval '3 minutes') returning id`;
     const [fresh] = await sql`insert into calls (workspace_id, direction, customer_number, status, started_at)
       values (${ws.id}, 'inbound', '+919800000002', 'ringing', now()) returning id`;
-    vi.setSystemTime(t0 + 120_000);
+    vi.setSystemTime(t0 + 300_000);
     await runScheduled('* * * * *', env, exec);
     const rows = await sql`select id, status, raw->>'sweep' as sweep, ended_at is not null as ended from calls where id in (${stale.id}, ${fresh.id})`;
     expect(rows.find((r: any) => r.id === stale.id)).toMatchObject({ status: 'failed', sweep: 'stale_ringing_expired', ended: true });

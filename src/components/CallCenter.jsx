@@ -59,7 +59,14 @@ export function CallProvider({ children }) {
   // rest of the time, in case a live-hub message was lost while the tab was in the background or the phone asleep.
   useEffect(() => {
     if (!ops) return undefined;
-    const timer = setInterval(() => load().catch(() => {}), active ? 15000 : 30000);
+    // Every poll is a database round trip on the account's daily Hyperdrive budget: 60 s on a visible tab, and a tab in the
+    // background (or left open overnight) only every 5 minutes. A call open or ringing keeps the 15 s beat.
+    let last = Date.now();
+    const timer = setInterval(() => {
+      if (!active && document.visibilityState !== 'visible' && Date.now() - last < 300000) return;
+      last = Date.now();
+      load().catch(() => {});
+    }, active ? 15000 : 60000);
     return () => clearInterval(timer);
   }, [ops, active?.id, load]);
   // a call still 'ringing' after 10 minutes never got its next event: no pop-up for it

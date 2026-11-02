@@ -1,7 +1,8 @@
 // Scheduled jobs (wrangler.jsonc triggers)
 //   * * * * *    SLA scan: breaches -> auto escalation + notifications, at-risk flags, escalation level-ups; scheduled selling prices;
 //                MyOperator call-log sync (calls, missed-call callbacks, recordings without webhooks), read again at +15,
-//                +30 and +45 s from 08:00 to 20:00 IST; one AI call summary
+//                +30 and +45 s from 08:00 to 20:00 IST; one AI call summary. Outside those hours only every 5th minute runs
+//                (skipMinuteRun), to stay inside the account's 100,000 Hyperdrive queries a day
 //   30 2 * * *   08:00 IST: daily MIS for yesterday; Mondays also weekly; 1st of the month also monthly
 import { asSystem, connect, type Sql } from '../db';
 import type { Env } from '../env';
@@ -19,8 +20,15 @@ import { deliverPatientFollowup, type PatientFollowupClaim } from './patient-fol
 
 const istDate = (offsetDays = 0) => new Date(Date.now() + 5.5 * 3600e3 + offsetDays * 86400e3).toISOString().slice(0, 10);
 
+/** Outside 08:00-20:00 IST the minute job runs every 5th minute only: the Worker wakes each minute but opens no database
+ *  connection, so the idle night costs about a fifth of the Hyperdrive queries. */
+export function skipMinuteRun(cron: string, ms: number): boolean {
+  return cron === '* * * * *' && !inQuickHours(ms) && new Date(ms).getUTCMinutes() % 5 !== 0;
+}
+
 export async function runScheduled(cron: string, env: Env, exec: ExecutionContext) {
   const startedAt = Date.now();
+  if (skipMinuteRun(cron, startedAt)) return;
   const sql = connect(env);
   try {
     if (cron === '* * * * *') {
