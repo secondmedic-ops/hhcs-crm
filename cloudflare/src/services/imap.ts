@@ -271,7 +271,7 @@ export async function syncGmailInbox(
         try {
           const parsed = await PostalMime.parse(rawBytes);
           if (!parsed.to || (Array.isArray(parsed.to) && parsed.to.length === 0)) {
-            parsed.to = [{ address: c.cfg.username }];
+            parsed.to = [{ name: '', address: c.cfg.username }];
           }
           const pre = classifyInbound(parsed, { settings: intakeSettings });
           if (pre.action === 'reject') {
