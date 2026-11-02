@@ -6,6 +6,7 @@ import { asSystem, connect, type Sql } from '../db';
 import type { Env } from '../env';
 import { notifyLive } from './live';
 import { receiveFeedbackReply } from './feedback-replies';
+import { isSkippedSender } from './email-skip';
 
 /** Ingest a parsed RFC822 email message into the CareDesk case/patient timeline. */
 export async function ingestParsedEmail(
@@ -16,6 +17,7 @@ export async function ingestParsedEmail(
   toAddress: string
 ): Promise<string[]> {
   const from = String(mail.from?.address || '').toLowerCase();
+  if (isSkippedSender(from)) return [];
   const rawHtml = String(mail.html || '');
   const htmlLinks = rawHtml.match(/https?:\/\/[^\s"'<>]+/gi)?.join('\n') || '';
   const bodyText = String(mail.text || rawHtml.replace(/<blockquote[\s\S]*?<\/blockquote>/gi, '').replace(/<[^>]+>/g, ' ')).trim();

@@ -8,6 +8,7 @@ import type { Sql } from '../db';
 import type { Env } from '../env';
 import { isAddress, smtpConfig, type Connector, type SmtpSocket } from './smtp';
 import { ingestParsedEmail } from './email';
+import { isSkippedSender } from './email-skip';
 
 export const IMAP_HOST = 'imap.gmail.com';
 export const IMAP_PORT = 993;
@@ -254,7 +255,7 @@ export async function syncGmailInbox(
           const parsed = await PostalMime.parse(rawBytes);
           const fromAddr = String(parsed.from?.address || '').toLowerCase();
           // Skip if sent by the support account itself
-          if (fromAddr && fromAddr === c.cfg.username.toLowerCase()) {
+          if ((fromAddr && fromAddr === c.cfg.username.toLowerCase()) || isSkippedSender(fromAddr)) {
             skipped++;
           } else {
             await ingestParsedEmail(sql, env, exec, parsed, c.cfg.username);
