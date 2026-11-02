@@ -654,6 +654,14 @@ export function buildSeedSql({ ws, services, templates, zones, now = new Date() 
         '1 service ends tomorrow (' || to_char(${ist} + 1, 'DD Mon YYYY') || '). Plan an extension or closure with the family.', ${q('/cases/' + ending.id)}, now() - interval '20 minutes');`);
   }
   ins('access_log', access);
+  out.push(`insert into inbound_emails (id, workspace_id, sender, recipient, subject, body, intake_status, intake_reason, received_at)
+    values (${q(uuid(r))}, ${q(ws)}, 'rahul.kapoor@gmail.com', 'customer.support@secondmedic.com', 'Partnership Collaboration & MoU Proposal - Home Care Services',
+    'Dear Hinduja Team,\n\nWe represent HealthCorp and would like to propose a strategic collaboration and MoU for home care equipment distribution in Mumbai.\n\nPlease find our company credentials attached.\n\nWarm regards,\nRahul Kapoor\nBusiness Development',
+    'held', 'excluded:partnership', now() - interval '2 hours');`);
+  out.push(`insert into inbound_emails (id, workspace_id, sender, recipient, subject, body, intake_status, intake_reason, received_at)
+    values (${q(uuid(r))}, ${q(ws)}, 'sunita.sharma@yahoo.com', 'customer.support@secondmedic.com', 'Re: Order Details #SM-88421',
+    'Hello Support Team,\n\nCould you please check the delivery status of order #SM-88421? The medicine was supposed to arrive today.\n\nThank you,\nSunita Sharma',
+    'held', 'reply_to_unknown_thread', now() - interval '4 hours');`);
   out.push(...Object.entries(counters).map(([d, n]) => `insert into case_counters(workspace_id, day, last_value) values (${q(ws)}, to_date('${d}','YYMMDD'), ${n}) on conflict (workspace_id, day) do update set last_value = excluded.last_value;`));
   return out.join('\n');
 }
