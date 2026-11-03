@@ -15,13 +15,19 @@ test('multi-service billing, freetext locations, and activated cases dashboard',
   const coordId = '80000000-0000-4000-8000-000000000001';
   const clientMgrId = '80000000-0000-4000-8000-000000000002';
   const docId = '80000000-0000-4000-8000-000000000003';
+  const supId = '80000000-0000-4000-8000-000000000004';
+  const agent1Id = '80000000-0000-4000-8000-000000000005';
+  const agent2Id = '80000000-0000-4000-8000-000000000006';
 
   await db.query(
     `insert into profiles (id, workspace_id, role, full_name, email, active) values
-      ($1, $4, 'coordinator', 'Coord One', 'coord1@example.com', true),
-      ($2, $4, 'client_manager', 'Client Mgr', 'clientmgr@example.com', true),
-      ($3, $4, 'ward_doctor', 'Dr Smith', 'drsmith@hindujahospital.com', true)`,
-    [coordId, clientMgrId, docId, ws]
+      ($1, $7, 'coordinator', 'Coord One', 'coord1@example.com', true),
+      ($2, $7, 'client_manager', 'Client Mgr', 'clientmgr@example.com', true),
+      ($3, $7, 'ward_doctor', 'Dr Smith', 'drsmith@hindujahospital.com', true),
+      ($4, $7, 'supervisor', 'Delvin Nadar', 'supervisor@example.com', true),
+      ($5, $7, 'agent', 'Agent Alice', 'alice@example.com', true),
+      ($6, $7, 'agent', 'Agent Bob', 'bob@example.com', true)`,
+    [coordId, clientMgrId, docId, supId, agent1Id, agent2Id, ws]
   );
 
   async function asUser(userId, sql, params = []) {
@@ -95,7 +101,8 @@ test('multi-service billing, freetext locations, and activated cases dashboard',
   expect(movedRow.hospital_bed).toBe('Bed 5');
 
   // 2. REQUIREMENT 1: Multiple Service Entries (12h Day Shift + 12h Night Shift)
-  await db.query(`update cases set coordinator_id = $1 where id = $2`, [coordId, caseId]);
+  // Set agent1Id as creator/owner, and coordId as coordinator
+  await db.query(`update cases set created_by = $1, owner_id = $1, coordinator_id = $2 where id = $3`, [agent1Id, coordId, caseId]);
 
   const services = (await db.query(`select id, name, unit, price from services order by name`)).rows;
   const nurseSvc = services.find((s) => s.name.toLowerCase().includes('nurs')) || services[0];
@@ -140,7 +147,7 @@ test('multi-service billing, freetext locations, and activated cases dashboard',
   expect(Number(items[1].qty)).toBe(30);
   expect(Number(items[1].line_total)).toBe(Number(items[1].unit_price) * 30);
 
-  // 3. REQUIREMENT 3: Separate Activated Cases Dashboard
+  // 3. REQUIREMENT 3: Separate Activated Cases Dashboard & Confidential Hierarchy
   await db.transaction(async (tx) => {
     await tx.query(`select rpc_on()`);
     await tx.query(
@@ -156,6 +163,21 @@ test('multi-service billing, freetext locations, and activated cases dashboard',
   const from = new Date(Date.now() - 7 * 86400e3).toISOString();
   const to = new Date(Date.now() + 7 * 86400e3).toISOString();
 
+  // A. Senior Manager (Supervisor Delvin Nadar): Full workspace margin access
+  const supDashRows = await asUser(
+    supId,
+    `select activated_cases_dashboard($1::timestamptz, $2::timestamptz, 'This Week') as res`,
+    [from, to]
+  );
+  const supDash = supDashRows[0].res;
+  expect(supDash.summary.total_activated).toBe(1);
+  expect(supDash.summary.running_cases).toBe(1);
+  expect(supDash.summary.ended_cases).toBe(0);
+  expect(supDash.can_see_margin).toBe(true);
+  expect(supDash.summary.total_margin).not.toBe(null);
+  expect(supDash.cases[0].can_see_margin).toBe(true);
+
+  // B. Senior Coordinator (Coordinator One): Assigned coordinator sees margin
   const coordDashRows = await asUser(
     coordId,
     `select activated_cases_dashboard($1::timestamptz, $2::timestamptz, 'This Week') as res`,
@@ -163,13 +185,34 @@ test('multi-service billing, freetext locations, and activated cases dashboard',
   );
   const coordDash = coordDashRows[0].res;
   expect(coordDash.summary.total_activated).toBe(1);
-  expect(coordDash.summary.running_cases).toBe(1);
-  expect(coordDash.summary.ended_cases).toBe(0);
   expect(coordDash.can_see_margin).toBe(true);
   expect(coordDash.cases[0].hospital_building).toBe('IPD building');
   expect(coordDash.cases[0].hospital_block).toBe('North block');
   expect(coordDash.cases[0].services_summary).toContain('Critical Care Nursing');
+  expect(coordDash.cases[0].can_see_margin).toBe(true);
 
+  // C. Respective Staff who made entry (Agent Alice): sees margin for her case
+  const agent1DashRows = await asUser(
+    agent1Id,
+    `select activated_cases_dashboard($1::timestamptz, $2::timestamptz, 'This Week') as res`,
+    [from, to]
+  );
+  const agent1Dash = agent1DashRows[0].res;
+  expect(agent1Dash.summary.total_activated).toBe(1);
+  expect(agent1Dash.can_see_margin).toBe(true);
+  expect(agent1Dash.cases[0].can_see_margin).toBe(true);
+
+  // D. Unrelated Staff (Agent Bob, not creator/coordinator): cannot see Alice's margin
+  const agent2DashRows = await asUser(
+    agent2Id,
+    `select activated_cases_dashboard($1::timestamptz, $2::timestamptz, 'This Week') as res`,
+    [from, to]
+  );
+  const agent2Dash = agent2DashRows[0].res;
+  expect(agent2Dash.cases[0].can_see_margin).toBe(false);
+  expect(agent2Dash.cases[0].margin).toBe(null);
+
+  // E. Non-SecondMedic Hinduja Client Manager: Strictly Confidential
   const clientDashRows = await asUser(
     clientMgrId,
     `select activated_cases_dashboard($1::timestamptz, $2::timestamptz, 'This Week') as res`,
@@ -182,4 +225,5 @@ test('multi-service billing, freetext locations, and activated cases dashboard',
   expect(clientDash.can_see_margin).toBe(false);
   expect(clientDash.summary.total_margin).toBe(null);
   expect(clientDash.cases[0].margin).toBe(null);
+  expect(clientDash.cases[0].can_see_margin).toBe(false);
 });

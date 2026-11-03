@@ -17,6 +17,7 @@ import {
   Badge,
   TableSkeleton,
   Empty,
+  ErrorNote,
 } from '../components/ui.jsx';
 
 const RANGE_OPTIONS = [
@@ -131,9 +132,10 @@ export default function ActivatedCasesDashboard() {
     () => rpc('activated_cases_dashboard', {
       p_from: range.from,
       p_to: range.to,
+      p_range: preset,
       p_period_label: range.label,
     }),
-    [range.from, range.to, range.label]
+    [range.from, range.to, preset, range.label]
   );
 
   const data = dashLoad.data;
@@ -203,6 +205,8 @@ export default function ActivatedCasesDashboard() {
           }}
         />
       )}
+
+      {dashLoad.error && <ErrorNote error={dashLoad.error} />}
 
       {/* Narrative Management Statement */}
       <Panel tight className="bg-subtle" style={{ borderLeft: '4px solid var(--accent, #0284c7)' }}>
@@ -345,7 +349,7 @@ export default function ActivatedCasesDashboard() {
                       </td>
                       {canSeeMargin && (
                         <td className="small" style={{ textAlign: 'right', whiteSpace: 'nowrap', fontWeight: 600 }}>
-                          {c.margin != null ? inr(c.margin) : '—'}
+                          {c.can_see_margin && c.margin != null ? inr(c.margin) : <span className="muted">Confidential</span>}
                         </td>
                       )}
                     </tr>
