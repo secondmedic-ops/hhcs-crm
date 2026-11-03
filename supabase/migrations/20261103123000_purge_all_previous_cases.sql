@@ -33,6 +33,7 @@ begin
   select * from escalations where case_id is not null;
   alter table archive.all_cases_purge_20261103_escalations enable row level security;
 
+<<<<<<< Updated upstream
   -- 3. Handle service feedback requests: constraint 'feedback_experience_reference'
   --    requires case_id NOT NULL for experience='service'. Archive and delete them.
   create temp table _target_service_feedback on commit drop as
@@ -55,6 +56,27 @@ begin
   update calls set case_id = null where case_id is not null;
   update complaints set case_id = null where case_id is not null;
   update inbound_emails set case_id = null where case_id is not null;
+=======
+  -- Service feedback must point at a case (feedback_experience_reference), so it goes with the case
+  create table if not exists archive.all_cases_purge_20261103_feedback_requests as
+  select * from feedback_requests where experience = 'service';
+  alter table archive.all_cases_purge_20261103_feedback_requests enable row level security;
+
+  create table if not exists archive.all_cases_purge_20261103_feedback_responses as
+  select r.* from feedback_responses r
+  join feedback_requests f on f.id = r.request_id where f.experience = 'service';
+  alter table archive.all_cases_purge_20261103_feedback_responses enable row level security;
+
+  delete from feedback_responses r using feedback_requests f
+  where f.id = r.request_id and f.experience = 'service';
+  delete from feedback_requests where experience = 'service';
+
+  -- 3. Nullify non-cascading foreign keys to cases
+  update calls set case_id = null where case_id is not null;
+  update complaints set case_id = null where case_id is not null;
+  update inbound_emails set case_id = null where case_id is not null;
+  update feedback_requests set case_id = null where case_id is not null and experience = 'call';
+>>>>>>> Stashed changes
 
   if exists (select 1 from information_schema.tables where table_name = 'field_staff_tracking' and table_schema = 'public') then
     execute 'update field_staff_tracking set case_id = null where case_id is not null';
