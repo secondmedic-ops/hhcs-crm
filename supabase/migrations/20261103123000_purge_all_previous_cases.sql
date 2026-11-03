@@ -33,7 +33,6 @@ begin
   select * from escalations where case_id is not null;
   alter table archive.all_cases_purge_20261103_escalations enable row level security;
 
-<<<<<<< Updated upstream
   -- 3. Handle service feedback requests: constraint 'feedback_experience_reference'
   --    requires case_id NOT NULL for experience='service'. Archive and delete them.
   create temp table _target_service_feedback on commit drop as
@@ -56,27 +55,6 @@ begin
   update calls set case_id = null where case_id is not null;
   update complaints set case_id = null where case_id is not null;
   update inbound_emails set case_id = null where case_id is not null;
-=======
-  -- Service feedback must point at a case (feedback_experience_reference), so it goes with the case
-  create table if not exists archive.all_cases_purge_20261103_feedback_requests as
-  select * from feedback_requests where experience = 'service';
-  alter table archive.all_cases_purge_20261103_feedback_requests enable row level security;
-
-  create table if not exists archive.all_cases_purge_20261103_feedback_responses as
-  select r.* from feedback_responses r
-  join feedback_requests f on f.id = r.request_id where f.experience = 'service';
-  alter table archive.all_cases_purge_20261103_feedback_responses enable row level security;
-
-  delete from feedback_responses r using feedback_requests f
-  where f.id = r.request_id and f.experience = 'service';
-  delete from feedback_requests where experience = 'service';
-
-  -- 3. Nullify non-cascading foreign keys to cases
-  update calls set case_id = null where case_id is not null;
-  update complaints set case_id = null where case_id is not null;
-  update inbound_emails set case_id = null where case_id is not null;
-  update feedback_requests set case_id = null where case_id is not null and experience = 'call';
->>>>>>> Stashed changes
 
   if exists (select 1 from information_schema.tables where table_name = 'field_staff_tracking' and table_schema = 'public') then
     execute 'update field_staff_tracking set case_id = null where case_id is not null';
@@ -85,6 +63,29 @@ begin
   -- 5. Delete child records that do not cascade
   delete from escalations where case_id is not null;
   get diagnostics v_del_escalations = row_count;
+
+  -- Grandchildren with no cascade: provider_fulfilment_events -> partner_deployments,
+  -- bmm_status_events -> case_referrals. Deployments go explicitly too, so the cascade
+  -- never nulls their case_item_id through provider_job_guard.
+  perform set_config('app.routing', 'off', true);
+
+  create table if not exists archive.all_cases_purge_20261103_provider_fulfilment_events as
+  select * from provider_fulfilment_events
+  where deployment_id in (select id from partner_deployments where case_id is not null);
+  alter table archive.all_cases_purge_20261103_provider_fulfilment_events enable row level security;
+
+  create table if not exists archive.all_cases_purge_20261103_bmm_status_events as
+  select * from bmm_status_events where referral_id in (select id from case_referrals);
+  alter table archive.all_cases_purge_20261103_bmm_status_events enable row level security;
+
+  create table if not exists archive.all_cases_purge_20261103_partner_deployments as
+  select * from partner_deployments where case_id is not null;
+  alter table archive.all_cases_purge_20261103_partner_deployments enable row level security;
+
+  delete from provider_fulfilment_events
+  where deployment_id in (select id from partner_deployments where case_id is not null);
+  delete from bmm_status_events where referral_id in (select id from case_referrals);
+  delete from partner_deployments where case_id is not null;
 
   -- 6. Delete all cases (CASCADE cleans case_items, case_milestones, case_referrals,
   --    sla_timers, discharge_assessments, partner_deployments, payment_schedule,
