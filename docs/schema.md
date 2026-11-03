@@ -381,6 +381,8 @@
 | referring_doctor_id | uuid | YES |
 | hospital_block | text | YES |
 | tax_amount | numeric | NO |
+| caller_relation_other | text | YES |
+| decision_maker_relation_other | text | YES |
 
 ## complaints
 | column | type | nullable |
@@ -1253,6 +1255,7 @@
 | patient_id | uuid | YES |
 | caller_name | text | YES |
 | caller_relation | text | YES |
+| caller_relation_other | text | YES |
 | caller_mobile | text | YES |
 | source_channel | text | YES |
 | stage | USER-DEFINED | YES |
@@ -1269,6 +1272,7 @@
 | subtotal | numeric | YES |
 | discount_pct | numeric | YES |
 | discount_amount | numeric | YES |
+| tax_amount | numeric | YES |
 | total | numeric | YES |
 | quote_status | text | YES |
 | quote_template_id | uuid | YES |
@@ -1293,46 +1297,42 @@
 | branch | text | YES |
 | additional_info | text | YES |
 | external_ref | text | YES |
-| care_type | text | YES |
-| hospital_name | text | YES |
-| hospital_ward | text | YES |
-| treating_doctor | text | YES |
-| expected_discharge_on | date | YES |
-| spoke_with | text | YES |
-| decision_maker_name | text | YES |
-| decision_maker_relation | text | YES |
 | intake_disposition | text | YES |
+| spoke_with | text | YES |
+| expected_discharge_on | date | YES |
+| care_type | text | YES |
 | validation_status | text | YES |
-| plan_days | integer | YES |
 | signoff_at | timestamp with time zone | YES |
 | signoff_by_name | text | YES |
 | signoff_mode | text | YES |
 | signoff_note | text | YES |
-| decision_maker_mobile | text | YES |
-| hospital_room | text | YES |
+| plan_days | integer | YES |
+| assessment_type | text | YES |
 | journey_state | USER-DEFINED | YES |
 | journey_at | timestamp with time zone | YES |
-| assessment_type | text | YES |
 | requested_service_start_on | date | YES |
 | referral_subtype | text | YES |
 | action_taken | text | YES |
 | order_status | text | YES |
+| patient_followup_status | text | YES |
 | patient_followup_due_at | timestamp with time zone | YES |
 | patient_followup_sent_at | timestamp with time zone | YES |
-| patient_followup_status | text | YES |
 | patient_followup_callback_id | uuid | YES |
 | requested_service_end_on | date | YES |
 | billing_type | text | YES |
 | payment_override_at | timestamp with time zone | YES |
-| payment_override_by | uuid | YES |
 | payment_override_reason | text | YES |
+| amount_due | numeric | YES |
+| hospital_name | text | YES |
 | hospital_building | text | YES |
 | hospital_floor | text | YES |
+| hospital_block | text | YES |
+| hospital_ward | text | YES |
+| hospital_room | text | YES |
 | hospital_bed | text | YES |
 | hospital_location_id | uuid | YES |
+| treating_doctor | text | YES |
 | referring_doctor_id | uuid | YES |
-| hospital_block | text | YES |
-| tax_amount | numeric | YES |
 | patient_name | text | YES |
 | patient_age | integer | YES |
 | patient_gender | text | YES |
@@ -1359,6 +1359,10 @@
 | items_recommended | bigint | YES |
 | items_agreed | bigint | YES |
 | decision_maker_mobile_display | text | YES |
+| decision_maker_name | text | YES |
+| decision_maker_relation | text | YES |
+| decision_maker_relation_other | text | YES |
+| referring_doctor_name | text | YES |
 
 ## v_complaints
 | column | type | nullable |

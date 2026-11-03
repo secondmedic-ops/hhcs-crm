@@ -22,6 +22,34 @@ const RELATIONS = [
   ['other', 'Other'],
 ];
 
+const MANPOWER_CATEGORIES = [
+  'nursing',
+  'caretaker_attendant',
+  'caretaker',
+  'attendant',
+  'eldercare',
+  'elder care',
+  'elder_care',
+  'physio',
+  'physiotherapy',
+  'homecare',
+  'home care',
+  'home_care',
+];
+const isManpowerService = (s) => {
+  if (!s) return false;
+  const c = String(s.category || '').trim().toLowerCase().replace(/[\s_-]+/g, '');
+  const u = String(s.unit || '').trim().toLowerCase();
+  return MANPOWER_CATEGORIES.some((m) => m.replace(/[\s_-]+/g, '') === c)
+    || c.includes('elder')
+    || c.includes('caretaker')
+    || c.includes('attendant')
+    || c.includes('nurs')
+    || c.includes('physio')
+    || c.includes('homecare')
+    || u === 'shift';
+};
+
 const GENDERS = [
   ['male', 'Male'],
   ['female', 'Female'],
@@ -193,12 +221,14 @@ function NewRequestForm({ onSubmitted }) {
   // Family contact
   const [dmName, setDmName] = useState('');
   const [dmRelation, setDmRelation] = useState('');
+  const [dmRelationOther, setDmRelationOther] = useState('');
   const [dmMobile, setDmMobile] = useState('');
 
   // Requirements
   const [serviceSearch, setServiceSearch] = useState('');
   const [selectedServiceIds, setSelectedServiceIds] = useState([]);
   const [serviceDays, setServiceDays] = useState({});
+  const [serviceStaffCounts, setServiceStaffCounts] = useState({});
   const [otherReqs, setOtherReqs] = useState('');
 
   // Dates & priority
@@ -265,8 +295,17 @@ function NewRequestForm({ onSubmitted }) {
     }
   }, [branch, building, floor, block, ward]);
 
-  // Services catalog
-  const allServices = formOptions.data?.services || [];
+  // Services catalog (deduplicated by category + name)
+  const allServices = useMemo(() => {
+    const list = formOptions.data?.services || [];
+    const seen = new Set();
+    return list.filter((s) => {
+      const key = `${s.category}::${s.name}`.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [formOptions.data?.services]);
   const servicesById = useMemo(() => {
     const map = {};
     allServices.forEach((s) => { map[s.id] = s; });
@@ -302,10 +341,17 @@ function NewRequestForm({ onSubmitted }) {
       const span = daySpan(reqStart, reqEnd);
       setServiceDays((prev) => ({ ...prev, [id]: span || 7 }));
     }
+    if (s && isManpowerService(s) && !serviceStaffCounts[id]) {
+      setServiceStaffCounts((prev) => ({ ...prev, [id]: 1 }));
+    }
   };
 
   const handleDaysChange = (id, days) => {
     setServiceDays((prev) => ({ ...prev, [id]: days }));
+  };
+
+  const handleStaffCountChange = (id, count) => {
+    setServiceStaffCounts((prev) => ({ ...prev, [id]: Math.max(1, count) }));
   };
 
   const handleSubmit = (e) => {
@@ -345,6 +391,10 @@ function NewRequestForm({ onSubmitted }) {
       toast.error('Enter a valid 10-digit family mobile');
       return;
     }
+    if (dmRelation === 'other' && !dmRelationOther.trim()) {
+      toast.error('Specify the relationship when Other is selected');
+      return;
+    }
     if (!familyAgreed) {
       toast.error('Confirm the family agrees to be called by HHCS');
       return;
@@ -376,10 +426,17 @@ function NewRequestForm({ onSubmitted }) {
       },
       decision_maker_name: trimmedDmName,
       decision_maker_relation: dmRelation || null,
+      decision_maker_relation_other: dmRelation === 'other' ? dmRelationOther.trim() : null,
       decision_maker_mobile: dmMobile,
       family_agreed: true,
       service_ids: selectedServiceIds,
       service_days: serviceDays,
+      staff_counts: serviceStaffCounts,
+      items: selectedServiceIds.map((id) => ({
+        service_id: id,
+        staff_count: serviceStaffCounts[id] || 1,
+        period_days: serviceDays[id] || (isTimed(servicesById[id]) ? 7 : null),
+      })),
       requirements: trimmedOther || null,
       expected_discharge_on: expDischarge || null,
       requested_service_start_on: reqStart || null,
@@ -404,9 +461,11 @@ function NewRequestForm({ onSubmitted }) {
       setGender('');
       setDmName('');
       setDmRelation('');
+      setDmRelationOther('');
       setDmMobile('');
       setSelectedServiceIds([]);
       setServiceDays({});
+      setServiceStaffCounts({});
       setOtherReqs('');
       setExpDischarge('');
       setReqStart('');
@@ -546,7 +605,10 @@ function NewRequestForm({ onSubmitted }) {
             <Field label="Relation to patient">
               <Select
                 value={dmRelation}
-                onChange={(e) => setDmRelation(e.target.value)}
+                onChange={(e) => {
+                  setDmRelation(e.target.value);
+                  if (e.target.value !== 'other') setDmRelationOther('');
+                }}
                 options={RELATIONS}
                 placeholder="Select relation"
               />
@@ -563,6 +625,16 @@ function NewRequestForm({ onSubmitted }) {
               />
             </Field>
           </div>
+          {dmRelation === 'other' && (
+            <Field label="Specify relation" required>
+              <Input
+                value={dmRelationOther}
+                onChange={(e) => setDmRelationOther(e.target.value)}
+                placeholder="e.g. Neighbour, Family friend"
+                required
+              />
+            </Field>
+          )}
         </div>
       </Panel>
 
@@ -585,11 +657,34 @@ function NewRequestForm({ onSubmitted }) {
                 const s = servicesById[id];
                 if (!s) return null;
                 const timed = isTimed(s);
+                const manpower = isManpowerService(s);
+                const staffCount = serviceStaffCounts[id] || 1;
+                const isNursing = s.category === 'nursing' || String(s.name || '').toLowerCase().includes('nurs');
+                const staffLabel = isNursing ? 'Nurses:' : 'Staff:';
                 return (
                   <div key={id} className="row between items-center p-4 border-b" style={{ borderBottom: '1px solid var(--line)' }}>
                     <div className="grow">
                       <div className="small strong">{s.name}</div>
                       <div className="tiny muted">{s.category}{s.unit ? ` · per ${s.unit}` : ''}</div>
+                      {manpower && (
+                        <div className="row gap-4 items-center mt-4" title={`${staffLabel} required`}>
+                          <span className="tiny muted">{staffLabel}</span>
+                          <Button
+                            size="xs"
+                            kind="ghost"
+                            disabled={staffCount <= 1}
+                            onClick={() => handleStaffCountChange(id, staffCount - 1)}
+                            aria-label={`Decrease ${staffLabel.toLowerCase().replace(':', '')} for ${s.name}`}
+                          >−</Button>
+                          <span className="mono small font-bold" style={{ minWidth: 20, textAlign: 'center' }}>{staffCount}</span>
+                          <Button
+                            size="xs"
+                            kind="ghost"
+                            onClick={() => handleStaffCountChange(id, staffCount + 1)}
+                            aria-label={`Increase ${staffLabel.toLowerCase().replace(':', '')} for ${s.name}`}
+                          >+</Button>
+                        </div>
+                      )}
                       {timed && (
                         <DaysPick
                           value={serviceDays[id] || 7}

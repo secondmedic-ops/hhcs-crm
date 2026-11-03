@@ -4,6 +4,7 @@ import { db, q, rpc } from '../lib/db.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useLoad } from '../lib/hooks.js';
 import { ago, dateTime as dt } from '../lib/fmt.js';
+import { RELATIONS } from '../lib/caller-relations.js';
 import { aiExtract, dial, sendWhatsAppChat, whatsappSession } from '../lib/api.js';
 import Icon from '../components/icons.jsx';
 import { Badge, Button, Countdown, Empty, Field, Input, Modal, PageHead, PriorityBadge, Segmented, TableSkeleton, SlaBadge, StageBadge, useToast } from '../components/ui.jsx';
@@ -554,6 +555,10 @@ function ExtractedEnquiryModal({ initial, services, onClose, onSaved }) {
     }));
 
   const save = async () => {
+    if (!f.case_id && (!f.caller_relation || (f.caller_relation === 'other' && !f.caller_relation_other?.trim()))) {
+      toast.error(f.caller_relation === 'other' ? 'Specify the relationship to the patient' : 'Select the relationship to the patient');
+      return;
+    }
     setBusy(true);
     try {
       await db.from('patients').update({
@@ -582,6 +587,8 @@ function ExtractedEnquiryModal({ initial, services, onClose, onSaved }) {
         const r = await rpc('create_enquiry', {
           p: {
             source_channel: 'whatsapp',
+            caller_relation: f.caller_relation,
+            caller_relation_other: f.caller_relation === 'other' ? f.caller_relation_other.trim() : null,
             priority: f.priority,
             services_requested: f.services_requested,
             service_ids: f.service_ids,
@@ -629,6 +636,23 @@ function ExtractedEnquiryModal({ initial, services, onClose, onSaved }) {
       )}
       <div className="form-grid">
         <Field label="Patient name"><input value={f.patient_name} onChange={(e) => set('patient_name', e.target.value)} /></Field>
+        {!f.case_id && (
+          <>
+            <Field label="Relation to patient" required>
+              <select value={f.caller_relation || ''} onChange={(e) => setF((prev) => ({
+                ...prev,
+                caller_relation: e.target.value,
+                caller_relation_other: e.target.value === 'other' ? prev.caller_relation_other : '',
+              }))}>
+                <option value="">Select</option>
+                {RELATIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </Field>
+            {f.caller_relation === 'other' && (
+              <Field label="Specify relationship" required><Input value={f.caller_relation_other || ''} onChange={(e) => set('caller_relation_other', e.target.value)} placeholder="e.g. Neighbor, Friend, Guardian" /></Field>
+            )}
+          </>
+        )}
         <Field label="Age"><input type="number" value={f.age} onChange={(e) => set('age', e.target.value)} /></Field>
         <Field label="Gender">
           <select value={f.gender} onChange={(e) => set('gender', e.target.value)}>
@@ -783,4 +807,3 @@ function NewWhatsAppChatModal({ templates, onClose, onSent }) {
     </Modal>
   );
 }
-

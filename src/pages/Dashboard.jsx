@@ -84,7 +84,7 @@ function CustomDateModal({ initialDates, onClose, onApply }) {
 
 export default function Dashboard() {
   const nav = useNavigate();
-  const { workspace, isClient, can } = useAuth();
+  const { profile, workspace, isClient, can } = useAuth();
   const [range, setRange] = useState('today');
   const [customDates, setCustomDates] = useState(() => [istDateStr(-6), istDateStr(0)]);
   const [customOpen, setCustomOpen] = useState(false);
@@ -92,7 +92,7 @@ export default function Dashboard() {
   const feedback = useLoad(() => rpc('customer_feedback_summary'), [], ['feedback_requests', 'feedback_responses']);
   const [from, to] = range === 'custom' ? customDayRange(customDates[0], customDates[1]) : (rangeOf(range) || istDayRange(0));
   const live = ['calls', 'cases', 'callbacks', 'escalations', 'complaints', 'payments', 'approvals'];
-  const { data: k, error } = useLoad(() => rpc('dashboard_kpis', { p_from: from, p_to: to }), [from, to], live);
+  const { data: k, error } = useLoad(() => rpc('dashboard_kpis', { p_from: from, p_to: to }), [from, to, profile?.id], live);
   const isSenior = can('supervisor', 'medical_desk', 'client_manager', 'client_clinical', 'administrator', 'admin');
   const watch = useLoad(() => {
     let query = db.from('v_cases').select('id,case_no,patient_name,stage,priority,sla_state,next_sla_due,next_sla_key,zone_name,service_names,owner_code,open_escalations')

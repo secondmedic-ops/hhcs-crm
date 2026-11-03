@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { db, isDemo, isLocal, supabase, demoSession, q, rpc } from './db.js';
+import { setQueryCacheIdentity } from './hooks.js';
 import { DEMO_USERS } from '../demo/seed.js';
 import { api, setStaffSession as saveStaffSession } from '../api.ts';
 
@@ -53,13 +54,19 @@ export function AuthProvider({ children }) {
   const [staffSession, setStaffSession] = useState(null);
 
   const load = useCallback(async (userId) => {
-    if (!userId) { saveStaffSession(null); setStaffSession(null); setProfile(null); setWorkspace(null); return; }
+    if (!userId) {
+      setQueryCacheIdentity(null);
+      saveStaffSession(null); setStaffSession(null); setProfile(null); setWorkspace(null); return;
+    }
     let p = null, why = null;
     try {
       if (!isDemo) {
         const me = await api.me();
         userId = me.userId;
+        setQueryCacheIdentity(userId);
         setStaffSession(me.staffSession || null);
+      } else {
+        setQueryCacheIdentity(userId);
       }
       p = await q(db.from('profiles').select('*').eq('id', userId).maybeSingle());
     }
@@ -106,7 +113,8 @@ export function AuthProvider({ children }) {
 
   // Slide 20: multi-factor login. A user with a verified authenticator must pass it before any data loads.
   async function gate(userId) {
-    if (!userId) { setMfa(null); return load(null); }
+    if (!userId) { setQueryCacheIdentity(null); setMfa(null); return load(null); }
+    setQueryCacheIdentity(userId);
     const { data } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
     if (data?.nextLevel === 'aal2' && data?.currentLevel !== 'aal2') {
       const f = await supabase.auth.mfa.listFactors();

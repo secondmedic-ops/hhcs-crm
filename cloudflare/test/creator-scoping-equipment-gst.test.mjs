@@ -108,6 +108,7 @@ test('creator access, scoped dashboard, other relation, equipment surcharge and 
       patient: { full_name: 'Patient Alpha', mobile: '9820011102', address: 'Khar West', pincode: '400052' },
       caller_name: 'Family Member',
       caller_relation: 'son',
+      created_by: coordB,
       source_channel: 'phone',
       consent: true,
       service_ids: [eqSvcId],

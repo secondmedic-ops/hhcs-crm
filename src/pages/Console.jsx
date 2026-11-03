@@ -17,6 +17,7 @@ import Icon from '../components/icons.jsx';
 import { KnowledgePanel } from '../components/ProductKnowledge.jsx';
 import CareAdvisor from '../components/CareAdvisor.jsx';
 import { searchProducts } from '../lib/care-search.js';
+import { RELATIONS } from '../lib/caller-relations.js';
 
 const BLANK = {
   caller_name: '', caller_relation: '', caller_relation_other: '', caller_mobile: '',
@@ -26,7 +27,6 @@ const BLANK = {
   nursing_shift: '', service_ids: [], service_days: {}, consent: false, confirm_mobile: '', branch: '', additional_info: '',
   expected_discharge_on: '', requested_service_start_on: '', requested_service_end_on: '',
 };
-const RELATIONS = [['self', 'Self'], ['son', 'Son'], ['daughter', 'Daughter'], ['wife', 'Wife'], ['husband', 'Husband'], ['parent', 'Parent'], ['relative', 'Relative'], ['caregiver', 'Caregiver'], ['doctor', 'Doctor / clinic'], ['other', 'Other']];
 const GENDERS = [['M', 'Male'], ['F', 'Female'], ['O', 'Other']];
 const CHANNELS = [['phone', 'Phone'], ['whatsapp', 'WhatsApp'], ['email', 'Email'], ['chat', 'Chat'], ['walkin', 'Walk-in'], ['referral', 'Referral']];
 const CATEGORY = { lab: 'Blood tests · sample collection', xray: 'Portable X-ray', ecg: 'ECG at home', visit: 'Visit charges', nursing: 'Nursing', physio: 'Physiotherapy',
@@ -102,11 +102,14 @@ function normaliseAi(x, services) {
   if (!x) return null;
   const p = x.patient || {};
   const pick = (...v) => v.find((y) => !empty(y)) ?? null;
+  const relation = pick(x.caller_relation);
+  const knownRelation = RELATIONS.find(([value]) => value === String(relation || '').toLowerCase())?.[0];
   const ids = (x.service_ids || []).filter(Boolean);
   const fromCodes = (x.service_codes || []).map((c) => services.find((s) => s.code === c)?.id).filter(Boolean);
   const slot = x.preferred_slot_iso ? toLocalInput(x.preferred_slot_iso) : parsePreferred(x.preferred);
   return {
-    caller_name: pick(x.caller_name), caller_relation: pick(x.caller_relation),
+    caller_name: pick(x.caller_name), caller_relation: knownRelation || (relation ? 'other' : ''),
+    caller_relation_other: knownRelation || !relation ? '' : String(relation),
     full_name: pick(p.full_name, x.patient_name), age: pick(p.age, x.age) != null ? String(pick(p.age, x.age)) : null,
     gender: pick(p.gender, x.gender), mobile: pick(p.mobile, x.mobile),
     address: pick(p.address, x.address), landmark: pick(p.landmark, x.landmark), locality: pick(p.locality, x.locality), pincode: pick(p.pincode, x.pincode),
@@ -511,7 +514,7 @@ export default function Console() {
       const out = await run(() => rpc('create_enquiry', {
         p: {
           patient,
-          caller_name: f.caller_name, caller_relation: f.caller_relation === 'other' ? f.caller_relation_other.trim() : f.caller_relation, caller_mobile: normMobile(f.caller_mobile) || '',
+          caller_name: f.caller_name, caller_relation: f.caller_relation, caller_relation_other: f.caller_relation === 'other' ? f.caller_relation_other.trim() : null, caller_mobile: normMobile(f.caller_mobile) || '',
           source_channel: c ? 'phone' : f.source_channel,
           referral_subtype: !c && f.source_channel === 'referral' ? (f.referral_subtype || null) : null,
           priority: f.priority,

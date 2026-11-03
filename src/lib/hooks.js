@@ -4,7 +4,16 @@ import { subscribe } from './db.js';
 // In-memory query cache for instant screen transitions (SWR: Stale-While-Revalidate).
 // Prevents cascading skeleton screens when returning to previously visited pages.
 const queryCache = new Map();
+const identityListeners = new Set();
+let cacheIdentity = null;
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes fresh window
+
+export function setQueryCacheIdentity(identity) {
+  if (cacheIdentity === identity) return;
+  cacheIdentity = identity;
+  queryCache.clear();
+  identityListeners.forEach((listener) => listener(identity));
+}
 
 // Global invalidation on live database updates
 if (typeof window !== 'undefined') {
@@ -38,7 +47,13 @@ function computeCacheKey(fn, deps) {
 // while a silent background revalidation ensures data freshness.
 // const { data, loading, error, reload } = useLoad(() => q(db.from('v_cases').select('*')), [filter], ['cases'])
 export function useLoad(fn, deps = [], liveTables = []) {
-  const cacheKey = computeCacheKey(fn, deps);
+  const [identity, setIdentity] = useState(cacheIdentity);
+  useEffect(() => {
+    identityListeners.add(setIdentity);
+    return () => identityListeners.delete(setIdentity);
+  }, []);
+
+  const cacheKey = `${identity ?? ''}::${computeCacheKey(fn, deps)}`;
   const cached = cacheKey ? queryCache.get(cacheKey) : null;
   const isFresh = cached && (Date.now() - cached.at < CACHE_TTL_MS);
 
@@ -59,21 +74,21 @@ export function useLoad(fn, deps = [], liveTables = []) {
     }
     try {
       const data = await fnRef.current();
-      if (my === seq.current) {
+      if (my === seq.current && identity === cacheIdentity) {
         if (cacheKey && data !== undefined) {
           queryCache.set(cacheKey, { data, at: Date.now(), liveTables });
         }
         setState({ data, loading: false, error: null });
       }
     } catch (e) {
-      if (my === seq.current) {
+      if (my === seq.current && identity === cacheIdentity) {
         setState((s) => ({ ...s, loading: false, error: e.message || String(e) }));
       }
     }
-  }, [cacheKey, liveTables]);
+  }, [cacheKey, identity, liveTables]);
 
   useEffect(() => {
-    const key = computeCacheKey(fnRef.current, deps);
+    const key = `${identity ?? ''}::${computeCacheKey(fnRef.current, deps)}`;
     const c = key ? queryCache.get(key) : null;
     if (c && Date.now() - c.at < CACHE_TTL_MS) {
       setState({ data: c.data, loading: false, error: null });
@@ -81,7 +96,7 @@ export function useLoad(fn, deps = [], liveTables = []) {
     } else {
       run(false);
     }
-  }, deps); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [...deps, identity]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!liveTables.length) return undefined;
@@ -95,7 +110,7 @@ export function useLoad(fn, deps = [], liveTables = []) {
   }, [liveTables.join(','), cacheKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return {
-    ...state,
+    ...(identity === cacheIdentity ? state : { data: null, loading: true, error: null }),
     reload: () => {
       if (cacheKey) queryCache.delete(cacheKey);
       return run(false);
