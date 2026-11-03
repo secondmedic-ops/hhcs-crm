@@ -120,19 +120,11 @@ export async function ingestParsedEmail(
     }
 
     if (decision.action === 'create') {
-      const [r] = await tx`select create_enquiry(${tx.json({
-        workspace_id: ws, source_channel: 'email', services_requested: `${mail.subject || ''}\n${text}`.slice(0, 500),
-        patient: { full_name: mail.from?.name || from, email: from },
-      })}) as r`;
-      const caseId = r.r.case_id;
-      patientId = r.r.patient_id;
-
-      const [saved] = await tx`insert into inbound_emails (workspace_id, message_id, from_address, to_address, subject, text_body, patient_id, case_id)
-        values (${ws}, ${mail.messageId ?? null}, ${from}, ${toAddress}, ${mail.subject ?? null}, ${text}, ${patientId}, ${caseId})
-        on conflict do nothing returning id`;
-      if (mail.messageId && !saved) return;
-      await tx`insert into interactions (workspace_id, case_id, patient_id, channel, direction, actor_label, summary, body, evidence)
-        values (${ws}, ${caseId}, ${patientId}, 'email', 'inbound', ${mail.from?.name || from}, ${`Email: ${mail.subject || '(no subject)'}`}, ${text}, 'Ticket + mail copy')`;
+      // Inbound emails do not auto-create cases: hold in review queue for staff
+      await tx`insert into inbound_emails (workspace_id, message_id, from_address, to_address, subject, text_body, patient_id, case_id, intake_status, intake_reason)
+        values (${ws}, ${mail.messageId ?? null}, ${from}, ${toAddress}, ${mail.subject ?? null}, ${text}, null, null, 'held', ${decision.reason || 'home_care_request'})
+        on conflict do nothing`;
+      return;
     }
   });
 

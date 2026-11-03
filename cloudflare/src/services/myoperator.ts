@@ -1,4 +1,4 @@
-﻿// MyOperator integration
+// MyOperator integration
 //  - Webhook receiver POST /webhooks/myoperator (key in header x-webhook-key, ?key=, or Basic auth password):
 //    Webhooks v2 (call.*, message.*), the after-call webhook and the in-call webhook (ringing / answered)
 //  - Click-to-call through the OBD API (the agent's phone rings first, then the patient; the number never reaches the browser)
@@ -676,15 +676,7 @@ async function onMessageEvent(tx: Tx, env: Env, ev: J) {
 
   let [patient] = await tx`select id::text, full_name from patients where workspace_id = ${ws}::uuid and mobile = ${number} limit 1`;
   let [kase] = patient ? await tx`select id::text from cases where patient_id = ${patient.id}::uuid and stage not in ('closed','cancelled') order by created_at desc limit 1` : [];
-  if (inbound && !kase) {
-    // new WhatsApp enquiry -> case opened, 5-minute acknowledgement timer starts (trigger)
-    const name = p.conversation?.customer_name || p.profile?.name || p.customer_name || patient?.full_name || 'WhatsApp contact';
-    const [r] = await tx`select create_enquiry(${tx.json({
-      workspace_id: ws, source_channel: 'whatsapp', services_requested: (text || 'WhatsApp enquiry').slice(0, 500),
-      patient: { full_name: name, mobile: number }, caller_mobile: number,
-    })}) as r`;
-    kase = { id: r.r.case_id } as never; patient = { id: r.r.patient_id, full_name: name } as never;
-  } else if (!patient) {
+  if (!patient) {
     const name = p.conversation?.customer_name || p.profile?.name || p.customer_name || 'WhatsApp contact';
     const [r] = await tx`select upsert_patient(${tx.json({ workspace_id: ws, full_name: name, mobile: number })}) as id`;
     patient = { id: r.id, full_name: name } as never;

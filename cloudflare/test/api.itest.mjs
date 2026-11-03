@@ -296,38 +296,36 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
     'Hinduja manager cannot close callbacks');
   await hook({ event_id: 'w1', event_type: 'message.received', customer_identifier: '+919811122233', system_identifier: '+918049368621',
     payload: { id: 'wamid_in_1', conversation: { customer_name: 'Meera Joshi' }, data: { context: { body: 'Need ECG at home tomorrow in Khar' } } } });
-  const wa = await one(`select c.id::text as case_id, c.patient_id::text as patient_id, c.source_channel, c.case_no from cases c join patients p on p.id = c.patient_id where p.mobile = '+919811122233'`);
-  check(wa?.source_channel === 'whatsapp', 'WhatsApp message opens a case', JSON.stringify(wa));
+  const wa = await one(`select p.id::text as patient_id, (select count(*)::int from cases c where c.patient_id = p.id) case_count from patients p where p.mobile = '+919811122233'`);
+  check(wa?.case_count === 0, 'WhatsApp message records patient and interaction without auto-creating a case', JSON.stringify(wa));
   const waListAgent = await batch('agent', [sel('v_whatsapp_chats', { filters: [{ col: 'patient_id', op: 'eq', val: wa.patient_id }], mode: 'single' })]);
   const waRowAgent = waListAgent.body?.results?.[0]?.data;
   check(waListAgent.status === 200 && waRowAgent?.needs_reply === true && waRowAgent?.window_open === true && waRowAgent?.patient_mobile === '+9198XXX XX233',
     'v_whatsapp_chats shows inbound chat awaiting reply with masked mobile for agent', JSON.stringify(waRowAgent));
-  const waReply = await call('agent', 'POST', '/api/v1/whatsapp/send', { case_id: wa.case_id, text: 'Namaste Meera ji, please share your full address in Khar West.' });
+  const waReply = await call('agent', 'POST', '/api/v1/whatsapp/send', { patient_id: wa.patient_id, text: 'Namaste Meera ji, please share your full address in Khar West.' });
   check(waReply.status === 200 && waReply.body?.id && waReply.body?.text?.includes('Khar West'), 'agent sends a free-text WhatsApp reply', JSON.stringify(waReply.body));
-  const ackTimer = await one(`select status from sla_timers where case_id = $1 and policy_key = 'ack'`, wa.case_id);
-  check(ackTimer?.status === 'met', 'outbound WhatsApp reply meets the 5-minute acknowledgement SLA', JSON.stringify(ackTimer));
   const waAfterReply = await batch('sup', [sel('v_whatsapp_chats', { filters: [{ col: 'patient_id', op: 'eq', val: wa.patient_id }], mode: 'single' })]);
   check(waAfterReply.body?.results?.[0]?.data?.needs_reply === false && waAfterReply.body?.results?.[0]?.data?.patient_mobile === '+919811122233',
     'v_whatsapp_chats flips needs_reply to false after reply and shows full mobile to supervisor', JSON.stringify(waAfterReply.body?.results?.[0]?.data));
 
   // ---- 6a2. Email page: POST /api/v1/email/send + v_email_threads (no SMTP password here: logged, never mailed)
   const mail = (who, b) => call(who, 'POST', '/api/v1/email/send', b);
-  check((await mail('bmm', { case_id: wa.case_id, subject: 'x', text: 'x' })).status === 403, 'provider cannot send patient e-mail');
-  check((await mail('field', { case_id: wa.case_id, subject: 'x', text: 'x' })).status === 403, 'field staff cannot send patient e-mail');
+  check((await mail('bmm', { patient_id: wa.patient_id, subject: 'x', text: 'x' })).status === 403, 'provider cannot send patient e-mail');
+  check((await mail('field', { patient_id: wa.patient_id, subject: 'x', text: 'x' })).status === 403, 'field staff cannot send patient e-mail');
   if (!(await one(`select email from patients where id = $1`, wa.patient_id))?.email) {
-    check((await mail('agent', { case_id: wa.case_id, subject: 'Visit', text: 'x' })).status === 400, 'e-mail to a patient with no address on file is refused');
+    check((await mail('agent', { patient_id: wa.patient_id, subject: 'Visit', text: 'x' })).status === 400, 'e-mail to a patient with no address on file is refused');
   }
-  check((await mail('agent', { case_id: wa.case_id, to: 'not-an-address', subject: 'x', text: 'x' })).status === 400, 'invalid e-mail address refused');
-  check((await mail('agent', { case_id: wa.case_id, to: 'meera.test@example.com', subject: 'Line\nbreak', text: 'x' })).status === 400, 'subject with a line break refused');
-  check((await mail('agent', { case_id: wa.case_id, to: 'meera.test@example.com', subject: 'Visit' })).status === 400, 'e-mail without a message refused');
-  const em = await mail('agent', { case_id: wa.case_id, to: 'meera.test@example.com', subject: 'Your home visit', text: 'Namaste, please confirm the address.' });
-  check(em.status === 200 && em.body?.delivery?.status === 'logged' && em.body?.subject === `Your home visit [${wa.case_no}]` && em.body?.to === 'meera.test@example.com',
-    'agent e-mails a patient: logged without SMTP, case number in the subject', JSON.stringify(em.body));
+  check((await mail('agent', { patient_id: wa.patient_id, to: 'not-an-address', subject: 'x', text: 'x' })).status === 400, 'invalid e-mail address refused');
+  check((await mail('agent', { patient_id: wa.patient_id, to: 'meera.test@example.com', subject: 'Line\nbreak', text: 'x' })).status === 400, 'subject with a line break refused');
+  check((await mail('agent', { patient_id: wa.patient_id, to: 'meera.test@example.com', subject: 'Visit' })).status === 400, 'e-mail without a message refused');
+  const em = await mail('agent', { patient_id: wa.patient_id, to: 'meera.test@example.com', subject: 'Your home visit', text: 'Namaste, please confirm the address.' });
+  check(em.status === 200 && em.body?.delivery?.status === 'logged' && em.body?.subject?.startsWith('Your home visit') && em.body?.to === 'meera.test@example.com',
+    'agent e-mails a patient: logged without SMTP', JSON.stringify(em.body));
   const emRow = await one(`select channel, direction, summary, body, meta->>'delivery_status' as st from interactions where id = $1`, em.body?.id);
   check(emRow?.channel === 'email' && emRow?.direction === 'outbound' && emRow?.st === 'logged' && emRow?.body?.includes('confirm the address'), 'e-mail copy on the timeline', JSON.stringify(emRow));
   const emThread = await batch('agent', [sel('v_email_threads', { filters: [{ col: 'patient_id', op: 'eq', val: wa.patient_id }], mode: 'single' })]);
   const emT = emThread.body?.results?.[0]?.data;
-  check(emThread.status === 200 && emT?.needs_reply === false && emT?.last_subject?.startsWith('Your home visit') && emT?.case_no === wa.case_no && emT?.outbound_count >= 1,
+  check(emThread.status === 200 && emT?.needs_reply === false && emT?.last_subject?.startsWith('Your home visit') && emT?.outbound_count >= 1,
     'v_email_threads shows the e-mail thread', JSON.stringify(emT));
   const emProv = await batch('bmm', [sel('v_email_threads')]);
   check(emProv.status === 200 && (emProv.body?.results?.[0]?.data || []).length === 0, 'provider sees no e-mail threads', JSON.stringify(emProv.body).slice(0, 200));
@@ -373,9 +371,10 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   check((await ak({ mobile: '9811155566', message: 'x' }, 'wrong-key')).status === 401, 'AuthKey webhook refuses a wrong key');
   const akMsg = { mobile: '9811155566', country_code: '91', message: 'Need physiotherapy at home in Bandra', name: 'Ravi Kumar', message_id: 'ak-1' };
   check((await ak(akMsg)).status === 200 && (await ak(akMsg)).status === 200, 'AuthKey webhook accepts a message and its retry');
-  const akCase = await one(`select c.source_channel, (select count(*)::int from interactions i where i.patient_id = p.id and i.channel = 'whatsapp' and i.meta->>'message_id' = 'ak-1') n
-    from cases c join patients p on p.id = c.patient_id where p.mobile = '+919811155566'`);
-  check(akCase?.source_channel === 'whatsapp' && akCase?.n === 1, 'AuthKey message opens a WhatsApp case once', JSON.stringify(akCase));
+  const akPt = await one(`select p.full_name, (select count(*)::int from interactions i where i.patient_id = p.id and i.channel = 'whatsapp' and i.meta->>'message_id' = 'ak-1') n,
+    (select count(*)::int from cases c where c.patient_id = p.id) case_count
+    from patients p where p.mobile = '+919811155566'`);
+  check(akPt?.full_name === 'Ravi Kumar' && akPt?.n === 1 && akPt?.case_count === 0, 'AuthKey message records interaction and patient without opening a case', JSON.stringify(akPt));
   check((await ak({ foo: 'bar' })).status === 200 && !!(await one(`select 1 from webhook_events where source = 'authkey' and event_type = 'unknown' and payload->'fields' ? 'foo'`)),
     'unknown AuthKey format stored with field names only');
   const hookAs = (body, { key = newKey, type = 'application/json', auth } = {}) => fetch(base + '/webhooks/myoperator' + (auth ? '' : '?key=' + encodeURIComponent(key)), {
