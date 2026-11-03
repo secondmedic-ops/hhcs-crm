@@ -306,7 +306,7 @@ check(m.totals.status === 'complete' && m.totals.lines === 2 && Number(m.totals.
 await as('coord', `select set_item_provider($1, $2, null)`, [bl['ECG-12'].item_id, prov.SM]);
 const [{ r: refreshed }] = await as('agent', `select refresh_case_prices($1) r`, [B]);
 bl = byCode(await margins(B));
-check(Number(refreshed.total) === 6100 && Number(bl['NURSE-12H'].sell_rate) === 2600 && Number(bl['NURSE-12H'].buy_rate) === 1600 && bl['ECG-12'].provider_code === 'SM',
+check(Number(refreshed.total) === 7198 && Number(bl['NURSE-12H'].sell_rate) === 2600 && Number(bl['NURSE-12H'].buy_rate) === 1600 && bl['ECG-12'].provider_code === 'SM',
   'explicit refresh takes today\'s rates and keeps the chosen provider', { refreshed, n: bl['NURSE-12H'] });
 
 console.log('\nDiscount allocation reconciles to the paisa');
@@ -316,8 +316,8 @@ await as('agent', `select set_discount($1, 3.33, 'Odd rounding')`, [C]);
 m = await margins(C);
 const shares = m.lines.map((x) => Math.round(Number(x.discount_share) * 100));
 const nets = m.lines.reduce((a, x) => a + Math.round(Number(x.net_selling) * 100), 0);
-const [cRow] = await owner(`select subtotal, discount_amount, total from cases where id = $1`, [C]);
-check(shares.reduce((a, b) => a + b, 0) === Math.round(Number(cRow.discount_amount) * 100) && nets === Math.round(Number(cRow.total) * 100) && m.reconciles,
+const [cRow] = await owner(`select subtotal, discount_amount, tax_amount, total from cases where id = $1`, [C]);
+check(shares.reduce((a, b) => a + b, 0) === Math.round(Number(cRow.discount_amount) * 100) && nets === Math.round((Number(cRow.total) - Number(cRow.tax_amount || 0)) * 100) && m.reconciles,
   'line discounts add up to the booking discount, net lines to the total', { shares, cRow });
 
 console.log('\nOlder bookings: cost not captured, no backfill');

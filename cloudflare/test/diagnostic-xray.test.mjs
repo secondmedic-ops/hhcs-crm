@@ -27,13 +27,13 @@ test('home X-ray options retain prices, units, routing and existing case snapsho
     })])).rows;
     const lines = (await db.query('select s.code, ci.unit, ci.unit_price::text from case_items ci join services s on s.id=ci.service_id where ci.case_id=$1 order by s.code', [r.case_id])).rows;
     expect(lines.map((v) => [v.code, v.unit_price, v.unit])).toEqual(rows.map((v) => [v.code, v.price, v.unit]));
-    expect((await db.query('select total::text from cases where id=$1', [r.case_id])).rows[0].total).toBe('2900.00');
+    expect((await db.query('select total::text from cases where id=$1', [r.case_id])).rows[0].total).toBe('3422.00');
     expect((await db.query("select p.code from case_referrals cr join providers p on p.id=cr.provider_id where cr.case_id=$1", [r.case_id])).rows.map((v) => v.code)).toEqual(['SM']);
     await db.exec('reset role');
     await db.exec("update services set price=2100, version=version+1 where code='XR-HOME'");
     await db.exec(readFileSync(join(dir, '20261016130000_diagnostic_xray_home.sql'), 'utf8'));
     expect((await db.query("select price::text from services where code='XR-HOME'")).rows[0].price).toBe('2100.00');
     expect((await db.query("select count(*)::int n from service_price_history h join services s on s.id=h.service_id where s.code in ('XR-HOME','XR-ADDITIONAL','XR-PRINT')")).rows[0].n).toBe(3);
-    expect((await db.query('select total::text from cases where id=$1', [r.case_id])).rows[0].total).toBe('2900.00');
+    expect((await db.query('select total::text from cases where id=$1', [r.case_id])).rows[0].total).toBe('3422.00');
   } finally { await db.close(); }
 }, 120000);

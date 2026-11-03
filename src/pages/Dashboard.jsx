@@ -93,8 +93,15 @@ export default function Dashboard() {
   const [from, to] = range === 'custom' ? customDayRange(customDates[0], customDates[1]) : (rangeOf(range) || istDayRange(0));
   const live = ['calls', 'cases', 'callbacks', 'escalations', 'complaints', 'payments', 'approvals'];
   const { data: k, error } = useLoad(() => rpc('dashboard_kpis', { p_from: from, p_to: to }), [from, to], live);
-  const watch = useLoad(() => q(db.from('v_cases').select('id,case_no,patient_name,stage,priority,sla_state,next_sla_due,next_sla_key,zone_name,service_names,owner_code,open_escalations')
-    .not('stage', 'in', '(closed,cancelled)').neq('sla_state', 'ok').order('next_sla_due', { ascending: true }).limit(8)), [], ['cases']);
+  const isSenior = can('supervisor', 'medical_desk', 'client_manager', 'client_clinical', 'administrator', 'admin');
+  const watch = useLoad(() => {
+    let query = db.from('v_cases').select('id,case_no,patient_name,stage,priority,sla_state,next_sla_due,next_sla_key,zone_name,service_names,owner_code,open_escalations')
+      .not('stage', 'in', '(closed,cancelled)').neq('sla_state', 'ok');
+    if (!isSenior && profile?.id) {
+      query = query.eq('created_by', profile.id);
+    }
+    return q(query.order('next_sla_due', { ascending: true }).limit(8));
+  }, [isSenior, profile?.id], ['cases']);
   const esc = useLoad(() => q(db.from('v_escalations').select('*').neq('status', 'resolved').order('raised_at', { ascending: false }).limit(5)), [], ['escalations']);
 
   const c = k?.calls || {};

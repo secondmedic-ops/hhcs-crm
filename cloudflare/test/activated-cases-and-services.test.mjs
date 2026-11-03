@@ -177,21 +177,17 @@ test('multi-service billing, freetext locations, and activated cases dashboard',
   expect(supDash.summary.total_margin).not.toBe(null);
   expect(supDash.cases[0].can_see_margin).toBe(true);
 
-  // B. Senior Coordinator (Coordinator One): Assigned coordinator sees margin
+  // B. Coordinator One (not creator): scoped out by creator visibility
   const coordDashRows = await asUser(
     coordId,
     `select activated_cases_dashboard($1::timestamptz, $2::timestamptz, 'This Week') as res`,
     [from, to]
   );
   const coordDash = coordDashRows[0].res;
-  expect(coordDash.summary.total_activated).toBe(1);
-  expect(coordDash.can_see_margin).toBe(true);
-  expect(coordDash.cases[0].hospital_building).toBe('IPD building');
-  expect(coordDash.cases[0].hospital_block).toBe('North block');
-  expect(coordDash.cases[0].services_summary).toContain('Critical Care Nursing');
-  expect(coordDash.cases[0].can_see_margin).toBe(true);
+  expect(coordDash.summary.total_activated).toBe(0);
+  expect(coordDash.cases.length).toBe(0);
 
-  // C. Respective Staff who made entry (Agent Alice): sees margin for her case
+  // C. Respective Staff who made entry (Agent Alice): sees her case
   const agent1DashRows = await asUser(
     agent1Id,
     `select activated_cases_dashboard($1::timestamptz, $2::timestamptz, 'This Week') as res`,
@@ -200,17 +196,20 @@ test('multi-service billing, freetext locations, and activated cases dashboard',
   const agent1Dash = agent1DashRows[0].res;
   expect(agent1Dash.summary.total_activated).toBe(1);
   expect(agent1Dash.can_see_margin).toBe(true);
+  expect(agent1Dash.cases[0].hospital_building).toBe('IPD building');
+  expect(agent1Dash.cases[0].hospital_block).toBe('North block');
+  expect(agent1Dash.cases[0].services_summary).toContain('Critical Care Nursing');
   expect(agent1Dash.cases[0].can_see_margin).toBe(true);
 
-  // D. Unrelated Staff (Agent Bob, not creator/coordinator): cannot see Alice's margin
+  // D. Unrelated Staff (Agent Bob, not creator): scoped out by creator visibility
   const agent2DashRows = await asUser(
     agent2Id,
     `select activated_cases_dashboard($1::timestamptz, $2::timestamptz, 'This Week') as res`,
     [from, to]
   );
   const agent2Dash = agent2DashRows[0].res;
-  expect(agent2Dash.cases[0].can_see_margin).toBe(false);
-  expect(agent2Dash.cases[0].margin).toBe(null);
+  expect(agent2Dash.summary.total_activated).toBe(0);
+  expect(agent2Dash.cases.length).toBe(0);
 
   // E. Non-SecondMedic Hinduja Client Manager: Strictly Confidential
   const clientDashRows = await asUser(

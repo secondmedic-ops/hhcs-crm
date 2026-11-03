@@ -78,7 +78,7 @@ notifs === 1 ? ok('client approver notified') : fail('notifs ' + notifs);
 await as('client', `select decide_approval(id, true, 'OK for senior') from approvals where case_id=$1 and status='pending'`, [cid]);
 ok('client approved discount');
 const [q] = await as('agent', `select send_quote($1,$2) r`, [cid, tpl]);
-q.r.text.includes('Total payable: ₹3272.50') ? ok('quote rendered: ' + q.r.text.split('\n')[4]) : fail(q.r.text);
+q.r.text.includes('Total payable: ₹3861.55') ? ok('quote rendered: ' + q.r.text.split('\n')[4]) : fail(q.r.text);
 await as('agent', `select advance_case($1, null)`, [cid]); ok('pricing → booking');
 await expectError('agent', `select advance_case($1, null)`, [cid], 'Stage gate not met');
 await as('coord', `select confirm_booking($1, now() + interval '2 hours', $2)`, [cid, users.coord]);
@@ -99,7 +99,7 @@ ok('completing with due > 0 is refused');
 
 // 2. Partial payment is still refused
 await as('field', `select record_payment($1, 1000.00, 'upi', 'UPI-PART1')`, [cid]);
-await expectError('field', `select field_update($1,'complete','{"signoff":true,"checklist":{"consent":true,"id_check":true,"procedure":true}}'::jsonb)`, [asg], 'Payment pending: Rs 2272.50 due');
+await expectError('field', `select field_update($1,'complete','{"signoff":true,"checklist":{"consent":true,"id_check":true,"procedure":true}}'::jsonb)`, [asg], 'Payment pending: Rs 2861.55 due');
 ok('partial payment still refused');
 
 // 3. Non-supervisor override is refused
@@ -132,7 +132,7 @@ await as('field', `select field_update($1,'complete','{"signoff":true,"checklist
 ok('visit completed under supervisor override without payment');
 
 // 5. Full payment on primary case then completing succeeds
-await as('field', `select record_payment($1, 2272.50, 'upi', 'UPI123')`, [cid]);
+await as('field', `select record_payment($1, 2861.55, 'upi', 'UPI123')`, [cid]);
 await as('field', `select field_update($1,'complete','{"signoff":true,"checklist":{"consent":true,"id_check":true,"procedure":true}}'::jsonb)`, [asg]);
 ok('full payment then completing succeeds');
 await as('coord', `select advance_case($1, null)`, [cid]); ok('completion → payment');
@@ -808,8 +808,8 @@ e2eItems.length === 4
   : fail('case_items rate card snapshot failed: ' + JSON.stringify(e2eItems));
 
 const [e2eCasePriced] = await as('agent', `select subtotal, total from cases where id = $1`, [e2eCid]);
-Number(e2eCasePriced.subtotal) === 52500 && Number(e2eCasePriced.total) === 52500
-  ? ok('server-side subtotal computation: ₹52,500 across all 4 items')
+Number(e2eCasePriced.subtotal) === 52500 && Number(e2eCasePriced.total) === 61950
+  ? ok('server-side subtotal computation: ₹52,500 across all 4 items, with 18% GST total ₹61,950')
   : fail('subtotal mismatch: ' + JSON.stringify(e2eCasePriced));
 
 // Advance to pricing stage
@@ -831,7 +831,7 @@ const cpsSuctionOpt = e2eCps?.options?.find((o) => o.code === 'SUCTION');
 // - per_day: 52500 / 30 = 1750
 // - options scaling: nursing 30 shifts @ 2300 = 69000, physio 3/wk (13 sessions) @ 2000 = 26000, suction 1 month @ 1500 = 1500
 e2eCps?.days === 30
-  && cpsCase && Number(cpsCase.subtotal) === 52500 && Number(cpsCase.total) === 52500 && Number(cpsCase.per_day) === 1750
+  && cpsCase && Number(cpsCase.subtotal) === 52500 && Number(cpsCase.total) === 61950 && Number(cpsCase.per_day) === 2065
   && cpsCase.items.length === 4
   && cpsNurseOpt && Number(cpsNurseOpt.qty) === 30 && Number(cpsNurseOpt.plan_total) === 69000
   && cpsPhysioOpt && Number(cpsPhysioOpt.qty) === 13 && Number(cpsPhysioOpt.plan_total) === 26000
@@ -863,8 +863,8 @@ const [e2eCaseBlocked] = await as('agent', `select quote_status, discount_pct, d
 e2eCaseBlocked.quote_status === 'pending_approval'
   && Number(e2eCaseBlocked.discount_pct) === 15
   && Number(e2eCaseBlocked.discount_amount) === 7875
-  && Number(e2eCaseBlocked.total) === 44625
-  ? ok('server-side discount calculation: 15% of ₹52,500 = ₹7,875, net total = ₹44,625')
+  && Number(e2eCaseBlocked.total) === 52657.50
+  ? ok('server-side discount calculation: 15% of ₹52,500 = ₹7,875, net total with 18% GST = ₹52,657.50')
   : fail('discount calculation: ' + JSON.stringify(e2eCaseBlocked));
 
 // Verification of stage gates while approval is pending:
@@ -883,8 +883,8 @@ e2eCaseApproved.quote_status === 'approved' ? ok('client manager approved discou
 
 // Now send_quote passes
 const [e2eQuoteSent] = await as('agent', `select send_quote($1, $2) r`, [e2eCid, tpl]);
-e2eQuoteSent.r.text.includes('Total payable: ₹44625.00') && e2eQuoteSent.r.text.includes('Reference: ' + e2eCno)
-  ? ok('quote sent with approved discounted payable ₹44,625.00: ' + e2eQuoteSent.r.text.split('\n')[4])
+e2eQuoteSent.r.text.includes('Total payable: ₹52657.50') && e2eQuoteSent.r.text.includes('Reference: ' + e2eCno)
+  ? ok('quote sent with approved discounted payable ₹52,657.50: ' + e2eQuoteSent.r.text.split('\n')[4])
   : fail('sent quote text: ' + e2eQuoteSent.r.text);
 
 // 5. Generate pro-forma invoice and verify tax calculation (tax_basis)

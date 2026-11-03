@@ -19,7 +19,7 @@ import CareAdvisor from '../components/CareAdvisor.jsx';
 import { searchProducts } from '../lib/care-search.js';
 
 const BLANK = {
-  caller_name: '', caller_relation: '', caller_mobile: '',
+  caller_name: '', caller_relation: '', caller_relation_other: '', caller_mobile: '',
   full_name: '', age: '', gender: '', mobile: '', email: '',
   address: '', landmark: '', locality: '', pincode: '',
   services_requested: '', preferred_slot: '', priority: 'routine', source_channel: 'phone', referral_subtype: '', clinical_notes: '',
@@ -128,6 +128,7 @@ export default function Console() {
   const { profile, workspace } = useAuth();
   const { active, calls: liveCalls } = useCalls();
   const [sp, setSp] = useSearchParams();
+  const [pdfRetry, setPdfRetry] = useState(null);
   const callParam = sp.get('call');
   const linkedId = callParam || active?.id || null;
   const isAgent = profile.role === 'agent';
@@ -198,6 +199,7 @@ export default function Console() {
       ...x,
       [k]: v,
       ...(k === 'source_channel' && v !== 'referral' ? { referral_subtype: '' } : {}),
+      ...(k === 'caller_relation' && v !== 'other' ? { caller_relation_other: '' } : {}),
       ...(k === 'caller_relation' && v === 'self' ? {
         full_name: x.caller_name || x.full_name,
         mobile: x.caller_mobile || x.mobile,
@@ -444,6 +446,8 @@ export default function Console() {
     if (!normMobile(f.mobile) && !f.email.trim() && !c) problems.push('patient mobile');
     else if (f.mobile && !normMobile(f.mobile)) problems.push('valid 10-digit mobile');
   }
+  if (!f.caller_relation) problems.push('relation to patient');
+  if (f.caller_relation === 'other' && !f.caller_relation_other?.trim()) problems.push('specific relationship for Other');
   if (!f.address.trim()) problems.push('address');
   if (f.pincode && !/^\d{6}$/.test(f.pincode)) problems.push('6-digit pincode');
   if (!f.service_ids.length && !f.services_requested.trim()) problems.push('services');
@@ -459,6 +463,29 @@ export default function Console() {
     if (f.requested_service_start_on && f.requested_service_end_on && f.requested_service_end_on < f.requested_service_start_on) problems.push('service end date on or after start date');
   }
   if (!f.consent) problems.push('consent');
+
+  const fetchAndDownloadQuote = async (caseId, caseNo, share = false) => {
+    const [caseRecord, items] = await Promise.all([
+      q(db.from('v_cases').select('*').eq('id', caseId).maybeSingle()),
+      q(db.from('case_items').select('*').eq('case_id', caseId).order('created_at')),
+    ]);
+    const activeItems = (items || []).filter((item) => !item.excluded);
+    const unpriced = activeItems.filter((item) => !item.unit_price || Number(item.unit_price) <= 0);
+    if (!caseRecord) throw new Error('The case was created, but its quotation details could not be loaded.');
+    if (!activeItems.length || unpriced.length) {
+      throw new Error(`${unpriced.length || 'No'} selected service${unpriced.length === 1 ? ' has' : 's have'} no approved rate-card price.`);
+    }
+    await rpc('log_access', {
+      p_action: 'export',
+      p_entity: 'case',
+      p_entity_id: caseId,
+      p_meta: { what: 'quotation_pdf' },
+    });
+    const details = { k: caseRecord, patient: null, items: activeItems, workspace };
+    if (share) setQuotation(details);
+    else downloadQuotationPdf(details);
+    toast.ok(`Case ${caseNo} created${share ? ': quotation ready to share' : ' and quotation PDF downloaded'}`);
+  };
 
   const submit = async (e, downloadPdf = false, sharePdf = false) => {
     e?.preventDefault();
@@ -484,7 +511,7 @@ export default function Console() {
       const out = await run(() => rpc('create_enquiry', {
         p: {
           patient,
-          caller_name: f.caller_name, caller_relation: f.caller_relation, caller_mobile: normMobile(f.caller_mobile) || '',
+          caller_name: f.caller_name, caller_relation: f.caller_relation === 'other' ? f.caller_relation_other.trim() : f.caller_relation, caller_mobile: normMobile(f.caller_mobile) || '',
           source_channel: c ? 'phone' : f.source_channel,
           referral_subtype: !c && f.source_channel === 'referral' ? (f.referral_subtype || null) : null,
           priority: f.priority,
@@ -503,38 +530,21 @@ export default function Console() {
         },
       }));
       if (out?.case_id) {
+        setPdfRetry(null);
         if (downloadPdf) {
           try {
-            const [caseRecord, items] = await Promise.all([
-              q(db.from('v_cases').select('*').eq('id', out.case_id).maybeSingle()),
-              q(db.from('case_items').select('*').eq('case_id', out.case_id).order('created_at')),
-            ]);
-            const activeItems = (items || []).filter((item) => !item.excluded);
-            const unpriced = activeItems.filter((item) => !item.unit_price || Number(item.unit_price) <= 0);
-            if (!caseRecord) throw new Error('The case was created, but its quotation details could not be loaded.');
-            if (!activeItems.length || unpriced.length) {
-              throw new Error(`${unpriced.length || 'No'} selected service${unpriced.length === 1 ? ' has' : 's have'} no approved rate-card price.`);
-            }
-            await rpc('log_access', {
-              p_action: 'export',
-              p_entity: 'case',
-              p_entity_id: out.case_id,
-              p_meta: { what: 'quotation_pdf' },
-            });
-            const details = { k: caseRecord, patient: null, items: activeItems, workspace };
-            if (sharePdf) setQuotation(details);
-            else downloadQuotationPdf(details);
-            toast.ok(`Case ${out.case_no} created${sharePdf ? ': quotation ready to share' : ' and quotation PDF downloaded'}`);
+            await fetchAndDownloadQuote(out.case_id, out.case_no, sharePdf);
+            if (!sharePdf) nav(`/cases/${out.case_id}`);
           } catch (err) {
+            setPdfRetry({ caseId: out.case_id, caseNo: out.case_no, share: sharePdf, error: err.message || String(err) });
             toast.error(`Case ${out.case_no} created, but quotation PDF could not be generated: ${err.message || String(err)}`);
-            if (sharePdf) nav(`/cases/${out.case_id}`);
           }
         } else {
           toast.ok(`Case ${out.case_no} created`);
+          nav(`/cases/${out.case_id}`);
         }
         setF(BLANK); setAiKeys({});
         setServiceCategory(''); setDiagnosticType(''); setServicePick(''); setQuick('');
-        if (!sharePdf) nav(`/cases/${out.case_id}`);
       }
     } finally {
       submittingRef.current = false;
@@ -598,6 +608,28 @@ export default function Console() {
         <Kpi label="Callbacks waiting" value={callbacks.data && num(callbacks.data.length)} detail={callbacks.data && `${callbacks.data.filter((x) => new Date(x.due_at) < now).length} overdue`} tone={callbacks.data?.some((x) => new Date(x.due_at) < now) ? 'danger' : ''} to="/callbacks" />
       </div>
 
+      {pdfRetry && (
+        <div className="card mb-12 p-12 border-warn" style={{ background: 'var(--warn-bg, #fff8e6)', border: '1px solid var(--warn-border, #ffd591)', borderRadius: 4 }}>
+          <div className="row between items-center wrap gap-8">
+            <div>
+              <strong className="warn-text">Case {pdfRetry.caseNo} created</strong>
+              <div className="small muted">Quotation PDF could not be generated: {pdfRetry.error}</div>
+            </div>
+            <div className="row gap-8">
+              <Button size="sm" kind="primary" onClick={async () => {
+                try {
+                  await fetchAndDownloadQuote(pdfRetry.caseId, pdfRetry.caseNo, pdfRetry.share);
+                  setPdfRetry(null);
+                } catch (e) {
+                  toast.error(`Quotation retry failed: ${e.message || String(e)}`);
+                }
+              }}>Retry quotation download</Button>
+              <Button size="sm" onClick={() => nav(`/cases/${pdfRetry.caseId}`)}>Open case</Button>
+              <Button size="sm" kind="ghost" onClick={() => setPdfRetry(null)}>Dismiss</Button>
+            </div>
+          </div>
+        </div>
+      )}
       <div className="grid g-main-side">
         <div className="col gap-12">
           {/* linked call strip */}
@@ -678,7 +710,12 @@ export default function Console() {
                   <div className="section-title mb-8">Caller</div>
                   <div className="form-grid">
                     <Field label="Caller name"><input ref={firstRef} className={`input ${cls('caller_name')}`} value={f.caller_name} onChange={set('caller_name')} autoComplete="off" /></Field>
-                    <Field label="Relation to patient"><Select className={cls('caller_relation')} value={f.caller_relation} onChange={set('caller_relation')} options={RELATIONS} placeholder="Select" /></Field>
+                    <Field label="Relation to patient" required><Select className={cls('caller_relation')} value={f.caller_relation} onChange={set('caller_relation')} options={RELATIONS} placeholder="Select" /></Field>
+                    {f.caller_relation === 'other' && (
+                      <Field label="Specify relationship" required>
+                        <Input className={cls('caller_relation_other')} value={f.caller_relation_other} onChange={set('caller_relation_other')} placeholder="e.g. Neighbor, Friend, Guardian" required />
+                      </Field>
+                    )}
                     <Field label="Caller mobile" hint={c ? 'from call' : 'optional'}>
                       {!c ? (
                         <div className="row gap-4" style={{ alignItems: 'stretch' }}>

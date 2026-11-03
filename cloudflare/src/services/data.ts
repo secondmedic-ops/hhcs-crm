@@ -189,6 +189,7 @@ async function runSelect(tx: Tx, spec: QuerySpec, userRole?: Role | null) {
       for (const r of rows as Record<string, unknown>[]) {
         if ('unit_price' in r) r.unit_price = null;
         if ('line_total' in r) r.line_total = null;
+        if ('surcharge' in r) r.surcharge = null;
       }
     } else if (t === 'cases' || t === 'v_cases') {
       for (const r of rows as Record<string, unknown>[]) {
@@ -196,6 +197,7 @@ async function runSelect(tx: Tx, spec: QuerySpec, userRole?: Role | null) {
         if ('discount_total' in r) r.discount_total = null;
         if ('net_total' in r) r.net_total = null;
         if ('discount_pct' in r) r.discount_pct = null;
+        if ('tax_amount' in r) r.tax_amount = null;
       }
     }
   }

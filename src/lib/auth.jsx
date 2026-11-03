@@ -151,6 +151,7 @@ export function AuthProvider({ children }) {
   const signInDemo = async (userId) => {
     if (!isDemo && !isLocal) throw new Error('Sign in with your supervisor email and password first.');
     saveStaffSession(null);
+    if (supabase) await supabase.auth.signOut().catch(() => {});
     demoSession.set(userId); await load(userId);
   };
   const switchUser = async (staffId) => {

@@ -148,7 +148,7 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   check(!!apId, 'Hinduja management sees the pending approval');
   check((await rpc('client', 'decide_approval', { p_id: apId, p_approve: true, p_note: 'OK for senior' })).status === 200, 'Hinduja management approves the discount');
   const qt = await call('agent', 'POST', `/api/v1/cases/${cid}/quote`, { template_id: tpl.id });
-  check(qt.status === 200 && String(qt.body?.text || '').includes('3272.50'), 'quote sent on approved terms', JSON.stringify(qt.body).slice(0, 200));
+  check(qt.status === 200 && String(qt.body?.text || '').includes('3861.55'), 'quote sent on approved terms', JSON.stringify(qt.body).slice(0, 200));
   const esc = await data('agent', 'escalations', { op: 'insert', rows: [{ workspace_id: ws, case_id: cid, type: 'delay', level: 1, trigger_text: 'Caller asked for a supervisor', raised_by: U.agent }], returning: true });
   check(esc.status === 200 && esc.body?.data?.[0]?.id, 'agent raises an escalation', JSON.stringify(esc.body));
   const adm = await batch('admin', [sel('v_patients', { cols: 'id' })]);

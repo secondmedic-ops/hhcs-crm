@@ -61,7 +61,9 @@ export function InvoiceDocument({ k, patient, items = [], deployments = [], paym
   const subtotal = k?.subtotal ?? 0;
   const discountAmount = k?.discount_amount ?? 0;
   const discountPct = k?.discount_pct ?? 0;
-  const totalBilled = k?.total ?? 0;
+  const taxableAmount = Math.max(0, Number(subtotal) - Number(discountAmount));
+  const taxAmount = k?.tax_amount ?? Math.round(taxableAmount * 0.18 * 100) / 100;
+  const totalBilled = k?.total ?? (taxableAmount + taxAmount);
   const totalCollected = k?.amount_collected ?? 0;
   const balanceDue = Math.max(0, Number(totalBilled) - Number(totalCollected));
 
@@ -207,7 +209,7 @@ export function InvoiceDocument({ k, patient, items = [], deployments = [], paym
           <div>Account No: <span className="mono">50200088921134</span> (Current Account) · IFSC: <span className="mono">HDFC0000060</span></div>
           <div>UPI ID: <span className="mono">hindujahomecare@hdfcbank</span></div>
           <div className="sub-text mt-8" style={{ fontSize: '10px', color: 'var(--ink-2)' }}>
-            * Healthcare services provided by clinical establishments, doctors and paramedics are exempt from GST under Notification No. 12/2017-Central Tax (Rate), Heading 9993.
+            * Final bill reflects verified duration, equipment serials, shifts and 18% GST on applicable taxable charges.
           </div>
         </div>
 
@@ -226,11 +228,11 @@ export function InvoiceDocument({ k, patient, items = [], deployments = [], paym
               )}
               <tr>
                 <td>Taxable Amount</td>
-                <td className="num">{inr(totalBilled)}</td>
+                <td className="num">{inr(taxableAmount)}</td>
               </tr>
               <tr>
-                <td>GST (Healthcare Services Exempt)</td>
-                <td className="num">₹0.00</td>
+                <td>GST (18%)</td>
+                <td className="num">{inr(taxAmount)}</td>
               </tr>
               <tr className="total-row">
                 <td>Total Billed Amount</td>

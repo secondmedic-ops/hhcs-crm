@@ -237,7 +237,8 @@ BT /F3 9 Tf ${marginX + 20} ${curY - 20} Td (No services selected for this enqui
       const shiftNote = it.shift ? `Shift: ${it.shift === 'day' ? 'Day Shift (12h)' : it.shift === 'night' ? 'Night Shift (12h)' : it.shift}` : null;
       const staffNote = it.staff_count > 1 ? `${it.staff_count} staff` : null;
       const periodNote = it.period_days ? `${it.period_days} days${it.service_start_on && it.service_end_on ? `, ${dayLong(it.service_start_on)} to ${dayLong(it.service_end_on)}` : ''}` : null;
-      const detailNote = [shiftNote, staffNote, periodNote].filter(Boolean).join(' · ') || null;
+      const surchargeNote = Number(it.surcharge) > 0 ? `Equipment surcharge (15%): ${formatInr(it.surcharge)}` : null;
+      const detailNote = [shiftNote, staffNote, periodNote, surchargeNote].filter(Boolean).join(' · ') || null;
       const extraLines = (detailNote ? 1 : 0) + (it.price_tax_basis ? 1 : 0);
       const rowHeight = Math.max(22, (descLines.length + extraLines) * 11 + 8);
 
@@ -294,43 +295,69 @@ BT /F3 9 Tf ${marginX + 20} ${curY - 20} Td (No services selected for this enqui
   }
 
   // Totals Section
-  if (curY < 130) {
+  if (curY < 140) {
     newPage();
   }
 
   curY -= 10;
   const totW = 210;
   const totX = marginX + contentWidth - totW;
+  const hasDisc = discountAmount > 0 || discountPct > 0;
+  const taxable = Math.max(0, Number(subtotal) - Number(discountAmount));
+  const taxAmount = k?.tax_amount ?? Math.round(taxable * 0.18 * 100) / 100;
+  const boxH = hasDisc ? 88 : 72;
   const subFormatted = formatInr(subtotal);
+  const taxableFormatted = formatInr(taxable);
+  const gstFormatted = formatInr(taxAmount);
   const totFormatted = formatInr(total);
 
   curStream.push(`
 0.96 0.97 0.98 rg 0.85 0.88 0.92 RG 0.5 w
-${totX} ${curY - 62} ${totW} 62 re B
+${totX} ${curY - boxH} ${totW} ${boxH} re B
 0.25 0.30 0.40 rg
-BT /F2 8.5 Tf ${totX + 12} ${curY - 16} Td (Subtotal:) Tj ET
-BT /F1 8.5 Tf ${(totX + totW - 12 - textWidth(subFormatted, 8.5)).toFixed(1)} ${curY - 16} Td (${escapePdf(subFormatted)}) Tj ET
+BT /F2 8.5 Tf ${totX + 12} ${curY - 15} Td (Subtotal:) Tj ET
+BT /F1 8.5 Tf ${(totX + totW - 12 - textWidth(subFormatted, 8.5)).toFixed(1)} ${curY - 15} Td (${escapePdf(subFormatted)}) Tj ET
 `);
 
-  if (discountAmount > 0 || discountPct > 0) {
+  let offset = 15;
+  if (hasDisc) {
     const discLabel = discountPct > 0 ? `Discount (${discountPct}%):` : 'Discount:';
     const discFormatted = `- ${formatInr(discountAmount)}`;
+    offset += 14;
     curStream.push(`
 0.15 0.65 0.30 rg
-BT /F2 8.5 Tf ${totX + 12} ${curY - 30} Td (${discLabel}) Tj ET
-BT /F1 8.5 Tf ${(totX + totW - 12 - textWidth(discFormatted, 8.5)).toFixed(1)} ${curY - 30} Td (${escapePdf(discFormatted)}) Tj ET
+BT /F2 8.5 Tf ${totX + 12} ${curY - offset} Td (${discLabel}) Tj ET
+BT /F1 8.5 Tf ${(totX + totW - 12 - textWidth(discFormatted, 8.5)).toFixed(1)} ${curY - offset} Td (${escapePdf(discFormatted)}) Tj ET
+`);
+    offset += 14;
+    curStream.push(`
+0.25 0.30 0.40 rg
+BT /F2 8.5 Tf ${totX + 12} ${curY - offset} Td (Taxable Amount:) Tj ET
+BT /F1 8.5 Tf ${(totX + totW - 12 - textWidth(taxableFormatted, 8.5)).toFixed(1)} ${curY - offset} Td (${escapePdf(taxableFormatted)}) Tj ET
 `);
   }
 
+  offset += 14;
   curStream.push(`
-0.80 0.83 0.88 RG 0.75 w
-${totX + 10} ${curY - 42} m ${totX + totW - 10} ${curY - 42} l S
-0.12 0.16 0.24 rg
-BT /F2 10 Tf ${totX + 12} ${curY - 54} Td (Total Quoted:) Tj ET
-BT /F2 10.5 Tf ${(totX + totW - 12 - textWidth(totFormatted, 10.5, true)).toFixed(1)} ${curY - 54} Td (${escapePdf(totFormatted)}) Tj ET
+0.25 0.30 0.40 rg
+BT /F2 8.5 Tf ${totX + 12} ${curY - offset} Td (GST (18%):) Tj ET
+BT /F1 8.5 Tf ${(totX + totW - 12 - textWidth(gstFormatted, 8.5)).toFixed(1)} ${curY - offset} Td (${escapePdf(gstFormatted)}) Tj ET
 `);
 
-  curY -= 76;
+  offset += 10;
+  curStream.push(`
+0.80 0.83 0.88 RG 0.75 w
+${totX + 10} ${curY - offset} m ${totX + totW - 10} ${curY - offset} l S
+`);
+
+  offset += 12;
+  curStream.push(`
+0.12 0.16 0.24 rg
+BT /F2 10 Tf ${totX + 12} ${curY - offset} Td (Total Quoted:) Tj ET
+BT /F2 10.5 Tf ${(totX + totW - 12 - textWidth(totFormatted, 10.5, true)).toFixed(1)} ${curY - offset} Td (${escapePdf(totFormatted)}) Tj ET
+`);
+
+  curY -= (boxH + 14);
 
   // Terms and conditions (numbered and spaced from the list, so a hidden line leaves no gap)
   const terms = [

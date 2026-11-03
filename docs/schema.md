@@ -245,6 +245,7 @@
 | service_end_on | date | YES |
 | shift | text | YES |
 | staff_count | integer | NO |
+| surcharge | numeric | NO |
 
 ## case_journey_history
 | column | type | nullable |
@@ -379,6 +380,7 @@
 | hospital_location_id | uuid | YES |
 | referring_doctor_id | uuid | YES |
 | hospital_block | text | YES |
+| tax_amount | numeric | NO |
 
 ## complaints
 | column | type | nullable |
@@ -1311,6 +1313,26 @@
 | journey_state | USER-DEFINED | YES |
 | journey_at | timestamp with time zone | YES |
 | assessment_type | text | YES |
+| requested_service_start_on | date | YES |
+| referral_subtype | text | YES |
+| action_taken | text | YES |
+| order_status | text | YES |
+| patient_followup_due_at | timestamp with time zone | YES |
+| patient_followup_sent_at | timestamp with time zone | YES |
+| patient_followup_status | text | YES |
+| patient_followup_callback_id | uuid | YES |
+| requested_service_end_on | date | YES |
+| billing_type | text | YES |
+| payment_override_at | timestamp with time zone | YES |
+| payment_override_by | uuid | YES |
+| payment_override_reason | text | YES |
+| hospital_building | text | YES |
+| hospital_floor | text | YES |
+| hospital_bed | text | YES |
+| hospital_location_id | uuid | YES |
+| referring_doctor_id | uuid | YES |
+| hospital_block | text | YES |
+| tax_amount | numeric | YES |
 | patient_name | text | YES |
 | patient_age | integer | YES |
 | patient_gender | text | YES |
@@ -1337,25 +1359,6 @@
 | items_recommended | bigint | YES |
 | items_agreed | bigint | YES |
 | decision_maker_mobile_display | text | YES |
-| requested_service_start_on | date | YES |
-| referral_subtype | text | YES |
-| action_taken | text | YES |
-| order_status | text | YES |
-| patient_followup_status | text | YES |
-| patient_followup_due_at | timestamp with time zone | YES |
-| patient_followup_sent_at | timestamp with time zone | YES |
-| requested_service_end_on | date | YES |
-| billing_type | text | YES |
-| payment_override_at | timestamp with time zone | YES |
-| payment_override_reason | text | YES |
-| amount_due | numeric | YES |
-| hospital_building | text | YES |
-| hospital_floor | text | YES |
-| hospital_bed | text | YES |
-| hospital_location_id | uuid | YES |
-| referring_doctor_id | uuid | YES |
-| referring_doctor_name | text | YES |
-| hospital_block | text | YES |
 
 ## v_complaints
 | column | type | nullable |

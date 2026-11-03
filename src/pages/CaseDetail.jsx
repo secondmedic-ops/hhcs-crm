@@ -891,6 +891,7 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
             <tfoot className="cd-totals">
               <tr><td colSpan={4}>Subtotal</td><td className="cd-hide-sm" /><td className="num">{inr(c.subtotal)}</td>{editable && <td />}</tr>
               <tr><td colSpan={4}>Discount {Number(c.discount_pct) > 0 ? <span className="mono">{Number(c.discount_pct)}%</span> : null}</td><td className="cd-hide-sm" /><td className="num">{Number(c.discount_amount) > 0 ? `− ${inr(c.discount_amount)}` : inr(0)}</td>{editable && <td />}</tr>
+              {Number(c.tax_amount) > 0 && <tr><td colSpan={4}>GST (18%)</td><td className="cd-hide-sm" /><td className="num">{inr(c.tax_amount)}</td>{editable && <td />}</tr>}
               <tr className="grand"><td colSpan={4}>Total payable</td><td className="cd-hide-sm" /><td className="num">{inr(c.total)}</td>{editable && <td />}</tr>
             </tfoot>
           </table>
