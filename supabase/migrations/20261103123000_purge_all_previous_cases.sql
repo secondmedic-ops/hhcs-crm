@@ -1,11 +1,12 @@
 -- Migration: 20261103123000_purge_all_previous_cases.sql
 -- Purge all previously created cases across the entire CRM, reset case sequence,
--- clean up orphan patients, and lock email intake to 'off'.
+-- clean up service feedback requests and orphan patients, and lock email intake to 'off'.
 -- Archives data in schema archive before deletion.
 
 do $$
 declare
   v_del_escalations int := 0;
+  v_del_feedback int := 0;
   v_del_cases int := 0;
   v_del_patients int := 0;
 begin
@@ -32,30 +33,47 @@ begin
   select * from escalations where case_id is not null;
   alter table archive.all_cases_purge_20261103_escalations enable row level security;
 
-  -- 3. Nullify non-cascading foreign keys to cases
+  -- 3. Handle service feedback requests: constraint 'feedback_experience_reference'
+  --    requires case_id NOT NULL for experience='service'. Archive and delete them.
+  create temp table _target_service_feedback on commit drop as
+  select id from feedback_requests where experience = 'service' or (case_id is not null and call_id is null);
+
+  create table if not exists archive.all_cases_purge_20261103_feedback_responses as
+  select r.* from feedback_responses r where r.request_id in (select id from _target_service_feedback);
+  alter table archive.all_cases_purge_20261103_feedback_responses enable row level security;
+
+  create table if not exists archive.all_cases_purge_20261103_feedback_requests as
+  select f.* from feedback_requests f where f.id in (select id from _target_service_feedback);
+  alter table archive.all_cases_purge_20261103_feedback_requests enable row level security;
+
+  delete from feedback_responses where request_id in (select id from _target_service_feedback);
+  delete from feedback_requests where id in (select id from _target_service_feedback);
+  get diagnostics v_del_feedback = row_count;
+
+  -- 4. Nullify non-cascading foreign keys to cases on call-experience feedback, calls, complaints, emails
+  update feedback_requests set case_id = null where case_id is not null;
   update calls set case_id = null where case_id is not null;
   update complaints set case_id = null where case_id is not null;
   update inbound_emails set case_id = null where case_id is not null;
-  update feedback_requests set case_id = null where case_id is not null;
 
   if exists (select 1 from information_schema.tables where table_name = 'field_staff_tracking' and table_schema = 'public') then
     execute 'update field_staff_tracking set case_id = null where case_id is not null';
   end if;
 
-  -- 4. Delete child records that do not cascade
+  -- 5. Delete child records that do not cascade
   delete from escalations where case_id is not null;
   get diagnostics v_del_escalations = row_count;
 
-  -- 5. Delete all cases (CASCADE cleans case_items, case_milestones, case_referrals,
+  -- 6. Delete all cases (CASCADE cleans case_items, case_milestones, case_referrals,
   --    sla_timers, discharge_assessments, partner_deployments, payment_schedule,
   --    case_item_costs, service_end_reminders, service_renewal_callbacks)
   delete from cases;
   get diagnostics v_del_cases = row_count;
 
-  -- 6. Reset daily case counters sequence
+  -- 7. Reset daily case counters sequence
   delete from case_counters;
 
-  -- 7. Identify and archive orphan patients (those with no remaining calls, callbacks, complaints, or feedback)
+  -- 8. Identify and archive orphan patients (those with no remaining calls, callbacks, complaints, or feedback)
   create temp table _target_orphan_patients on commit drop as
   select distinct p.id
   from patients p
@@ -84,8 +102,8 @@ begin
     execute 'revoke all on schema archive from authenticated';
   end if;
 
-  raise notice 'Purged all cases: % cases, % escalations, % orphan patients',
-    v_del_cases, v_del_escalations, v_del_patients;
+  raise notice 'Purged all cases: % cases, % escalations, % service feedback, % orphan patients',
+    v_del_cases, v_del_escalations, v_del_feedback, v_del_patients;
 end $$;
 
 -- Permanently lock email intake to 'off' (leads not accepted via email)
