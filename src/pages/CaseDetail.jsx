@@ -1,7 +1,7 @@
 // 360-degree case view (proposal slide 8): stage gates, locked rate card and discount governance,
 // booking, field dispatch, chain of custody, payments, unified timeline and audit, with an AI brief.
 import ProviderProgress from '../components/ProviderProgress.jsx';
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { db, q, rpc } from '../lib/db.js';
 import { useLoad, useNow } from '../lib/hooks.js';
@@ -9,7 +9,7 @@ import { useAuth } from '../lib/auth.jsx';
 import { dial, sendQuote, sendMessage, sendWhatsAppChat, aiBrief, recordingUrl } from '../lib/api.js';
 import {
   inr, ago, time, date, dateTime, dur, STAGES, STAGE_LABEL, SLA_LABEL, CHANNEL_LABEL, toLocalInput, fromLocalInput, dayStr, dayLong, isDay, REFERRAL_SOURCES,
-  daysToServiceEnd, endsInLabel, isTimed, unitKey,
+  daysToServiceEnd, endsInLabel, isTimed, unitKey, isProduct, quoteSplit,
 } from '../lib/fmt.js';
 import Icon, { channelIcon } from '../components/icons.jsx';
 import { useCalls, LiveCallBar } from '../components/CallCenter.jsx';
@@ -667,7 +667,11 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
   const toast = useToast();
   const [run, busy] = useAction();
   const editable = canAct && ['enquiry', 'pricing'].includes(c.stage);
-  const rows = items.data || [];
+  // Services first, then equipment / beds / consumables, as in the quotation (sort is stable, so each keeps its order)
+  const rows = [...(items.data || [])].sort((a, b) => isProduct(a) - isProduct(b));
+  const split = quoteSplit(rows);
+  const hasSvc = rows.some((r) => !r.excluded && !isProduct(r));
+  const hasEqp = rows.some((r) => !r.excluded && isProduct(r));
   const [pick, setPick] = useState('');
   const [qty, setQty] = useState('1');
   const reqSpan = (c.requested_service_start_on && c.requested_service_end_on && isDay(c.requested_service_start_on) && isDay(c.requested_service_end_on))
@@ -828,10 +832,12 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
           <table className="t compact">
             <thead><tr><th>Service</th><th className="cd-hide-sm">Category</th><th className="cd-hide-sm">Shift</th><th className="num">Rate</th><th className="c">Qty / Nurses & Days</th><th className="num">Line total</th>{editable && <th />}</tr></thead>
             <tbody>
-              {rows.map((r) => {
+              {rows.map((r, i) => {
                 const endsIn = daysToServiceEnd(r, c.stage);
                 return (
-                <tr key={r.id} className={r.excluded ? 'muted' : ''}>
+                <Fragment key={r.id}>
+                {(i === 0 || isProduct(r) !== isProduct(rows[i - 1])) && <tr><td colSpan={editable ? 7 : 6} className="tiny muted"><strong>{isProduct(r) ? 'EQUIPMENT' : 'SERVICES'}</strong></td></tr>}
+                <tr className={r.excluded ? 'muted' : ''}>
                   <td><div style={r.excluded ? { textDecoration: 'line-through' } : null}>{r.service_name}{r.recommended && <> <Badge kind="outline">Recommended</Badge></>}{endsIn != null && endsIn <= 3 && <> <Badge kind={endsIn === 0 ? 'danger' : 'warn'}>{endsInLabel(endsIn)}</Badge></>}</div>
                     <div className="tiny muted mono">{r.service_code}<span className="cd-show-sm"> · {CAT_LABEL[r.category] || r.category}</span>{r.shift ? <span className="cd-show-sm"> · {r.shift === 'day' ? 'Day Shift' : r.shift === 'night' ? 'Night Shift' : r.shift}</span> : null}{r.period_days ? <span className="cd-show-sm"> · {r.period_days} days{r.service_start_on && r.service_end_on ? ` (${dayLong(r.service_start_on)} to ${dayLong(r.service_end_on)})` : ''}{r.cover_per_day === 2 ? ' · 24-hour cover' : ''}</span> : null}</div>
                     {r.excluded && <div className="tiny">Dropped{r.exclude_category ? ` (${(DROP_CATS.find((x) => x[0] === r.exclude_category) || [])[1] || r.exclude_category})` : ''}: {r.exclude_reason}</div>}</td>
@@ -884,12 +890,16 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
                       : <Button size="xs" kind="ghost" icon="x" aria-label={`Remove ${r.service_name}`} disabled={busy} onClick={() => run(() => q(db.from('case_items').delete().eq('id', r.id)), 'Service removed')} />}
                   </div></td>}
                 </tr>
+                </Fragment>
                 );
               })}
               {!rows.length && <tr><td colSpan={editable ? 7 : 6}><div className="small muted" style={{ padding: '10px 0' }}>{c.services_requested ? <>Requested: <strong>{c.services_requested}</strong>. Add the matching rate-card services.</> : 'No services added yet.'}</div></td></tr>}
             </tbody>
             <tfoot className="cd-totals">
-              <tr><td colSpan={4}>Subtotal</td><td className="cd-hide-sm" /><td className="num">{inr(c.subtotal)}</td>{editable && <td />}</tr>
+              {hasSvc && <tr><td colSpan={4}>Service subtotal</td><td className="cd-hide-sm" /><td className="num">{inr(split.svc)}</td>{editable && <td />}</tr>}
+              {hasEqp && <tr><td colSpan={4}>Equipment subtotal</td><td className="cd-hide-sm" /><td className="num">{inr(split.eqp)}</td>{editable && <td />}</tr>}
+              {hasEqp && <tr><td colSpan={4}>Equipment cost below 30 days (15%)</td><td className="cd-hide-sm" /><td className="num">{inr(split.extra)}</td>{editable && <td />}</tr>}
+              {!hasSvc && !hasEqp && <tr><td colSpan={4}>Subtotal</td><td className="cd-hide-sm" /><td className="num">{inr(c.subtotal)}</td>{editable && <td />}</tr>}
               <tr><td colSpan={4}>Discount {Number(c.discount_pct) > 0 ? <span className="mono">{Number(c.discount_pct)}%</span> : null}</td><td className="cd-hide-sm" /><td className="num">{Number(c.discount_amount) > 0 ? `− ${inr(c.discount_amount)}` : inr(0)}</td>{editable && <td />}</tr>
               {Number(c.tax_amount) > 0 && <tr><td colSpan={4}>GST (18%)</td><td className="cd-hide-sm" /><td className="num">{inr(c.tax_amount)}</td>{editable && <td />}</tr>}
               <tr className="grand"><td colSpan={4}>Total payable</td><td className="cd-hide-sm" /><td className="num">{inr(c.total)}</td>{editable && <td />}</tr>

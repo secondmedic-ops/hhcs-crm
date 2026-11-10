@@ -2,7 +2,7 @@
 // Standards-compliant, dependency-free, supports multi-page layouts, word-wrapping and exact rate-card snapshots.
 
 // Character widths for Helvetica (per 1000 units)
-import { dayLong } from './fmt.js';
+import { dayLong, isProduct, quoteSplit } from './fmt.js';
 
 const HELVETICA_WIDTHS = {
   ' ': 278, '!': 278, '"': 355, '#': 556, '$': 556, '%': 889, '&': 667, '\'': 191,
@@ -108,15 +108,15 @@ export function generateQuotationPdfBytes({ k, patient, items = [], workspace = 
   const discountPct = Number(k?.discount_pct ?? 0);
   const total = Number(k?.total ?? (subtotal - discountAmount));
 
-  // Columns: # (24), Description (240), Unit (65), Qty (35), Rate (70), Total (81)
-  const cols = [
-    { id: 'idx', label: '#', x: marginX, w: 24, align: 'center' },
-    { id: 'desc', label: 'Service / Test Description', x: marginX + 24, w: 240, align: 'left' },
-    { id: 'unit', label: 'Unit', x: marginX + 264, w: 65, align: 'left' },
-    { id: 'qty', label: 'Qty', x: marginX + 329, w: 35, align: 'center' },
-    { id: 'rate', label: 'Rate', x: marginX + 364, w: 70, align: 'right' },
-    { id: 'total', label: 'Total Amount', x: marginX + 434, w: 81, align: 'right' },
-  ];
+  // Two tables, each 515 pt wide: services (people x days) and equipment / beds / consumables (units, 15% under 30 days)
+  const layout = (defs) => { let x = marginX; return defs.map(([label, w, align]) => { const c = { label, x, w, align }; x += w; return c; }); };
+  const svcCols = layout([['#', 20, 'center'], ['Service Description', 175, 'left'], ['No. of Person', 55, 'center'], ['Duration', 60, 'center'],
+    ['Rate (Rs.)', 70, 'right'], ['GST 18% (Rs.)', 60, 'right'], ['Total Amount (Rs.)', 75, 'right']]);
+  const eqpCols = layout([['#', 20, 'center'], ['Service Description', 145, 'left'], ['Unit Qty', 45, 'center'], ['Duration', 50, 'center'],
+    ['Rate (Rs.)', 65, 'right'], ['Rate Below 30 Days (Rs.)', 65, 'right'], ['GST 18% (Rs.)', 55, 'right'], ['Total Amount (Rs.)', 70, 'right']]);
+  const amt = (n) => Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // Display only: 18% of the SQL line total (the case GST is cases.tax_amount, after any discount)
+  const lineGst = (it) => Math.round(Number(it.line_total || 0) * 18) / 100;
 
   const pages = [];
   let curStream = [];
@@ -197,152 +197,136 @@ BT /F1 7.5 Tf ${rightX + 75} ${boxY - 56} Td (${escapePdf(addrLines[0] || '–')
     curY -= (boxH + 16);
   }
 
-  function renderTableHead() {
+  function renderTableHead(cols) {
+    const heads = cols.map((c) => wrapLines(c.label, c.w - 8, 7.5, true).slice(0, 2));
+    const h = heads.some((l) => l.length > 1) ? 26 : 18;
     curStream.push(`
 0.20 0.25 0.35 rg 0.20 0.25 0.35 RG 0.5 w
-${marginX} ${curY - 18} ${contentWidth} 18 re B
+${marginX} ${curY - h} ${contentWidth} ${h} re B
 1 1 1 rg
 `);
-    for (const c of cols) {
-      const textX = c.align === 'center' ? c.x + c.w / 2 : c.align === 'right' ? c.x + c.w - 6 : c.x + 6;
-      const tw = textWidth(c.label, 8, true);
-      const posX = c.align === 'center' ? textX - tw / 2 : c.align === 'right' ? textX - tw : textX;
-      curStream.push(`BT /F2 8 Tf ${posX.toFixed(1)} ${(curY - 12).toFixed(1)} Td (${escapePdf(c.label)}) Tj ET`);
-    }
-    curY -= 18;
+    cols.forEach((c, i) => heads[i].forEach((line, j) => drawText(c, line, curY - 12 - j * 9, 7.5, true)));
+    curY -= h;
   }
+
+  // One line of text inside a column, honouring its alignment
+  function drawText(c, str, y, size, bold) {
+    const tw = textWidth(sanitizeText(str), size, bold);
+    const x = c.align === 'center' ? c.x + (c.w - tw) / 2 : c.align === 'right' ? c.x + c.w - 5 - tw : c.x + 5;
+    curStream.push(`BT /${bold ? 'F2' : 'F1'} ${size} Tf ${x.toFixed(1)} ${y.toFixed(1)} Td (${escapePdf(str)}) Tj ET`);
+  }
+
+  // A table: title, head, rows. Each row is a list of cells { text, bold, sub } in column order; the description wraps.
+  function renderTable(title, cols, rows) {
+    if (curY < 180) newPage();
+    curStream.push(`0.12 0.16 0.24 rg BT /F2 9.5 Tf ${marginX} ${(curY - 4).toFixed(1)} Td (${escapePdf(title)}) Tj ET`);
+    curY -= 12;
+    renderTableHead(cols);
+    rows.forEach((cells, i) => {
+      const lines = cells.map((cell, ci) => ({
+        main: ci === 1 ? wrapLines(cell.text, cols[ci].w - 10, 8.5, true) : [cell.text],
+        sub: (cell.sub || []).flatMap((s) => wrapLines(s, cols[ci].w - 10, 7)),
+      }));
+      const rowHeight = Math.max(22, ...lines.map((l) => l.main.length * 10 + l.sub.length * 9 + 10));
+      if (curY - rowHeight < 120) { newPage(); renderTableHead(cols); }
+      if (i % 2 === 1) curStream.push(`0.98 0.98 0.99 rg ${marginX} ${(curY - rowHeight).toFixed(1)} ${contentWidth} ${rowHeight} re f`);
+      curStream.push(`0.90 0.92 0.94 RG 0.5 w ${marginX} ${(curY - rowHeight).toFixed(1)} m ${(marginX + contentWidth).toFixed(1)} ${(curY - rowHeight).toFixed(1)} l S`);
+      lines.forEach((l, ci) => {
+        let y = curY - 14;
+        curStream.push(cells[ci].bold ? '0.10 0.12 0.18 rg' : '0.20 0.25 0.35 rg');
+        for (const m of l.main) { drawText(cols[ci], m, y, 8.5, !!cells[ci].bold); y -= 10; }
+        curStream.push('0.40 0.45 0.55 rg');
+        for (const s of l.sub) { drawText(cols[ci], s, y, 7, false); y -= 9; }
+      });
+      curY -= rowHeight;
+    });
+    curY -= 12;
+  }
+
+  const shiftLabel = (s) => (s === 'day' ? 'Day Shift (12h)' : s === 'night' ? 'Night Shift (12h)' : s);
+  const dates = (it) => (it.service_start_on && it.service_end_on ? `${dayLong(it.service_start_on)} to ${dayLong(it.service_end_on)}` : null);
+  const rateCell = (price, unit) => ({ text: amt(price), sub: unit ? [`per ${unit}`] : [] });
+  const totalCell = (it) => ({ text: amt(Number(it.line_total || 0) + lineGst(it)), bold: true });
+  const svcItems = activeItems.filter((it) => !isProduct(it));
+  const eqpItems = activeItems.filter(isProduct);
 
   // Initial page
   newPage();
   renderQuotationMeta();
-  renderTableHead();
 
-  // Render Items
   if (!activeItems.length) {
+    renderTableHead(svcCols);
     curStream.push(`
 0.50 0.55 0.65 rg
 BT /F3 9 Tf ${marginX + 20} ${curY - 20} Td (No services selected for this enquiry.) Tj ET
 `);
     curY -= 30;
-  } else {
-    for (let i = 0; i < activeItems.length; i++) {
-      const it = activeItems[i];
-      const desc = it.service_name || it.service_code || 'Service';
-      const descLines = wrapLines(desc, cols[1].w - 12, 8.5);
-      const unit = it.unit || it.category || 'per service';
-      const qty = String(it.qty || 1);
-      const rate = formatInr(it.unit_price);
-      const lineTot = formatInr(it.line_total || (Number(it.unit_price) * (it.qty || 1)));
-
-      const shiftNote = it.shift ? `Shift: ${it.shift === 'day' ? 'Day Shift (12h)' : it.shift === 'night' ? 'Night Shift (12h)' : it.shift}` : null;
-      const staffNote = it.staff_count > 1 ? `${it.staff_count} staff` : null;
-      const periodNote = it.period_days ? `${it.period_days} days${it.service_start_on && it.service_end_on ? `, ${dayLong(it.service_start_on)} to ${dayLong(it.service_end_on)}` : ''}` : null;
-      const surchargeNote = Number(it.surcharge) > 0 ? `Incl. 15% short rental (under 30 days): ${formatInr(it.surcharge)}` : null;
-      const detailNote = [shiftNote, staffNote, periodNote, surchargeNote].filter(Boolean).join(' · ') || null;
-      const extraLines = (detailNote ? 1 : 0) + (it.price_tax_basis ? 1 : 0);
-      const rowHeight = Math.max(22, (descLines.length + extraLines) * 11 + 8);
-
-      // Check for page break
-      if (curY - rowHeight < 120) {
-        newPage();
-        renderTableHead();
-      }
-
-      // Zebra striping
-      if (i % 2 === 1) {
-        curStream.push(`0.98 0.98 0.99 rg ${marginX} ${(curY - rowHeight).toFixed(1)} ${contentWidth} ${rowHeight} re f`);
-      }
-      // Row bottom border
-      curStream.push(`0.90 0.92 0.94 RG 0.5 w ${marginX} ${(curY - rowHeight).toFixed(1)} m ${(marginX + contentWidth).toFixed(1)} ${(curY - rowHeight).toFixed(1)} l S`);
-
-      // Draw index
-      curStream.push(`0.30 0.35 0.45 rg BT /F1 8.5 Tf ${(cols[0].x + cols[0].w / 2 - 3).toFixed(1)} ${(curY - 14).toFixed(1)} Td (${i + 1}) Tj ET`);
-
-      // Draw description lines
-      curStream.push(`0.10 0.12 0.18 rg`);
-      let textY = curY - 14;
-      for (const line of descLines) {
-        curStream.push(`BT /F2 8.5 Tf ${(cols[1].x + 6).toFixed(1)} ${textY.toFixed(1)} Td (${escapePdf(line)}) Tj ET`);
-        textY -= 10;
-      }
-      if (detailNote) {
-        curStream.push(`0.40 0.45 0.55 rg BT /F1 7.5 Tf ${(cols[1].x + 6).toFixed(1)} ${textY.toFixed(1)} Td (${escapePdf(detailNote)}) Tj ET`);
-        textY -= 10;
-      }
-      if (it.price_tax_basis) {
-        const taxNote = it.price_tax_basis === 'incl_gst' ? 'Incl. GST' : it.price_tax_basis === 'excl_gst' ? 'Excl. GST' : '';
-        if (taxNote) {
-          curStream.push(`0.50 0.55 0.65 rg BT /F3 7 Tf ${(cols[1].x + 6).toFixed(1)} ${textY.toFixed(1)} Td (${taxNote}) Tj ET`);
-        }
-      }
-
-      // Draw unit
-      curStream.push(`0.30 0.35 0.45 rg BT /F1 8 Tf ${(cols[2].x + 4).toFixed(1)} ${(curY - 14).toFixed(1)} Td (${escapePdf(unit)}) Tj ET`);
-
-      // Draw Qty
-      curStream.push(`0.20 0.25 0.35 rg BT /F1 8.5 Tf ${(cols[3].x + cols[3].w / 2 - 4).toFixed(1)} ${(curY - 14).toFixed(1)} Td (${escapePdf(qty)}) Tj ET`);
-
-      // Draw Rate
-      const rw = textWidth(rate, 8.5);
-      curStream.push(`0.20 0.25 0.35 rg BT /F1 8.5 Tf ${(cols[4].x + cols[4].w - 6 - rw).toFixed(1)} ${(curY - 14).toFixed(1)} Td (${escapePdf(rate)}) Tj ET`);
-
-      // Draw Line Total
-      const tw = textWidth(lineTot, 8.5, true);
-      curStream.push(`0.10 0.12 0.18 rg BT /F2 8.5 Tf ${(cols[5].x + cols[5].w - 6 - tw).toFixed(1)} ${(curY - 14).toFixed(1)} Td (${escapePdf(lineTot)}) Tj ET`);
-
-      curY -= rowHeight;
-    }
+  }
+  if (svcItems.length) {
+    renderTable('SERVICES', svcCols, svcItems.map((it, i) => [
+      { text: String(i + 1) },
+      { text: it.service_name || it.service_code || 'Service', bold: true, sub: [[it.shift && shiftLabel(it.shift), dates(it)].filter(Boolean).join(' · ')].filter(Boolean) },
+      { text: String(it.period_days ? (it.staff_count || 1) : (it.qty || 1)) },
+      { text: it.period_days ? `${it.period_days} days` : '-' },
+      rateCell(it.unit_price, it.unit),
+      { text: amt(lineGst(it)) },
+      totalCell(it),
+    ]));
+  }
+  if (eqpItems.length) {
+    renderTable('EQUIPMENT', eqpCols, eqpItems.map((it, i) => {
+      // Under 30 days the SQL line is the pro-rated price + 15%, i.e. the rate-card rate x 1.15 for the days used
+      const short = Number(it.surcharge) > 0;
+      return [
+        { text: String(i + 1) },
+        { text: it.service_name || it.service_code || 'Item', bold: true, sub: [dates(it)].filter(Boolean) },
+        { text: String(it.period_days ? (it.staff_count || 1) : (it.qty || 1)) },
+        { text: it.period_days ? `${it.period_days} days` : '-' },
+        rateCell(it.unit_price, it.unit),
+        short ? rateCell(Math.round(Number(it.unit_price) * 115) / 100, it.unit) : { text: '-' },
+        { text: amt(lineGst(it)) },
+        totalCell(it),
+      ];
+    }));
   }
 
   // Totals Section
-  if (curY < 140) {
+  if (curY < 200) {
     newPage();
   }
 
-  curY -= 10;
-  const totW = 210;
+  curY -= 4;
+  const totW = 270;
   const totX = marginX + contentWidth - totW;
   const hasDisc = discountAmount > 0 || discountPct > 0;
   const taxable = Math.max(0, Number(subtotal) - Number(discountAmount));
   const taxAmount = k?.tax_amount ?? Math.round(taxable * 0.18 * 100) / 100;
-  const boxH = hasDisc ? 88 : 72;
-  const subFormatted = formatInr(subtotal);
-  const taxableFormatted = formatInr(taxable);
-  const gstFormatted = formatInr(taxAmount);
+  const split = quoteSplit(activeItems);
+  const totRows = [
+    svcItems.length && ['Service Subtotal:', formatInr(split.svc)],
+    eqpItems.length && ['Equipment Subtotal:', formatInr(split.eqp)],
+    eqpItems.length && ['Equipment cost below 30 Days (15%):', formatInr(split.extra)],
+    !activeItems.length && ['Subtotal:', formatInr(subtotal)],
+    hasDisc && [discountPct > 0 ? `Discount (${discountPct}%):` : 'Discount:', `- ${formatInr(discountAmount)}`, '0.15 0.65 0.30'],
+    hasDisc && ['Taxable Amount:', formatInr(taxable)],
+    ['GST (18%):', formatInr(taxAmount)],
+  ].filter(Boolean);
+  const boxH = totRows.length * 14 + 38;
   const totFormatted = formatInr(total);
 
   curStream.push(`
 0.96 0.97 0.98 rg 0.85 0.88 0.92 RG 0.5 w
 ${totX} ${curY - boxH} ${totW} ${boxH} re B
-0.25 0.30 0.40 rg
-BT /F2 8.5 Tf ${totX + 12} ${curY - 15} Td (Subtotal:) Tj ET
-BT /F1 8.5 Tf ${(totX + totW - 12 - textWidth(subFormatted, 8.5)).toFixed(1)} ${curY - 15} Td (${escapePdf(subFormatted)}) Tj ET
 `);
-
-  let offset = 15;
-  if (hasDisc) {
-    const discLabel = discountPct > 0 ? `Discount (${discountPct}%):` : 'Discount:';
-    const discFormatted = `- ${formatInr(discountAmount)}`;
+  let offset = 1;
+  for (const [label, value, color] of totRows) {
     offset += 14;
     curStream.push(`
-0.15 0.65 0.30 rg
-BT /F2 8.5 Tf ${totX + 12} ${curY - offset} Td (${discLabel}) Tj ET
-BT /F1 8.5 Tf ${(totX + totW - 12 - textWidth(discFormatted, 8.5)).toFixed(1)} ${curY - offset} Td (${escapePdf(discFormatted)}) Tj ET
-`);
-    offset += 14;
-    curStream.push(`
-0.25 0.30 0.40 rg
-BT /F2 8.5 Tf ${totX + 12} ${curY - offset} Td (Taxable Amount:) Tj ET
-BT /F1 8.5 Tf ${(totX + totW - 12 - textWidth(taxableFormatted, 8.5)).toFixed(1)} ${curY - offset} Td (${escapePdf(taxableFormatted)}) Tj ET
+${color || '0.25 0.30 0.40'} rg
+BT /F2 8.5 Tf ${totX + 12} ${curY - offset} Td (${escapePdf(label)}) Tj ET
+BT /F1 8.5 Tf ${(totX + totW - 12 - textWidth(sanitizeText(value), 8.5)).toFixed(1)} ${curY - offset} Td (${escapePdf(value)}) Tj ET
 `);
   }
-
-  offset += 14;
-  curStream.push(`
-0.25 0.30 0.40 rg
-BT /F2 8.5 Tf ${totX + 12} ${curY - offset} Td (GST (18%):) Tj ET
-BT /F1 8.5 Tf ${(totX + totW - 12 - textWidth(gstFormatted, 8.5)).toFixed(1)} ${curY - offset} Td (${escapePdf(gstFormatted)}) Tj ET
-`);
 
   offset += 10;
   curStream.push(`
@@ -381,7 +365,7 @@ ${terms.map((t, i) => `BT /F1 7.5 Tf ${marginX} ${curY - 12 - i * 10} Td (${esca
 0.82 0.85 0.90 RG 0.5 w
 ${marginX} 32 m ${marginX + contentWidth} 32 l S
 0.55 0.60 0.70 rg
-BT /F1 7 Tf ${marginX} 22 Td (Hinduja Home Care Services · Computer-generated quotation · Confidential) Tj ET
+BT /F1 7 Tf ${marginX} 22 Td (Hinduja Home Care Services - Computer-generated quotation - Confidential) Tj ET
 BT /F1 7 Tf ${(marginX + contentWidth - ptw).toFixed(1)} 22 Td (${pageNumText}) Tj ET
 `);
   }

@@ -151,6 +151,20 @@ export const istDateStr = (offsetDays = 0) => new Date(Date.now() + 5.5 * 3600e3
 // Service ending reminders (migration service_end_reminders): rental products run for a fixed duration and are never
 // reminded about; the same list as is_product_category() in SQL.
 export const PRODUCT_CATEGORIES = ['equipment', 'beds', 'consumables'];
+export const isProduct = (item) => PRODUCT_CATEGORIES.includes(item?.category);
+
+/** Quote split for the Services / Equipment tables, from the SQL line totals (included lines only): service subtotal,
+ *  equipment subtotal before the under-30-days extra, and that 15% extra. The three add up to cases.subtotal. */
+export function quoteSplit(items) {
+  const cents = (n) => Math.round(Number(n || 0) * 100);
+  let svc = 0, eqp = 0, extra = 0;
+  for (const it of items || []) {
+    if (it.excluded) continue;
+    if (isProduct(it)) { eqp += cents(it.line_total) - cents(it.surcharge); extra += cents(it.surcharge); }
+    else svc += cents(it.line_total);
+  }
+  return { svc: svc / 100, eqp: eqp / 100, extra: extra / 100 };
+}
 const ENDING_STAGES_OFF = ['enquiry', 'pricing', 'closed', 'cancelled'];
 /** Whole days from today (IST) to a service line's inclusive end date; null for products, dropped lines, lines with no
  *  period, cases not yet booked or finished, and lines already ended. */
