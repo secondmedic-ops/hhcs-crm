@@ -237,7 +237,7 @@ BT /F3 9 Tf ${marginX + 20} ${curY - 20} Td (No services selected for this enqui
       const shiftNote = it.shift ? `Shift: ${it.shift === 'day' ? 'Day Shift (12h)' : it.shift === 'night' ? 'Night Shift (12h)' : it.shift}` : null;
       const staffNote = it.staff_count > 1 ? `${it.staff_count} staff` : null;
       const periodNote = it.period_days ? `${it.period_days} days${it.service_start_on && it.service_end_on ? `, ${dayLong(it.service_start_on)} to ${dayLong(it.service_end_on)}` : ''}` : null;
-      const surchargeNote = Number(it.surcharge) > 0 ? `Equipment surcharge (15%): ${formatInr(it.surcharge)}` : null;
+      const surchargeNote = Number(it.surcharge) > 0 ? `Incl. 15% short rental (under 30 days): ${formatInr(it.surcharge)}` : null;
       const detailNote = [shiftNote, staffNote, periodNote, surchargeNote].filter(Boolean).join(' · ') || null;
       const extraLines = (detailNote ? 1 : 0) + (it.price_tax_basis ? 1 : 0);
       const rowHeight = Math.max(22, (descLines.length + extraLines) * 11 + 8);

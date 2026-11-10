@@ -144,7 +144,7 @@ export function InvoiceDocument({ k, patient, items = [], deployments = [], paym
                     <td className="num">{qtyVal} {item.unit || ''}</td>
                     <td className="num">{daysVal}</td>
                     <td className="num">{inr(item.unit_price)}</td>
-                    <td className="num font-bold">{inr(item.line_total)}</td>
+                    <td className="num font-bold">{inr(item.line_total)}{Number(item.surcharge) > 0 && <div className="tiny muted nowrap">incl. {inr(item.surcharge)} (+15%, under 30 days)</div>}</td>
                   </tr>
                 );
               })

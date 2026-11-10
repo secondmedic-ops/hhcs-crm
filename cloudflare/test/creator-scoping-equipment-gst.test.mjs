@@ -247,6 +247,33 @@ test('creator access, scoped dashboard, other relation, equipment surcharge and 
   expect(nurseItem.category).toBe('nursing');
   expect(Number(nurseItem.surcharge)).toBe(0.00); // 0 surcharge for non-equipment
 
+  // Beds are rented like equipment: ₹3,000 / month for 10 days = 1,000 + 15% = 1,150, then 18% GST
+  const bedSvcId = '99999999-eeee-4000-8000-000000000098';
+  await db.query(
+    `insert into services (id, workspace_id, code, name, category, price, unit, active, version, tax_basis, approved_at)
+     values ($1, $2, 'BED-TEST-3K', 'Test Bed 3K', 'beds', 3000.00, 'month', true, 1, 'excl_gst', now())`,
+    [bedSvcId, ws]
+  );
+  const [{ create_enquiry: enqBed }] = await as(
+    coordA,
+    `select create_enquiry($1::jsonb)`,
+    [JSON.stringify({
+      patient: { full_name: 'Patient Bed', mobile: '9820011105', address: 'Dadar', pincode: '400028' },
+      caller_name: 'Son',
+      caller_relation: 'child',
+      source_channel: 'phone',
+      consent: true,
+      service_ids: [bedSvcId],
+    })]
+  );
+  await as(coordA, `update case_items set period_days = 10 where case_id = $1`, [enqBed.case_id]);
+  const [bedItem] = await as(coordA, `select surcharge, line_total from case_items where case_id = $1`, [enqBed.case_id]);
+  expect(Number(bedItem.surcharge)).toBe(150.00);
+  expect(Number(bedItem.line_total)).toBe(1150.00);
+  const [bedCase] = await as(coordA, `select tax_amount, total from cases where id = $1`, [enqBed.case_id]);
+  expect(Number(bedCase.tax_amount)).toBe(207.00);
+  expect(Number(bedCase.total)).toBe(1357.00);
+
   // ------------------------------------------------------------------------------------
   // VERIFICATION 5 & 11: Quotation generation and PDF output for authorized creator
   // ------------------------------------------------------------------------------------

@@ -872,7 +872,7 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
                       </div>
                     )}
                   </td>
-                  <td className="num">{r.excluded ? <span className="tiny">dropped</span> : inr(r.line_total)}</td>
+                  <td className="num">{r.excluded ? <span className="tiny">dropped</span> : inr(r.line_total)}{!r.excluded && Number(r.surcharge) > 0 && <div className="tiny muted nowrap">incl. {inr(r.surcharge)} (+15%, under 30 days)</div>}</td>
                   {editable && <td className="right nowrap"><div className="row gap-4" style={{ justifyContent: 'flex-end', display: 'inline-flex', alignItems: 'center' }}>
                     {isTimed(r) && !r.excluded && (
                       <Button size="xs" kind="ghost" disabled={busy} onClick={() => setEditPeriod(r)}>Period</Button>
