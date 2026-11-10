@@ -112,7 +112,7 @@ export function generateQuotationPdfBytes({ k, patient, items = [], workspace = 
   const layout = (defs) => { let x = marginX; return defs.map(([label, w, align]) => { const c = { label, x, w, align }; x += w; return c; }); };
   const svcCols = layout([['#', 20, 'center'], ['Service Description', 175, 'left'], ['No. of Person', 55, 'center'], ['Duration', 60, 'center'],
     ['Rate (Rs.)', 70, 'right'], ['GST 18% (Rs.)', 60, 'right'], ['Total Amount (Rs.)', 75, 'right']]);
-  const eqpCols = layout([['#', 20, 'center'], ['Service Description', 145, 'left'], ['Unit Qty', 45, 'center'], ['Duration', 50, 'center'],
+  const eqpCols = layout([['#', 20, 'center'], ['Equipment Description', 145, 'left'], ['Unit Qty', 45, 'center'], ['Duration', 50, 'center'],
     ['Rate (Rs.)', 65, 'right'], ['Rate Below 30 Days (Rs.)', 65, 'right'], ['GST 18% (Rs.)', 55, 'right'], ['Total Amount (Rs.)', 70, 'right']]);
   const amt = (n) => Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   // Display only: 18% of the SQL line total (the case GST is cases.tax_amount, after any discount)
