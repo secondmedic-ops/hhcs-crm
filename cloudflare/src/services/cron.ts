@@ -13,7 +13,7 @@ import { inQuickHours, quickCallLogChecks, syncCallLogs } from './mo-sync';
 import { syncWhatsApp } from './wa-sync';
 import { runAutodial, type Claim } from './autodial';
 import { missingCallingSettings, moEnv, loadEmailIntakeSettings } from './myoperator-config';
-import { safeSmtpError, sendMail, smtpReady, SmtpError } from './smtp';
+import { mailEnv, safeSmtpError, sendMail, smtpReady, SmtpError } from './smtp';
 import { syncGmailInbox } from './imap';
 import { deliverFeedbackEmail, type FeedbackEmailClaim } from './feedback';
 import { deliverPatientFollowup, type PatientFollowupClaim } from './patient-followup';
@@ -34,6 +34,8 @@ export async function runScheduled(cron: string, env: Env, exec: ExecutionContex
     if (cron === '* * * * *') {
       // MyOperator settings once for the sync and the auto-dialer (one query instead of two)
       const mo = await moEnv(env, sql);
+      // outbound mail server saved in Settings (read in the same settings query, no extra query); the Gmail inbox poll below keeps env
+      const mail = await mailEnv(env, sql);
       // call-log sync first, so a missed call it brings in gets its callback timer in this same minute
       const seen = new Set<string>();
       let synced = false;
@@ -57,7 +59,7 @@ export async function runScheduled(cron: string, env: Env, exec: ExecutionContex
       let feedbackClaim: FeedbackEmailClaim | null = null;
       let followupClaim: PatientFollowupClaim | null = null;
       try {
-        const r = await asSystem(sql, (tx) => tx`select cron_minute(${missingCallingSettings(mo).length === 0}, ${smtpReady(env) && !!env.APP_URL}) as r`);
+        const r = await asSystem(sql, (tx) => tx`select cron_minute(${missingCallingSettings(mo).length === 0}, ${smtpReady(mail) && !!env.APP_URL}) as r`);
         const out = (r.result[0]?.r || {}) as { swept?: number; silence?: number; claims?: Claim[]; feedback_email?: FeedbackEmailClaim; patient_followup?: PatientFollowupClaim; service_end?: number | null; errors?: Record<string, string> };
         changed.push(...r.changed);
         claims = out.claims || [];
@@ -75,11 +77,11 @@ export async function runScheduled(cron: string, env: Env, exec: ExecutionContex
         if (r.dialled || r.failed) console.log('autodial', JSON.stringify({ dialled: r.dialled, failed: r.failed }));
       } catch (e) { console.log('autodial', (e as Error).message); }
       if (feedbackClaim) {
-        try { const sent = await deliverFeedbackEmail(env, sql, feedbackClaim); changed.push(...sent.changed); }
+        try { const sent = await deliverFeedbackEmail(mail, sql, feedbackClaim); changed.push(...sent.changed); }
         catch { console.log('feedback email outcome could not be saved'); }
       }
       if (followupClaim) {
-        try { const sent = await deliverPatientFollowup(env, sql, followupClaim); changed.push(...sent.changed); }
+        try { const sent = await deliverPatientFollowup(mail, sql, followupClaim); changed.push(...sent.changed); }
         catch (e) { console.log('patient followup delivery failed', (e as Error).message); }
       }
       if (smtpReady(env)) {
@@ -122,7 +124,7 @@ export async function runScheduled(cron: string, env: Env, exec: ExecutionContex
           } catch (e) { console.log('mis narrative', (e as Error).message); }
         }
         try {
-          await emailMis(env, sql, s.id, s.workspace_id, period, from, to, s.data, narrative);
+          await emailMis(await mailEnv(env, sql), sql, s.id, s.workspace_id, period, from, to, s.data, narrative);
         } catch (e) {
           console.error('mis email unexpected failure', period, s.id, (e as Error).message);
         }

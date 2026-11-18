@@ -1,12 +1,17 @@
-// Outbound e-mail through Gmail SMTP (smtp.gmail.com:465, implicit TLS, AUTH PLAIN) over Cloudflare TCP sockets
-// (cloudflare:sockets connect() with secureTransport 'on'; the runtime verifies the server certificate, there is no
-// switch to turn that off). Port 25 is blocked on Workers, 465 is allowed.
+// Outbound e-mail over SMTP through Cloudflare TCP sockets (cloudflare:sockets; the runtime verifies the server
+// certificate, there is no switch to turn that off). Default: Gmail (smtp.gmail.com:465, implicit TLS). A mail server
+// saved in Settings > Telephony > Outbound e-mail (integration_settings row 'smtp', for example the Hinduja mailbox)
+// replaces the whole Worker set: mailEnv(env, sql) before any send. Port 465 = implicit TLS, 587 = STARTTLS (the
+// connection is refused if the server does not offer it, never sent in clear). AUTH PLAIN, else AUTH LOGIN (Exchange).
+// Port 25 is blocked on Workers. The Gmail inbox poller (services/imap.ts) keeps the Worker's own SMTP_* login.
 // - Safe errors: SmtpError carries the step and the SMTP code only, never the password, recipients or message.
 // - Bounded retries: connection / timeout / 4xx failures before the message is handed over are retried (3 tries).
 //   Once the final "." has been sent, a lost answer is NOT retried (the mail may already be queued): outcome 'unknown'.
 // - "accepted" means Gmail accepted the message for delivery. It does not prove it reached an inbox.
 // - Debug transcript (level 2) only when a caller asks for it; AUTH, addresses and the message body are redacted.
+import type { Sql } from '../db';
 import type { Env } from '../env';
+import { loadSmtpSettings } from './myoperator-config';
 
 export interface Mail { to: string[]; subject: string; text: string; html?: string; replyTo?: string }
 export interface SmtpResult { accepted: true; attempts: number; response: string; transcript?: string[] }
@@ -15,8 +20,9 @@ export interface SmtpSocket {
   writable: WritableStream<Uint8Array>;
   opened: Promise<unknown>;
   close(): Promise<void> | void;
+  startTls?(): SmtpSocket;
 }
-export type Connector = (addr: { hostname: string; port: number }, opts: { secureTransport: 'on'; allowHalfOpen: boolean }) => SmtpSocket;
+export type Connector = (addr: { hostname: string; port: number }, opts: { secureTransport: 'on' | 'starttls'; allowHalfOpen: boolean }) => SmtpSocket;
 export interface SendOptions { connect?: Connector; debug?: 0 | 2; commandTimeoutMs?: number; totalTimeoutMs?: number; maxAttempts?: number; backoffMs?: number }
 
 export class SmtpError extends Error {
@@ -28,17 +34,47 @@ export class SmtpError extends Error {
 export const SMTP_HOST = 'smtp.gmail.com';
 export const SMTP_PORT = 465;
 
-interface SmtpConfig { username: string; password: string; from: string; fromName: string }
+export type SmtpSecurity = 'ssl' | 'starttls';
+export interface SmtpConfig { host: string; port: number; security: SmtpSecurity; username: string; password: string; from: string; fromName: string }
+
+const HOST = /^(?=.{1,253}$)[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$/;
+export const isHost = (h: string) => HOST.test(h);
+/** A login name: an address, DOMAIN\\user or a plain name; no spaces, quotes or control characters. */
+export const isLogin = (u: string) => u.length > 0 && u.length <= 254 && /^[^\s\x00-\x1f"]+$/.test(u);
+export const isPort = (p: number) => Number.isInteger(p) && p > 0 && p < 65536 && p !== 25;
 
 /** Settings for the sender, or the names of what is missing (never the values). */
 export function smtpConfig(env: Env): { ok: true; cfg: SmtpConfig } | { ok: false; missing: string[] } {
   const username = (env.SMTP_USERNAME || '').trim();
   const from = (env.SMTP_FROM || '').trim();
   const password = env.SMTP_PASSWORD || '';
+  const host = (env.SMTP_HOST || SMTP_HOST).trim().toLowerCase();
+  const security: SmtpSecurity = env.SMTP_SECURITY === 'starttls' ? 'starttls' : 'ssl';
+  const port = Number(env.SMTP_PORT || (security === 'starttls' ? 587 : SMTP_PORT));
   const missing = [!username && 'SMTP_USERNAME', !from && 'SMTP_FROM', !password && 'SMTP_PASSWORD'].filter(Boolean) as string[];
   if (missing.length) return { ok: false, missing };
-  if (!isAddress(from) || !isAddress(username)) return { ok: false, missing: ['valid SMTP_FROM / SMTP_USERNAME'] };
-  return { ok: true, cfg: { username, password, from, fromName: (env.SMTP_FROM_NAME || 'Second Medic').trim() } };
+  if (!isAddress(from) || !isLogin(username)) return { ok: false, missing: ['valid SMTP_FROM / SMTP_USERNAME'] };
+  if (!isHost(host) || !isPort(port)) return { ok: false, missing: ['valid SMTP_HOST / SMTP_PORT'] };
+  return { ok: true, cfg: { host, port, security, username, password, from, fromName: (env.SMTP_FROM_NAME || 'Second Medic').trim() } };
+}
+
+/** Mail server saved in the app (row 'smtp'). */
+export type SavedSmtp = { host?: string; port?: number; security?: string; username?: string; password?: string; from?: string; from_name?: string };
+
+/** The Worker's env with the mail server saved in the app laid over it. A saved host replaces the whole set (never a
+ *  Hinduja host with the Gmail password); nothing saved = the Worker's own SMTP_* values. Read in the shared settings
+ *  query (myoperator-config), so the minute cron pays no extra query. */
+export async function mailEnv(env: Env, sql: Sql): Promise<Env> {
+  return overlaySmtp(env, await loadSmtpSettings(sql));
+}
+
+export function overlaySmtp(env: Env, s: SavedSmtp | null | undefined): Env {
+  if (!s || typeof s.host !== 'string' || !s.host.trim()) return env;
+  return {
+    ...env,
+    SMTP_HOST: s.host.trim(), SMTP_PORT: s.port ? String(s.port) : '', SMTP_SECURITY: s.security === 'starttls' ? 'starttls' : 'ssl',
+    SMTP_USERNAME: s.username || '', SMTP_PASSWORD: s.password || '', SMTP_FROM: s.from || '', SMTP_FROM_NAME: s.from_name || env.SMTP_FROM_NAME,
+  } as Env;
 }
 
 export const smtpReady = (env: Env) => smtpConfig(env).ok;
@@ -64,7 +100,7 @@ const header = (s: string) => {
 };
 
 /** RFC 5322 message, multipart/alternative when there is HTML; bodies base64 (UTF-8, ₹ and Indian scripts safe). */
-export function buildMessage(cfg: SmtpConfig, mail: Mail, now = new Date()): string {
+export function buildMessage(cfg: Pick<SmtpConfig, 'from' | 'fromName'>, mail: Mail, now = new Date()): string {
   const id = crypto.randomUUID();
   const domain = cfg.from.split('@')[1];
   const name = cfg.fromName.replace(/"/g, '');
@@ -84,7 +120,7 @@ export function buildMessage(cfg: SmtpConfig, mail: Mail, now = new Date()): str
     + `--${boundary}\r\n${part('text/plain', mail.text)}--${boundary}\r\n${part('text/html', mail.html)}--${boundary}--\r\n`;
 }
 
-/** Send one message. Throws SmtpError (safe message) unless Gmail accepted it. */
+/** Send one message. Throws SmtpError (safe message) unless the mail server accepted it. */
 export async function sendMail(env: Env, mail: Mail, o: SendOptions = {}): Promise<SmtpResult> {
   const c = smtpConfig(env);
   if (!c.ok) throw new SmtpError('config', null, `E-mail is not configured (missing ${c.missing.join(', ')})`, false);
@@ -116,12 +152,12 @@ async function session(connect: Connector, cfg: SmtpConfig, to: string[], data: 
   const deadline = Date.now() + (o.totalTimeoutMs ?? 45000);
   let socket: SmtpSocket;
   try {
-    socket = connect({ hostname: SMTP_HOST, port: SMTP_PORT }, { secureTransport: 'on', allowHalfOpen: false });
+    socket = connect({ hostname: cfg.host, port: cfg.port }, { secureTransport: cfg.security === 'starttls' ? 'starttls' : 'on', allowHalfOpen: false });
   } catch {
     throw new SmtpError('connect', null, 'E-mail server could not be reached', true);
   }
-  const reader = socket.readable.getReader();
-  const writer = socket.writable.getWriter();
+  let reader = socket.readable.getReader();
+  let writer = socket.writable.getWriter();
   const dec = new TextDecoder();
   let buf = '';
   let step = 'connect';
@@ -167,7 +203,7 @@ async function session(connect: Connector, cfg: SmtpConfig, to: string[], data: 
     const r = await reply();
     if (!ok.includes(r.code)) {
       const enh = r.text.match(/\b([245]\.\d{1,3}\.\d{1,3})\b/)?.[1];
-      const why = s === 'auth' && r.code === 535 ? 'Gmail refused the login (check the app password)' : `E-mail server refused ${s}`;
+      const why = s === 'auth' && r.code === 535 ? 'The mail server refused the login (check the username and app password)' : `E-mail server refused ${s}`;
       throw new SmtpError(s, r.code, `${why}: ${r.code}${enh ? ' ' + enh : ''}`, r.code >= 400 && r.code < 500);
     }
     return r;
@@ -179,8 +215,30 @@ async function session(connect: Connector, cfg: SmtpConfig, to: string[], data: 
     });
     await expect('greeting', [220]);
     step = 'ehlo'; await send('EHLO hhcs-caredesk.workers.dev');
-    await expect('ehlo', [250]);
-    step = 'auth'; await send(`AUTH PLAIN ${b64(`\0${cfg.username}\0${cfg.password}`)}`, 'AUTH PLAIN [redacted]');
+    let caps = (await expect('ehlo', [250])).text;
+    if (cfg.security === 'starttls') {
+      if (!/^250[ -]STARTTLS\b/im.test(caps) || !socket.startTls) throw new SmtpError('starttls', null, 'The mail server does not offer STARTTLS on this port (use 465, or ask IT to enable TLS)', false);
+      step = 'starttls'; await send('STARTTLS');
+      await expect('starttls', [220]);
+      try { reader.releaseLock(); } catch {}
+      try { writer.releaseLock(); } catch {}
+      try { socket = socket.startTls(); } catch { throw new SmtpError('starttls', null, 'TLS could not be started with the mail server', true); }
+      reader = socket.readable.getReader();
+      writer = socket.writable.getWriter();
+      buf = '';
+      step = 'ehlo'; await send('EHLO hhcs-caredesk.workers.dev');
+      caps = (await expect('ehlo', [250])).text;
+    }
+    const auth = caps.match(/^250[ -]AUTH[ =](.*)$/im)?.[1].toUpperCase().split(/\s+/) || [];
+    if (auth.includes('PLAIN') || !auth.includes('LOGIN')) {
+      step = 'auth'; await send(`AUTH PLAIN ${b64(`\0${cfg.username}\0${cfg.password}`)}`, 'AUTH PLAIN [redacted]');
+    } else {
+      step = 'auth'; await send('AUTH LOGIN');
+      await expect('auth', [334]);
+      await send(b64(cfg.username), '[redacted]');
+      await expect('auth', [334]);
+      await send(b64(cfg.password), '[redacted]');
+    }
     await expect('auth', [235]);
     step = 'mail'; await send(`MAIL FROM:<${cfg.from}>`, 'MAIL FROM:<[sender]>');
     await expect('mail', [250]);

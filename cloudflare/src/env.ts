@@ -52,7 +52,12 @@ export interface Env {
   AI_AUTO_PROCESS_CALLS?: string;
   /** Cloudflare Workers AI binding (optional). */
   AI?: any;
-  /** Outbound e-mail through Gmail SMTP (services/smtp.ts): smtp.gmail.com:465, implicit TLS. */
+  /** Outbound e-mail (services/smtp.ts). Default Gmail: smtp.gmail.com:465, implicit TLS. A mail server saved in Settings
+   *  (mailEnv) replaces these for sending; the Gmail inbox poller (imap.ts) always uses these. */
+  SMTP_HOST?: string;
+  SMTP_PORT?: string;
+  /** 'ssl' (implicit TLS, 465) or 'starttls' (587). */
+  SMTP_SECURITY?: string;
   SMTP_USERNAME?: string;
   SMTP_FROM?: string;
   SMTP_FROM_NAME?: string;

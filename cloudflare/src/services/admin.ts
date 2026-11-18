@@ -5,12 +5,12 @@ import { ApiError } from '../domain/errors';
 import { asUser, asSystem, normMobile, pgArray } from '../db';
 import type { Env } from '../env';
 import { fetchMoUsers } from './mo-users';
-import { MO_FIELDS, clearMoCache, describeMo, missingCallingSettings, moEnv, randomKey, wabaConfiguration } from './myoperator-config';
+import { MO_FIELDS, clearMoCache, describeMo, loadSmtpSettings, missingCallingSettings, moEnv, randomKey, wabaConfiguration } from './myoperator-config';
 import { testWaba } from './myoperator';
 import { syncCallLogs, syncState } from './mo-sync';
 import { aiEnv, aiPause, clearAiCache, clearAiPause, describeAi } from './ai-config';
 import { gemini, transcribeToken, LIVE_TRANSCRIBE_MODEL, isGroqKey } from './ai';
-import { safeSmtpError, sendMail, smtpConfig, SMTP_HOST, SMTP_PORT } from './smtp';
+import { isAddress, isHost, isLogin, isPort, mailEnv, safeSmtpError, sendMail, smtpConfig } from './smtp';
 
 type J = Record<string, any>;
 
@@ -98,11 +98,12 @@ export async function webhookHealth(c: Ctx) {
 
 export async function integrations(c: Ctx) {
   const [e, ai] = await Promise.all([moEnv(c.env, c.sql), aiEnv(c.env, c.sql)]);
+  const mail = smtpConfig(await mailEnv(c.env, c.sql)).ok;
   return {
     supabase: !!(e.HYPERDRIVE || e.DATABASE_URL), auth: !!e.SUPABASE_URL, telephony: missingCallingSettings(e).length === 0,
     webhook: !!e.MYOPERATOR_WEBHOOK_KEY, recordings: !!e.MYOPERATOR_API_TOKEN,
     whatsapp: wabaConfiguration(e).status === 'configured' ? 'configured' : 'missing credentials',
-    ai: !!ai.GEMINI_API_KEY, email: smtpConfig(c.env).ok, mis_email: smtpConfig(c.env).ok && !!c.env.MIS_RECIPIENTS?.trim(), user_admin: !!e.SUPABASE_SERVICE_ROLE_KEY,
+    ai: !!ai.GEMINI_API_KEY, email: mail, mis_email: mail && !!c.env.MIS_RECIPIENTS?.trim(), user_admin: !!e.SUPABASE_SERVICE_ROLE_KEY,
     webhook_url: (e.APP_URL || new URL(c.req.url).origin) + '/webhooks/myoperator', build: e.BUILD_SHA || 'dev',
   };
 }
@@ -323,37 +324,104 @@ export async function testAi(c: Ctx) {
   }
 }
 
-// ---------- Outbound e-mail (Gmail SMTP) ----------
+// ---------- Outbound e-mail (SMTP: Gmail by default, or the mail server saved here) ----------
 
-/** Readiness: what is set (names only, never values), the last MIS send. */
+const SECURITY_LABEL = { ssl: 'SSL / implicit TLS, certificate verified', starttls: 'STARTTLS, certificate verified' } as const;
+
+/** Readiness and the saved mail server (never the password, only whether one is saved), the last MIS send. */
 export async function emailStatus(c: Ctx) {
-  const cfg = smtpConfig(c.env);
+  const saved = (await loadSmtpSettings(c.sql)) as J | null;
+  const env = await mailEnv(c.env, c.sql);
+  const cfg = smtpConfig(env);
   const [mis] = await c.sql`select period, period_start, email_status, email_error, emailed_at, email_attempted_at from mis_snapshots
     where workspace_id = ${c.user.workspaceId}::uuid and email_status is not null order by email_attempted_at desc nulls last limit 1`;
+  const live = cfg.ok ? cfg.cfg : null;
   return {
-    ready: cfg.ok, missing: cfg.ok ? [] : cfg.missing, host: SMTP_HOST, port: SMTP_PORT, security: 'implicit TLS, certificate verified',
-    sender: c.env.SMTP_FROM || null, mis_recipients: (c.env.MIS_RECIPIENTS || '').split(',').filter((x) => x.trim()).length,
+    ready: cfg.ok, missing: cfg.ok ? [] : cfg.missing,
+    source: saved?.host ? 'app' : 'worker',
+    host: live?.host ?? (env.SMTP_HOST || 'smtp.gmail.com'), port: live?.port ?? 465,
+    security: SECURITY_LABEL[live?.security ?? 'ssl'],
+    sender: env.SMTP_FROM || null, from_name: live?.fromName ?? env.SMTP_FROM_NAME ?? null,
+    inbox: c.env.SMTP_USERNAME || null,
+    saved: saved?.host ? {
+      host: saved.host, port: saved.port, security: saved.security, username: saved.username, from: saved.from,
+      from_name: saved.from_name || '', password_set: !!saved.password,
+    } : null,
+    mis_recipients: (c.env.MIS_RECIPIENTS || '').split(',').filter((x) => x.trim()).length,
     last_mis: mis ?? null,
   };
 }
 
-/** Send one test message to the configured sender address only. body.debug = 2 returns a redacted SMTP transcript. */
+/** Save the mail server patient e-mail is sent from (for example the Hinduja mailbox), or { clear: true } to go back to
+ *  the Worker's Gmail values. A blank password keeps the saved one. Values are checked here; the password is stored in
+ *  integration_settings (system-only, like the Gemini key) and never returned. */
+export async function saveEmailSettings(c: Ctx, b: J) {
+  if (b?.clear === true) {
+    await asSystem(c.sql, async (tx) => {
+      await tx`delete from integration_settings where provider = 'smtp'`;
+      await tx`insert into access_log (workspace_id, user_id, action, entity, meta)
+        values (${c.user.workspaceId}::uuid, ${c.user.id}::uuid, 'settings_changed', 'smtp', ${tx.json({ cleared: true })})`;
+    });
+    clearMoCache();
+    return emailStatus(c);
+  }
+  const t = (k: string, max: number) => {
+    const v = b?.[k];
+    if (v != null && typeof v !== 'string') throw new ApiError(400, `${k} must be text`);
+    const out = String(v ?? '').trim();
+    if (out.length > max) throw new ApiError(400, `${k} is too long`);
+    if (/[\r\n\0]/.test(out)) throw new ApiError(400, `${k} must be one line`);
+    return out;
+  };
+  const host = t('host', 253).toLowerCase();
+  const security = t('security', 10) || 'ssl';
+  const port = Number(b?.port || (security === 'starttls' ? 587 : 465));
+  const username = t('username', 254);
+  const from = t('from', 254).toLowerCase();
+  const fromName = t('from_name', 80);
+  const password = typeof b?.password === 'string' ? b.password.replace(/[\r\n]/g, '') : '';
+  if (password.length > 200) throw new ApiError(400, 'password is too long');
+  if (!isHost(host)) throw new ApiError(400, 'SMTP host: a server name such as mail.hindujahospital.com');
+  if (security !== 'ssl' && security !== 'starttls') throw new ApiError(400, 'Security: SSL (465) or STARTTLS (587)');
+  if (!isPort(port)) throw new ApiError(400, port === 25 ? 'Port 25 is blocked on Cloudflare: use 465 (SSL) or 587 (STARTTLS)' : 'Port: a number such as 465 or 587');
+  if (!isLogin(username)) throw new ApiError(400, 'Login username: the mailbox login, without spaces');
+  if (!isAddress(from)) throw new ApiError(400, 'Sender e-mail: a valid address such as homecare@hindujahospital.com');
+  await asSystem(c.sql, async (tx) => {
+    const [row] = await tx`select settings from integration_settings where provider = 'smtp' for update`;
+    const pw = password || (row?.settings as J | undefined)?.password || '';
+    if (!pw) throw new ApiError(400, 'Enter the app password for this mailbox');
+    const next: J = { host, port, security, username, password: pw, from, from_name: fromName };
+    await tx`insert into integration_settings (provider, settings, updated_at, updated_by)
+      values ('smtp', ${tx.json(next)}, now(), ${c.user.id}::uuid)
+      on conflict (provider) do update set settings = excluded.settings, updated_at = now(), updated_by = excluded.updated_by`;
+    await tx`insert into access_log (workspace_id, user_id, action, entity, meta)
+      values (${c.user.workspaceId}::uuid, ${c.user.id}::uuid, 'settings_changed', 'smtp', ${tx.json({ host, port, security, from, password_changed: !!password })})`;
+  });
+  clearMoCache();
+  return emailStatus(c);
+}
+
+/** Send one test message: to the sender address, or to body.to (one valid address, for checking delivery and SPF / DKIM
+ *  at an outside inbox). body.debug = 2 returns a redacted SMTP transcript. No patient data. */
 export async function testEmail(c: Ctx, b: J) {
-  const cfg = smtpConfig(c.env);
+  const env = await mailEnv(c.env, c.sql);
+  const cfg = smtpConfig(env);
   if (!cfg.ok) return { ok: false, message: `E-mail is not configured (missing ${cfg.missing.join(', ')})` };
   const debug = b?.debug === 2 || b?.debug === '2' ? 2 : 0;
+  const to = typeof b?.to === 'string' && b.to.trim() ? b.to.trim().toLowerCase() : cfg.cfg.from;
+  if (!isAddress(to)) return { ok: false, message: 'The test address is not valid' };
   let out: J;
   try {
-    const r = await sendMail(c.env, {
-      to: [cfg.cfg.from], subject: 'CareDesk e-mail test',
-      text: 'Test message from CareDesk (Gmail SMTP). No patient data.',
-      html: '<p>Test message from CareDesk (Gmail SMTP). No patient data.</p>',
+    const r = await sendMail(env, {
+      to: [to], subject: 'CareDesk e-mail test',
+      text: `Test message from CareDesk, sent through ${cfg.cfg.host} as ${cfg.cfg.from}. No patient data.`,
+      html: `<p>Test message from CareDesk, sent through ${cfg.cfg.host} as ${cfg.cfg.from}. No patient data.</p>`,
     }, { debug });
-    out = { ok: true, message: `Gmail accepted the test message for ${cfg.cfg.from} (accepted for delivery, not yet proof it reached the inbox: check the mailbox).`, attempts: r.attempts, transcript: r.transcript };
+    out = { ok: true, message: `${cfg.cfg.host} accepted the test message for ${to} (accepted for delivery, not yet proof it reached the inbox: check that mailbox, including spam).`, attempts: r.attempts, transcript: r.transcript };
   } catch (e) {
     out = { ok: false, message: safeSmtpError(e) };
   }
   await asSystem(c.sql, (tx) => tx`insert into access_log (workspace_id, user_id, action, entity, meta)
-    values (${c.user.workspaceId}::uuid, ${c.user.id}::uuid, 'email_test', 'smtp', ${tx.json({ ok: out.ok, message: out.message })})`);
+    values (${c.user.workspaceId}::uuid, ${c.user.id}::uuid, 'email_test', 'smtp', ${tx.json({ ok: out.ok, message: out.message, host: cfg.cfg.host })})`);
   return out;
 }

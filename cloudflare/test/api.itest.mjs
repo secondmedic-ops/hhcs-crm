@@ -96,6 +96,10 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   check((await call('bmm', 'POST', '/api/v1/admin/email/test', {})).status === 403, 'provider cannot send a test e-mail');
   const mailSt = await call('sup', 'GET', '/api/v1/admin/email');
   check(mailSt.status === 200 && mailSt.body?.port === 465 && mailSt.body?.host === 'smtp.gmail.com' && !JSON.stringify(mailSt.body).includes('PASSWORD='), 'supervisor sees e-mail readiness (names only, no secret values)', JSON.stringify(mailSt.body));
+  check((await call('agent', 'POST', '/api/v1/admin/email', { host: 'mail.example.com' })).status === 403, 'agent cannot change the outbound mail server');
+  const badPort = await call('sup', 'POST', '/api/v1/admin/email', { host: 'mail.example.com', port: 25, security: 'ssl', username: 'u', password: 'p', from: 'desk@example.com' });
+  check(badPort.status === 400 && /blocked/.test(badPort.body?.message || badPort.body?.error || JSON.stringify(badPort.body)), 'mail server on port 25 refused', JSON.stringify(badPort.body));
+  check((await call('sup', 'POST', '/api/v1/admin/email', { host: 'bad host', username: 'u', password: 'p', from: 'desk@example.com' })).status === 400, 'mail server with a bad host refused');
   const mailTest = await call('sup', 'POST', '/api/v1/admin/email/test', {});
   check(mailTest.status === 200 && mailTest.body?.ok === false && /not configured/.test(mailTest.body?.message), 'e-mail test without SMTP_PASSWORD fails safely, nothing marked sent', JSON.stringify(mailTest.body));
   check((await call('sup', 'POST', '/api/v1/admin/users', { email: 'x@y.z', password: 'longenough1', full_name: 'X', role: 'agent' })).status === 403, 'only admin creates users');

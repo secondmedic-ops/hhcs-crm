@@ -62,8 +62,10 @@ let cache: { at: number; values: J } | null = null;
 // The call-log sync state read in the same query, handed once to the sync that runs right after (one query fewer a minute).
 let syncRow: { at: number; state: J } | null = null;
 let emailIntakeRow: { at: number; settings: EmailIntakeSettings } | null = null;
+// The outbound mail server saved in Settings (row 'smtp', services/smtp.ts mailEnv), read in the same query.
+let smtpRow: { at: number; settings: J | null } | null = null;
 
-export function clearMoCache() { cache = null; syncRow = null; emailIntakeRow = null; }
+export function clearMoCache() { cache = null; syncRow = null; emailIntakeRow = null; smtpRow = null; }
 
 /** The 'myoperator_sync' row read with the settings a moment ago, once; null when it was not (then read it yourself). */
 export function takeSyncState(): J | null {
@@ -77,10 +79,11 @@ export async function loadMoSettings(sql: Sql): Promise<J> {
   if (cache && Date.now() - cache.at < TTL) return cache.values;
   let values: J = {};
   try {
-    const rows = await sql`select provider, settings from integration_settings where provider in ('myoperator', 'myoperator_sync', 'email_intake')`;
+    const rows = await sql`select provider, settings from integration_settings where provider in ('myoperator', 'myoperator_sync', 'email_intake', 'smtp')`;
     values = (rows.find((r) => r.provider === 'myoperator')?.settings as J) || {};
     syncRow = { at: Date.now(), state: (rows.find((r) => r.provider === 'myoperator_sync')?.settings as J) || {} };
     emailIntakeRow = { at: Date.now(), settings: (rows.find((r) => r.provider === 'email_intake')?.settings as EmailIntakeSettings) || DEFAULT_EMAIL_INTAKE_SETTINGS };
+    smtpRow = { at: Date.now(), settings: (rows.find((r) => r.provider === 'smtp')?.settings as J) || null };
   } catch { values = {}; }
   cache = { at: Date.now(), values };
   return values;
@@ -91,6 +94,13 @@ export async function loadEmailIntakeSettings(sql: Sql): Promise<EmailIntakeSett
   if (emailIntakeRow && Date.now() - emailIntakeRow.at < TTL) return emailIntakeRow.settings;
   await loadMoSettings(sql);
   return emailIntakeRow?.settings || DEFAULT_EMAIL_INTAKE_SETTINGS;
+}
+
+/** The outbound mail server saved in the app (null = use the Worker's SMTP_* values), read in the same query (or cached). */
+export async function loadSmtpSettings(sql: Sql): Promise<J | null> {
+  if (smtpRow && Date.now() - smtpRow.at < TTL) return smtpRow.settings;
+  await loadMoSettings(sql);
+  return smtpRow?.settings ?? null;
 }
 
 /** The Worker's env with the app's MyOperator values laid over the secrets. */

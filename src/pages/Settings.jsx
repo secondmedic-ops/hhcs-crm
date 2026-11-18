@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import { db, q, rpc, isDemo, supabase } from '../lib/db.js';
-import { createUser, webhookEvents, webhookHealth, integrations, moSettings, saveMoSettings, testMo, testWaba, moUsers, linkMoUsers, setTelephony, syncMo, aiSettings, saveAiSettings, testAi, emailStatus, testEmail, syncEmail } from '../lib/api.js';
+import { createUser, webhookEvents, webhookHealth, integrations, moSettings, saveMoSettings, testMo, testWaba, moUsers, linkMoUsers, setTelephony, syncMo, aiSettings, saveAiSettings, testAi, emailStatus, saveEmailSettings, testEmail, syncEmail } from '../lib/api.js';
 import { useLoad } from '../lib/hooks.js';
 import { homeFor, roleAllows, useAuth } from '../lib/auth.jsx';
 import { dateTime, ago, ROLE_LABEL, DEPARTMENTS } from '../lib/fmt.js';
@@ -1351,27 +1351,66 @@ function OutboundEmail() {
   const [test, setTest] = useState(null);
   const [syncRes, setSyncRes] = useState(null);
   const [run, busy] = useAction();
+  const [f, setF] = useState(null);
+  const [testTo, setTestTo] = useState('');
   const d = s.data;
-  const runTest = (debug) => run(async () => { setTest(await testEmail(debug)); s.reload(); });
+  const form = f || {
+    host: d?.saved?.host || '', security: d?.saved?.security || 'ssl', port: String(d?.saved?.port || ''),
+    username: d?.saved?.username || '', password: '', from: d?.saved?.from || '', from_name: d?.saved?.from_name || '',
+  };
+  const set = (k) => (e) => {
+    const v = e.target.value;
+    const next = { ...form, [k]: v };
+    if (k === 'security' && (!form.port || form.port === '465' || form.port === '587')) next.port = v === 'starttls' ? '587' : '465';
+    setF(next);
+  };
+  const runTest = (debug) => run(async () => { setTest(await testEmail(debug, testTo.trim() || undefined)); s.reload(); });
   const runSync = () => run(async () => { const r = await syncEmail(); setSyncRes(r); s.reload(); });
+  const saveServer = () => run(async () => { await saveEmailSettings({ ...form, port: Number(form.port) || undefined }); setF(null); setTest(null); s.reload(); }, 'Mail server saved');
+  const useGmail = () => run(async () => { await saveEmailSettings({ clear: true }); setF(null); setTest(null); s.reload(); }, 'Patient e-mail goes out from Gmail again');
   return (
-    <Panel title="Two-way e-mail (Gmail)" sub="Outbound e-mail uses Gmail SMTP (smtp.gmail.com:465, TLS). Inbound patient e-mail is polled automatically every minute via Gmail IMAP (imap.gmail.com:993, TLS). Uses the Second Medic Gmail account without requiring external domain hosting."
+    <Panel title="Two-way e-mail" sub="Patient e-mail goes out through the mail server below (Gmail by default, or a hospital mailbox saved here). Inbound patient e-mail is read every minute from the Second Medic Gmail inbox (imap.gmail.com:993, TLS); a hospital mailbox reaches it through a redirect set up by the hospital's IT."
       actions={
         <div className="row gap-8">
           <Button size="sm" kind="ghost" icon="refresh" onClick={runSync} disabled={busy || !d?.ready}>Check inbox now</Button>
-          <Button size="sm" kind="ghost" onClick={() => runTest()} disabled={busy || !d?.ready}>Send test e-mail</Button>
         </div>
       }>
       <ErrorNote error={s.error} />
       {s.loading ? <Skeleton lines={2} /> : d && (
         <div className="col gap-8">
           <div className="row wrap gap-8">
-            {d.ready ? <Badge kind="ok" dot>Two-way ready, {d.sender}</Badge> : <Badge kind="warn" dot>{d.demo ? 'Demo mode' : `Not configured: ${(d.missing || []).join(', ')}`}</Badge>}
-            {d.ready && <Badge kind="info">Inbound IMAP: every 1 min</Badge>}
+            {d.ready ? <Badge kind="ok" dot>Sending as {d.from_name ? `${d.from_name}, ` : ''}{d.sender}</Badge> : <Badge kind="warn" dot>{d.demo ? 'Demo mode' : `Not configured: ${(d.missing || []).join(', ')}`}</Badge>}
+            {d.ready && <Badge kind="outline">{d.host}:{d.port}, {d.source === 'app' ? 'saved here' : 'Gmail (Worker settings)'}</Badge>}
+            {d.ready && d.inbox && <Badge kind="info">Inbox read: {d.inbox}, every 1 min</Badge>}
             {!d.demo && <Badge kind="outline">MIS recipients: {d.mis_recipients}</Badge>}
             {d.last_mis && <Badge kind={d.last_mis.email_status === 'accepted' ? 'ok' : 'warn'} dot>Last MIS: {d.last_mis.email_status}{d.last_mis.email_error ? `, ${d.last_mis.email_error}` : ''}</Badge>}
           </div>
-          <div className="tiny muted">Outbound tests go to the sender address. Inbound checking connects to imap.gmail.com over TLS using the app password.</div>
+          {!d.demo && (
+            <div className="form-grid mt-12">
+              <Field label="Sender e-mail" hint="the address patients see and reply to"><Input type="email" value={form.from} onChange={set('from')} placeholder="homecare@hindujahospital.com" /></Field>
+              <Field label="Display name" hint="shown to patients"><Input value={form.from_name} onChange={set('from_name')} placeholder="Hinduja Homecare" /></Field>
+              <Field label="SMTP host"><Input className="mono" value={form.host} onChange={set('host')} placeholder="mail.hindujahospital.com" /></Field>
+              <Field label="Security">
+                <Select value={form.security} onChange={set('security')} options={[['ssl', 'SSL (port 465)'], ['starttls', 'STARTTLS (port 587)']]} />
+              </Field>
+              <Field label="Port" hint="25 is blocked on Cloudflare"><Input className="mono" inputMode="numeric" value={form.port} onChange={set('port')} placeholder={form.security === 'starttls' ? '587' : '465'} /></Field>
+              <Field label="Login username" hint="often the full address"><Input className="mono" value={form.username} onChange={set('username')} placeholder="homecare@hindujahospital.com" autoComplete="off" /></Field>
+              <Field label="App password" hint={d.saved?.password_set ? 'saved; leave blank to keep it' : 'stored on the server, never shown again'} className="span2">
+                <Input type="password" value={form.password} onChange={set('password')} autoComplete="new-password" />
+              </Field>
+            </div>
+          )}
+          {!d.demo && (
+            <div className="row gap-8">
+              <Button kind="primary" onClick={saveServer} disabled={busy || !form.host.trim() || !form.from.trim() || !form.username.trim() || (!form.password && !d.saved?.password_set)}>Save mail server</Button>
+              {d.saved && <Button kind="ghost" onClick={useGmail} disabled={busy}>Send from Gmail instead</Button>}
+            </div>
+          )}
+          <div className="row wrap gap-8 mt-12">
+            <Input type="email" value={testTo} onChange={(e) => setTestTo(e.target.value)} placeholder={d.sender ? `test to ${d.sender}` : 'test address'} style={{ maxWidth: 280 }} />
+            <Button size="sm" kind="ghost" onClick={() => runTest()} disabled={busy || !d.ready}>Send test e-mail</Button>
+          </div>
+          <div className="tiny muted">A test goes to the sender address unless you type another one (use an outside inbox to check it does not land in spam). No patient data is sent.</div>
           {syncRes && (
             <div className="row gap-8">
               <Badge kind={syncRes.ok ? 'ok' : 'warn'}>
@@ -1396,7 +1435,7 @@ function TelephonyTab() {
   const [openId, setOpenId] = useState(null);
   const st = (v) => (v === true ? <Badge kind="ok" dot>Connected</Badge> : typeof v === 'string' ? <Badge kind="info" dot>{v[0].toUpperCase() + v.slice(1)}</Badge> : <Badge kind="warn" dot>Not configured</Badge>);
   const items = [['supabase', 'Database & sign-in', 'Supabase Postgres + Auth'], ['telephony', 'Click-to-call', 'MyOperator OBD'], ['recordings', 'Recordings & call logs', 'MyOperator API'],
-    ['whatsapp', 'WhatsApp', 'MyOperator WABA'], ['ai', 'AI assist', 'Gemini'], ['email', 'Outbound e-mail', 'Gmail SMTP'], ['mis_email', 'MIS e-mail', 'Daily 10:00 IST']];
+    ['whatsapp', 'WhatsApp', 'MyOperator WABA'], ['ai', 'AI assist', 'Gemini'], ['email', 'Outbound e-mail', 'SMTP'], ['mis_email', 'MIS e-mail', 'Daily 10:00 IST']];
   return (
     <div className="col gap-12">
       <Panel title="Integration status" actions={<Button size="sm" kind="ghost" icon="refresh" onClick={h.reload}>Recheck</Button>}>

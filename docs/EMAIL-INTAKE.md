@@ -138,3 +138,17 @@ When transitioning from the SecondMedic test mailbox to the production Hinduja H
    - Switch intake mode to **On**.
    - Verified patient inquiries containing active rate-card services or clinical terms will automatically create enquiry cases.
    - Excluded inquiries and replies to unknown threads will continue to be safely held for human review.
+
+---
+
+## 7. Sending patient e-mail from the Hinduja mailbox
+
+Outbound mail goes through `sendMail` (`cloudflare/src/services/smtp.ts`). By default it uses the Worker's Gmail values (`SMTP_*`, smtp.gmail.com:465). A mail server saved in **Settings > Telephony > Two-way e-mail** (row `smtp` in `integration_settings`, system-only, password never returned) replaces that whole set for every send: patient e-mail, templates, feedback, follow-ups and the MIS. Every sender calls `mailEnv(env, sql)` first; the row is read in the shared settings query (`loadMoSettings`), so the minute cron pays no extra query.
+
+- Port 465 = SSL (implicit TLS); 587 = STARTTLS. On 587 the send is refused if the server does not offer STARTTLS, so the login never goes in clear. Port 25 is blocked on Cloudflare Workers.
+- AUTH PLAIN when offered, else AUTH LOGIN (Exchange / on-premise servers).
+- The Gmail inbox poller (`imap.ts`) keeps the Worker's own Gmail login. Replies to homecare@hindujahospital.com reach CareDesk only through the redirect from section 6.
+- **Send from Gmail instead** deletes the saved row and goes back to the Worker values.
+- **Send test e-mail** goes to the sender address, or to an address you type (use an outside inbox to check SPF / DKIM and the spam folder).
+
+Hinduja IT needs to give: sender address, display name, SMTP host and port (465 or 587), login username, app password, confirmation that the mailbox may log in from outside their network (Cloudflare IPs change), the daily sending limit, and SPF / DKIM / DMARC for hindujahospital.com covering that server.

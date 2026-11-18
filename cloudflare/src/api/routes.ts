@@ -13,7 +13,7 @@ import { whatsappSession, whatsappSessionAction, testWaba } from '../services/my
 import { pingLocation } from '../services/field';
 import { adviceCheckList, adviceCheckRun, aiStatus, careAdvice, caseBrief, command, extractEnquiry, summariseCall, liveCallToken, saveLiveTranscript } from '../services/ai';
 import { aiEnv } from '../services/ai-config';
-import { aiSettings, createUser, emailStatus, integrations, linkMoUsers, moSettings, moUsers, saveAiSettings, saveMoSettings, setTelephony, syncNow, testAi, testEmail, testMo, webhookEvents, webhookHealth } from '../services/admin';
+import { aiSettings, createUser, emailStatus, integrations, linkMoUsers, moSettings, moUsers, saveAiSettings, saveEmailSettings, saveMoSettings, setTelephony, syncNow, testAi, testEmail, testMo, webhookEvents, webhookHealth } from '../services/admin';
 
 export type Access = 'public' | 'feedback-token' | 'login' | readonly Role[];
 export interface Route {
@@ -87,8 +87,9 @@ export const routes: Route[] = [
   { method: 'POST', path: '/api/v1/admin/ai/test', access: TECH, handler: (c) => testAi(c), summary: 'Test the Gemini key' },
   { method: 'GET', path: '/api/v1/admin/ai/advisor-check', access: ['supervisor'], handler: (c) => adviceCheckList(c), summary: 'AI care advisor check: the test calls per call type and their last results' },
   { method: 'POST', path: '/api/v1/admin/ai/advisor-check', access: ['supervisor'], handler: (c, b) => adviceCheckRun(c, b ?? {}), summary: 'Run one advisor test call against the configured AI, score it and save the result' },
-  { method: 'GET', path: '/api/v1/admin/email', access: TECH, handler: (c) => emailStatus(c), summary: 'Outbound e-mail (Gmail SMTP): settings present, last MIS send' },
-  { method: 'POST', path: '/api/v1/admin/email/test', access: TECH, handler: (c, b) => testEmail(c, b ?? {}), summary: 'Send a test e-mail to the configured sender address only' },
+  { method: 'GET', path: '/api/v1/admin/email', access: TECH, handler: (c) => emailStatus(c), summary: 'Outbound e-mail: mail server in use (Gmail or saved), names only, last MIS send' },
+  { method: 'POST', path: '/api/v1/admin/email', access: TECH, handler: (c, b) => saveEmailSettings(c, b ?? {}), summary: 'Save the outbound mail server (host, port, SSL / STARTTLS, login, app password, sender), or clear it to use Gmail' },
+  { method: 'POST', path: '/api/v1/admin/email/test', access: TECH, handler: (c, b) => testEmail(c, b ?? {}), summary: 'Send a test e-mail to the sender address, or to one address typed by the admin' },
   { method: 'POST', path: '/api/v1/admin/myoperator/waba/test', access: TECH, handler: (c) => testWaba(c), summary: 'Read-only WABA credentials and phone activation check, no message sent' },
   { method: 'POST', path: '/api/v1/admin/myoperator/test', access: TECH, handler: (c) => testMo(c), summary: 'Test the MyOperator connection' },
   { method: 'GET', path: '/api/v1/admin/myoperator/users', access: TECH, handler: (c) => moUsers(c), summary: 'MyOperator users and the CRM logins linked to them' },

@@ -10,7 +10,7 @@ import { fetchMoUsers, rangFirst, type MoUser } from './mo-users';
 import type { Env } from '../env';
 import { missingCallingSettings, moEnv, wabaConfiguration } from './myoperator-config';
 import { dbMessage } from './data';
-import { isAddress, safeSmtpError, sendMail, smtpReady, SmtpError } from './smtp';
+import { mailEnv, isAddress, safeSmtpError, sendMail, smtpReady, SmtpError } from './smtp';
 
 type J = Record<string, any>;
 const wrap = (e: unknown): never => { throw dbMessage(e) ?? e; };
@@ -144,7 +144,8 @@ export async function recording(c: Ctx): Promise<Response> {
 
 /** E-mail template -> the patient's address on the case, through Gmail SMTP. "accepted" is not proof of inbox delivery. */
 async function deliverEmail(c: Ctx, caseId: string, out: { text: string; subject?: string | null }) {
-  if (!smtpReady(c.env)) return { skipped: 'Outbound e-mail is not configured' };
+  const mail = await mailEnv(c.env, c.sql);
+  if (!smtpReady(mail)) return { skipped: 'Outbound e-mail is not configured' };
   const to = await readAsUser(c.sql, c.user.id, async (tx) => {
     const [k] = await tx`select p.email from cases c join patients p on p.id = c.patient_id where c.id = ${caseId}`; // RLS decides visibility
     return String(k?.email || '').trim();
@@ -152,7 +153,7 @@ async function deliverEmail(c: Ctx, caseId: string, out: { text: string; subject
   if (!to || !isAddress(to)) return { skipped: 'No valid e-mail address on the patient' };
   let meta: J;
   try {
-    const r = await sendMail(c.env, { to: [to], subject: out.subject || 'Hinduja Home Care Services', text: out.text });
+    const r = await sendMail(mail, { to: [to], subject: out.subject || 'Hinduja Home Care Services', text: out.text });
     meta = { delivery_status: 'accepted', via: 'smtp', attempts: r.attempts };
   } catch (e) {
     meta = { delivery_status: e instanceof SmtpError && e.ambiguous ? 'unknown' : 'failed', via: 'smtp', error: safeSmtpError(e) };

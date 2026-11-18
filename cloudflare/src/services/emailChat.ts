@@ -9,7 +9,7 @@ import type { Ctx } from '../api/context';
 import { ApiError } from '../domain/errors';
 import { asSystem, readAsUser } from '../db';
 import { dbMessage } from './data';
-import { isAddress, safeSmtpError, sendMail, smtpReady, SmtpError } from './smtp';
+import { mailEnv, isAddress, safeSmtpError, sendMail, smtpReady, SmtpError } from './smtp';
 
 type J = Record<string, any>;
 const wrap = (e: unknown): never => { throw dbMessage(e) ?? e; };
@@ -66,11 +66,12 @@ export async function sendEmailChat(c: Ctx, body: J) {
   if (m.caseNo && !CASE_REF.test(subject)) subject = `${subject} [${m.caseNo}]`;
 
   let status = 'sent', error: string | null = null;
-  if (!smtpReady(c.env)) { status = 'logged'; error = 'E-mail is not configured (Settings > Telephony > Outbound e-mail)'; }
+  const mail = await mailEnv(c.env, c.sql);
+  if (!smtpReady(mail)) { status = 'logged'; error = 'E-mail is not configured (Settings > Telephony > Outbound e-mail)'; }
   else {
     try {
       const html = `<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.5;color:#1b1d1c">${escHtml(text).replace(/\n/g, '<br>')}</div>`;
-      await sendMail(c.env, { to: [to], subject, text, html, replyTo: c.env.EMAIL_REPLY_TO });
+      await sendMail(mail, { to: [to], subject, text, html, replyTo: c.env.EMAIL_REPLY_TO });
     } catch (e) {
       status = e instanceof SmtpError && e.ambiguous ? 'unknown' : 'failed';
       error = safeSmtpError(e);
