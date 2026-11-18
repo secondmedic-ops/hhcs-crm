@@ -266,7 +266,7 @@ function WorkspaceTab() {
       <EmailIntakePanel />
       <Panel title="How email intake works">
         <ul className="au-list small">
-          <li><strong>Off:</strong> IMAP polling is paused. No Gmail round trips and zero database queries. Suitable for test or shared support inboxes.</li>
+          <li><strong>Off:</strong> IMAP polling is paused. No mail server round trips and zero database queries.</li>
           <li><strong>Attach only:</strong> Inbound emails are attached if they match an existing case or open patient in this workspace. Unknown emails go to the Needs Review queue.</li>
           <li><strong>On:</strong> Verified home-care inquiries automatically create new enquiry cases. Inquiries with exclusions or unknown replies are held for human review.</li>
           <li><strong>Safety:</strong> Every intake decision is audited with its exact reason code.</li>
@@ -365,7 +365,7 @@ function EmailIntakePanel() {
             value={settings.mailbox}
             onChange={(e) => setSettings({ ...settings, mailbox: e.target.value })}
             disabled={!isAdmin}
-            placeholder="customer.support@secondmedic.com"
+            placeholder="homecare@hindujahospital.com"
           />
         </Field>
         <Field label="Own domains" hint="One domain per line. Mail from these is rejected from auto-intake." className="span2">
@@ -1356,7 +1356,8 @@ function OutboundEmail() {
   const d = s.data;
   const form = f || {
     host: d?.saved?.host || '', security: d?.saved?.security || 'ssl', port: String(d?.saved?.port || ''),
-    username: d?.saved?.username || '', password: '', from: d?.saved?.from || '', from_name: d?.saved?.from_name || '',
+    username: d?.saved?.username || '', password: '', from: d?.saved?.from || 'homecare@hindujahospital.com', from_name: d?.saved?.from_name || 'Hinduja Homecare',
+    imap_host: d?.saved?.imap_host || '', imap_port: String(d?.saved?.imap_port || ''),
   };
   const set = (k) => (e) => {
     const v = e.target.value;
@@ -1366,10 +1367,10 @@ function OutboundEmail() {
   };
   const runTest = (debug) => run(async () => { setTest(await testEmail(debug, testTo.trim() || undefined)); s.reload(); });
   const runSync = () => run(async () => { const r = await syncEmail(); setSyncRes(r); s.reload(); });
-  const saveServer = () => run(async () => { await saveEmailSettings({ ...form, port: Number(form.port) || undefined }); setF(null); setTest(null); s.reload(); }, 'Mail server saved');
-  const useGmail = () => run(async () => { await saveEmailSettings({ clear: true }); setF(null); setTest(null); s.reload(); }, 'Patient e-mail goes out from Gmail again');
+  const saveServer = () => run(async () => { await saveEmailSettings({ ...form, port: Number(form.port) || undefined, imap_port: Number(form.imap_port) || undefined }); setF(null); setTest(null); s.reload(); }, 'Mail server saved');
+  const stopMail = () => run(async () => { await saveEmailSettings({ clear: true }); setF(null); setTest(null); s.reload(); }, 'E-mail stopped: nothing is sent or read');
   return (
-    <Panel title="Two-way e-mail" sub="Patient e-mail goes out through the mail server below (Gmail by default, or a hospital mailbox saved here). Inbound patient e-mail is read every minute from the Second Medic Gmail inbox (imap.gmail.com:993, TLS); a hospital mailbox reaches it through a redirect set up by the hospital's IT."
+    <Panel title="Two-way e-mail" sub="CareDesk sends patient e-mail from this mailbox (SMTP) and reads new mail in its inbox every minute (IMAP, same login). Reading never marks mail as read, so staff using the mailbox in Outlook see it unchanged."
       actions={
         <div className="row gap-8">
           <Button size="sm" kind="ghost" icon="refresh" onClick={runSync} disabled={busy || !d?.ready}>Check inbox now</Button>
@@ -1380,8 +1381,8 @@ function OutboundEmail() {
         <div className="col gap-8">
           <div className="row wrap gap-8">
             {d.ready ? <Badge kind="ok" dot>Sending as {d.from_name ? `${d.from_name}, ` : ''}{d.sender}</Badge> : <Badge kind="warn" dot>{d.demo ? 'Demo mode' : `Not configured: ${(d.missing || []).join(', ')}`}</Badge>}
-            {d.ready && <Badge kind="outline">{d.host}:{d.port}, {d.source === 'app' ? 'saved here' : 'Gmail (Worker settings)'}</Badge>}
-            {d.ready && d.inbox && <Badge kind="info">Inbox read: {d.inbox}, every 1 min</Badge>}
+            {d.ready && <Badge kind="outline">SMTP {d.host}:{d.port}</Badge>}
+            {d.ready && (d.inbox ? <Badge kind="info">Inbox read: {d.inbox}, every 1 min</Badge> : <Badge kind="warn" dot>Inbox not read: IMAP host not set</Badge>)}
             {!d.demo && <Badge kind="outline">MIS recipients: {d.mis_recipients}</Badge>}
             {d.last_mis && <Badge kind={d.last_mis.email_status === 'accepted' ? 'ok' : 'warn'} dot>Last MIS: {d.last_mis.email_status}{d.last_mis.email_error ? `, ${d.last_mis.email_error}` : ''}</Badge>}
           </div>
@@ -1395,15 +1396,17 @@ function OutboundEmail() {
               </Field>
               <Field label="Port" hint="25 is blocked on Cloudflare"><Input className="mono" inputMode="numeric" value={form.port} onChange={set('port')} placeholder={form.security === 'starttls' ? '587' : '465'} /></Field>
               <Field label="Login username" hint="often the full address"><Input className="mono" value={form.username} onChange={set('username')} placeholder="homecare@hindujahospital.com" autoComplete="off" /></Field>
-              <Field label="App password" hint={d.saved?.password_set ? 'saved; leave blank to keep it' : 'stored on the server, never shown again'} className="span2">
+              <Field label="App password" hint={d.saved?.password_set ? 'saved; leave blank to keep it' : 'stored on the server, never shown again'}>
                 <Input type="password" value={form.password} onChange={set('password')} autoComplete="new-password" />
               </Field>
+              <Field label="IMAP host" hint="inbox server, same login, SSL"><Input className="mono" value={form.imap_host} onChange={set('imap_host')} placeholder="mail.hindujahospital.com" /></Field>
+              <Field label="IMAP port"><Input className="mono" inputMode="numeric" value={form.imap_port} onChange={set('imap_port')} placeholder="993" /></Field>
             </div>
           )}
           {!d.demo && (
             <div className="row gap-8">
               <Button kind="primary" onClick={saveServer} disabled={busy || !form.host.trim() || !form.from.trim() || !form.username.trim() || (!form.password && !d.saved?.password_set)}>Save mail server</Button>
-              {d.saved && <Button kind="ghost" onClick={useGmail} disabled={busy}>Send from Gmail instead</Button>}
+              {d.saved && <Button kind="ghost" onClick={stopMail} disabled={busy}>Stop e-mail</Button>}
             </div>
           )}
           <div className="row wrap gap-8 mt-12">
@@ -1461,7 +1464,7 @@ function TelephonyTab() {
       {roleAllows(['supervisor'], profile?.role) && <AdvisorCheck />}
       {isAdmin && <OutboundEmail />}
       <Panel title="Mailbox">
-        <div className="small">Inbound customer emails to <strong>customer.support@secondmedic.com</strong> are polled automatically every minute via Gmail IMAP. Each email becomes a ticket or update on the patient timeline, matched by the case number in the subject or sender address, and starts the 5-minute acknowledgement SLA.</div>
+        <div className="small">New mail in the <strong>homecare@hindujahospital.com</strong> inbox is read automatically every minute (IMAP), without changing what staff see as read or unread in Outlook. Each email becomes a ticket or update on the patient timeline, matched by the case number in the subject or sender address, and starts the 5-minute acknowledgement SLA.</div>
       </Panel>
 
       <Panel tight title="Webhook event log" sub="Latest 50 events received from MyOperator" actions={<Button size="sm" kind="ghost" icon="refresh" onClick={w.reload}>Refresh</Button>}>

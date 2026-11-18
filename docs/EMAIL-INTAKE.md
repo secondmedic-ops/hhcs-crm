@@ -1,8 +1,8 @@
 # Email Intake & Quality Gating
 
-CareDesk CRM receives inbound emails via Cloudflare Email Routing (`handleEmail` in `cloudflare/src/services/email.ts`) and optional IMAP polling (`syncGmailInbox` in `cloudflare/src/services/imap.ts`).
+CareDesk CRM receives inbound emails via Cloudflare Email Routing (`handleEmail` in `cloudflare/src/services/email.ts`) and IMAP reading of the homecare@hindujahospital.com inbox (`syncGmailInbox` in `cloudflare/src/services/imap.ts`, mailbox saved in Settings, see section 7).
 
-Because the original SMTP/IMAP inbox (`customer.support@secondmedic.com`) is a general test mailbox receiving unrelated communications (pharmacy order replies, insurer GMC emails, vendor solicitations, and automated bounce notices), CareDesk enforces strict, multi-tiered rule-based intake gating before creating any new enquiry cases.
+The mailbox CareDesk used first (`customer.support@secondmedic.com`, retired on 18 Nov 2026) was a general mailbox receiving unrelated communications (pharmacy order replies, insurer GMC emails, vendor solicitations, and automated bounce notices), CareDesk enforces strict, multi-tiered rule-based intake gating before creating any new enquiry cases.
 
 ---
 
@@ -12,7 +12,7 @@ No keyword heuristic or NLP parser can interpret arbitrary free-text email with 
 1. **Unanimous Agreement Required**: A new case is automatically created only when **every single gate and inclusion rule agrees**.
 2. **Doubtful Mail Goes to Human Review**: Any mail with ambiguous content, unknown reply threads, or exclusion markers is held in the `Needs review` queue.
 3. **Auditability**: Every decision is stored alongside its exact reason code (`intake_status`, `intake_reason`, `decided_by`, `decided_at`).
-4. **Hyperdrive Efficiency**: Rejected mail costs **zero** database queries. When mode is `off`, the IMAP client does not even connect to Gmail.
+4. **Hyperdrive Efficiency**: Rejected mail costs **zero** database queries. When mode is `off`, the IMAP client does not even connect to the mail server.
 
 ---
 
@@ -93,7 +93,7 @@ Settings are stored in the database in `integration_settings` under provider `em
 ```json
 {
   "mode": "off",
-  "mailbox": "customer.support@secondmedic.com",
+  "mailbox": "homecare@hindujahospital.com",
   "own_domains": ["secondmedic.com"],
   "blocked_domains": [
     "sbigeneral.in", "googlemail.com", "justdial.com", "microsoft.com",
@@ -121,34 +121,23 @@ Staff members with operational roles (`agent`, `coordinator`, `supervisor`, `adm
 
 ---
 
-## 6. Migration Runbook: Switching to the Hinduja Mailbox
+## 6. Rollout on the Hinduja Mailbox
 
-When transitioning from the SecondMedic test mailbox to the production Hinduja Home Care intake mailbox (e.g. `homecare@hindujahospital.com`), follow this recommended 3-stage rollout:
+`customer.support@secondmedic.com` is no longer used for sending or reading (retired 18 Nov 2026; its Worker settings were removed). Until the homecare@hindujahospital.com details are saved in Settings, CareDesk sends and reads no e-mail: patient messages are logged on the case as not sent.
 
-1. **Step 1: Configure Mailbox & Keep Mode Off**
-   - In **Settings > Workspace > Email intake**, change **Intake mailbox** to the production address.
-   - Configure DNS / Cloudflare Email Routing or SMTP credentials for the new mailbox.
-   - Keep intake mode set to **Off**.
-2. **Step 2: Monitor in Attach Only Mode (24-48 Hours)**
-   - Change intake mode to **Attach only**.
-   - Inbound emails that match existing cases or known patients with open cases will link automatically.
-   - All new senders will be safely routed to the **Needs review** queue.
-   - Have staff review the queue to verify that genuine patient enquiries arrive as expected and evaluate hold reasons.
-3. **Step 3: Enable Auto-Creation (`On`)**
-   - Switch intake mode to **On**.
-   - Verified patient inquiries containing active rate-card services or clinical terms will automatically create enquiry cases.
-   - Excluded inquiries and replies to unknown threads will continue to be safely held for human review.
+1. **Save the mailbox, keep intake Off.** In **Settings > Telephony > Two-way e-mail** enter the details from Hinduja IT (section 7), save, and send a test e-mail to an outside inbox. **Settings > Workspace > Email intake** already has `homecare@hindujahospital.com` as the intake mailbox.
+2. **Attach only (24 to 48 hours).** Mail about known cases links automatically; everything else waits in **Needs review** on the Email screen. On its first read CareDesk starts from the newest message; older mail in the inbox is not imported.
+3. **On.** Verified home-care requests create enquiries; doubtful mail is still held for review.
 
 ---
 
-## 7. Sending patient e-mail from the Hinduja mailbox
+## 7. The Hinduja mailbox: sending and reading
 
-Outbound mail goes through `sendMail` (`cloudflare/src/services/smtp.ts`). By default it uses the Worker's Gmail values (`SMTP_*`, smtp.gmail.com:465). A mail server saved in **Settings > Telephony > Two-way e-mail** (row `smtp` in `integration_settings`, system-only, password never returned) replaces that whole set for every send: patient e-mail, templates, feedback, follow-ups and the MIS. Every sender calls `mailEnv(env, sql)` first; the row is read in the shared settings query (`loadMoSettings`), so the minute cron pays no extra query.
+One mailbox, one login, saved in **Settings > Telephony > Two-way e-mail** (row `smtp` in `integration_settings`, system-only, password never returned). Every sender (patient e-mail, templates, feedback, follow-ups, MIS) and the inbox reader call `mailEnv(env, sql)` first; the row is read in the shared settings query (`loadMoSettings`), so the minute cron pays no extra query. **Stop e-mail** deletes the row: nothing is sent or read.
 
-- Port 465 = SSL (implicit TLS); 587 = STARTTLS. On 587 the send is refused if the server does not offer STARTTLS, so the login never goes in clear. Port 25 is blocked on Cloudflare Workers.
-- AUTH PLAIN when offered, else AUTH LOGIN (Exchange / on-premise servers).
-- The Gmail inbox poller (`imap.ts`) keeps the Worker's own Gmail login. Replies to homecare@hindujahospital.com reach CareDesk only through the redirect from section 6.
-- **Send from Gmail instead** deletes the saved row and goes back to the Worker values.
-- **Send test e-mail** goes to the sender address, or to an address you type (use an outside inbox to check SPF / DKIM and the spam folder).
+- **Sending (SMTP, `smtp.ts`):** port 465 = SSL (implicit TLS); 587 = STARTTLS, refused if the server does not offer it, so the login never goes in clear. AUTH PLAIN when offered, else AUTH LOGIN (Exchange). Port 25 is blocked on Cloudflare Workers.
+- **Reading (IMAP, `imap.ts`):** implicit TLS, default port 993, same login. The mailbox is shared with staff using Outlook, so CareDesk never changes read / unread flags: it fetches with `BODY.PEEK`, remembers the last UID handled (row `imap_state`: host, login, UIDVALIDITY, last UID) and reads newer mail oldest first, 15 a minute. First run, a different mailbox, or a server UID reset: it starts from the newest message without importing the old ones. Everything in the inbox counts as sent to the intake mailbox (also Bcc and group mail).
+- **Certificates:** Cloudflare verifies the server's TLS certificate on both connections. A self-signed or internal-CA certificate fails; the mail server needs a certificate from a public CA for the host name entered.
+- **Send test e-mail** goes to the sender address, or to an address you type (use an outside inbox to check SPF / DKIM and the spam folder). **Check inbox now** runs one read.
 
-Hinduja IT needs to give: sender address, display name, SMTP host and port (465 or 587), login username, app password, confirmation that the mailbox may log in from outside their network (Cloudflare IPs change), the daily sending limit, and SPF / DKIM / DMARC for hindujahospital.com covering that server.
+Hinduja IT needs to give: sender address, display name, SMTP host and port (465 or 587), IMAP host and port (993), login username, app password, confirmation that the mailbox may log in from outside their network (Cloudflare IPs change) with a public TLS certificate, the daily sending limit, and SPF / DKIM / DMARC for hindujahospital.com covering that server.

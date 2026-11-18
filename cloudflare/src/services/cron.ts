@@ -14,7 +14,7 @@ import { syncWhatsApp } from './wa-sync';
 import { runAutodial, type Claim } from './autodial';
 import { missingCallingSettings, moEnv, loadEmailIntakeSettings } from './myoperator-config';
 import { mailEnv, safeSmtpError, sendMail, smtpReady, SmtpError } from './smtp';
-import { syncGmailInbox } from './imap';
+import { imapConfig, syncGmailInbox } from './imap';
 import { deliverFeedbackEmail, type FeedbackEmailClaim } from './feedback';
 import { deliverPatientFollowup, type PatientFollowupClaim } from './patient-followup';
 
@@ -34,7 +34,7 @@ export async function runScheduled(cron: string, env: Env, exec: ExecutionContex
     if (cron === '* * * * *') {
       // MyOperator settings once for the sync and the auto-dialer (one query instead of two)
       const mo = await moEnv(env, sql);
-      // outbound mail server saved in Settings (read in the same settings query, no extra query); the Gmail inbox poll below keeps env
+      // mail server saved in Settings (read in the same settings query, no extra query): sending and the inbox read below
       const mail = await mailEnv(env, sql);
       // call-log sync first, so a missed call it brings in gets its callback timer in this same minute
       const seen = new Set<string>();
@@ -84,11 +84,11 @@ export async function runScheduled(cron: string, env: Env, exec: ExecutionContex
         try { const sent = await deliverPatientFollowup(mail, sql, followupClaim); changed.push(...sent.changed); }
         catch (e) { console.log('patient followup delivery failed', (e as Error).message); }
       }
-      if (smtpReady(env)) {
+      if (imapConfig(mail).ok) {
         const intakeSettings = await loadEmailIntakeSettings(sql);
         if (intakeSettings.mode !== 'off') {
           try {
-            const imapRes = await syncGmailInbox(env, sql, exec, { intakeSettings });
+            const imapRes = await syncGmailInbox(mail, sql, exec, { intakeSettings });
             if (imapRes.fetched > 0) {
               console.log('gmail imap fetched', imapRes.fetched);
               changed.push('interactions', 'cases', 'patients', 'inbound_emails');

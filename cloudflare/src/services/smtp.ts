@@ -3,7 +3,7 @@
 // saved in Settings > Telephony > Outbound e-mail (integration_settings row 'smtp', for example the Hinduja mailbox)
 // replaces the whole Worker set: mailEnv(env, sql) before any send. Port 465 = implicit TLS, 587 = STARTTLS (the
 // connection is refused if the server does not offer it, never sent in clear). AUTH PLAIN, else AUTH LOGIN (Exchange).
-// Port 25 is blocked on Workers. The Gmail inbox poller (services/imap.ts) keeps the Worker's own SMTP_* login.
+// Port 25 is blocked on Workers. The inbox reader (services/imap.ts) uses the same saved login with IMAP_HOST.
 // - Safe errors: SmtpError carries the step and the SMTP code only, never the password, recipients or message.
 // - Bounded retries: connection / timeout / 4xx failures before the message is handed over are retried (3 tries).
 //   Once the final "." has been sent, a lost answer is NOT retried (the mail may already be queued): outcome 'unknown'.
@@ -55,11 +55,11 @@ export function smtpConfig(env: Env): { ok: true; cfg: SmtpConfig } | { ok: fals
   if (missing.length) return { ok: false, missing };
   if (!isAddress(from) || !isLogin(username)) return { ok: false, missing: ['valid SMTP_FROM / SMTP_USERNAME'] };
   if (!isHost(host) || !isPort(port)) return { ok: false, missing: ['valid SMTP_HOST / SMTP_PORT'] };
-  return { ok: true, cfg: { host, port, security, username, password, from, fromName: (env.SMTP_FROM_NAME || 'Second Medic').trim() } };
+  return { ok: true, cfg: { host, port, security, username, password, from, fromName: (env.SMTP_FROM_NAME || 'Hinduja Homecare').trim() } };
 }
 
 /** Mail server saved in the app (row 'smtp'). */
-export type SavedSmtp = { host?: string; port?: number; security?: string; username?: string; password?: string; from?: string; from_name?: string };
+export type SavedSmtp = { host?: string; port?: number; security?: string; username?: string; password?: string; from?: string; from_name?: string; imap_host?: string; imap_port?: number };
 
 /** The Worker's env with the mail server saved in the app laid over it. A saved host replaces the whole set (never a
  *  Hinduja host with the Gmail password); nothing saved = the Worker's own SMTP_* values. Read in the shared settings
@@ -74,6 +74,7 @@ export function overlaySmtp(env: Env, s: SavedSmtp | null | undefined): Env {
     ...env,
     SMTP_HOST: s.host.trim(), SMTP_PORT: s.port ? String(s.port) : '', SMTP_SECURITY: s.security === 'starttls' ? 'starttls' : 'ssl',
     SMTP_USERNAME: s.username || '', SMTP_PASSWORD: s.password || '', SMTP_FROM: s.from || '', SMTP_FROM_NAME: s.from_name || env.SMTP_FROM_NAME,
+    IMAP_HOST: s.imap_host || '', IMAP_PORT: s.imap_port ? String(s.imap_port) : '',
   } as Env;
 }
 

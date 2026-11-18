@@ -26,7 +26,7 @@ export interface EmailIntakeContext {
 
 export const DEFAULT_EMAIL_INTAKE_SETTINGS: EmailIntakeSettings = {
   mode: 'off',
-  mailbox: 'customer.support@secondmedic.com',
+  mailbox: 'homecare@hindujahospital.com',
   own_domains: ['secondmedic.com'],
   blocked_senders: [],
   blocked_domains: [

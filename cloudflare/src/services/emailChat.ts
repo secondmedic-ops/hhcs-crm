@@ -93,7 +93,7 @@ export async function sendEmailChat(c: Ctx, body: J) {
 
 export async function syncEmailChat(c: Ctx) {
   const { syncGmailInbox } = await import('./imap');
-  const r = await syncGmailInbox(c.env, c.sql, c.exec);
+  const r = await syncGmailInbox(await mailEnv(c.env, c.sql), c.sql, c.exec);
   if (r.fetched > 0) {
     c.changed.push('interactions', 'cases', 'patients', 'inbound_emails');
   }

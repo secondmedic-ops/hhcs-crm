@@ -33,11 +33,9 @@
     "DEFAULT_WORKSPACE_CODE": "HHC",
     "GEMINI_MODEL": "gemini-2.5-flash",
     "AI_AUTO_PROCESS_CALLS": "true",
-    "MYOPERATOR_REGION": "",
-    // Outbound e-mail (Gmail SMTP, smtp.gmail.com:465 implicit TLS). The app password is the secret SMTP_PASSWORD.
-    "SMTP_USERNAME": "customer.support@secondmedic.com",
-    "SMTP_FROM": "customer.support@secondmedic.com",
-    "SMTP_FROM_NAME": "Second Medic"
+    "MYOPERATOR_REGION": ""
+    // E-mail: no mailbox here. The mail server (homecare@hindujahospital.com: SMTP + IMAP, login, app password) is saved
+    // in Settings > Telephony > Two-way e-mail. The old Gmail mailbox customer.support@secondmedic.com is retired.
   },
   // Supabase Postgres through Hyperdrive. The pipeline (scripts/hyperdrive.mjs) creates / updates the Hyperdrive
   // config "hhcs-caredesk-db" from the GitHub secret SUPABASE_DB_URL and deploys with its real id; the id below is

@@ -342,18 +342,18 @@ export async function emailStatus(c: Ctx) {
     host: live?.host ?? (env.SMTP_HOST || 'smtp.gmail.com'), port: live?.port ?? 465,
     security: SECURITY_LABEL[live?.security ?? 'ssl'],
     sender: env.SMTP_FROM || null, from_name: live?.fromName ?? env.SMTP_FROM_NAME ?? null,
-    inbox: c.env.SMTP_USERNAME || null,
+    inbox: saved?.imap_host ? `${saved.from || ''} (${saved.imap_host}:${saved.imap_port || 993})` : null,
     saved: saved?.host ? {
       host: saved.host, port: saved.port, security: saved.security, username: saved.username, from: saved.from,
-      from_name: saved.from_name || '', password_set: !!saved.password,
+      from_name: saved.from_name || '', password_set: !!saved.password, imap_host: saved.imap_host || '', imap_port: saved.imap_port || 993,
     } : null,
     mis_recipients: (c.env.MIS_RECIPIENTS || '').split(',').filter((x) => x.trim()).length,
     last_mis: mis ?? null,
   };
 }
 
-/** Save the mail server patient e-mail is sent from (for example the Hinduja mailbox), or { clear: true } to go back to
- *  the Worker's Gmail values. A blank password keeps the saved one. Values are checked here; the password is stored in
+/** Save the mailbox CareDesk sends from and reads (for example homecare@hindujahospital.com: SMTP + IMAP, one login), or
+ *  { clear: true } to stop e-mail. A blank password keeps the saved one. Values are checked here; the password is stored in
  *  integration_settings (system-only, like the Gemini key) and never returned. */
 export async function saveEmailSettings(c: Ctx, b: J) {
   if (b?.clear === true) {
@@ -379,6 +379,8 @@ export async function saveEmailSettings(c: Ctx, b: J) {
   const username = t('username', 254);
   const from = t('from', 254).toLowerCase();
   const fromName = t('from_name', 80);
+  const imapHost = t('imap_host', 253).toLowerCase();
+  const imapPort = Number(b?.imap_port || 993);
   const password = typeof b?.password === 'string' ? b.password.replace(/[\r\n]/g, '') : '';
   if (password.length > 200) throw new ApiError(400, 'password is too long');
   if (!isHost(host)) throw new ApiError(400, 'SMTP host: a server name such as mail.hindujahospital.com');
@@ -386,16 +388,18 @@ export async function saveEmailSettings(c: Ctx, b: J) {
   if (!isPort(port)) throw new ApiError(400, port === 25 ? 'Port 25 is blocked on Cloudflare: use 465 (SSL) or 587 (STARTTLS)' : 'Port: a number such as 465 or 587');
   if (!isLogin(username)) throw new ApiError(400, 'Login username: the mailbox login, without spaces');
   if (!isAddress(from)) throw new ApiError(400, 'Sender e-mail: a valid address such as homecare@hindujahospital.com');
+  if (imapHost && !isHost(imapHost)) throw new ApiError(400, 'IMAP host: a server name such as mail.hindujahospital.com');
+  if (!isPort(imapPort)) throw new ApiError(400, 'IMAP port: a number such as 993');
   await asSystem(c.sql, async (tx) => {
     const [row] = await tx`select settings from integration_settings where provider = 'smtp' for update`;
     const pw = password || (row?.settings as J | undefined)?.password || '';
     if (!pw) throw new ApiError(400, 'Enter the app password for this mailbox');
-    const next: J = { host, port, security, username, password: pw, from, from_name: fromName };
+    const next: J = { host, port, security, username, password: pw, from, from_name: fromName, ...(imapHost ? { imap_host: imapHost, imap_port: imapPort } : {}) };
     await tx`insert into integration_settings (provider, settings, updated_at, updated_by)
       values ('smtp', ${tx.json(next)}, now(), ${c.user.id}::uuid)
       on conflict (provider) do update set settings = excluded.settings, updated_at = now(), updated_by = excluded.updated_by`;
     await tx`insert into access_log (workspace_id, user_id, action, entity, meta)
-      values (${c.user.workspaceId}::uuid, ${c.user.id}::uuid, 'settings_changed', 'smtp', ${tx.json({ host, port, security, from, password_changed: !!password })})`;
+      values (${c.user.workspaceId}::uuid, ${c.user.id}::uuid, 'settings_changed', 'smtp', ${tx.json({ host, port, security, from, imap_host: imapHost || null, password_changed: !!password })})`;
   });
   clearMoCache();
   return emailStatus(c);

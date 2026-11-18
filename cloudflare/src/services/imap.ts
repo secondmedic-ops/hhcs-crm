@@ -1,18 +1,38 @@
-// Inbound e-mail through Gmail IMAP (imap.gmail.com:993, implicit TLS) over Cloudflare TCP sockets
-// (cloudflare:sockets connect() with secureTransport 'on').
-// Allows two-way communication directly with customer.support@secondmedic.com without requiring external
-// Cloudflare DNS zones, domain hosting or nameserver transfers.
-// Uses the existing SMTP_USERNAME and SMTP_PASSWORD (Gmail app password) already configured for outbound mail.
+// Inbound e-mail over IMAP (implicit TLS, default port 993) through Cloudflare TCP sockets (cloudflare:sockets,
+// secureTransport 'on', certificate verified by the runtime). Reads the mailbox saved in Settings > Telephony >
+// Two-way e-mail (for example homecare@hindujahospital.com on the hospital's own mail server) with the same login as
+// outbound mail: mailEnv(env, sql) before calling. Nothing saved = nothing is read (the old Gmail inbox is retired).
+// The mailbox is shared with people reading it in Outlook, so CareDesk never changes read / unread flags: it remembers
+// the last UID it handled (integration_settings row 'imap_state', read in the shared settings query) and on the first
+// run, or when the server resets UIDVALIDITY, starts from the newest message without importing the old ones.
 import PostalMime from 'postal-mime';
 import type { Sql } from '../db';
 import type { Env } from '../env';
-import { isAddress, smtpConfig, type Connector, type SmtpSocket } from './smtp';
+import { smtpConfig, type Connector, type SmtpSocket } from './smtp';
 import { ingestParsedEmail } from './email';
 import { classifyInbound, DEFAULT_EMAIL_INTAKE_SETTINGS, type EmailIntakeSettings } from './email-intake';
-import { loadEmailIntakeSettings } from './myoperator-config';
+import { loadEmailIntakeSettings, loadImapState, rememberImapState } from './myoperator-config';
 
-export const IMAP_HOST = 'imap.gmail.com';
 export const IMAP_PORT = 993;
+
+/** Where CareDesk stopped reading: the mailbox, its UIDVALIDITY and the last UID handled. */
+export interface ImapState { host: string; user: string; uidvalidity: string; last_uid: number }
+
+/** Inbox server and login: IMAP_HOST / IMAP_PORT with the outbound login (smtpConfig), or why it is not set. */
+export function imapConfig(env: Env): { ok: true; host: string; port: number; username: string; password: string; mailbox: string } | { ok: false; error: string } {
+  const c = smtpConfig(env);
+  if (!c.ok) return { ok: false, error: `E-mail is not configured (missing ${c.missing.join(', ')})` };
+  const host = (env.IMAP_HOST || '').trim().toLowerCase();
+  if (!host) return { ok: false, error: 'Inbox (IMAP) server is not set (Settings > Telephony > Two-way e-mail)' };
+  const port = Number(env.IMAP_PORT || IMAP_PORT);
+  return { ok: true, host, port, username: c.cfg.username, password: c.cfg.password, mailbox: c.cfg.from };
+}
+
+async function saveImapState(sql: Sql, s: ImapState) {
+  await sql`insert into integration_settings (provider, settings, updated_at) values ('imap_state', ${sql.json(s as any)}, now())
+    on conflict (provider) do update set settings = excluded.settings, updated_at = now()`;
+  rememberImapState(s);
+}
 
 export interface ImapOptions {
   connect?: Connector;
@@ -21,6 +41,9 @@ export interface ImapOptions {
   maxMessages?: number;
   intakeSettings?: EmailIntakeSettings;
   rateCardTerms?: string[];
+  /** Tests: the stored position (undefined = read it) and where to save it. */
+  state?: ImapState | null;
+  saveState?: (s: ImapState) => Promise<void>;
 }
 
 export interface ImapSyncResult {
@@ -121,15 +144,15 @@ class BufferStreamReader {
   }
 }
 
-/** Synchronise unread incoming emails from the Gmail inbox via IMAP into CareDesk cases/timeline. */
+/** Read new mail from the saved mailbox (IMAP) into CareDesk cases / timeline, oldest first, without touching read flags. */
 export async function syncGmailInbox(
   env: Env,
   sql: Sql,
   exec?: ExecutionContext,
   opts: ImapOptions = {}
 ): Promise<ImapSyncResult> {
-  const c = smtpConfig(env);
-  if (!c.ok) return { ok: false, checked: 0, fetched: 0, skipped: 0, error: `E-mail is not configured (missing ${c.missing.join(', ')})` };
+  const c = imapConfig(env);
+  if (!c.ok) return { ok: false, checked: 0, fetched: 0, skipped: 0, error: c.error };
 
   const intakeSettings = opts.intakeSettings || (opts.connect ? { ...DEFAULT_EMAIL_INTAKE_SETTINGS, mode: 'on' as const } : await loadEmailIntakeSettings(sql));
   // When mode is 'off', do not open IMAP at all
@@ -146,15 +169,16 @@ export async function syncGmailInbox(
   }
 
   const connect = opts.connect ?? ((await import('cloudflare:sockets')).connect as unknown as Connector);
+  const save = opts.saveState ?? ((st: ImapState) => saveImapState(sql, st));
   const cmdMs = opts.commandTimeoutMs ?? 15000;
   const deadline = Date.now() + (opts.totalTimeoutMs ?? 45000);
   const maxFetch = Math.min(opts.maxMessages ?? 15, 50);
 
   let socket: SmtpSocket;
   try {
-    socket = connect({ hostname: IMAP_HOST, port: IMAP_PORT }, { secureTransport: 'on', allowHalfOpen: false });
+    socket = connect({ hostname: c.host, port: c.port }, { secureTransport: 'on', allowHalfOpen: false });
   } catch {
-    return { ok: false, checked: 0, fetched: 0, skipped: 0, error: 'Gmail IMAP server could not be reached' };
+    return { ok: false, checked: 0, fetched: 0, skipped: 0, error: 'Inbox (IMAP) server could not be reached' };
   }
 
   const reader = socket.readable.getReader();
@@ -179,132 +203,134 @@ export async function syncGmailInbox(
       untagged.push(line);
     }
   };
+  const searchUids = async (criteria: string): Promise<number[] | null> => {
+    const tag = nextTag();
+    await send(`${tag} UID SEARCH ${criteria}`);
+    const r = await readResponse(tag);
+    if (!r.ok) return null;
+    const out: number[] = [];
+    for (const l of r.untagged) {
+      if (!/^\*\s*SEARCH/i.test(l)) continue;
+      for (const m of l.matchAll(/\b\d+\b/g)) out.push(Number(m[0]));
+    }
+    return out;
+  };
+  const logout = async () => {
+    const tag = nextTag();
+    await send(`${tag} LOGOUT`);
+    await readResponse(tag).catch(() => {});
+  };
 
   let checked = 0;
   let fetched = 0;
   let skipped = 0;
+  let state: ImapState | null = null;
+  let lastUid = 0;
 
   try {
     // 1. Read greeting
     const greeting = await stream.readLine();
     if (!greeting.startsWith('* OK')) {
-      throw new ImapError('greeting', 'Invalid IMAP greeting from Gmail');
+      throw new ImapError('greeting', 'Invalid greeting from the inbox (IMAP) server');
     }
 
-    // 2. Login using the app password
+    // 2. Login with the mailbox password
     const loginTag = nextTag();
-    const cleanUser = c.cfg.username.replace(/[\\"]/g, '\\$&');
-    const cleanPass = c.cfg.password.replace(/[\\"]/g, '\\$&');
+    const cleanUser = c.username.replace(/[\\"]/g, '\\$&');
+    const cleanPass = c.password.replace(/[\\"]/g, '\\$&');
     await send(`${loginTag} LOGIN "${cleanUser}" "${cleanPass}"`);
     const loginRes = await readResponse(loginTag);
     if (!loginRes.ok) {
-      return { ok: false, checked: 0, fetched: 0, skipped: 0, error: 'Gmail refused IMAP login (check app password)' };
+      return { ok: false, checked: 0, fetched: 0, skipped: 0, error: 'The mail server refused IMAP login (check the username and app password)' };
     }
 
-    // 3. Select INBOX
+    // 3. Select INBOX (UIDVALIDITY / UIDNEXT tell where new mail starts)
     const selectTag = nextTag();
     await send(`${selectTag} SELECT INBOX`);
     const selectRes = await readResponse(selectTag);
     if (!selectRes.ok) {
-      return { ok: false, checked: 0, fetched: 0, skipped: 0, error: 'Could not select Gmail INBOX' };
+      return { ok: false, checked: 0, fetched: 0, skipped: 0, error: 'Could not open the INBOX' };
     }
+    const sel = selectRes.untagged.join('\n');
+    const validity = sel.match(/\[UIDVALIDITY (\d+)\]/i)?.[1] || '';
+    const uidNext = Number(sel.match(/\[UIDNEXT (\d+)\]/i)?.[1] || 0);
+    const user = c.username.toLowerCase();
+    const saved = opts.state !== undefined ? opts.state : ((await loadImapState(sql)) as ImapState | null);
 
-    // 4. Search for unseen messages
-    const searchTag = nextTag();
-    await send(`${searchTag} UID SEARCH UNSEEN`);
-    const searchRes = await readResponse(searchTag);
-    if (!searchRes.ok) {
-      return { ok: false, checked: 0, fetched: 0, skipped: 0, error: 'Failed to search unseen messages in Gmail' };
-    }
-
-    const uids: string[] = [];
-    const uidRe = /\b\d+\b/g;
-    for (const l of searchRes.untagged) {
-      if (/^\*\s*SEARCH/i.test(l)) {
-        let m: RegExpExecArray | null;
-        while ((m = uidRe.exec(l)) !== null) {
-          uids.push(m[0]);
-        }
-      }
-    }
-
-    checked = uids.length;
-    if (checked === 0) {
-      // Clean logout
-      const logoutTag = nextTag();
-      await send(`${logoutTag} LOGOUT`);
-      await readResponse(logoutTag).catch(() => {});
+    // 4. First run on this mailbox (or the server reset its UIDs): start from now, do not import the old mail
+    if (!saved || saved.host !== c.host || saved.user !== user || saved.uidvalidity !== validity) {
+      let start = uidNext > 0 ? uidNext - 1 : 0;
+      if (!uidNext) start = Math.max(0, ...((await searchUids('ALL')) || []));
+      await save({ host: c.host, user, uidvalidity: validity, last_uid: start });
+      await logout();
       return { ok: true, checked: 0, fetched: 0, skipped: 0 };
     }
+    state = saved;
+    lastUid = saved.last_uid;
 
-    // Sort numerically to ensure ascending order, then process newest UIDs first
-    uids.sort((a, b) => Number(a) - Number(b));
-    const toProcess = uids.slice(-maxFetch).reverse();
+    // 5. New mail since the last UID handled ("n:*" also returns the highest UID, so filter)
+    const found = await searchUids(`UID ${lastUid + 1}:*`);
+    if (!found) {
+      return { ok: false, checked: 0, fetched: 0, skipped: 0, error: 'Failed to search the INBOX for new mail' };
+    }
+    const uids = [...new Set(found.filter((u) => u > lastUid))].sort((a, b) => a - b);
+    checked = uids.length;
 
-    // 5. Fetch each unread message
-    for (const uid of toProcess) {
+    // 6. Fetch oldest first (BODY.PEEK: read flags stay as they are), at most maxFetch a run; the rest next minute
+    for (const uid of uids.slice(0, maxFetch)) {
       const fetchTag = nextTag();
       await send(`${fetchTag} UID FETCH ${uid} (BODY.PEEK[])`);
 
-      // Read until we see the FETCH literal specification {length}
       let rawBytes: Uint8Array | null = null;
       let taggedRead = false;
       for (;;) {
         const line = await stream.readLine();
         const litMatch = line.match(/\{(\d+)\}\s*$/);
         if (litMatch) {
-          const byteLen = parseInt(litMatch[1], 10);
-          rawBytes = await stream.readExact(byteLen);
+          rawBytes = await stream.readExact(parseInt(litMatch[1], 10));
           break;
         }
         if (line.startsWith(fetchTag + ' ')) {
           taggedRead = true;
-          break; // Done without literal
+          break;
         }
       }
 
-      // Read remaining lines until the fetch command is tagged OK
       if (rawBytes) {
         await readResponse(fetchTag);
-
-        // Parse and ingest the email
         try {
           const parsed = await PostalMime.parse(rawBytes);
           if (!parsed.to || (Array.isArray(parsed.to) && parsed.to.length === 0)) {
-            parsed.to = [{ name: '', address: c.cfg.username }];
+            parsed.to = [{ name: '', address: c.mailbox }];
           }
+          // Everything in this inbox was delivered to it (also Bcc and group mail): say so for the intake mailbox check
+          if (!(parsed as any).deliveredTo) (parsed as any).deliveredTo = c.mailbox;
           const pre = classifyInbound(parsed, { settings: intakeSettings });
           if (pre.action === 'reject') {
             skipped++;
           } else {
-            await ingestParsedEmail(sql, env, exec, parsed, c.cfg.username, { settings: intakeSettings, rateCardTerms });
+            await ingestParsedEmail(sql, env, exec, parsed, c.mailbox, { settings: intakeSettings, rateCardTerms });
             fetched++;
           }
         } catch (err) {
           console.log(`Failed to ingest email UID ${uid}:`, (err as Error).message);
           skipped++;
-        } finally {
-          // Always mark seen on Gmail so it's not repeatedly ingested
-          try {
-            const storeTag = nextTag();
-            await send(`${storeTag} UID STORE ${uid} +FLAGS (\\Seen)`);
-            await readResponse(storeTag);
-          } catch {}
         }
       } else if (!taggedRead) {
         await readResponse(fetchTag).catch(() => {});
       }
+      // handled (ingested, skipped or unreadable): never read again, so one bad message cannot block the inbox
+      lastUid = uid;
     }
 
-    // 6. Logout
-    const logoutTag = nextTag();
-    await send(`${logoutTag} LOGOUT`);
-    await readResponse(logoutTag).catch(() => {});
-
+    await logout();
     return { ok: true, checked, fetched, skipped };
   } catch (err) {
     return { ok: false, checked, fetched, skipped, error: (err as Error).message };
   } finally {
+    if (state && lastUid > state.last_uid) {
+      try { await save({ ...state, last_uid: lastUid }); } catch (e) { console.log('imap state not saved', (e as Error).message); }
+    }
     try { reader.releaseLock(); } catch {}
     try { writer.releaseLock(); } catch {}
     try { await socket.close(); } catch {}
