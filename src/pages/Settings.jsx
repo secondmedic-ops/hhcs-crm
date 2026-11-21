@@ -1363,6 +1363,8 @@ function OutboundEmail() {
     const v = e.target.value;
     const next = { ...form, [k]: v };
     if (k === 'security' && (!form.port || form.port === '465' || form.port === '587')) next.port = v === 'starttls' ? '587' : '465';
+    // 465 only speaks SSL and 587 only STARTTLS: SSL on 587 fails every send with "TLS connection failed"
+    if (k === 'port' && (v.trim() === '465' || v.trim() === '587')) next.security = v.trim() === '587' ? 'starttls' : 'ssl';
     setF(next);
   };
   const runTest = (debug) => run(async () => { setTest(await testEmail(debug, testTo.trim() || undefined)); s.reload(); });

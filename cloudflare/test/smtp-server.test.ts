@@ -88,6 +88,20 @@ describe('saved mail server (Hinduja mailbox)', () => {
     expect(t).not.toContain(btoa('homecare'));
   });
 
+  it('SSL saved on 587 (live fault, 19 Nov 2026) still goes out by STARTTLS; STARTTLS saved on 465 goes out by SSL', async () => {
+    const c587 = smtpConfig(overlaySmtp(gmail, { ...saved, security: 'ssl' }));
+    expect(c587.ok && [c587.cfg.port, c587.cfg.security]).toEqual([587, 'starttls']);
+    const c465 = smtpConfig(overlaySmtp(gmail, { ...saved, port: 465, security: 'starttls' }));
+    expect(c465.ok && [c465.cfg.port, c465.cfg.security]).toEqual([465, 'ssl']);
+    const c2525 = smtpConfig(overlaySmtp(gmail, { ...saved, port: 2525, security: 'ssl' }));
+    expect(c2525.ok && c2525.cfg.security).toBe('ssl');
+    const s = exchange();
+    const r = await sendMail(overlaySmtp(gmail, { ...saved, security: 'ssl' }), mail, { ...fast, connect: s.connect });
+    expect(r.accepted).toBe(true);
+    expect(s.log.opts.secureTransport).toBe('starttls');
+    expect(s.log.upgraded).toBe(true);
+  });
+
   it('no STARTTLS offered on 587: refused, no login sent in clear, not retried', async () => {
     const s = exchange({ starttls: false });
     const e = await sendMail(overlaySmtp(gmail, saved), mail, { ...fast, connect: s.connect }).catch((x) => x);

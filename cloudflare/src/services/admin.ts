@@ -10,7 +10,7 @@ import { testWaba } from './myoperator';
 import { syncCallLogs, syncState } from './mo-sync';
 import { aiEnv, aiPause, clearAiCache, clearAiPause, describeAi } from './ai-config';
 import { gemini, transcribeToken, LIVE_TRANSCRIBE_MODEL, isGroqKey } from './ai';
-import { isAddress, isHost, isLogin, isPort, mailEnv, safeSmtpError, sendMail, smtpConfig } from './smtp';
+import { isAddress, isHost, isLogin, isPort, mailEnv, safeSmtpError, securityForPort, sendMail, smtpConfig } from './smtp';
 
 type J = Record<string, any>;
 
@@ -374,8 +374,10 @@ export async function saveEmailSettings(c: Ctx, b: J) {
     return out;
   };
   const host = t('host', 253).toLowerCase();
-  const security = t('security', 10) || 'ssl';
-  const port = Number(b?.port || (security === 'starttls' ? 587 : 465));
+  const chosen = t('security', 10) || 'ssl';
+  const port = Number(b?.port || (chosen === 'starttls' ? 587 : 465));
+  // 465 is always SSL, 587 always STARTTLS: save what the port really speaks, not a mismatch
+  const security = chosen === 'ssl' || chosen === 'starttls' ? securityForPort(port, chosen) : chosen;
   const username = t('username', 254);
   const from = t('from', 254).toLowerCase();
   const fromName = t('from_name', 80);

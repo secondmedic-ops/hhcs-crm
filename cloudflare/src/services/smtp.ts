@@ -42,6 +42,10 @@ export const isHost = (h: string) => HOST.test(h);
 /** A login name: an address, DOMAIN\\user or a plain name; no spaces, quotes or control characters. */
 export const isLogin = (u: string) => u.length > 0 && u.length <= 254 && /^[^\s\x00-\x1f"]+$/.test(u);
 export const isPort = (p: number) => Number.isInteger(p) && p > 0 && p < 65536 && p !== 25;
+/** 465 is always implicit TLS and 587 always STARTTLS (RFC 8314 / 6409). SSL saved on 587 opened TLS on a plain-text
+ *  port: "TLS connection failed" on every send (19 Nov 2026, mum.hindujahospital.com). Other ports keep the saved choice. */
+export const securityForPort = (port: number, chosen: SmtpSecurity): SmtpSecurity =>
+  port === 465 ? 'ssl' : port === 587 ? 'starttls' : chosen;
 
 /** Settings for the sender, or the names of what is missing (never the values). */
 export function smtpConfig(env: Env): { ok: true; cfg: SmtpConfig } | { ok: false; missing: string[] } {
@@ -49,8 +53,9 @@ export function smtpConfig(env: Env): { ok: true; cfg: SmtpConfig } | { ok: fals
   const from = (env.SMTP_FROM || '').trim();
   const password = env.SMTP_PASSWORD || '';
   const host = (env.SMTP_HOST || SMTP_HOST).trim().toLowerCase();
-  const security: SmtpSecurity = env.SMTP_SECURITY === 'starttls' ? 'starttls' : 'ssl';
-  const port = Number(env.SMTP_PORT || (security === 'starttls' ? 587 : SMTP_PORT));
+  const chosen: SmtpSecurity = env.SMTP_SECURITY === 'starttls' ? 'starttls' : 'ssl';
+  const port = Number(env.SMTP_PORT || (chosen === 'starttls' ? 587 : SMTP_PORT));
+  const security = securityForPort(port, chosen);
   const missing = [!username && 'SMTP_USERNAME', !from && 'SMTP_FROM', !password && 'SMTP_PASSWORD'].filter(Boolean) as string[];
   if (missing.length) return { ok: false, missing };
   if (!isAddress(from) || !isLogin(username)) return { ok: false, missing: ['valid SMTP_FROM / SMTP_USERNAME'] };

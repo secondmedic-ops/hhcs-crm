@@ -3,6 +3,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { syncGmailInbox, imapConfig, type ImapState } from '../src/services/imap';
 import type { Connector } from '../src/services/smtp';
+import { DEFAULT_EMAIL_INTAKE_SETTINGS } from '../src/services/email-intake';
 
 vi.mock('../src/services/email', () => ({
   ingestParsedEmail: vi.fn(async () => ['interactions', 'cases']),
@@ -119,6 +120,20 @@ describe('Inbox reader (saved mailbox, IMAP)', () => {
     expect(r.ok).toBe(false);
     expect(r.error).toMatch(/refused IMAP login/i);
     expect(r.error).not.toContain(PASSWORD);
+  });
+
+  it('intake Off: the inbox is not opened and Check mail says why (not "up to date")', async () => {
+    const s = mockImapServer({ uids: [101] });
+    const { r } = await run(s, at(100), { intakeSettings: { ...DEFAULT_EMAIL_INTAKE_SETTINGS, mode: 'off' } });
+    expect(r.ok).toBe(false);
+    expect(r.error).toMatch(/intake is Off/);
+    expect(s.addr()).toBeNull();
+  });
+
+  it('the inbox being read is the intake mailbox, even when Email intake names another address', async () => {
+    const s = mockImapServer({ uids: [101], rawMessage: 'From: patient@example.com\r\nTo: other-team@hindujahospital.com\r\nSubject: Re: Visit [HHC-261021-00001]\r\n\r\nThanks' });
+    const { r } = await run(s, at(100), { intakeSettings: { ...DEFAULT_EMAIL_INTAKE_SETTINGS, mode: 'on', mailbox: 'someone-else@hindujahospital.com' } });
+    expect(r).toMatchObject({ ok: true, checked: 1, fetched: 1, skipped: 0 });
   });
 
   it('a backlog is read oldest first, a few a minute, and the rest waits for the next run', async () => {

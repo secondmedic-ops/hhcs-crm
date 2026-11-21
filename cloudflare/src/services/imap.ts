@@ -154,11 +154,14 @@ export async function syncGmailInbox(
   const c = imapConfig(env);
   if (!c.ok) return { ok: false, checked: 0, fetched: 0, skipped: 0, error: c.error };
 
-  const intakeSettings = opts.intakeSettings || (opts.connect ? { ...DEFAULT_EMAIL_INTAKE_SETTINGS, mode: 'on' as const } : await loadEmailIntakeSettings(sql));
-  // When mode is 'off', do not open IMAP at all
-  if (intakeSettings.mode === 'off') {
-    return { ok: true, checked: 0, fetched: 0, skipped: 0 };
+  const loaded = opts.intakeSettings || (opts.connect ? { ...DEFAULT_EMAIL_INTAKE_SETTINGS, mode: 'on' as const } : await loadEmailIntakeSettings(sql));
+  // When mode is 'off', do not open IMAP at all, and say so (it used to answer "up to date" while reading nothing)
+  if (loaded.mode === 'off') {
+    return { ok: false, checked: 0, fetched: 0, skipped: 0, error: 'E-mail intake is Off, so the inbox is not read. Settings > Email intake: choose Attach only (replies to known cases) or On.' };
   }
+  // Everything in this inbox was delivered to it: the intake mailbox is the mailbox being read. A different address
+  // saved in Email intake (homecare@ while the login is homecareops@) rejected every message as not_intake_mailbox.
+  const intakeSettings: EmailIntakeSettings = { ...loaded, mailbox: c.mailbox.toLowerCase() };
 
   let rateCardTerms = opts.rateCardTerms;
   if (!rateCardTerms && intakeSettings.mode === 'on') {
@@ -304,7 +307,7 @@ export async function syncGmailInbox(
             parsed.to = [{ name: '', address: c.mailbox }];
           }
           // Everything in this inbox was delivered to it (also Bcc and group mail): say so for the intake mailbox check
-          if (!(parsed as any).deliveredTo) (parsed as any).deliveredTo = c.mailbox;
+          (parsed as any).deliveredTo = c.mailbox;
           const pre = classifyInbound(parsed, { settings: intakeSettings });
           if (pre.action === 'reject') {
             skipped++;
