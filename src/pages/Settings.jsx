@@ -196,6 +196,7 @@ function WorkspaceTab() {
     brand_name: workspace?.brand_name || '', support_number: workspace?.support_number || '', support_email: workspace?.support_email || '',
     discount_band_pct: workspace?.discount_band_pct ?? 10, allow_cash: !!s.allow_cash, collection_model: s.collection_model || 'A',
     idle_logout_minutes: s.idle_logout_minutes ?? 30,
+    quote_show_vendor: !!s.quote_show_vendor,
     feedback_expiry_hours: s.feedback_expiry_hours ?? 168, feedback_auto_email: s.feedback_auto_email !== false,
     patient_followup_days: s.patient_followup_days ?? 3, patient_followup_auto_message: s.patient_followup_auto_message !== false,
     renewal_call_days_before: s.renewal_call_days_before ?? 2,
@@ -209,7 +210,7 @@ function WorkspaceTab() {
     if (f.feedback_reply_to && !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(f.feedback_reply_to.trim())) throw new Error('Enter a valid feedback reply email address');
     const patch = {
       brand_name: f.brand_name.trim(), support_number: f.support_number.trim() || null, support_email: f.support_email.trim() || null,
-      settings: { ...s, allow_cash: f.allow_cash, collection_model: f.collection_model, idle_logout_minutes: Math.max(0, Number(f.idle_logout_minutes) || 0), feedback_expiry_hours: Math.max(1, Math.min(720, Math.trunc(Number(f.feedback_expiry_hours) || 168))), feedback_auto_email: f.feedback_auto_email, feedback_reply_to: f.feedback_reply_to.trim() || null,
+      settings: { ...s, allow_cash: f.allow_cash, collection_model: f.collection_model, idle_logout_minutes: Math.max(0, Number(f.idle_logout_minutes) || 0), quote_show_vendor: f.quote_show_vendor, feedback_expiry_hours: Math.max(1, Math.min(720, Math.trunc(Number(f.feedback_expiry_hours) || 168))), feedback_auto_email: f.feedback_auto_email, feedback_reply_to: f.feedback_reply_to.trim() || null,
         patient_followup_days: Math.max(1, Math.min(30, Math.trunc(Number(f.patient_followup_days) || 3))), patient_followup_auto_message: f.patient_followup_auto_message,
         renewal_call_days_before: Number.isFinite(Number(f.renewal_call_days_before)) && f.renewal_call_days_before !== '' ? Math.max(0, Math.min(30, Math.trunc(Number(f.renewal_call_days_before)))) : 2, ...parseLines(f.did_lines) },
     };
@@ -240,6 +241,7 @@ function WorkspaceTab() {
             <Input type="number" min="0" max="480" className="mono" value={f.idle_logout_minutes} onChange={set('idle_logout_minutes')} />
           </Field>
           <div className="span2"><Check label="Allow cash collection by field staff" checked={f.allow_cash} onChange={set('allow_cash')} /></div>
+          <div className="span2"><Check label="Show vendor names on patient quotation PDF" checked={f.quote_show_vendor} onChange={set('quote_show_vendor')} /></div>
           <Field label="Feedback link expiry (hours)" hint="1–720 hours · applies to new requests and replacement links"><Input type="number" min="1" max="720" step="1" value={f.feedback_expiry_hours} onChange={set('feedback_expiry_hours')} /></Field>
           <Field label="Feedback reply email" hint="Mailbox routed to CareDesk through Cloudflare Email Routing. Incoming replies cannot update CareDesk until that routing is connected."><Input type="email" value={f.feedback_reply_to} onChange={set('feedback_reply_to')} /></Field>
           <div className="span2"><Check label="Automatically email call feedback links when the sender and customer email are configured" checked={f.feedback_auto_email} onChange={set('feedback_auto_email')} /></div>

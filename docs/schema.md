@@ -246,6 +246,12 @@
 | shift | text | YES |
 | staff_count | integer | NO |
 | surcharge | numeric | NO |
+| vendor_offer_id | uuid | YES |
+| vendor_id | uuid | YES |
+| vendor_price | numeric | YES |
+| vendor_variant | text | YES |
+| vendor_chosen_at | timestamp with time zone | YES |
+| vendor_chosen_by | uuid | YES |
 
 ## case_journey_history
 | column | type | nullable |

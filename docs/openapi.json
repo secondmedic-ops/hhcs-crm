@@ -2925,6 +2925,27 @@
       "delivery_executive",
       "doctor",
       "provider"
+    ],
+    "choose_item_vendor": [
+      "agent",
+      "telecaller",
+      "coordinator",
+      "supervisor",
+      "medical_desk"
+    ],
+    "clear_item_vendor": [
+      "agent",
+      "telecaller",
+      "coordinator",
+      "supervisor",
+      "medical_desk"
+    ],
+    "case_vendor_matrix": [
+      "agent",
+      "telecaller",
+      "coordinator",
+      "supervisor",
+      "medical_desk"
     ]
   }
 }

@@ -18,7 +18,8 @@ import { TransitionPanel } from './Transition.jsx';
 import { WhatsAppChat } from '../components/WhatsAppChat.jsx';
 import CaseMargins from '../components/CaseMargins.jsx';
 import FinalInvoiceModal from '../components/FinalInvoiceModal.jsx';
-import { downloadQuotationPdf } from '../lib/pdf.js';
+import { downloadQuotationPdf, generateQuotationPdfBytes } from '../lib/pdf.js';
+import VendorSelection from '../components/VendorSelection.jsx';
 import {
   Panel, Button, Badge, StageBadge, SlaBadge, PriorityBadge, Countdown, AiTag, Tabs, Modal, Field, Input, Select, Textarea,
   Segmented, Confirm, Empty, TableSkeleton, Skeleton, ErrorNote, useToast, useAction,
@@ -707,11 +708,32 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
   const [qk, ql] = QUOTE_KIND[c.quote_status] || ['', c.quote_status];
   const pctNum = Number(pct || 0);
   const overBand = band != null && pctNum > Number(band);
+  const [shareQuotation, setShareQuotation] = useState(null);
+
+  const activeItems = rows.filter((r) => !r.excluded);
+  const unselectedVendors = activeItems.filter((r) => !r.vendor_id);
+  const allVendorsChosen = activeItems.length > 0 && unselectedVendors.length === 0;
+
+  const enrichItemsWithVendors = async (rawItems) => {
+    try {
+      const provs = await q(db.from('providers').select('id,name,code'));
+      const provMap = Object.fromEntries((provs || []).map((p) => [p.id, p.name]));
+      return rawItems.map((it) => ({
+        ...it,
+        vendor_name: it.vendor_id ? provMap[it.vendor_id] : null,
+      }));
+    } catch {
+      return rawItems;
+    }
+  };
 
   const handleDownloadPdf = async () => {
-    const activeItems = rows.filter((r) => !r.excluded);
     if (!activeItems.length) {
       toast('No active services added to this case yet.', 'warn');
+      return;
+    }
+    if (unselectedVendors.length > 0) {
+      toast('Choose a vendor for every service before generating the quotation PDF.', 'warn');
       return;
     }
     const unpriced = activeItems.filter((r) => !r.unit_price || Number(r.unit_price) <= 0);
@@ -726,10 +748,39 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
         p_entity_id: c.id,
         p_meta: { what: 'quotation_pdf' },
       }).catch(() => {});
-      downloadQuotationPdf({ k: c, patient: null, items: activeItems, workspace });
+      const enriched = await enrichItemsWithVendors(activeItems);
+      downloadQuotationPdf({ k: c, patient: null, items: enriched, workspace });
       toast.ok(`Quotation PDF downloaded for Case ${c.case_no}`);
     } catch (err) {
       toast(err.message || 'Failed to generate quotation PDF', 'error');
+    }
+  };
+
+  const handleShareQuote = async () => {
+    if (!activeItems.length) {
+      toast('No active services added to this case yet.', 'warn');
+      return;
+    }
+    if (unselectedVendors.length > 0) {
+      toast('Choose a vendor for every service before sharing the quotation.', 'warn');
+      return;
+    }
+    const unpriced = activeItems.filter((r) => !r.unit_price || Number(r.unit_price) <= 0);
+    if (unpriced.length) {
+      toast(`Cannot generate quotation: ${unpriced.length} service(s) have no approved rate-card pricing.`, 'error');
+      return;
+    }
+    try {
+      await rpc('log_access', {
+        p_action: 'export',
+        p_entity: 'case',
+        p_entity_id: c.id,
+        p_meta: { what: 'quotation_pdf' },
+      }).catch(() => {});
+      const enriched = await enrichItemsWithVendors(activeItems);
+      setShareQuotation({ k: c, patient: null, items: enriched, workspace });
+    } catch (err) {
+      toast(err.message || 'Failed to prepare quotation for sharing', 'error');
     }
   };
 
@@ -1050,10 +1101,21 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
           <div className="small muted row gap-4"><Icon name="stamp" size={13} />{lastDisc.title} approved by {lastDisc.decided_by_name || 'Hinduja approver'} · {dateTime(lastDisc.decided_at)}</div>
         )}
 
+        {/* Multi-vendor selection component */}
+        {activeItems.length > 0 && (
+          <VendorSelection c={c} items={rows} canAct={canAct} onReload={items.reload} />
+        )}
+
         {canAct && c.stage === 'enquiry' && (
-          <div className="row between wrap gap-8">
-            <div className="tiny muted">Advance the case to Pricing to send the quote via template.</div>
-            <Button size="sm" kind="outline" icon="print" disabled={busy || !rows.filter((r) => !r.excluded).length} onClick={handleDownloadPdf}>Download Quotation PDF</Button>
+          <div className="row between wrap gap-8 items-center">
+            <div className="tiny muted">
+              Advance the case to Pricing to send the quote via template.
+              {!allVendorsChosen && <span className="warn-text"> Select a vendor for every service before generating quotes.</span>}
+            </div>
+            <div className="row gap-8">
+              <Button size="sm" kind="outline" icon="share" disabled={busy || !allVendorsChosen} onClick={handleShareQuote}>Share quotation</Button>
+              <Button size="sm" kind="outline" icon="print" disabled={busy || !allVendorsChosen} onClick={handleDownloadPdf}>Download Quotation PDF</Button>
+            </div>
           </div>
         )}
         {showQuote && (
@@ -1064,16 +1126,39 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
                 options={quoteTpls.map((t) => [t.id, `${t.code} · ${t.title} · ${CHANNEL_LABEL[t.kind]}`])} />
             </div>
             <div className="cd-preview">{preview.loading ? <Skeleton lines={4} /> : preview.error ? <span className="danger-text small">{preview.error}</span> : preview.data || <span className="faint">Choose a template</span>}</div>
-            <div className="row between wrap gap-8">
+            <div className="row between wrap gap-8 items-center">
               <span className="tiny muted">{c.quote_sent_at ? `Last sent ${dateTime(c.quote_sent_at)}` : 'Approved template only. Delivery is logged on the timeline.'}</span>
-              <div className="row gap-8">
-                <Button size="sm" kind="ghost" icon="print" disabled={busy || !rows.filter((r) => !r.excluded).length} onClick={handleDownloadPdf}>Download Quotation PDF</Button>
-                <Button kind="primary" icon="chat" disabled={busy || !tid || !['approved', 'sent'].includes(c.quote_status) || Number(c.subtotal) <= 0} onClick={send}>{c.quote_status === 'sent' ? 'Resend quote' : 'Send quote'}</Button>
+              <div className="row gap-8 items-center">
+                {!allVendorsChosen && <span className="tiny warn-text">Choose a vendor for every service before sending the quote.</span>}
+                <Button size="sm" kind="ghost" icon="share" disabled={busy || !allVendorsChosen} onClick={handleShareQuote}>Share quotation</Button>
+                <Button size="sm" kind="ghost" icon="print" disabled={busy || !allVendorsChosen} onClick={handleDownloadPdf}>Download Quotation PDF</Button>
+                <Button kind="primary" icon="chat" disabled={busy || !tid || !['approved', 'sent'].includes(c.quote_status) || Number(c.subtotal) <= 0 || !allVendorsChosen} onClick={send}>{c.quote_status === 'sent' ? 'Resend quote' : 'Send quote'}</Button>
               </div>
             </div>
           </div>
         )}
         {!showQuote && c.quote_sent_at && <div className="small muted">Quote sent {dateTime(c.quote_sent_at)}</div>}
+
+        {shareQuotation && (
+          <Modal title="Share quotation PDF" onClose={() => setShareQuotation(null)} footer={<Button onClick={() => setShareQuotation(null)}>Close</Button>}>
+            <p>Quotation for Case {shareQuotation.k.case_no} is ready. Choose a recipient to share the PDF, or download it to your device.</p>
+            <div className="row wrap gap-8 mt-12">
+              <Button icon="print" onClick={() => downloadQuotationPdf(shareQuotation)}>Download PDF</Button>
+              <Button kind="primary" onClick={async () => {
+                try {
+                  const file = new File([generateQuotationPdfBytes(shareQuotation)], `Quotation-${shareQuotation.k.case_no}.pdf`, { type: 'application/pdf' });
+                  if (!navigator.canShare?.({ files: [file] })) {
+                    toast.error('File sharing is unavailable in this browser. Download the PDF and attach it to your message.');
+                    return;
+                  }
+                  await navigator.share({ files: [file], title: `Quotation ${shareQuotation.k.case_no}` });
+                } catch (err) {
+                  if (err.name !== 'AbortError') toast.error('Could not open sharing. Download the PDF and attach it to your message.');
+                }
+              }}>Choose recipient and share</Button>
+            </div>
+          </Modal>
+        )}
       </div>
     </Panel>
   );

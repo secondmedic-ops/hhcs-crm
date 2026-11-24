@@ -245,6 +245,8 @@ ${marginX} ${curY - h} ${contentWidth} ${h} re B
 
   const shiftLabel = (s) => (s === 'day' ? 'Day Shift (12h)' : s === 'night' ? 'Night Shift (12h)' : s);
   const dates = (it) => (it.service_start_on && it.service_end_on ? `${dayLong(it.service_start_on)} to ${dayLong(it.service_end_on)}` : null);
+  const showVendor = Boolean(workspace?.settings?.quote_show_vendor);
+  const vendorSub = (it) => [it.vendor_variant, showVendor && it.vendor_name ? `by ${it.vendor_name}` : null].filter(Boolean).join(' · ');
   const rateCell = (price, unit) => ({ text: amt(price), sub: unit ? [`per ${unit}`] : [] });
   const totalCell = (it) => ({ text: amt(Number(it.line_total || 0) + lineGst(it)), bold: true });
   const svcItems = activeItems.filter((it) => !isProduct(it));
@@ -265,7 +267,7 @@ BT /F3 9 Tf ${marginX + 20} ${curY - 20} Td (No services selected for this enqui
   if (svcItems.length) {
     renderTable('SERVICES', svcCols, svcItems.map((it, i) => [
       { text: String(i + 1) },
-      { text: it.service_name || it.service_code || 'Service', bold: true, sub: [[it.shift && shiftLabel(it.shift), dates(it)].filter(Boolean).join(' · ')].filter(Boolean) },
+      { text: it.service_name || it.service_code || 'Service', bold: true, sub: [[it.shift && shiftLabel(it.shift), dates(it), vendorSub(it)].filter(Boolean).join(' · ')].filter(Boolean) },
       { text: String(it.period_days ? (it.staff_count || 1) : (it.qty || 1)) },
       { text: it.period_days ? `${it.period_days} days` : '-' },
       rateCell(it.unit_price, it.unit),
@@ -279,7 +281,7 @@ BT /F3 9 Tf ${marginX + 20} ${curY - 20} Td (No services selected for this enqui
       const short = Number(it.surcharge) > 0;
       return [
         { text: String(i + 1) },
-        { text: it.service_name || it.service_code || 'Item', bold: true, sub: [dates(it)].filter(Boolean) },
+        { text: it.service_name || it.service_code || 'Item', bold: true, sub: [[dates(it), vendorSub(it)].filter(Boolean).join(' · ')].filter(Boolean) },
         { text: String(it.period_days ? (it.staff_count || 1) : (it.qty || 1)) },
         { text: it.period_days ? `${it.period_days} days` : '-' },
         rateCell(it.unit_price, it.unit),

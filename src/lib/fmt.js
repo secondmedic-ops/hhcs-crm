@@ -152,6 +152,19 @@ export const istDateStr = (offsetDays = 0) => new Date(Date.now() + 5.5 * 3600e3
 // reminded about; the same list as is_product_category() in SQL.
 export const PRODUCT_CATEGORIES = ['equipment', 'beds', 'consumables'];
 export const isProduct = (item) => PRODUCT_CATEGORIES.includes(item?.category);
+export const CAT_LABEL = {
+  lab: 'Sample collection',
+  xray: 'Portable X-ray',
+  ecg: 'ECG at home',
+  visit: 'Visit charges',
+  nursing: 'Nursing',
+  physio: 'Physiotherapy',
+  attendant: 'Care attendant',
+  equipment: 'Medical equipment',
+  beds: 'Hospital beds',
+  consumables: 'Consumables',
+  other: 'Other'
+};
 
 /** Quote split for the Services / Equipment tables, from the SQL line totals (included lines only): service subtotal,
  *  equipment subtotal before the under-30-days extra, and that 15% extra. The three add up to cases.subtotal. */

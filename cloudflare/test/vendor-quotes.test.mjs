@@ -166,3 +166,222 @@ test('multi-vendor quotation flow: Phase 2 vendor selling prices', { timeout: 30
     throw new Error(`${problems.length} checks failed:\n` + problems.join('\n'));
   }
 });
+
+test('multi-vendor quotation flow: Phase 3 vendor selection & quote gate', { timeout: 30000 }, async () => {
+  const problems = [];
+  let checks = 0;
+  const ok = () => { checks++; };
+  const fail = (m) => problems.push(m);
+  const check = (cond, name, extra) => (cond ? ok(name) : fail(name + (extra !== undefined ? ' -> ' + JSON.stringify(extra) : '')));
+
+  const db = new PGlite();
+  for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
+    await db.exec(readFileSync(join(dir, f), 'utf8'));
+  }
+
+  const ws = (await db.query(`select id from workspaces where code='HHC'`)).rows[0].id;
+  const provRows = (await db.query(`select code, id from providers`)).rows;
+  const prov = Object.fromEntries(provRows.map((r) => [r.code, r.id]));
+
+  const users = {
+    agent: 'd1111111-1111-4111-8111-111111111111',
+    coord: 'd2222222-2222-4222-8222-222222222222',
+    sup: 'd3333333-3333-4333-8333-333333333333',
+    admin: 'd6666666-6666-4666-8666-666666666666',
+    bmm: 'd8888888-8888-4888-8888-888888888888',
+  };
+
+  const roles = {
+    agent: 'agent',
+    coord: 'coordinator',
+    sup: 'supervisor',
+    admin: 'admin',
+    bmm: 'provider',
+  };
+
+  for (const [k, id] of Object.entries(users)) {
+    await db.query(
+      `insert into profiles(id, workspace_id, full_name, role, provider_id) values ($1,$2,$3,$4,$5)`,
+      [id, ws, k.toUpperCase() + ' user', roles[k], k === 'bmm' ? prov.BMM : null]
+    );
+  }
+
+  async function as(user, sql, params = []) {
+    await db.exec('reset role');
+    await db.query(
+      `select set_config('request.jwt.claim.sub', $1, false), set_config('request.jwt.claim.role', 'authenticated', false)`,
+      [users[user]]
+    );
+    await db.exec('set role caredesk_app');
+    try {
+      return await db.transaction(async (tx) => (await tx.query(sql, params)).rows);
+    } finally {
+      await db.exec('reset role');
+    }
+  }
+
+  async function expectError(user, sql, params, match) {
+    try {
+      await as(user, sql, params);
+      fail('expected error: ' + match);
+    } catch (e) {
+      if (e.message.includes(match)) {
+        ok();
+      } else {
+        fail('blocked: ' + match + ' / got: ' + e.message.slice(0, 120));
+      }
+    }
+  }
+
+  const owner = async (sql, params = []) => (await db.query(sql, params)).rows;
+  const [{ d: today }] = await owner(`select ws_today($1)::text d`, [ws]);
+  const svcs = Object.fromEntries((await owner(`select code, id, price, unit from services where workspace_id = $1`, [ws])).map((r) => [r.code, r]));
+
+  const nurseSvc = svcs['NURSE-12H'] || svcs['NURS-HOME'];
+  const bedSvc = svcs['BED-HOSP'] || svcs['BED-ICU'] || svcs['BED-MANUAL'];
+  check(Boolean(nurseSvc && bedSvc), 'nurse and bed services exist');
+
+  // Create vendor offers for BMM and SM
+  const offerBmmNurse = (await as('coord', `
+    select set_vendor_offer(jsonb_build_object(
+      'provider_id', $1::uuid,
+      'service_id', $2::uuid,
+      'unit', $3::text,
+      'price', 1400,
+      'effective_from', $4::date
+    )) as id
+  `, [prov.BMM, nurseSvc.id, nurseSvc.unit || 'day', today]))[0].id;
+
+  const offerSmNurse = (await as('coord', `
+    select set_vendor_offer(jsonb_build_object(
+      'provider_id', $1::uuid,
+      'service_id', $2::uuid,
+      'unit', $3::text,
+      'price', 1500,
+      'effective_from', $4::date
+    )) as id
+  `, [prov.SM, nurseSvc.id, nurseSvc.unit || 'day', today]))[0].id;
+
+  const offerBmmBed = (await as('coord', `
+    select set_vendor_offer(jsonb_build_object(
+      'provider_id', $1::uuid,
+      'service_id', $2::uuid,
+      'unit', $3::text,
+      'price', 400,
+      'effective_from', $4::date
+    )) as id
+  `, [prov.BMM, bedSvc.id, bedSvc.unit || 'day', today]))[0].id;
+
+  const offerSmBed = (await as('coord', `
+    select set_vendor_offer(jsonb_build_object(
+      'provider_id', $1::uuid,
+      'service_id', $2::uuid,
+      'unit', $3::text,
+      'price', 450,
+      'effective_from', $4::date
+    )) as id
+  `, [prov.SM, bedSvc.id, bedSvc.unit || 'day', today]))[0].id;
+
+  // Create an enquiry case with both items
+  const caseRes = (await as('agent', `
+    select create_enquiry(jsonb_build_object(
+      'patient', jsonb_build_object('full_name', 'Ramesh Patel', 'mobile', '9876543210', 'gender', 'male', 'age', 65),
+      'items', jsonb_build_array(
+        jsonb_build_object('service_id', $1::uuid, 'qty', 10),
+        jsonb_build_object('service_id', $2::uuid, 'qty', 10)
+      )
+    )) as r
+  `, [nurseSvc.id, bedSvc.id]))[0].r;
+
+  const caseId = caseRes.case_id;
+  check(Boolean(caseId), 'case created');
+
+  const itemsBefore = await as('agent', `select id, service_id, unit_price, line_total, vendor_id from case_items where case_id = $1 order by created_at`, [caseId]);
+  check(itemsBefore.length === 2, '2 case items created');
+  check(itemsBefore[0].vendor_id == null && itemsBefore[1].vendor_id == null, 'items start with no vendor');
+
+  // Advance case to pricing stage using rpc_on and set coordinator_id
+  await owner(`
+    do $$ begin
+      perform rpc_on();
+      update cases set stage = 'pricing', quote_status = 'approved', coordinator_id = '${users.coord}' where id = '${caseId}';
+    end $$;
+  `);
+
+  // Fetch approved template
+  const tplId = (await owner(`select id from templates where kind = 'whatsapp' and status = 'approved' limit 1`))[0]?.id;
+  check(Boolean(tplId), 'quote template found');
+
+  // 1. send_quote blocked because items have no vendor
+  await expectError('agent', `
+    select send_quote($1::uuid, $2::uuid)
+  `, [caseId, tplId], 'Choose a vendor for every service before sending the quotation');
+
+  // 2. case_vendor_matrix inspection
+  const matrix = (await as('agent', `select case_vendor_matrix($1::uuid) as r`, [caseId]))[0].r;
+  check(matrix.all_chosen === false, 'matrix shows all_chosen false');
+  check(matrix.lines.length === 2, 'matrix lists 2 lines');
+  check(matrix.vendor_packages.length === 2, 'matrix lists both BMM and SM packages');
+  check(matrix.cheapest_total > 0, 'cheapest_total is computed', matrix.cheapest_total);
+
+  // 3. Choose vendor for line 1 (nurse: BMM @ 1400)
+  const item1Id = itemsBefore[0].id;
+  await as('agent', `select choose_item_vendor($1::uuid, $2::uuid)`, [item1Id, offerBmmNurse]);
+
+  const item1After = (await as('agent', `select unit_price, vendor_price, vendor_id, line_total from case_items where id = $1`, [item1Id]))[0];
+  check(Number(item1After.vendor_price) === 1400, 'item 1 vendor_price set to 1400');
+  check(Number(item1After.unit_price) === 1400, 'item 1 unit_price re-priced to 1400');
+  check(item1After.vendor_id === prov.BMM, 'item 1 vendor_id set to BMM');
+
+  // send_quote still blocked because line 2 has no vendor
+  await expectError('agent', `
+    select send_quote($1::uuid, $2::uuid)
+  `, [caseId, tplId], 'Choose a vendor for every service before sending the quotation');
+
+  // 4. Choose vendor for line 2 (bed: SM @ 450)
+  const item2Id = itemsBefore[1].id;
+  await as('agent', `select choose_item_vendor($1::uuid, $2::uuid)`, [item2Id, offerSmBed]);
+
+  const matrixAfter = (await as('agent', `select case_vendor_matrix($1::uuid) as r`, [caseId]))[0].r;
+  check(matrixAfter.all_chosen === true, 'matrix shows all_chosen true once all lines have vendors');
+
+  // 5. send_quote now succeeds!
+  const quoteResult = (await as('agent', `select send_quote($1::uuid, $2::uuid) as r`, [caseId, tplId]))[0].r;
+  check(Boolean(quoteResult?.text), 'send_quote succeeded and generated text');
+
+  const caseAfterSend = (await owner(`select quote_status from cases where id = $1`, [caseId]))[0];
+  check(caseAfterSend.quote_status === 'sent', 'case quote_status set to sent');
+
+  // 6. Stage gate: once agreed / booked, changing vendor requires supervisor with a reason
+  await owner(`
+    do $$ begin
+      perform rpc_on();
+      update cases set stage = 'booking' where id = '${caseId}';
+    end $$;
+  `);
+
+  await expectError('coord', `
+    select choose_item_vendor($1::uuid, $2::uuid)
+  `, [item1Id, offerSmNurse], 'Prices on this booking are agreed: only a supervisor can amend the vendor');
+
+  await expectError('sup', `
+    select choose_item_vendor($1::uuid, $2::uuid, 'bad')
+  `, [item1Id, offerSmNurse], 'Give a reason for amending the vendor');
+
+  await as('sup', `
+    select choose_item_vendor($1::uuid, $2::uuid, 'Switched to SecondMedic nurse on patient request')
+  `, [item1Id, offerSmNurse]);
+
+  const item1Switched = (await as('agent', `select vendor_id, vendor_price from case_items where id = $1`, [item1Id]))[0];
+  check(item1Switched.vendor_id === prov.SM && Number(item1Switched.vendor_price) === 1500, 'supervisor amendment switched vendor to SM 1500');
+
+  // 7. Clear vendor restores rate card price
+  await as('sup', `select clear_item_vendor($1::uuid, 'Cleared vendor on supervisor order')`, [item1Id]);
+  const item1Cleared = (await as('agent', `select vendor_id, vendor_price, unit_price from case_items where id = $1`, [item1Id]))[0];
+  check(item1Cleared.vendor_id == null && item1Cleared.vendor_price == null, 'vendor cleared');
+  check(Number(item1Cleared.unit_price) === Number(nurseSvc.price), 'unit_price restored to service rate card price');
+
+  if (problems.length) {
+    throw new Error(`${problems.length} checks failed:\n` + problems.join('\n'));
+  }
+});
