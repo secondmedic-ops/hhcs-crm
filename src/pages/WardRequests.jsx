@@ -186,7 +186,7 @@ function SuccessPanel({ confirmed, onNewRequest, onViewRequests }) {
           {confirmed.location_line}
         </div>
         <p className="small mb-24">
-          The service desk has been notified. They will contact the patient&apos;s family to confirm care options and pricing.
+          A care coordinator has been assigned and notified. They will contact the patient&apos;s family to confirm care options and pricing.
         </p>
         <div className="row wrap justify-center gap-12">
           <Button kind="primary" onClick={onNewRequest}>New request</Button>

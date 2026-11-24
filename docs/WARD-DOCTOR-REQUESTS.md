@@ -4,7 +4,7 @@
 
 Doctors at Hinduja Hospital wards (Khar and Mahim branches) examine admitted patients and identify home-care requirements needed post-discharge. Instead of walking down to the Hinduja Home Care Services (HHCS) service desk, hospital doctors log in directly to CareDesk CRM on their mobile phones and raise the requirement from the bedside or nurse station.
 
-Submitting the ward request creates a standard post-discharge enquiry in CareDesk that lands immediately in the contact centre service desk queue, with notifications dispatched to agents and coordinators. The care desk then reaches out to the patient's family, prepares quotations, confirms bookings, and runs the standard post-discharge transition workflow.
+Submitting the ward request creates a standard post-discharge enquiry in CareDesk and hands it at once to a Care Coordinator, who is notified. The care desk then reaches out to the patient's family, prepares quotations, confirms bookings, and runs the standard post-discharge transition workflow.
 
 The hospital doctor sees only their own raised requests and their progression status.
 
@@ -57,11 +57,12 @@ Raises Ward Request ────────► creates Case (unowned, referral/
    - Invokes `create_enquiry` to generate an unowned case (`owner_id = null`, `care_type = 'post_discharge'`, `source_channel = 'referral'`, `referral_subtype = 'Doctor'`, `intake_disposition = 'requirement_captured'`).
    - Populates location columns (`hospital_building`, `hospital_floor`, `hospital_ward`, `hospital_bed`, `hospital_location_id`, `referring_doctor_id`).
    - Logs inbound referral and consent interactions.
-   - Inserts role-targeted notifications for `agent` and `coordinator` without exposing patient-identifying data.
+   - Assigns a Care Coordinator (`assign_ward_coordinator`, migration `20261124170000_ward_requests_to_coordinator`): the active coordinator of the workspace with the fewest open cases as coordinator (ties by name) becomes both `coordinator_id` and `owner_id`, so the case does not sit in the agents' unowned queue.
+   - Sends one `doctor_request` notification to that coordinator, without patient-identifying data. With no active coordinator the case stays unowned and the `coordinator` and `supervisor` roles get the notification instead.
 
-### 2. Service Desk Follow-up
-- Unowned cases appear immediately in the Agent Console queue and under the "Ward requests" filter on the Cases page.
-- Notifications alert agents and coordinators with location details (e.g., `Khar · General Ward · bed 7 · routine`).
+### 2. Coordinator Follow-up
+- The case appears under the assigned coordinator (My cases) and under the "Ward requests" filter on the Cases page; a supervisor can reassign it with Assign coordinator.
+- The notification carries the location (e.g., `Khar · General Ward · bed 7 · routine`).
 - The Case Details header and Transition view clearly highlight the origin: `"Ward request · Dr <Name>"` and the location line.
 - The desk calls the family to discuss care plans, quote charges, and complete onboarding.
 

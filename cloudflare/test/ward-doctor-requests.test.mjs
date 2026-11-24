@@ -109,7 +109,7 @@ test('ward doctor requests: intake, notifications, scoping, validations, note an
 
   // Verify created case fields
   const [createdCase] = (await db.query(
-    `select source_channel, referral_subtype, care_type, validation_status, owner_id, referring_doctor_id,
+    `select source_channel, referral_subtype, care_type, validation_status, owner_id, coordinator_id, referring_doctor_id,
             hospital_building, hospital_floor, hospital_ward, hospital_bed, branch, hospital_room,
             expected_discharge_on::text, requested_service_start_on::text, requested_service_end_on::text
      from cases where id = $1`,
@@ -120,7 +120,9 @@ test('ward doctor requests: intake, notifications, scoping, validations, note an
   expect(createdCase.referral_subtype).toBe('Doctor');
   expect(createdCase.care_type).toBe('post_discharge');
   expect(createdCase.validation_status).toBe('pending');
-  expect(createdCase.owner_id).toBeNull();
+  // Goes straight to the (only) active coordinator, as coordinator and owner
+  expect(createdCase.coordinator_id).toBe(coordId);
+  expect(createdCase.owner_id).toBe(coordId);
   expect(createdCase.referring_doctor_id).toBe(doc1Id);
   expect(createdCase.hospital_building).toBe('Building 1');
   expect(createdCase.hospital_floor).toBe('2nd floor');
@@ -142,15 +144,17 @@ test('ward doctor requests: intake, notifications, scoping, validations, note an
   expect(timedItem.period_days).toBe(15);
 
   // -------------------------------------------------------------------------
-  // 2. Two notifications rows (role agent, coordinator) with NO patient name or phone
+  // 2. One notification, to the assigned coordinator only, with NO patient name or phone
   // -------------------------------------------------------------------------
   const notifs = (await db.query(
-    `select role, kind, title, body, link from notifications
-     where workspace_id = $1 and kind = 'doctor_request' and link = $2 order by role`,
+    `select user_id, role, kind, title, body, link from notifications
+     where workspace_id = $1 and link = $2`,
     [ws, '/cases/' + caseId]
   )).rows;
-  expect(notifs.length).toBe(2);
-  expect(notifs.map((n) => n.role)).toEqual(['agent', 'coordinator']);
+  expect(notifs.length).toBe(1);
+  expect(notifs[0].user_id).toBe(coordId);
+  expect(notifs[0].role).toBeNull();
+  expect(notifs[0].kind).toBe('doctor_request');
 
   for (const n of notifs) {
     expect(n.title).toBe('New ward request · ' + caseNo);
