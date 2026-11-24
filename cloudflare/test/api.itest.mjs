@@ -244,7 +244,8 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
     && (await one(`select count(*)::int n from calls`)).n === beforeMissing.n
     && (await one(`select status from callbacks where id = $1`, cb.id)).status === 'pending' && obdCalls.length === 0,
     'missing calling configuration leaves callback pending and creates no call', JSON.stringify(missingDial.body));
-  await call('admin', 'POST', '/api/v1/admin/myoperator', { values: { public_ivr_id: 'ivr-1' } });
+  // the checks below are about each login's own MyOperator agent: clear the one outgoing phone the migration saves
+  await call('admin', 'POST', '/api/v1/admin/myoperator', { values: { public_ivr_id: 'ivr-1', outbound_number: '' } });
   const unlinkedDial = await call('sup', 'POST', '/api/v1/calls/dial', { case_id: cid });
   check(unlinkedDial.status === 409 && obdCalls.length === 0 && (await one(`select count(*)::int n from calls`)).n === beforeMissing.n,
     'unlinked agent cannot start a call', JSON.stringify(unlinkedDial.body));
@@ -969,6 +970,15 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   check(admDial.status === 200 && obdCalls.at(-1)?.body?.user_id === 'mo-administrator', 'administrator places a CRM call through its own identity', JSON.stringify(admDial.body));
   check((await call('administrator', 'POST', '/api/v1/calls/dial', { case_id: cid })).status === 409, 'administrator cannot start overlapping calls');
   await sql`update calls set status = 'failed', ended_at = now() where id = ${admDial.body?.call_id}::uuid`;
+  // Settings > Telephony > Outgoing calls ring this phone: every dial rings that MyOperator user, linked login or not
+  await call('admin', 'POST', '/api/v1/admin/myoperator', { values: { outbound_number: '9800000088' } });
+  const fixedDial = await call('sup', 'POST', '/api/v1/calls/dial', { case_id: cid });
+  check(fixedDial.status === 200 && obdCalls.at(-1)?.body?.user_id === 'mo-88', 'a saved outgoing phone rings that MyOperator user for an unlinked login', JSON.stringify(fixedDial.body));
+  if (fixedDial.body?.call_id) await sql`update calls set status = 'failed', ended_at = now() where id = ${fixedDial.body.call_id}::uuid`;
+  await call('admin', 'POST', '/api/v1/admin/myoperator', { values: { outbound_number: '9000000000' } });
+  const noUserDial = await call('sup', 'POST', '/api/v1/calls/dial', { case_id: cid });
+  check(noUserDial.status === 409 && /No MyOperator user has the mobile/.test(noUserDial.body?.message || ''), 'a saved outgoing phone with no MyOperator user is refused with the reason', JSON.stringify(noUserDial.body));
+  await call('admin', 'POST', '/api/v1/admin/myoperator', { values: { outbound_number: '' } });
   await rpc('administrator', 'set_my_availability', { p_available: false });
   const admAgent = await call('administrator', 'POST', '/api/v1/admin/users', { email: 'administrator.made.agent@rehearsal.test', password: 'longenough-1', full_name: 'Administrator Made Agent', role: 'agent' });
   check(admAgent.status === 200 && admAgent.body?.role === 'agent', 'administrator creates a staff login', JSON.stringify(admAgent.body));
