@@ -24,12 +24,16 @@ begin
 end $$;
 
 -- Backfill: cases with hospital location or ward -> 'hospital', else 'home'
-update cases
-set service_location = case
-  when hospital_location_id is not null or hospital_ward is not null then 'hospital'
-  else 'home'
-end
-where service_location is null;
+do $$
+begin
+  perform rpc_on();
+  update cases
+  set service_location = case
+    when hospital_location_id is not null or hospital_ward is not null then 'hospital'
+    else 'home'
+  end
+  where service_location is null;
+end $$;
 
 -- ---------- 2. workspaces.settings: branch_addresses config ----------
 update workspaces
