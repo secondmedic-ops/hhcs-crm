@@ -583,40 +583,31 @@ begin
 
   perform log_interaction(
     v_case_id,
-    'system',
+    'referral',
+    'inbound',
+    'Ward request from Dr ' || coalesce(v_doc_name, 'Doctor') || ' · ' || coalesce(v_branch, 'Mahim') || ', ' || coalesce(v_building, '') || ', ' || coalesce(v_floor, '') || ', ' || coalesce(v_ward, '') || ', bed ' || v_bed,
+    null
+  );
+  perform log_interaction(
+    v_case_id,
+    'note',
     'internal',
-    'Ward request raised by ' || coalesce(v_doc_name, 'doctor') || ' · ' ||
-      coalesce(v_branch, 'Mahim') || ', ' || coalesce(v_building, '') || ' ' || coalesce(v_ward, '') || ' Bed ' || v_bed,
-    v_services_requested,
-    null,
-    jsonb_build_object(
-      'doctor_id', app_uid(),
-      'doctor_name', v_doc_name,
-      'doctor_phone', v_doc_phone,
-      'branch', v_branch,
-      'building', v_building,
-      'floor', v_floor,
-      'block', v_block,
-      'ward', v_ward,
-      'bed', v_bed,
-      'mrn', v_mrn
-    )
+    'Family agreed to be called (doctor confirmed)',
+    null
   );
 
+  -- Hand the case to a coordinator. No patient name or phone in any notification.
+  v_body := coalesce(v_branch, 'Mahim') || ' · ' || coalesce(v_ward, '') || ' · bed ' || v_bed || ' · ' || v_priority;
   v_coord := assign_ward_coordinator(v_case_id);
-
-  v_body := 'New ward request from ' || coalesce(v_doc_name, 'Doctor') || ' for ' ||
-    v_pat_name || ' (Bed ' || v_bed || ', ' || coalesce(v_ward, '') || ', ' || coalesce(v_branch, 'Mahim') || ').';
-
   if v_coord is not null then
-    insert into notifications(workspace_id, user_id, title, body, case_id, kind)
-    values (me_ws(), v_coord, 'New ward request: ' || v_case_no, v_body, v_case_id, 'case_assigned');
+    -- the case_assignment trigger already told the coordinator; that one notice carries the ward details instead
+    update notifications set kind = 'doctor_request', title = 'New ward request · ' || v_case_no, body = v_body
+     where user_id = v_coord and link = '/cases/' || v_case_id and kind = 'case_assignment';
   else
-    insert into notifications(workspace_id, user_id, title, body, case_id, kind)
-    select me_ws(), p.id, 'Unassigned ward request: ' || v_case_no,
-      v_body || ' No active coordinator found; please pick up.', v_case_id, 'case_assigned'
-    from profiles p
-    where p.workspace_id = me_ws() and p.active and p.role in ('coordinator', 'supervisor');
+    insert into notifications(workspace_id, user_id, role, kind, title, body, link)
+    values
+      (me_ws(), null, 'coordinator', 'doctor_request', 'New ward request · ' || v_case_no, v_body, '/cases/' || v_case_id),
+      (me_ws(), null, 'supervisor', 'doctor_request', 'New ward request · ' || v_case_no, v_body, '/cases/' || v_case_id);
   end if;
 
   return jsonb_build_object(
