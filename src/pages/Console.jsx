@@ -649,63 +649,8 @@ export default function Console() {
           ) : <div className="badge warn">This call is not visible to you</div>)}
           {c?.case_id && <div className="badge info" style={{ height: 'auto', padding: '6px 10px', whiteSpace: 'normal' }}>This call already has case {c.case_no}. Saving below creates a second case for the same call, only do that for a different patient.</div>}
 
-          {/* AI assist */}
-          <Panel title={<span className="row">AI assist <AiTag /></span>} sub="Suggestions only: nothing is saved until you submit the enquiry">
-            <div className="col gap-12">
-              <CareAdvisor key={linkedId || 'no-call'} call={c} services={services.data || []} selectedIds={f.service_ids}
-                patient={useKnown ? { age: known.data.age, gender: known.data.gender } : { age: f.age, gender: f.gender }}
-                patientId={useKnown ? known.data.id : null} pincode={f.pincode} scriptCodes={(scripts.data || []).map((s) => s.code)}
-                categoryLabel={(cat) => CATEGORY[cat] || cat} providerFor={providerFor}
-                onAdd={addFromAdvisor} onEmergency={raiseEmergency} onScript={setScriptTab} onOpenCase={(id) => nav(`/cases/${id}`)} busy={busy} />
-              {c && c.status === 'completed' && !c.ai_processed_at && (
-                <div className="ai-box"><div className="row small"><span className="live-dot" style={{ background: 'var(--accent)' }} /> Analysing the call recording. Fields will be offered here in a few seconds.</div></div>
-              )}
-              {callAi && (
-                <div className="ai-box">
-                  <div className="ai-head">
-                    <span className="row strong">AI filled from call <AiTag /></span>
-                    <Button size="sm" kind="primary" icon="check" onClick={() => doApply(callAi)}>Apply</Button>
-                  </div>
-                  {c.ai_summary && <div className="small">{c.ai_summary}</div>}
-                  <AiFields n={normaliseAi(callAi, services.data || [])} svcById={svcById} />
-                  {callMissing.length > 0 && <div className="tiny mt-8"><span className="warn-text strong">Still to ask:</span> {callMissing.join(', ')}</div>}
-                </div>
-              )}
-              <div>
-                <Field label="Paste WhatsApp / email text" hint="patient details are extracted, you review them">
-                  <Textarea rows={3} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder="e.g. My mother is 68, needs blood tests and a chest X-ray at home in Bandra tomorrow morning. Pincode 400050." />
-                </Field>
-                <div className="row mt-8">
-                  <Button size="sm" icon="ai" onClick={doExtract} disabled={!paste.trim() || extracting}>{extracting ? 'Extracting…' : 'Extract'}</Button>
-                  {extracted && <Button size="sm" kind="ghost" onClick={() => { setExtracted(null); setPaste(''); }}>Discard</Button>}
-                </div>
-              </div>
-              {extracting && <Skeleton lines={3} />}
-              {extracted && !extracting && (
-                <div className="ai-box">
-                  <div className="ai-head">
-                    <span className="row strong">Extracted from text <AiTag /></span>
-                    <Button size="sm" kind="primary" icon="check" onClick={() => doApply(extracted)}>Apply</Button>
-                  </div>
-                  {extracted.clinical_red_flag && (
-                    <div className="redflag mb-8">
-                      <div className="row strong"><Icon name="alert" /> {extracted.clinical_red_flag}</div>
-                      <div className="small mt-4">Do not give clinical advice. Ask the caller to dial 108 now.</div>
-                      <div className="row wrap mt-8">
-                        <Button size="sm" kind="danger" icon="flag" disabled={busy} onClick={() => raiseEmergency(extracted.clinical_red_flag)}>Raise emergency escalation</Button>
-                        <Button size="sm" onClick={() => setScriptTab('S-09')}>Open script S-09</Button>
-                      </div>
-                    </div>
-                  )}
-                  <AiFields n={normaliseAi(extracted, services.data || [])} svcById={svcById} />
-                  {extracted.missing?.length > 0 && <div className="tiny mt-8"><span className="warn-text strong">Missing:</span> {extracted.missing.join(', ')}</div>}
-                </div>
-              )}
-            </div>
-          </Panel>
-
           {/* enquiry form */}
-          <form ref={formRef} onSubmit={submit}>
+          <form ref={formRef} onSubmit={submit} className="col gap-12">
             <Panel title="New enquiry" sub={c ? 'Linked to the call above · case ID is generated on save' : 'Case ID is generated on save'}
               actions={f.priority === 'urgent' ? <PriorityBadge p="urgent" /> : null}>
               <div className="col gap-16">
@@ -819,12 +764,71 @@ export default function Console() {
                     <Field label="Pincode"><Input inputMode="numeric" maxLength={6} className={cls('pincode')} value={f.pincode} onChange={set('pincode')} /></Field>
                   </div>
                 </section>
+              </div>
+            </Panel>
 
-                <section>
-                  <div className="row between mb-8">
-                    <div className="section-title">Services · rate card {aiKeys.service_ids && <AiTag />}</div>
-                    {f.service_ids.length > 0 && <span className="small">{f.service_ids.length} product{f.service_ids.length === 1 ? '' : 's'} selected</span>}
+            {/* AI assist */}
+            <Panel title={<span className="row">AI assist <AiTag /></span>} sub="Suggestions only: nothing is saved until you submit the enquiry">
+              <div className="col gap-12">
+                <CareAdvisor key={linkedId || 'no-call'} call={c} services={services.data || []} selectedIds={f.service_ids}
+                  patient={useKnown ? { age: known.data.age, gender: known.data.gender } : { age: f.age, gender: f.gender }}
+                  patientId={useKnown ? known.data.id : null} pincode={f.pincode} scriptCodes={(scripts.data || []).map((s) => s.code)}
+                  categoryLabel={(cat) => CATEGORY[cat] || cat} providerFor={providerFor}
+                  onAdd={addFromAdvisor} onEmergency={raiseEmergency} onScript={setScriptTab} onOpenCase={(id) => nav(`/cases/${id}`)} busy={busy} />
+                {c && c.status === 'completed' && !c.ai_processed_at && (
+                  <div className="ai-box"><div className="row small"><span className="live-dot" style={{ background: 'var(--accent)' }} /> Analysing the call recording. Fields will be offered here in a few seconds.</div></div>
+                )}
+                {callAi && (
+                  <div className="ai-box">
+                    <div className="ai-head">
+                      <span className="row strong">AI filled from call <AiTag /></span>
+                      <Button size="sm" kind="primary" icon="check" onClick={() => doApply(callAi)}>Apply</Button>
+                    </div>
+                    {c.ai_summary && <div className="small">{c.ai_summary}</div>}
+                    <AiFields n={normaliseAi(callAi, services.data || [])} svcById={svcById} />
+                    {callMissing.length > 0 && <div className="tiny mt-8"><span className="warn-text strong">Still to ask:</span> {callMissing.join(', ')}</div>}
                   </div>
+                )}
+                <div>
+                  <Field label="Paste WhatsApp / email text" hint="patient details are extracted, you review them">
+                    <Textarea rows={3} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder="e.g. My mother is 68, needs blood tests and a chest X-ray at home in Bandra tomorrow morning. Pincode 400050." />
+                  </Field>
+                  <div className="row mt-8">
+                    <Button size="sm" icon="ai" onClick={doExtract} disabled={!paste.trim() || extracting}>{extracting ? 'Extracting…' : 'Extract'}</Button>
+                    {extracted && <Button size="sm" kind="ghost" onClick={() => { setExtracted(null); setPaste(''); }}>Discard</Button>}
+                  </div>
+                </div>
+                {extracting && <Skeleton lines={3} />}
+                {extracted && !extracting && (
+                  <div className="ai-box">
+                    <div className="ai-head">
+                      <span className="row strong">Extracted from text <AiTag /></span>
+                      <Button size="sm" kind="primary" icon="check" onClick={() => doApply(extracted)}>Apply</Button>
+                    </div>
+                    {extracted.clinical_red_flag && (
+                      <div className="redflag mb-8">
+                        <div className="row strong"><Icon name="alert" /> {extracted.clinical_red_flag}</div>
+                        <div className="small mt-4">Do not give clinical advice. Ask the caller to dial 108 now.</div>
+                        <div className="row wrap mt-8">
+                          <Button size="sm" kind="danger" icon="flag" disabled={busy} onClick={() => raiseEmergency(extracted.clinical_red_flag)}>Raise emergency escalation</Button>
+                          <Button size="sm" onClick={() => setScriptTab('S-09')}>Open script S-09</Button>
+                        </div>
+                      </div>
+                    )}
+                    <AiFields n={normaliseAi(extracted, services.data || [])} svcById={svcById} />
+                    {extracted.missing?.length > 0 && <div className="tiny mt-8"><span className="warn-text strong">Missing:</span> {extracted.missing.join(', ')}</div>}
+                  </div>
+                )}
+              </div>
+            </Panel>
+
+            {/* Services · rate card */}
+            <Panel
+              title={<span className="row">Services · rate card {aiKeys.service_ids && <AiTag />}</span>}
+              actions={f.service_ids.length > 0 ? <span className="small">{f.service_ids.length} product{f.service_ids.length === 1 ? '' : 's'} selected</span> : null}
+            >
+              <div className="col gap-16">
+                <section>
                   {services.loading ? <Skeleton lines={3} /> : services.error ? <div className="badge danger">{services.error}</div> : !services.data?.length ? <Empty title="No active services on the rate card" /> : (
                     <div className="col gap-12">
                       <div>

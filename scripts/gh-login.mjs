@@ -33,7 +33,12 @@ export function ensureGhLogin() {
   }
   // Older logins lack the workflow scope: pushing .github/workflows/ship.yml would be refused.
   const scopes = (s.text.match(/Token scopes:\s*(.*)/i) || [])[1] || "";
-  if (!/workflow/.test(scopes)) {
+  const touchesWorkflow = (() => {
+    try {
+      return /\.github\/workflows\//.test(spawnSync("git status --porcelain", { shell: true, encoding: "utf8" }).stdout || "");
+    } catch { return false; }
+  })();
+  if (touchesWorkflow && !/workflow/.test(scopes)) {
     console.log("\nGitHub needs one more permission (\"workflow\") so the pipeline file can be pushed." + HOW);
     interactive("gh auth refresh --hostname github.com --scopes workflow");
     const again = (status().text.match(/Token scopes:\s*(.*)/i) || [])[1] || "";
