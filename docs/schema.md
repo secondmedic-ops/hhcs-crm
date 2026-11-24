@@ -389,6 +389,7 @@
 | tax_amount | numeric | NO |
 | caller_relation_other | text | YES |
 | decision_maker_relation_other | text | YES |
+| service_location | text | YES |
 
 ## complaints
 | column | type | nullable |
@@ -1369,6 +1370,7 @@
 | decision_maker_relation | text | YES |
 | decision_maker_relation_other | text | YES |
 | referring_doctor_name | text | YES |
+| service_location | text | YES |
 
 ## v_complaints
 | column | type | nullable |

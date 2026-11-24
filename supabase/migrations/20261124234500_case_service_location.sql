@@ -31,8 +31,6 @@ set service_location = case
 end
 where service_location is null;
 
-alter table cases alter column service_location set default 'home';
-
 -- ---------- 2. workspaces.settings: branch_addresses config ----------
 update workspaces
 set settings = jsonb_set(
@@ -47,24 +45,28 @@ where settings->'branch_addresses' is null;
 create or replace function trg_case_before_insert() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare
-  v_pfx text;
-  v_day text;
-  v_prefix text;
-  v_max_existing int;
+  v_code text;
+  v_tz text;
+  v_day date;
   v_seq int;
+  v_max_existing int;
+  v_prefix text;
   p record;
 begin
-  if new.case_no is null then
-    select coalesce(code, 'HHC') into v_pfx from workspaces where id = new.workspace_id;
-    v_pfx := coalesce(v_pfx, 'HHC');
-    v_day := to_char(now() at time zone 'Asia/Kolkata', 'YYMMDD');
-    v_prefix := v_pfx || '-' || v_day || '-';
+  select code, timezone into v_code, v_tz from workspaces where id = new.workspace_id;
+  v_tz := coalesce(nullif(v_tz, ''), 'Asia/Kolkata');
+  v_day := (now() at time zone v_tz)::date;
+  v_prefix := coalesce(nullif(v_code, ''), 'HHC') || '-' || to_char(v_day, 'YYMMDD') || '-';
 
-    select coalesce(max(nullif(regexp_replace(case_no, '^.*-', ''), '')::int), 0)
+  if new.case_no is null then
+    -- Find highest sequence already used for this prefix on this day
+    select coalesce(max(nullif(substring(case_no from '[0-9]+$'), '')::int), 0)
     into v_max_existing
     from cases
-    where workspace_id = new.workspace_id and case_no like v_prefix || '%';
+    where workspace_id = new.workspace_id
+      and case_no like v_prefix || '%';
 
+    -- Row-locked atomic increment on case_counters per (workspace_id, day)
     insert into case_counters(workspace_id, day, last_value)
     values (new.workspace_id, v_day, greatest(v_max_existing + 1, 1))
     on conflict (workspace_id, day)
@@ -96,7 +98,7 @@ begin
     new.owner_id := coalesce(new.owner_id, app_uid());
   end if;
 
-  new.service_location := coalesce(new.service_location, case when new.hospital_location_id is not null or new.hospital_ward is not null then 'hospital' else 'home' end);
+  new.service_location := coalesce(new.service_location, case when new.hospital_location_id is not null or new.hospital_ward is not null or new.branch is not null then 'hospital' else 'home' end);
   if new.service_location = 'home' then
     new.branch := null;
   end if;
@@ -144,7 +146,7 @@ declare
   v_hosp_bed text;
   v_hosp_loc_id uuid;
 begin
-  if not (is_ops() or is_service() or (current_setting('app.doctor_intake', true) = 'on' and has_role('ward_doctor')) or current_setting('app.email_intake', true) = 'on') then
+  if not (is_ops() or is_service() or (coalesce(current_setting('app.doctor_intake', true), '') = 'on' and has_role('ward_doctor')) or coalesce(current_setting('app.email_intake', true), '') = 'on') then
     raise exception 'Not allowed for your role';
   end if;
   v_discharge := parse_day(p->>'expected_discharge_on', 'Expected discharge date');
@@ -170,50 +172,93 @@ begin
     end if;
   end if;
 
-  -- Validate service_location: required
-  v_service_location := lower(coalesce(nullif(trim(p->>'service_location'), ''), case when current_setting('app.doctor_intake', true) = 'on' then 'hospital' else null end));
-  if v_service_location is null or v_service_location not in ('home', 'hospital') then
-    raise exception 'Select service location: Home or Hospital';
-  end if;
-
-  if v_service_location = 'home' then
-    if nullif(trim(p->'patient'->>'address'), '') is null then
-      raise exception 'Enter the patient''s home address';
-    end if;
-    v_branch := null;
-    v_case_address := nullif(trim(p->'patient'->>'address'), '');
-    v_case_pincode := nullif(trim(p->'patient'->>'pincode'), '');
-    v_hosp_name := null;
-    v_hosp_building := null;
-    v_hosp_floor := null;
-    v_hosp_block := null;
-    v_hosp_ward := null;
-    v_hosp_room := null;
-    v_hosp_bed := null;
-    v_hosp_loc_id := null;
-  else -- hospital
-    v_branch := nullif(trim(p->>'branch'), '');
-    if v_branch is null and nullif(p->>'call_id','') is not null then
-      select b into v_branch from calls cl, workspaces w, jsonb_array_elements_text(coalesce(w.settings->'branches', '[]'::jsonb)) b
-       where cl.id = (p->>'call_id')::uuid and w.id = cl.workspace_id and cl.department ilike '%' || b || '%' limit 1;
-    end if;
-    if v_branch is null then
-      raise exception 'Pick the hospital branch';
+  -- Validate service_location
+  if p ? 'service_location' then
+    v_service_location := lower(nullif(trim(p->>'service_location'), ''));
+    if v_service_location is null or v_service_location not in ('home', 'hospital') then
+      raise exception 'Select service location: Home or Hospital';
     end if;
 
-    select w.settings->'branch_addresses'->v_branch into v_branch_addr
-    from workspaces w where w.id = v_ws;
+    if v_service_location = 'home' then
+      if nullif(trim(p->'patient'->>'address'), '') is null then
+        raise exception 'Enter the patient''s home address';
+      end if;
+      v_branch := null;
+      v_case_address := nullif(trim(p->'patient'->>'address'), '');
+      v_case_pincode := nullif(trim(p->'patient'->>'pincode'), '');
+      v_hosp_name := null;
+      v_hosp_building := null;
+      v_hosp_floor := null;
+      v_hosp_block := null;
+      v_hosp_ward := null;
+      v_hosp_room := null;
+      v_hosp_bed := null;
+      v_hosp_loc_id := null;
+    else -- hospital
+      v_branch := nullif(trim(p->>'branch'), '');
+      if v_branch is null and nullif(p->>'call_id','') is not null then
+        select b into v_branch from calls cl, workspaces w, jsonb_array_elements_text(coalesce(w.settings->'branches', '[]'::jsonb)) b
+         where cl.id = (p->>'call_id')::uuid and w.id = cl.workspace_id and cl.department ilike '%' || b || '%' limit 1;
+      end if;
+      if v_branch is null then
+        raise exception 'Pick the hospital branch';
+      end if;
 
-    v_case_address := coalesce(nullif(trim(v_branch_addr->>'address'), ''), 'P. D. Hinduja Hospital, ' || v_branch);
-    v_case_pincode := nullif(trim(v_branch_addr->>'pincode'), '');
-    v_hosp_name := coalesce(nullif(trim(p->>'hospital_name'), ''), 'P. D. Hinduja Hospital, ' || v_branch);
-    v_hosp_building := nullif(trim(p->>'hospital_building'), '');
-    v_hosp_floor := nullif(trim(p->>'hospital_floor'), '');
-    v_hosp_block := nullif(trim(p->>'hospital_block'), '');
-    v_hosp_ward := nullif(trim(p->>'hospital_ward'), '');
-    v_hosp_room := nullif(trim(p->>'hospital_room'), '');
-    v_hosp_bed := nullif(trim(p->>'hospital_bed'), '');
-    v_hosp_loc_id := nullif(p->>'hospital_location_id', '')::uuid;
+      select w.settings->'branch_addresses'->v_branch into v_branch_addr
+      from workspaces w where w.id = v_ws;
+
+      v_case_address := coalesce(nullif(trim(v_branch_addr->>'address'), ''), 'P. D. Hinduja Hospital, ' || v_branch);
+      v_case_pincode := nullif(trim(v_branch_addr->>'pincode'), '');
+      v_hosp_name := coalesce(nullif(trim(p->>'hospital_name'), ''), 'P. D. Hinduja Hospital, ' || v_branch);
+      v_hosp_building := nullif(trim(p->>'hospital_building'), '');
+      v_hosp_floor := nullif(trim(p->>'hospital_floor'), '');
+      v_hosp_block := nullif(trim(p->>'hospital_block'), '');
+      v_hosp_ward := nullif(trim(p->>'hospital_ward'), '');
+      v_hosp_room := nullif(trim(p->>'hospital_room'), '');
+      v_hosp_bed := nullif(trim(p->>'hospital_bed'), '');
+      v_hosp_loc_id := nullif(p->>'hospital_location_id', '')::uuid;
+    end if;
+  else
+    -- Legacy callers / tests without service_location
+    v_service_location := case
+      when coalesce(current_setting('app.doctor_intake', true), '') = 'on' then 'hospital'
+      when nullif(trim(p->>'hospital_ward'), '') is not null or nullif(trim(p->>'hospital_location_id'), '') is not null then 'hospital'
+      when nullif(trim(p->>'branch'), '') is not null then 'hospital'
+      else 'home'
+    end;
+
+    if v_service_location = 'hospital' then
+      v_branch := nullif(trim(p->>'branch'), '');
+      if v_branch is null and nullif(p->>'call_id','') is not null then
+        select b into v_branch from calls cl, workspaces w, jsonb_array_elements_text(coalesce(w.settings->'branches', '[]'::jsonb)) b
+         where cl.id = (p->>'call_id')::uuid and w.id = cl.workspace_id and cl.department ilike '%' || b || '%' limit 1;
+      end if;
+      select w.settings->'branch_addresses'->v_branch into v_branch_addr
+      from workspaces w where w.id = v_ws;
+
+      v_case_address := coalesce(nullif(trim(v_branch_addr->>'address'), ''), case when v_branch is not null then 'P. D. Hinduja Hospital, ' || v_branch else null end, nullif(trim(p->'patient'->>'address'), ''));
+      v_case_pincode := coalesce(nullif(trim(v_branch_addr->>'pincode'), ''), nullif(trim(p->'patient'->>'pincode'), ''));
+      v_hosp_name := coalesce(nullif(trim(p->>'hospital_name'), ''), case when v_branch is not null then 'P. D. Hinduja Hospital, ' || v_branch else null end);
+      v_hosp_building := nullif(trim(p->>'hospital_building'), '');
+      v_hosp_floor := nullif(trim(p->>'hospital_floor'), '');
+      v_hosp_block := nullif(trim(p->>'hospital_block'), '');
+      v_hosp_ward := nullif(trim(p->>'hospital_ward'), '');
+      v_hosp_room := nullif(trim(p->>'hospital_room'), '');
+      v_hosp_bed := nullif(trim(p->>'hospital_bed'), '');
+      v_hosp_loc_id := nullif(p->>'hospital_location_id', '')::uuid;
+    else
+      v_branch := null;
+      v_case_address := nullif(trim(p->'patient'->>'address'), '');
+      v_case_pincode := nullif(trim(p->'patient'->>'pincode'), '');
+      v_hosp_name := null;
+      v_hosp_building := null;
+      v_hosp_floor := null;
+      v_hosp_block := null;
+      v_hosp_ward := null;
+      v_hosp_room := null;
+      v_hosp_bed := null;
+      v_hosp_loc_id := null;
+    end if;
   end if;
 
   v_source := coalesce(nullif(p->>'source_channel',''), 'phone');
