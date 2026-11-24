@@ -135,7 +135,8 @@ export default function ActivatedCasesDashboard() {
       p_range: preset,
       p_period_label: range.label,
     }),
-    [range.from, range.to, preset, range.label]
+    [range.from, range.to, preset, range.label],
+    ['cases', 'case_items', 'assignments', 'payments']
   );
 
   const data = dashLoad.data;

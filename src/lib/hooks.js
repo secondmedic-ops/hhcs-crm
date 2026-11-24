@@ -101,12 +101,33 @@ export function useLoad(fn, deps = [], liveTables = []) {
   useEffect(() => {
     if (!liveTables.length) return undefined;
     let t = null;
-    const off = subscribe(liveTables, () => {
+    let queued = false;
+    const trigger = () => {
       if (cacheKey) queryCache.delete(cacheKey);
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+        queued = true;
+        return;
+      }
+      queued = false;
       clearTimeout(t);
       t = setTimeout(() => run(true), 250);
-    });
-    return () => { clearTimeout(t); off(); };
+    };
+    const onVisibility = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible' && queued) {
+        trigger();
+      }
+    };
+    const off = subscribe(liveTables, trigger);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibility);
+    }
+    return () => {
+      clearTimeout(t);
+      off();
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibility);
+      }
+    };
   }, [liveTables.join(','), cacheKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return {

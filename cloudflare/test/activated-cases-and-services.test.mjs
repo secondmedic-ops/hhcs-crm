@@ -177,15 +177,16 @@ test('multi-service billing, freetext locations, and activated cases dashboard',
   expect(supDash.summary.total_margin).not.toBe(null);
   expect(supDash.cases[0].can_see_margin).toBe(true);
 
-  // B. Coordinator One (not creator): scoped out by creator visibility
+  // B. Coordinator One (assigned coordinator): sees the coordinated case
   const coordDashRows = await asUser(
     coordId,
     `select activated_cases_dashboard($1::timestamptz, $2::timestamptz, 'This Week') as res`,
     [from, to]
   );
   const coordDash = coordDashRows[0].res;
-  expect(coordDash.summary.total_activated).toBe(0);
-  expect(coordDash.cases.length).toBe(0);
+  expect(coordDash.summary.total_activated).toBe(1);
+  expect(coordDash.cases.length).toBe(1);
+  expect(coordDash.cases[0].id).toBe(caseId);
 
   // C. Respective Staff who made entry (Agent Alice): sees her case
   const agent1DashRows = await asUser(

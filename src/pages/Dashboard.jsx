@@ -95,10 +95,10 @@ export default function Dashboard() {
   const { data: k, error } = useLoad(() => rpc('dashboard_kpis', { p_from: from, p_to: to }), [from, to, profile?.id], live);
   const isSenior = can('supervisor', 'medical_desk', 'client_manager', 'client_clinical', 'administrator', 'admin');
   const watch = useLoad(() => {
-    let query = db.from('v_cases').select('id,case_no,patient_name,stage,priority,sla_state,next_sla_due,next_sla_key,zone_name,service_names,owner_code,open_escalations')
+    let query = db.from('v_cases').select('id,case_no,patient_name,stage,priority,sla_state,next_sla_due,next_sla_key,zone_name,service_names,owner_code,open_escalations,created_by,owner_id,coordinator_id')
       .not('stage', 'in', '(closed,cancelled)').neq('sla_state', 'ok');
     if (!isSenior && profile?.id) {
-      query = query.eq('created_by', profile.id);
+      query = query.or(`created_by.eq.${profile.id},owner_id.eq.${profile.id},coordinator_id.eq.${profile.id}`);
     }
     return q(query.order('next_sla_due', { ascending: true }).limit(8));
   }, [isSenior, profile?.id], ['cases']);
