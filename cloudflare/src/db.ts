@@ -138,7 +138,7 @@ export const SCHEMA: Record<string, string[]> = {
     'available', 'available_since', 'last_autodial_at', 'location_sharing', 'pincodes', 'area', 'shift_timings'],
   payments: ['id', 'workspace_id', 'case_id', 'amount', 'collected_at', 'destination_account'],
   patients: ['id', 'workspace_id', 'mobile', 'email', 'full_name'],
-  cases: ['id', 'workspace_id', 'patient_id', 'case_no', 'stage', 'caller_mobile', 'ai_brief', 'created_at'],
+  cases: ['id', 'workspace_id', 'patient_id', 'case_no', 'stage', 'caller_mobile', 'ai_brief', 'created_at', 'service_location'],
   calls: ['id', 'workspace_id', 'provider', 'session_id', 'provider_call_id', 'direction', 'customer_number', 'did_number', 'agent_id',
     'agent_name', 'department', 'status', 'started_at', 'answered_at', 'ended_at', 'ring_seconds', 'talk_seconds', 'recording_filename',
     'patient_id', 'case_id', 'disposition', 'notes', 'transcript', 'ai_summary', 'ai_sentiment', 'ai_intent', 'ai_extracted', 'ai_flags',

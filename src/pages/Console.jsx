@@ -19,11 +19,19 @@ import { searchProducts } from '../lib/care-search.js';
 import { RELATIONS } from '../lib/caller-relations.js';
 
 const BLANK = {
+  service_location: '',
+  branch: '',
+  hospital_location_id: null,
+  hospital_building: '',
+  hospital_floor: '',
+  hospital_ward: '',
+  hospital_room: '',
+  hospital_bed: '',
   caller_name: '', caller_relation: '', caller_relation_other: '', caller_mobile: '',
   full_name: '', age: '', gender: '', mobile: '', email: '',
   address: '', landmark: '', locality: '', pincode: '',
   services_requested: '', preferred_slot: '', priority: 'routine', source_channel: 'phone', referral_subtype: '', clinical_notes: '',
-  nursing_shift: '', service_ids: [], service_days: {}, consent: false, confirm_mobile: '', branch: '', additional_info: '',
+  nursing_shift: '', service_ids: [], service_days: {}, consent: false, confirm_mobile: '', additional_info: '',
   expected_discharge_on: '', requested_service_start_on: '', requested_service_end_on: '',
 };
 const GENDERS = [['M', 'Male'], ['F', 'Female'], ['O', 'Other']];
@@ -127,7 +135,7 @@ export default function Console() {
   const nav = useNavigate();
   const toast = useToast();
   const now = useNow(30000);
-  const { profile, workspace } = useAuth();
+  const { profile, workspace, can } = useAuth();
   const { active, calls: liveCalls } = useCalls();
   const [sp, setSp] = useSearchParams();
   const callParam = sp.get('call');
@@ -144,13 +152,15 @@ export default function Console() {
   const vendorOffers = useLoad(() => q(db.from('vendor_offers').select('id,service_id,provider_id,price,unit,variant,status,effective_from,effective_to').eq('status', 'active')), [], ['vendor_offers']);
   const providers = useLoad(() => q(db.from('providers').select('id,code,name,categories').is('active', true)), []);
   const providerFor = (cat) => (providers.data || []).find((p) => (p.categories || []).includes(cat))?.name;
+  const locations = useLoad(() => q(db.from('hospital_locations').select('id,branch,building,floor,ward,sort_order').is('active', true).order('branch').order('sort_order').order('building').order('floor').order('ward')), []);
   const branches = workspace?.settings?.branches || [];
-  // the IVR department of the call names the branch (Press 1 Khar, 2 Mahim): pre-select it
+  // the IVR department of the call names the branch (Press 1 Khar, 2 Mahim): pre-select it only when hospital is chosen
   useEffect(() => {
+    if (f.service_location !== 'hospital') return;
     const d = (c?.department || '').toLowerCase();
     const b = branches.find((x) => d && d.includes(x.toLowerCase()));
     if (b) setF((x) => (x.branch ? x : { ...x, branch: b }));
-  }, [c?.id, c?.department]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [c?.id, c?.department, f.service_location, branches]);
   const scripts = useLoad(() => q(db.from('templates').select('id,code,title,body,version').eq('kind', 'script').eq('status', 'approved').order('code')), []);
   const queue = useLoad(() => q(db.from('v_cases').select('id,case_no,patient_name,stage,priority,next_sla_due,next_sla_key,service_names,created_at')
     .eq('owner_id', profile.id).not('stage', 'in', '(closed,cancelled)').order('next_sla_due', { ascending: true }).limit(12)), [], ['cases']);
@@ -194,6 +204,86 @@ export default function Console() {
   const submittingRef = useRef(false);
 
   const useKnown = !!known.data && mode === 'known';
+
+  const allLocations = locations.data || [];
+  const availableBuildings = useMemo(() => {
+    if (!f.branch) return [];
+    return [...new Set(allLocations.filter((l) => l.branch === f.branch).map((l) => l.building).filter(Boolean))];
+  }, [allLocations, f.branch]);
+
+  const availableFloors = useMemo(() => {
+    if (!f.branch || !f.hospital_building) return [];
+    return [...new Set(allLocations.filter((l) => l.branch === f.branch && l.building === f.hospital_building).map((l) => l.floor).filter(Boolean))];
+  }, [allLocations, f.branch, f.hospital_building]);
+
+  const availableWards = useMemo(() => {
+    if (!f.branch || !f.hospital_building || !f.hospital_floor) return [];
+    return [...new Set(allLocations.filter((l) => l.branch === f.branch && l.building === f.hospital_building && l.floor === f.hospital_floor).map((l) => l.ward).filter(Boolean))];
+  }, [allLocations, f.branch, f.hospital_building, f.hospital_floor]);
+
+  const switchServiceLocation = (loc) => {
+    setF((x) => {
+      if (loc === 'home') {
+        return {
+          ...x,
+          service_location: 'home',
+          branch: '',
+          hospital_location_id: null,
+          hospital_building: '',
+          hospital_floor: '',
+          hospital_ward: '',
+          hospital_room: '',
+          hospital_bed: '',
+        };
+      }
+      const d = (c?.department || '').toLowerCase();
+      const preBranch = branches.find((b) => d && d.includes(b.toLowerCase())) || x.branch || '';
+      return {
+        ...x,
+        service_location: 'hospital',
+        branch: preBranch,
+      };
+    });
+  };
+
+  const handleBranchChange = (b) => {
+    setF((x) => ({
+      ...x,
+      branch: b,
+      hospital_location_id: null,
+      hospital_building: '',
+      hospital_floor: '',
+      hospital_ward: '',
+    }));
+  };
+
+  const handleBuildingChange = (b) => {
+    setF((x) => ({
+      ...x,
+      hospital_building: b,
+      hospital_location_id: null,
+      hospital_floor: '',
+      hospital_ward: '',
+    }));
+  };
+
+  const handleFloorChange = (fl) => {
+    setF((x) => ({
+      ...x,
+      hospital_floor: fl,
+      hospital_location_id: null,
+      hospital_ward: '',
+    }));
+  };
+
+  const handleWardChange = (w) => {
+    const match = allLocations.find((l) => l.branch === f.branch && l.building === f.hospital_building && l.floor === f.hospital_floor && l.ward === w);
+    setF((x) => ({
+      ...x,
+      hospital_ward: w,
+      hospital_location_id: match ? match.id : null,
+    }));
+  };
   const set = (k) => (e) => {
     const v = e?.target ? (e.target.type === 'checkbox' ? e.target.checked : e.target.value) : e;
     setF((x) => ({
