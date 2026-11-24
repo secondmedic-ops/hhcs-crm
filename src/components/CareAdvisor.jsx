@@ -122,7 +122,7 @@ export default function CareAdvisor({ call, services, selectedIds, patient, pati
                         <div className="grow">
                           <div className="small"><strong>{r.name}</strong> <span className="mono tiny faint">{r.code}</span></div>
                           <div className="tiny muted">
-                            {categoryLabel(r.category)}{provider ? ` · ${provider}` : ''} · {Number(r.price) > 0 ? `${inr(r.price)}${r.unit && r.unit !== 'unit' ? ` per ${r.unit}` : ''}` : 'quote required'}
+                            {categoryLabel(r.category)}{provider ? ` · ${provider}` : ''} · {Number(r.price) > 0 ? `Rate ${inr(r.price)}${r.unit && r.unit !== 'unit' ? ` per ${r.unit}` : ''}` : 'Rate after assessment'}
                           </div>
                           {r.reason && <div className="tiny mt-4">{r.reason}</div>}
                           {r.quantity_note && <div className="tiny muted">{r.quantity_note}</div>}

@@ -6,11 +6,10 @@ import { db, q, rpc } from '../lib/db.js';
 import { useLoad, useNow } from '../lib/hooks.js';
 import { useAuth } from '../lib/auth.jsx';
 import { dial, aiExtract } from '../lib/api.js';
-import { downloadQuotationPdf, generateQuotationPdfBytes } from '../lib/pdf.js';
 import { inr, num, pct, dur, time, ago, istDayRange, istDateStr, toLocalInput, fromLocalInput, isDay, REFERRAL_SOURCES, isTimed, unitKey, daySpan, PERIOD_PRESETS } from '../lib/fmt.js';
 import {
   PageHead, Panel, Kpi, Button, Badge, StageBadge, PriorityBadge, Countdown, TableSkeleton, Skeleton, Empty, AiTag,
-  Field, Input, Select, Textarea, Tabs, Modal, Segmented, Switch, useToast, useAction,
+  Field, Input, Select, Textarea, Tabs, Segmented, Switch, useToast, useAction,
 } from '../components/ui.jsx';
 import { LiveCallBar, useCalls } from '../components/CallCenter.jsx';
 import Icon from '../components/icons.jsx';
@@ -131,7 +130,6 @@ export default function Console() {
   const { profile, workspace } = useAuth();
   const { active, calls: liveCalls } = useCalls();
   const [sp, setSp] = useSearchParams();
-  const [pdfRetry, setPdfRetry] = useState(null);
   const callParam = sp.get('call');
   const linkedId = callParam || active?.id || null;
   const isAgent = profile.role === 'agent';
@@ -189,7 +187,6 @@ export default function Console() {
   const [scriptTab, setScriptTab] = useState(null);
   const [run, busy] = useAction();
   const [extracting, setExtracting] = useState(false);
-  const [quotation, setQuotation] = useState(null);
   const firstRef = useRef(null);
   const quickRef = useRef(null);
   const formRef = useRef(null);
@@ -323,9 +320,6 @@ export default function Console() {
   };
   const timedSelected = selectedServices.filter(isTimed);
   const badDays = timedSelected.filter((s) => !validDays(daysOf(s.id)));
-  const canDownloadQuote = selectedServices.length > 0
-    && selectedServices.length === f.service_ids.length
-    && selectedServices.every((s) => Number(s.price) > 0);
   const addSvc = () => {
     if (!servicePick) return;
     const s = svcById[servicePick];
@@ -467,37 +461,10 @@ export default function Console() {
   }
   if (!f.consent) problems.push('consent');
 
-  const fetchAndDownloadQuote = async (caseId, caseNo, share = false) => {
-    const [caseRecord, items] = await Promise.all([
-      q(db.from('v_cases').select('*').eq('id', caseId).maybeSingle()),
-      q(db.from('case_items').select('*').eq('case_id', caseId).order('created_at')),
-    ]);
-    const activeItems = (items || []).filter((item) => !item.excluded);
-    const unpriced = activeItems.filter((item) => !item.unit_price || Number(item.unit_price) <= 0);
-    if (!caseRecord) throw new Error('The case was created, but its quotation details could not be loaded.');
-    if (!activeItems.length || unpriced.length) {
-      throw new Error(`${unpriced.length || 'No'} selected service${unpriced.length === 1 ? ' has' : 's have'} no approved rate-card price.`);
-    }
-    await rpc('log_access', {
-      p_action: 'export',
-      p_entity: 'case',
-      p_entity_id: caseId,
-      p_meta: { what: 'quotation_pdf' },
-    });
-    const details = { k: caseRecord, patient: null, items: activeItems, workspace };
-    if (share) setQuotation(details);
-    else downloadQuotationPdf(details);
-    toast.ok(`Case ${caseNo} created${share ? ': quotation ready to share' : ' and quotation PDF downloaded'}`);
-  };
-
-  const submit = async (e, downloadPdf = false, sharePdf = false) => {
+  const submit = async (e) => {
     e?.preventDefault();
     if (submittingRef.current || busy) return;
     if (problems.length) { toast.error(`Still needed: ${problems.join(', ')}`); return; }
-    if (downloadPdf && !canDownloadQuote) {
-      toast.error('A quotation PDF needs at least one selected product, with an approved price for every product.');
-      return;
-    }
     submittingRef.current = true;
     const kp = known.data;
     const patient = useKnown
@@ -533,19 +500,8 @@ export default function Console() {
         },
       }));
       if (out?.case_id) {
-        setPdfRetry(null);
-        if (downloadPdf) {
-          try {
-            await fetchAndDownloadQuote(out.case_id, out.case_no, sharePdf);
-            if (!sharePdf) nav(`/cases/${out.case_id}`);
-          } catch (err) {
-            setPdfRetry({ caseId: out.case_id, caseNo: out.case_no, share: sharePdf, error: err.message || String(err) });
-            toast.error(`Case ${out.case_no} created, but quotation PDF could not be generated: ${err.message || String(err)}`);
-          }
-        } else {
-          toast.ok(`Case ${out.case_no} created`);
-          nav(`/cases/${out.case_id}`);
-        }
+        toast.ok(`Case ${out.case_no} created`);
+        nav(`/cases/${out.case_id}`);
         setF(BLANK); setAiKeys({});
         setServiceCategory(''); setDiagnosticType(''); setServicePick(''); setQuick('');
       }
@@ -579,24 +535,6 @@ export default function Console() {
 
   return (
     <>
-      {quotation && <Modal title="Share quotation PDF" onClose={() => nav(`/cases/${quotation.k.id}`)} footer={<Button onClick={() => nav(`/cases/${quotation.k.id}`)}>Open case</Button>}>
-        <p>Quotation for {quotation.k.case_no} is ready. Choose a patient conversation in your device's share menu, or download the PDF and attach it to your message.</p>
-        <div className="row wrap gap-8">
-          <Button icon="print" onClick={() => downloadQuotationPdf(quotation)}>Download PDF</Button>
-          <Button kind="primary" onClick={async () => {
-            try {
-              const file = new File([generateQuotationPdfBytes(quotation)], `Quotation-${quotation.k.case_no}.pdf`, { type: 'application/pdf' });
-              if (!navigator.canShare?.({ files: [file] })) {
-                toast.error('File sharing is unavailable in this browser. Download the PDF and attach it to your message.');
-                return;
-              }
-              await navigator.share({ files: [file], title: `Quotation ${quotation.k.case_no}` });
-            } catch (err) {
-              if (err.name !== 'AbortError') toast.error('Could not open sharing. Download the PDF and attach it to your message.');
-            }
-          }}>Choose recipient and share</Button>
-        </div>
-      </Modal>}
       <PageHead title="Agent console" sub={<>{workspace?.name || 'Hinduja Home Care Services'} · ECG, X-ray and blood tests by SecondMedic; nursing, physiotherapy, beds and elder care by Book My Medicare</>}>
         {(callParam || f !== BLANK) && <Button size="sm" icon="refresh" onClick={() => { setF(BLANK); setAiKeys({}); setExtracted(null); if (callParam) setSp({}); }}>Clear form</Button>}
       </PageHead>
@@ -611,28 +549,6 @@ export default function Console() {
         <Kpi label="Callbacks waiting" value={callbacks.data && num(callbacks.data.length)} detail={callbacks.data && `${callbacks.data.filter((x) => new Date(x.due_at) < now).length} overdue`} tone={callbacks.data?.some((x) => new Date(x.due_at) < now) ? 'danger' : ''} to="/callbacks" />
       </div>
 
-      {pdfRetry && (
-        <div className="card mb-12 p-12 border-warn" style={{ background: 'var(--warn-bg, #fff8e6)', border: '1px solid var(--warn-border, #ffd591)', borderRadius: 4 }}>
-          <div className="row between items-center wrap gap-8">
-            <div>
-              <strong className="warn-text">Case {pdfRetry.caseNo} created</strong>
-              <div className="small muted">Quotation PDF could not be generated: {pdfRetry.error}</div>
-            </div>
-            <div className="row gap-8">
-              <Button size="sm" kind="primary" onClick={async () => {
-                try {
-                  await fetchAndDownloadQuote(pdfRetry.caseId, pdfRetry.caseNo, pdfRetry.share);
-                  setPdfRetry(null);
-                } catch (e) {
-                  toast.error(`Quotation retry failed: ${e.message || String(e)}`);
-                }
-              }}>Retry quotation download</Button>
-              <Button size="sm" onClick={() => nav(`/cases/${pdfRetry.caseId}`)}>Open case</Button>
-              <Button size="sm" kind="ghost" onClick={() => setPdfRetry(null)}>Dismiss</Button>
-            </div>
-          </div>
-        </div>
-      )}
       <div className="grid g-main-side">
         <div className="col gap-12">
           {/* linked call strip */}
@@ -726,7 +642,7 @@ export default function Console() {
                       <Field label="Patient name" className="span2"><Input className={cls('full_name')} value={f.full_name} onChange={set('full_name')} autoComplete="off" /></Field>
                       <Field label="Age"><Input inputMode="numeric" className={cls('age')} value={f.age} onChange={set('age')} /></Field>
                       <Field label="Gender"><Select className={cls('gender')} value={f.gender} onChange={set('gender')} options={GENDERS} placeholder="Select" /></Field>
-                      <Field label="Patient mobile" hint={c ? 'leave blank to use the calling number' : 'WhatsApp quote goes here'}>
+                      <Field label="Patient mobile" hint={c ? 'leave blank to use the calling number' : "Patient's WhatsApp number"}>
                         <div className="row gap-4" style={{ alignItems: 'stretch' }}>
                           <Input inputMode="tel" className={`grow ${cls('mobile')}`} value={f.mobile} onChange={set('mobile')} placeholder="98XXXXXXXX" />
                           <Button
@@ -850,7 +766,7 @@ export default function Console() {
                                     <div className="grow">
                                       <div className="small"><strong>{s.name}</strong> <span className="mono tiny faint">{s.code}</span></div>
                                       <div className="tiny muted">
-                                        {CATEGORY[s.category] || s.category}{providerFor(s.category) ? ` · ${providerFor(s.category)}` : ''} · {Number(s.price) > 0 ? `${inr(s.price)}${s.unit && s.unit !== 'unit' ? ` per ${s.unit}` : ''}` : 'quote required'}
+                                        {CATEGORY[s.category] || s.category}{providerFor(s.category) ? ` · ${providerFor(s.category)}` : ''} · {Number(s.price) > 0 ? `Rate ${inr(s.price)}${s.unit && s.unit !== 'unit' ? ` per ${s.unit}` : ''}` : 'Rate after assessment'}
                                         {needs.length > 0 && <> · for {needs.join(', ').toLowerCase()}</>}
                                       </div>
                                     </div>
@@ -893,7 +809,7 @@ export default function Console() {
                         )}
                         <Field label="Rate-card product">
                           <Select value={servicePick} onChange={(e) => { setServicePick(e.target.value); setPickDays(null); }}
-                            options={availableServices.map((s) => [s.id, `${s.name} · ${Number(s.price) > 0 ? inr(s.price) : 'quote required'}${s.unit && s.unit !== 'unit' ? ` per ${s.unit}` : ''}`])}
+                            options={availableServices.map((s) => [s.id, `${s.name} · ${Number(s.price) > 0 ? `Rate ${inr(s.price)}` : 'Rate after assessment'}${s.unit && s.unit !== 'unit' ? ` per ${s.unit}` : ''}`])}
                             placeholder={!serviceCategory ? 'Choose a category first' : serviceCategory === 'diagnostic' && !diagnosticType ? 'Choose a diagnostic service first' : 'Choose a product'} aria-label="Rate card product"
                             disabled={!serviceCategory || !availableServices.length} />
                         </Field>
@@ -917,7 +833,7 @@ export default function Console() {
                               <div key={item.entry_id || item.service_id} className="list-row">
                                 <div className="grow">
                                   <div className="small"><strong>{s.name}</strong>{item.shift ? <span className="badge outline ml-4">{item.shift === 'day' ? 'Day Shift (12h)' : item.shift === 'night' ? 'Night Shift (12h)' : item.shift}</span> : null}</div>
-                                  <div className="tiny muted">{CATEGORY[s.category] || s.category} · {Number(s.price) > 0 ? `${inr(s.price)}${s.unit && s.unit !== 'unit' ? ` per ${s.unit}` : ''}` : 'provider quote required'}</div>
+                                  <div className="tiny muted">{CATEGORY[s.category] || s.category} · {Number(s.price) > 0 ? `Rate ${inr(s.price)}${s.unit && s.unit !== 'unit' ? ` per ${s.unit}` : ''}` : 'Rate after assessment'}</div>
                                   <div className="row gap-8 items-center mt-6">
                                     {isShiftSvc && (
                                       <div className="row gap-4 items-center" title="Nurses required">
@@ -943,15 +859,7 @@ export default function Console() {
                           })}
                         </div>
                       )}
-                      {f.service_ids.length > 0 && !canDownloadQuote && (
-                        <div className="tiny warn-text">A quotation PDF is available when every selected product has an approved rate. Provider-quoted services need pricing first.</div>
-                      )}
-                      <div className="row wrap gap-8" aria-label="Quotation PDF actions">
-                        <Button icon="print" disabled={busy || !canDownloadQuote} onClick={(e) => submit(e, true)}>Download quotation PDF</Button>
-                        <Button disabled={busy || !canDownloadQuote} onClick={(e) => submit(e, true, true)}>Share quotation PDF</Button>
-                      </div>
-                      <div className="tiny muted">Complete the patient details, branch and consent below. These actions create the enquiry using confirmed prices before preparing the PDF.</div>
-                      <div className="tiny faint">Prices are locked to the approved rate card. "quote" = priced by the provider after assessment. Each service goes to its provider automatically.</div>
+                      <div className="tiny faint">Rates are shown from the approved rate card. "Rate after assessment" = priced by the provider after assessment.</div>
                     </div>
                   )}
                   <div className="form-grid mt-12">
@@ -1002,9 +910,6 @@ export default function Console() {
                   <span className="small muted">{problems.length ? <>Still needed: {problems.join(', ')}</> : <span className="ok-text">Ready to create the case</span>}</span>
                   <div className="row wrap gap-8">
                     <Button kind="primary" size="lg" icon="plus" onClick={() => submit()} disabled={busy}>{busy ? 'Creating…' : 'Create enquiry'}</Button>
-                    <Button size="lg" icon="print" onClick={(e) => submit(e, true)} disabled={busy || !canDownloadQuote}>
-                      Create enquiry & download quotation PDF
-                    </Button>
                   </div>
                 </div>
               </div>
