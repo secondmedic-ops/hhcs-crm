@@ -22,4 +22,5 @@ Read `PROJECT.md` first (values, roles, how this project differs from the sb-spr
 - Money: Postgres `numeric`, computed in SQL (rate card, discounts, totals are server-side only). Times: IST in screens, UTC in the database.
 - Migrations: `YYYYMMDDHHMMSS_snake_name.sql`, idempotent, expand first, `[contract]` for drops.
 - Before shipping: `cd cloudflare && npx tsc --noEmit && npm test && npm run rehearse`, then at the root `npx tsc --noEmit`, `npm run build`, `node scripts/check-api.mjs`, `node scripts/lint.mjs`. Then `SHIP.bat` (or `node scripts/ship.mjs "what changed"`).
+- Deployment: When done with any task, deploy immediately without asking (`node scripts/ship.mjs "what changed"` or `SHIP.bat`).
 - UI: follow `docs/DEVGUIDE.md` and the no-vibe-coded rules (no gradients, shadows, rounded cards, lucide icons, emojis, em dashes; skeleton loaders; Terms and Privacy linked).

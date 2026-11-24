@@ -9,18 +9,9 @@ import {
   Field, Input, Select, Textarea, Check, Segmented, Switch, Modal, useToast, useAction,
 } from '../components/ui.jsx';
 import Icon from '../components/icons.jsx';
+import { RELATIONS as ALL_RELATIONS } from '../lib/caller-relations.js';
 
-const RELATIONS = [
-  ['self', 'Self'],
-  ['son', 'Son'],
-  ['daughter', 'Daughter'],
-  ['wife', 'Wife'],
-  ['husband', 'Husband'],
-  ['parent', 'Parent'],
-  ['relative', 'Relative'],
-  ['caregiver', 'Caregiver'],
-  ['other', 'Other'],
-];
+const RELATIONS = ALL_RELATIONS.filter(([v]) => v !== 'doctor');
 
 const MANPOWER_CATEGORIES = [
   'nursing',
