@@ -37,6 +37,8 @@ export interface Env {
   AUTHKEY_FORWARD_URL?: string;
   AUTHKEY_REPLY_WID?: string;
   MYOPERATOR_CALLER_ID?: string;
+  /** The one phone every outgoing call rings first (Settings > Telephony); empty = each login's own MyOperator agent. */
+  MYOPERATOR_OUTBOUND_NUMBER?: string;
   MYOPERATOR_REGION?: string;
   /** Overridable endpoints (tests point these at a stand-in). */
   MYOPERATOR_OBD_URL?: string;

@@ -6,7 +6,7 @@ import type { Ctx } from '../api/context';
 import { ApiError } from '../domain/errors';
 import { asSystem, asUser, normMobile, readAsUser } from '../db';
 import { clickToCall, recordingUrl, sendWhatsApp } from './myoperator';
-import { fetchMoUsers, rangFirst, type MoUser } from './mo-users';
+import { fetchMoUsers, outboundUser, rangFirst, type MoUser } from './mo-users';
 import type { Env } from '../env';
 import { missingCallingSettings, moEnv, wabaConfiguration } from './myoperator-config';
 import { dbMessage } from './data';
@@ -59,10 +59,14 @@ export async function dial(c: Ctx, body: J) {
   const env = await moEnv(c.env, c.sql);
   const missing = missingCallingSettings(env);
   if (missing.length) throw new ApiError(503, 'Calling is not configured. Ask your administrator to complete Settings > Telephony: ' + missing.join(', '));
-  // Read the link fresh: the login cache lives 60 s per Worker instance, so a just-linked agent would be refused
-  // and a just-unlinked one could still dial with the old MyOperator id.
-  const [link] = await c.sql`select myoperator_user_id, email, phone from profiles where id = ${c.user.id}::uuid and active`;
-  const myoperatorUserId: string | null = link?.myoperator_user_id?.trim() || await autoLink(c, env, link);
+  // One phone for every outgoing call when Settings > Telephony > "Outgoing calls ring this phone" is saved.
+  // Otherwise read the login's link fresh: the login cache lives 60 s per Worker instance, so a just-linked agent
+  // would be refused and a just-unlinked one could still dial with the old MyOperator id.
+  let myoperatorUserId: string | null = await outboundUser(env);
+  if (!myoperatorUserId) {
+    const [link] = await c.sql`select myoperator_user_id, email, phone from profiles where id = ${c.user.id}::uuid and active`;
+    myoperatorUserId = link?.myoperator_user_id?.trim() || await autoLink(c, env, link);
+  }
   if (!myoperatorUserId) throw new ApiError(409, 'Your CRM login is not linked to a MyOperator agent, and no MyOperator user has your email or phone. Ask your administrator to link it in Settings > Telephony.');
   const rang = await rangFirst(env, myoperatorUserId);
 

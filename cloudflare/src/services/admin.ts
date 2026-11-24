@@ -4,7 +4,7 @@ import { ROLES, supabaseBase } from '../api/auth';
 import { ApiError } from '../domain/errors';
 import { asUser, asSystem, normMobile, pgArray } from '../db';
 import type { Env } from '../env';
-import { fetchMoUsers } from './mo-users';
+import { fetchMoUsers, outboundUser } from './mo-users';
 import { MO_FIELDS, clearMoCache, describeMo, loadSmtpSettings, missingCallingSettings, moEnv, randomKey, wabaConfiguration } from './myoperator-config';
 import { testWaba } from './myoperator';
 import { syncCallLogs, syncState } from './mo-sync';
@@ -170,8 +170,13 @@ export async function testMo(c: Ctx) {
     out.api = { ok: false, message: (e as Error).message };
   }
   const missing = missingCallingSettings(env);
+  const fixed = env.MYOPERATOR_OUTBOUND_NUMBER?.trim();
+  let fixedError = '';
+  if (fixed && !missing.length) await outboundUser(env).catch((e) => { fixedError = (e as Error).message; });
   out.click_to_call = missing.length
     ? { ok: false, message: 'Missing: ' + missing.join(', ') }
+    : fixedError ? { ok: false, message: fixedError }
+    : fixed ? { ok: true, message: `Settings present. Every outgoing call rings ${fixed} first. Place a test call to verify Calling API access.` }
     : { ok: true, message: 'Settings present. Link each agent below and place a test call to verify Calling API access and agent-first routing.' };
   const [last] = await c.sql`select event_type, received_at from webhook_events where source = 'myoperator' order by received_at desc limit 1`;
   out.webhook = !env.MYOPERATOR_WEBHOOK_KEY

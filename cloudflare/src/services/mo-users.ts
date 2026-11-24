@@ -38,6 +38,24 @@ export async function fetchMoUsers(env: Env): Promise<MoUser[]> {
   throw new ApiError(502, 'MyOperator users API not found: ' + last);
 }
 
+/** The MyOperator user every outgoing call rings first, when Settings > Telephony > "Outgoing calls ring this phone"
+ *  is saved: the user whose mobile is that number (a MyOperator user id is accepted too). Null when nothing is saved,
+ *  then each CRM login dials through its own linked agent. The users list is shared with rangFirst (5 minutes);
+ *  if MyOperator cannot be reached, the last list read is used. */
+export async function outboundUser(env: Env): Promise<string | null> {
+  const want = env.MYOPERATOR_OUTBOUND_NUMBER?.trim();
+  if (!want) return null;
+  if (!moUsersCache || Date.now() - moUsersCache.at > 300_000) {
+    try { moUsersCache = { at: Date.now(), users: await fetchMoUsers(env) }; } catch (e) { if (!moUsersCache) throw e; }
+  }
+  const phone = normMobile(want);
+  const hit = moUsersCache.users.find((u) => phone && u.phone === phone) || moUsersCache.users.find((u) => u.id === want);
+  if (!hit) {
+    throw new ApiError(409, `No MyOperator user has the mobile ${want}. Add a MyOperator user with that number, or change Settings > Telephony > Outgoing calls ring this phone.`);
+  }
+  return hit.id;
+}
+
 /** Who MyOperator rings first on an agent-first dial: the MyOperator user's name and the last 4 digits of its phone,
  *  saved on the call (calls.raw.rang_first) so the call drawer can say whose phone it was. The users list is kept
  *  5 minutes per Worker instance and never waited on for more than 2.5 s; null fields when MyOperator does not say. */

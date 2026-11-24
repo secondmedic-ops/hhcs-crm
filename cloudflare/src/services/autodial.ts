@@ -9,7 +9,7 @@ import { asSystem, type Sql } from '../db';
 import type { Env } from '../env';
 import { ApiError } from '../domain/errors';
 import { clickToCall } from './myoperator';
-import { rangFirst } from './mo-users';
+import { outboundUser, rangFirst } from './mo-users';
 import { missingCallingSettings, moEnv } from './myoperator-config';
 
 export type Claim = { callback_id: string; call_id: string; ref: string; number: string; agent_id: string; myoperator_user_id: string };
@@ -32,9 +32,15 @@ export async function runAutodial(env: Env, sql: Sql, opts: { mo?: Env; claims?:
     claims = r.result;
   }
 
+  // One phone for every outgoing call when Settings > Telephony > "Outgoing calls ring this phone" is saved; if that
+  // number has no MyOperator user, each claimed dial fails and goes back to the queue (callback_retry).
+  let fixed: string | null = null, fixedError: unknown = null;
+  if (claims.length) { try { fixed = await outboundUser(mo); } catch (e) { fixedError = e; } }
+  const ringFirst = (k: Claim) => fixed || k.myoperator_user_id;
+
   // whose phone MyOperator rings first, saved before dialling so a webhook can never race it (one statement per run)
-  if (claims.length) {
-    const rows = await Promise.all(claims.map(async (k) => ({ id: k.call_id, rf: await rangFirst(mo, k.myoperator_user_id) })));
+  if (claims.length && !fixedError) {
+    const rows = await Promise.all(claims.map(async (k) => ({ id: k.call_id, rf: await rangFirst(mo, ringFirst(k)) })));
     const r = await asSystem(sql, (tx) => tx`update calls c set raw = coalesce(c.raw, '{}'::jsonb) || jsonb_build_object('rang_first', x.rf)
       from jsonb_to_recordset(${tx.json(rows)}) as x(id uuid, rf jsonb) where c.id = x.id`).catch(() => null);
     r?.changed.forEach((t) => changed.add(t));
@@ -43,7 +49,8 @@ export async function runAutodial(env: Env, sql: Sql, opts: { mo?: Env; claims?:
   let dialled = 0, failed = 0;
   for (const k of claims) {
     try {
-      await clickToCall(mo, { myoperatorUserId: k.myoperator_user_id, number: k.number, referenceId: k.ref });
+      if (fixedError) throw fixedError;
+      await clickToCall(mo, { myoperatorUserId: ringFirst(k), number: k.number, referenceId: k.ref });
       dialled++;
     } catch (e) {
       const unconfirmed = e instanceof ApiError && e.status === 504;

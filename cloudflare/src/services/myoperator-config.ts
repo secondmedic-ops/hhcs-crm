@@ -16,6 +16,7 @@ export const MO_FIELDS = [
   { key: 'public_ivr_id', env: 'MYOPERATOR_PUBLIC_IVR_ID', label: 'Public IVR ID', secret: false },
   { key: 'api_token', env: 'MYOPERATOR_API_TOKEN', label: 'API token (users, call logs, recordings)', secret: true },
   { key: 'caller_id', env: 'MYOPERATOR_CALLER_ID', label: 'Outgoing caller ID (optional)', secret: false },
+  { key: 'outbound_number', env: 'MYOPERATOR_OUTBOUND_NUMBER', label: 'Outgoing calls ring this phone', secret: false },
   { key: 'region', env: 'MYOPERATOR_REGION', label: 'Region (optional)', secret: false },
   { key: 'waba_api_key', env: 'MYOPERATOR_WABA_API_KEY', label: 'WhatsApp API key (optional)', secret: true },
   { key: 'waba_phone_id', env: 'MYOPERATOR_WABA_PHONE_ID', label: 'WhatsApp phone number ID (optional)', secret: false },

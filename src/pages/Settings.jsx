@@ -1038,6 +1038,7 @@ const MO_WHERE = {
   public_ivr_id: 'Calling API page, or Campaigns / IVR',
   api_token: 'Manage › API Integration, or Developer API',
   caller_id: 'The helpline number, e.g. +918049368621',
+  outbound_number: 'The one mobile every outgoing call rings first, e.g. 8169877166. It must be the mobile of a user in MyOperator (Users list). Clear it to ring the agent linked to each login instead',
   region: 'Only if MyOperator support gives one',
   waba_api_key: 'APIs & Webhooks › Developer API › WhatsApp API › Manage',
   waba_phone_id: 'APIs & Webhooks › Developer API › WhatsApp API › Manage',
@@ -1056,7 +1057,7 @@ function CallingSetup() {
       <ol className="st-steps small">
         <li>Ask MyOperator to enable <strong>Calling API access</strong> and a <strong>peer-to-peer user-dial campaign</strong> with <strong>Dial first: Agent</strong> and the business caller ID.</li>
         <li>Save the <strong>Company ID, Secret token, Calling API key and Public IVR ID</strong> above.</li>
-        <li>Use <strong>Load MyOperator users</strong> below and link each CRM login to the correct agent. Confirm that their registered phone is available for calls.</li>
+        <li>Put the phone that should answer every outgoing call in <strong>Outgoing calls ring this phone</strong> (a MyOperator user's mobile). Leave it empty to ring each login's own agent instead: then use <strong>Load MyOperator users</strong> below and link each CRM login to the correct agent.</li>
         <li>Save, then press <strong>Test connection</strong>. This checks settings and the user API; it does not place a call or verify calling entitlement.</li>
         <li>Open a test patient or case and press <strong>Call patient</strong>. Answer the agent's phone, verify the customer connects, then check the call status and recording.</li>
       </ol>

@@ -74,3 +74,16 @@ test('clickToCall includes referenceId in provider payload for webhook correlati
   const reqBody = JSON.parse(send.mock.calls[0][1].body);
   expect(reqBody.reference_id).toBe('crm-ref-12345');
 });
+
+// Settings > Telephony > "Outgoing calls ring this phone": one phone for every outgoing call.
+test('a saved outgoing phone picks the MyOperator user with that mobile, whoever dials', async () => {
+  vi.resetModules();
+  const { outboundUser } = await import('../src/services/mo-users');
+  const users = { data: [{ uuid: 'mo-desk', name: 'Desk', contact_number: '+91 81698 77166' }, { uuid: 'mo-other', name: 'Other', contact_number: '9876500000' }] };
+  vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => Response.json(users)));
+  const withToken = { ...env, MYOPERATOR_API_TOKEN: 'token' } as Env;
+  expect(await outboundUser(withToken)).toBeNull();
+  expect(await outboundUser({ ...withToken, MYOPERATOR_OUTBOUND_NUMBER: '8169877166' })).toBe('mo-desk');
+  expect(await outboundUser({ ...withToken, MYOPERATOR_OUTBOUND_NUMBER: 'mo-other' })).toBe('mo-other');
+  await expect(outboundUser({ ...withToken, MYOPERATOR_OUTBOUND_NUMBER: '9000000000' })).rejects.toMatchObject({ status: 409 });
+});
