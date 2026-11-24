@@ -16,7 +16,8 @@ Relationships are effective-dated:
 - History of previous reporting lines is retained with `ended_reason` and `ended_by`.
 
 ## 3. Rules & Invariants Enforced in SQL
-1. **Role Constraints**:
+0. **Admins set any line** (`20261124190000_admin_free_reporting_lines`): Admin and Administrator logins can make any role report to any role (agents to a supervisor, medical desk to a supervisor, a hospital doctor to a coordinator, supervisors to an administrator, and so on). The role constraints below apply to supervisors only. For everyone, rules 2-4 still apply and partner (provider) logins are never part of the hierarchy. Settings > Team draws every line as one tree, whatever the roles; the Unassigned list holds everyone with no manager and no reports.
+1. **Role Constraints** (supervisors):
    - Coordinators report to Supervisors or Administrators.
    - Field roles report to Coordinators (or Supervisors/Administrators).
    - Field staff cannot manage other staff.

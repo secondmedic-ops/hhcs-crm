@@ -1,14 +1,13 @@
-// Settings > Team: staff hierarchy tree (Supervisor -> Coordinators -> Field staff)
-// and unassigned pool. Supervisors and admins manage assignments; coordinators see their own team.
+// Settings > Team: one tree of every reporting line, whatever the roles, and the unassigned pool.
+// Admins set any role under any role; supervisors keep the role rules; coordinators see their own team.
 import { useState } from 'react';
 import { db, q, rpc } from '../lib/db.js';
 import { useLoad } from '../lib/hooks.js';
 import { useAuth } from '../lib/auth.jsx';
 import { ROLE_LABEL } from '../lib/fmt.js';
 import {
-  Panel, Badge, Button, Modal, Field, Input, Select, TableSkeleton, Skeleton, Empty, ErrorNote, useAction, useToast,
+  Panel, Badge, Button, Modal, Field, Input, Select, TableSkeleton, Skeleton, Empty, ErrorNote, useAction,
 } from '../components/ui.jsx';
-import Icon from '../components/icons.jsx';
 
 // Roles that report to a coordinator. A hospital doctor's coordinator receives that doctor's ward requests.
 const FIELD_ROLES = [
@@ -16,9 +15,14 @@ const FIELD_ROLES = [
   'icu_nurse', 'eldercare_attendant', 'delivery_executive', 'doctor', 'ward_doctor',
 ];
 
+// Partner (provider) logins and system integration accounts are not staff.
+const inHierarchy = (p) => p.role !== 'provider' && !p.integration_only;
+// Tree order: senior roles first
+const RANK = { admin: 0, administrator: 0, supervisor: 1, coordinator: 2 };
+const rank = (role) => RANK[role] ?? 3;
+
 export default function TeamTab() {
   const { profile, can } = useAuth();
-  const toast = useToast();
   const isSuperOrAdmin = can('admin') || profile.role === 'supervisor' || profile.role === 'administrator';
   const isCoord = profile.role === 'coordinator';
 
@@ -37,7 +41,7 @@ export default function TeamTab() {
   );
 
   const profs = useLoad(
-    () => q(db.from('profiles').select('id,full_name,role,email,phone,skills,on_duty,active,agent_code').eq('active', true).order('full_name')),
+    () => q(db.from('profiles').select('id,full_name,role,email,phone,skills,on_duty,active,agent_code,integration_only').eq('active', true).order('full_name')),
     [],
     ['profiles']
   );
@@ -163,24 +167,89 @@ export default function TeamTab() {
   }
 
   // --- SUPERVISOR & ADMIN VIEW ---
-  const supervisors = allProfiles.filter(
-    (p) => p.role === 'supervisor' || p.role === 'administrator'
-  );
-  const coordinators = allProfiles.filter((p) => p.role === 'coordinator');
-  const fieldStaff = allProfiles.filter((p) => FIELD_ROLES.includes(p.role));
-
-  // Unassigned pool
-  const unassignedCoordinators = coordinators.filter((c) => !activeReportingByStaffId.has(c.id));
-  const unassignedFieldStaff = fieldStaff.filter((f) => !activeReportingByStaffId.has(f.id));
-  const totalUnassigned = unassignedCoordinators.length + unassignedFieldStaff.length;
+  // Every reporting line, whatever the roles: the tree starts at people with reports and no manager.
+  const staff = allProfiles.filter(inHierarchy);
+  const roots = staff
+    .filter((p) => !activeReportingByStaffId.has(p.id) && reportsByManagerId.has(p.id))
+    .sort((a, b) => rank(a.role) - rank(b.role) || a.full_name.localeCompare(b.full_name));
+  // Unassigned: nobody above and nobody below
+  const unassigned = staff.filter((p) => !activeReportingByStaffId.has(p.id) && !reportsByManagerId.has(p.id));
+  const totalUnassigned = unassigned.length;
 
   const matchesSearch = (text) => !search || text?.toLowerCase().includes(search.toLowerCase());
+  const profileOf = (r) => profileById.get(r.staff_id) || { id: r.staff_id, full_name: r.staff_name, role: r.staff_role, phone: r.staff_phone };
+  // Shown when the person, or anyone under them, matches the filter
+  const visible = (p, seen = new Set()) => {
+    if (seen.has(p.id)) return false;
+    seen.add(p.id);
+    if (matchesSearch(p.full_name) || matchesSearch(ROLE_LABEL[p.role] || p.role)) return true;
+    return (reportsByManagerId.get(p.id) || []).some((r) => visible(profileOf(r), seen));
+  };
+
+  const actions = (p, managerName) =>
+    isSuperOrAdmin && (
+      <div className="row gap-4">
+        <Button size="xs" icon="plus" onClick={() => setAssignModal({ staff: null, defaultManager: p.id })}>
+          Add junior
+        </Button>
+        {managerName && (
+          <>
+            <Button size="xs" onClick={() => setAssignModal({ staff: p, defaultManager: null })}>
+              Move
+            </Button>
+            <Button size="xs" onClick={() => setUnassignModal({ staffId: p.id, staffName: p.full_name, managerName })}>
+              Unassign
+            </Button>
+          </>
+        )}
+      </div>
+    );
+
+  const label = (p, count) => (
+    <div className="row gap-8 align-center">
+      <span className="strong">{p.full_name}</span>
+      <Badge kind={rank(p.role) < 2 ? 'ok' : undefined}>{ROLE_LABEL[p.role] || p.role}</Badge>
+      {p.phone && <span className="mono tiny muted">{p.phone}</span>}
+      {count > 0 && <span className="tiny muted">({count} reporting)</span>}
+      {p.on_duty ? <Badge kind="ok" dot>On duty</Badge> : null}
+    </div>
+  );
+
+  // One person and everyone under them; `path` guards against a loop in bad data
+  const renderNode = (p, managerName, depth, path) => {
+    const reports = (reportsByManagerId.get(p.id) || [])
+      .map(profileOf)
+      .filter((r) => !path.has(r.id) && visible(r))
+      .sort((a, b) => rank(a.role) - rank(b.role) || a.full_name.localeCompare(b.full_name));
+    const next = new Set(path).add(p.id);
+    if (depth > 0 && !reports.length) {
+      return (
+        <div key={p.id} className="team-member-row">
+          {label(p, 0)}
+          {actions(p, managerName)}
+        </div>
+      );
+    }
+    return (
+      <div key={p.id} className={depth === 0 ? 'team-tree-node' : 'team-coord-node'}>
+        <div className={depth === 0 ? 'team-node-header' : 'team-coord-header'}>
+          {label(p, reports.length)}
+          {actions(p, managerName)}
+        </div>
+        <div className={depth === 0 ? 'team-children' : 'team-field-list'}>
+          {reports.length
+            ? reports.map((r) => renderNode(r, p.full_name, depth + 1, next))
+            : <div className="tiny faint py-4">Nobody reports to {p.full_name} yet</div>}
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="col gap-16">
       <Panel
         title="Staff hierarchy & reporting"
-        sub="Supervisors -> Coordinators -> Field staff. Hierarchy governs assignment priority, renewal routing, and operational escalations."
+        sub="Who reports to whom, for every role. Hierarchy governs assignment priority, renewal routing, ward request routing and escalations."
         actions={
           <div className="row gap-8 align-center">
             <Input
@@ -207,222 +276,12 @@ export default function TeamTab() {
           Effective reporting is versioned in SQL with cycle prevention. Changes take effect immediately and are recorded in the audit trail.
         </div>
 
-        {supervisors.length ? (
+        {roots.length ? (
           <div className="col gap-12">
-            {supervisors.map((sup) => {
-              const directReports = reportsByManagerId.get(sup.id) || [];
-              const coordReports = directReports.filter((r) => r.staff_role === 'coordinator');
-              const directFieldReports = directReports.filter((r) => FIELD_ROLES.includes(r.staff_role));
-
-              return (
-                <div key={sup.id} className="team-tree-node">
-                  {/* Supervisor Header */}
-                  <div className="team-node-header">
-                    <div className="row gap-8 align-center">
-                      <Icon name="shield" size={15} className="muted" />
-                      <span className="strong">{sup.full_name}</span>
-                      <Badge kind="ok">{ROLE_LABEL[sup.role] || sup.role}</Badge>
-                      {sup.phone && <span className="mono small muted">{sup.phone}</span>}
-                    </div>
-                    {isSuperOrAdmin && (
-                      <div className="row gap-6">
-                        <Button
-                          size="xs"
-                          icon="plus"
-                          onClick={() => setAssignModal({ staff: null, defaultManager: sup.id })}
-                        >
-                          Add junior
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Coordinators under this supervisor */}
-                  <div className="team-children">
-                    {coordReports.length ? (
-                      <div className="col gap-8">
-                        {coordReports.map((cRep) => {
-                          const coordProfile = profileById.get(cRep.staff_id) || {
-                            id: cRep.staff_id,
-                            full_name: cRep.staff_name,
-                            role: cRep.staff_role,
-                            phone: cRep.staff_phone,
-                          };
-                          const juniors = reportsByManagerId.get(cRep.staff_id) || [];
-
-                          if (search && !matchesSearch(coordProfile.full_name) && !juniors.some((j) => matchesSearch(j.staff_name))) {
-                            return null;
-                          }
-
-                          return (
-                            <div key={cRep.staff_id} className="team-coord-node">
-                              <div className="team-coord-header">
-                                <div className="row gap-8 align-center">
-                                  <Icon name="person" size={14} className="muted" />
-                                  <span className="strong">{coordProfile.full_name}</span>
-                                  <Badge>{ROLE_LABEL[coordProfile.role] || coordProfile.role}</Badge>
-                                  {coordProfile.phone && (
-                                    <span className="mono tiny muted">{coordProfile.phone}</span>
-                                  )}
-                                  <span className="tiny muted">({juniors.length} field staff)</span>
-                                </div>
-                                {isSuperOrAdmin && (
-                                  <div className="row gap-4">
-                                    <Button
-                                      size="xs"
-                                      icon="plus"
-                                      onClick={() =>
-                                        setAssignModal({ staff: null, defaultManager: cRep.staff_id })
-                                      }
-                                    >
-                                      Add staff
-                                    </Button>
-                                    <Button
-                                      size="xs"
-                                      onClick={() =>
-                                        setAssignModal({
-                                          staff: coordProfile,
-                                          defaultManager: sup.id,
-                                        })
-                                      }
-                                    >
-                                      Move
-                                    </Button>
-                                    <Button
-                                      size="xs"
-                                      onClick={() =>
-                                        setUnassignModal({
-                                          staffId: cRep.staff_id,
-                                          staffName: coordProfile.full_name,
-                                          managerName: sup.full_name,
-                                        })
-                                      }
-                                    >
-                                      Unassign
-                                    </Button>
-                                  </div>
-                                )}
-                              </div>
-
-                              {/* Field staff under this coordinator */}
-                              <div className="team-field-list">
-                                {juniors.length ? (
-                                  juniors
-                                    .filter((j) => matchesSearch(j.staff_name) || matchesSearch(coordProfile.full_name))
-                                    .map((j) => {
-                                      const jProf = profileById.get(j.staff_id) || {
-                                        id: j.staff_id,
-                                        full_name: j.staff_name,
-                                        role: j.staff_role,
-                                        phone: j.staff_phone,
-                                      };
-                                      return (
-                                        <div key={j.staff_id} className="team-member-row">
-                                          <div className="row gap-8 align-center">
-                                            <span>{jProf.full_name}</span>
-                                            <Badge>{ROLE_LABEL[jProf.role] || jProf.role}</Badge>
-                                            {jProf.phone && (
-                                              <span className="mono tiny muted">{jProf.phone}</span>
-                                            )}
-                                            {jProf.skills?.length ? (
-                                              <span className="tiny muted">{jProf.skills.join(', ')}</span>
-                                            ) : null}
-                                            {jProf.on_duty ? (
-                                              <Badge kind="ok" dot>On duty</Badge>
-                                            ) : null}
-                                          </div>
-                                          {isSuperOrAdmin && (
-                                            <div className="row gap-4">
-                                              <Button
-                                                size="xs"
-                                                onClick={() =>
-                                                  setAssignModal({
-                                                    staff: jProf,
-                                                    defaultManager: cRep.staff_id,
-                                                  })
-                                                }
-                                              >
-                                                Move
-                                              </Button>
-                                              <Button
-                                                size="xs"
-                                                onClick={() =>
-                                                  setUnassignModal({
-                                                    staffId: j.staff_id,
-                                                    staffName: jProf.full_name,
-                                                    managerName: coordProfile.full_name,
-                                                  })
-                                                }
-                                              >
-                                                Unassign
-                                              </Button>
-                                            </div>
-                                          )}
-                                        </div>
-                                      );
-                                    })
-                                ) : (
-                                  <div className="tiny faint py-4">No field staff reporting to this coordinator</div>
-                                )}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    ) : (
-                      <div className="small faint py-4">No coordinators reporting to this supervisor</div>
-                    )}
-
-                    {/* Direct field reports under supervisor */}
-                    {directFieldReports.length > 0 && (
-                      <div className="mt-8">
-                        <div className="tiny muted mb-4">Direct field reports:</div>
-                        {directFieldReports.map((d) => (
-                          <div key={d.staff_id} className="team-member-row">
-                            <div className="row gap-8 align-center">
-                              <span>{d.staff_name}</span>
-                              <Badge>{ROLE_LABEL[d.staff_role] || d.staff_role}</Badge>
-                              {d.staff_phone && <span className="mono tiny muted">{d.staff_phone}</span>}
-                              <Badge kind="warn">Direct</Badge>
-                            </div>
-                            {isSuperOrAdmin && (
-                              <div className="row gap-4">
-                                <Button
-                                  size="xs"
-                                  onClick={() =>
-                                    setAssignModal({
-                                      staff: profileById.get(d.staff_id) || { id: d.staff_id, full_name: d.staff_name, role: d.staff_role },
-                                      defaultManager: sup.id,
-                                    })
-                                  }
-                                >
-                                  Move
-                                </Button>
-                                <Button
-                                  size="xs"
-                                  onClick={() =>
-                                    setUnassignModal({
-                                      staffId: d.staff_id,
-                                      staffName: d.staff_name,
-                                      managerName: sup.full_name,
-                                    })
-                                  }
-                                >
-                                  Unassign
-                                </Button>
-                              </div>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
+            {roots.filter((p) => visible(p)).map((p) => renderNode(p, null, 0, new Set()))}
           </div>
         ) : (
-          <Empty title="No active supervisors found in this workspace" />
+          <Empty title="No reporting lines yet">Use Assign staff to set who reports to whom.</Empty>
         )}
       </Panel>
 
@@ -446,7 +305,7 @@ export default function TeamTab() {
                   </tr>
                 </thead>
                 <tbody>
-                  {[...unassignedCoordinators, ...unassignedFieldStaff]
+                  {unassigned
                     .filter((u) => matchesSearch(u.full_name) || matchesSearch(u.role))
                     .map((u) => (
                       <tr key={u.id}>
@@ -479,7 +338,7 @@ export default function TeamTab() {
               </table>
             </div>
           ) : (
-            <Empty title="All active coordinators and field staff are assigned" />
+            <Empty title="Everyone has a reporting line" />
           )}
         </Panel>
       )}
@@ -490,11 +349,11 @@ export default function TeamTab() {
           initialStaff={assignModal.staff}
           initialManagerId={assignModal.defaultManager}
           allProfiles={allProfiles}
+          anyRole={profile.role === 'admin' || profile.role === 'administrator'}
           onClose={() => setAssignModal(null)}
           onSaved={() => {
             setAssignModal(null);
             hier.reload();
-            toast.show('Reporting relationship saved');
           }}
         />
       )}
@@ -506,7 +365,6 @@ export default function TeamTab() {
           onSaved={() => {
             setUnassignModal(null);
             hier.reload();
-            toast.show('Staff reporting ended');
           }}
         />
       )}
@@ -515,7 +373,7 @@ export default function TeamTab() {
 }
 
 // ------------------------------------------------------------------ ASSIGN MODAL
-function AssignModal({ initialStaff, initialManagerId, allProfiles, onClose, onSaved }) {
+function AssignModal({ initialStaff, initialManagerId, allProfiles, anyRole, onClose, onSaved }) {
   const [selectedStaffId, setSelectedStaffId] = useState(initialStaff?.id || '');
   const [selectedManagerId, setSelectedManagerId] = useState(initialManagerId || '');
   const [reason, setReason] = useState('');
@@ -523,12 +381,13 @@ function AssignModal({ initialStaff, initialManagerId, allProfiles, onClose, onS
 
   const selectedStaff = initialStaff || allProfiles.find((p) => p.id === selectedStaffId);
 
-  // Eligible managers depending on selected staff role
-  // Coordinators report to supervisor or administrator
-  // Field staff report to coordinator (or supervisor/administrator)
+  // Admins: anyone can report to anyone (the database still refuses loops).
+  // Supervisors: coordinators report to a supervisor or administrator, field staff to a coordinator (or above).
   const isSelectedCoord = selectedStaff?.role === 'coordinator';
   const eligibleManagers = allProfiles.filter((p) => {
     if (selectedStaff && p.id === selectedStaff.id) return false;
+    if (!inHierarchy(p)) return false;
+    if (anyRole) return true;
     if (isSelectedCoord) {
       return p.role === 'supervisor' || p.role === 'administrator';
     }
@@ -538,7 +397,7 @@ function AssignModal({ initialStaff, initialManagerId, allProfiles, onClose, onS
 
   // Assignable staff list (if staff was not pre-selected)
   const assignableStaff = allProfiles.filter(
-    (p) => p.role === 'coordinator' || FIELD_ROLES.includes(p.role)
+    (p) => inHierarchy(p) && (anyRole || p.role === 'coordinator' || FIELD_ROLES.includes(p.role))
   );
 
   const save = () =>

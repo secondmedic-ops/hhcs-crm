@@ -252,6 +252,20 @@ coordPickerTeam.length === 1 && coordPickerTeam[0].staff_id === users.field
   ? ok('coordinator assignment picker team query prioritizes active junior')
   : fail('coord assignment picker team: ' + JSON.stringify(coordPickerTeam));
 
+// 11. Admins set any reporting line (any role to any role); supervisors keep the role rules
+const anyA = '44444444-4444-4444-4444-44444444444a';
+const anyB = '44444444-4444-4444-4444-44444444444b';
+await db.query("insert into profiles(id, workspace_id, full_name, role) values ($1, $3, 'ANY agent', 'agent'), ($2, $3, 'ANY field', 'field_staff')", [anyA, anyB, ws]);
+await expectError('sup', 'select assign_reporting($1, $2)', [anyA, anyB], 'Field staff cannot manage other staff');
+await as('admin', 'select assign_reporting($1, $2, $3)', [anyA, anyB, 'Admin: any role to any role']);
+(await as('admin', 'select manager_id from staff_reporting where staff_id = $1 and effective_to is null', [anyA]))[0]?.manager_id === anyB
+  ? ok('admin sets an agent to report to field staff') : fail('admin line not saved');
+await expectError('admin', 'select assign_reporting($1, $2)', [anyB, anyA], 'Hierarchy cycle detected');
+const provLogin = '44444444-4444-4444-4444-44444444444c';
+await db.query("insert into profiles(id, workspace_id, full_name, role, provider_id) values ($1, $2, 'ANY partner', 'provider', (select id from providers where workspace_id = $2 limit 1))", [provLogin, ws]);
+await expectError('admin', 'select assign_reporting($1, $2)', [provLogin, users.sup], 'Partner logins are not part of the staff hierarchy');
+ok('admins: cycles and partner logins still refused');
+
 
 await db.exec(`reset role; select set_config('request.jwt.claim.role','service_role',false); select set_config('request.jwt.claim.sub','',false)`);
 await db.query(`insert into callbacks(workspace_id, number, due_at) values ($1, '+919800000000', now() - interval '1 minute')`, [ws]);
