@@ -210,7 +210,7 @@ test('ward doctor requests: intake, notifications, scoping, validations, note an
   expect(myReq.hospital_floor).toBe('2nd floor');
   expect(myReq.hospital_ward).toBe('General Ward');
   expect(myReq.hospital_bed).toBe('7');
-  expect(myReq.priority).toBe('routine');
+  expect(myReq.priority).toBe('urgent');
   expect(myReq.stage).toBe('enquiry');
   expect(myReq.validation_status).toBe('pending');
   // Check no price / cost / rate / total / subtotal columns leaked

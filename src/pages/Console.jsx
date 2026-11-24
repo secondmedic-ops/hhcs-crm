@@ -8,7 +8,7 @@ import { useAuth } from '../lib/auth.jsx';
 import { dial, aiExtract } from '../lib/api.js';
 import { inr, num, pct, dur, time, ago, istDayRange, istDateStr, toLocalInput, fromLocalInput, isDay, REFERRAL_SOURCES, isTimed, unitKey, daySpan, PERIOD_PRESETS } from '../lib/fmt.js';
 import {
-  PageHead, Panel, Kpi, Button, Badge, StageBadge, PriorityBadge, Countdown, TableSkeleton, Skeleton, Empty, AiTag,
+  PageHead, Panel, Kpi, Button, Badge, StageBadge, Countdown, TableSkeleton, Skeleton, Empty, AiTag,
   Field, Input, Select, Textarea, Tabs, Segmented, Switch, useToast, useAction,
 } from '../components/ui.jsx';
 import { LiveCallBar, useCalls } from '../components/CallCenter.jsx';
@@ -30,7 +30,7 @@ const BLANK = {
   caller_name: '', caller_relation: '', caller_relation_other: '', caller_mobile: '',
   full_name: '', age: '', gender: '', mobile: '', email: '',
   address: '', landmark: '', locality: '', pincode: '',
-  services_requested: '', preferred_slot: '', priority: 'routine', source_channel: 'phone', referral_subtype: '', clinical_notes: '',
+  services_requested: '', preferred_slot: '', source_channel: 'phone', referral_subtype: '', clinical_notes: '',
   nursing_shift: '', service_ids: [], service_days: {}, consent: false, confirm_mobile: '', additional_info: '',
   expected_discharge_on: '', requested_service_start_on: '', requested_service_end_on: '',
 };
@@ -121,14 +121,13 @@ function normaliseAi(x, services) {
     gender: pick(p.gender, x.gender), mobile: pick(p.mobile, x.mobile),
     address: pick(p.address, x.address), landmark: pick(p.landmark, x.landmark), locality: pick(p.locality, x.locality), pincode: pick(p.pincode, x.pincode),
     preferred_slot: slot || null,
-    priority: x.priority === 'urgent' || x.urgent === true ? 'urgent' : null,
     service_ids: ids.length ? ids : fromCodes,
   };
 }
 
 const LABEL = {
   caller_name: 'caller name', caller_relation: 'relation', full_name: 'patient name', age: 'age', gender: 'gender', mobile: 'mobile',
-  address: 'address', landmark: 'landmark', locality: 'locality', pincode: 'pincode', preferred_slot: 'preferred slot', priority: 'priority', service_ids: 'services',
+  address: 'address', landmark: 'landmark', locality: 'locality', pincode: 'pincode', preferred_slot: 'preferred slot', service_ids: 'services',
 };
 
 export default function Console() {
@@ -322,7 +321,6 @@ export default function Console() {
     Object.entries(n).forEach(([k, v]) => {
       if (empty(v)) return;
       if (useKnown && PATIENT_KEYS.includes(k)) return;
-      if (k === 'priority') { if (v === 'urgent' && f.priority !== 'urgent') { next.priority = 'urgent'; marks.priority = true; } return; }
       if (k === 'service_ids') { if (!f.service_ids.length) { next.service_ids = v; marks.service_ids = true; } return; }
       if (empty(f[k])) { next[k] = v; marks[k] = true; }
     });
@@ -606,7 +604,6 @@ export default function Console() {
           caller_name: f.caller_name, caller_relation: f.caller_relation, caller_relation_other: f.caller_relation === 'other' ? f.caller_relation_other.trim() : null, caller_mobile: normMobile(f.caller_mobile) || '',
           source_channel: c ? 'phone' : f.source_channel,
           referral_subtype: !c && f.source_channel === 'referral' ? (f.referral_subtype || null) : null,
-          priority: f.priority,
           services_requested: f.services_requested, clinical_notes: f.clinical_notes, branch: f.branch || null, additional_info: [f.additional_info.trim(), hasNursing ? `Nursing shift: ${nursingShiftLabel}` : ''].filter(Boolean).join('\n') || null,
           preferred_slot: fromLocalInput(f.preferred_slot),
           expected_discharge_on: f.expected_discharge_on || null, requested_service_start_on: f.requested_service_start_on || null, requested_service_end_on: f.requested_service_end_on || null,
@@ -652,7 +649,7 @@ export default function Console() {
   };
 
   const callAi = c?.ai_processed_at && c?.ai_extracted && Object.keys(c.ai_extracted).some((k) => !['consent_given', 'language'].includes(k)) ? c.ai_extracted : null;
-  const callMissing = callAi ? Object.entries(normaliseAi(callAi, services.data || [])).filter(([k, v]) => empty(v) && !['priority', 'mobile'].includes(k) && !(useKnown && PATIENT_KEYS.includes(k))).map(([k]) => LABEL[k]) : [];
+  const callMissing = callAi ? Object.entries(normaliseAi(callAi, services.data || [])).filter(([k, v]) => empty(v) && k !== 'mobile' && !(useKnown && PATIENT_KEYS.includes(k))).map(([k]) => LABEL[k]) : [];
   const liveIsLinked = active && active.id === c?.id;
 
   return (
@@ -689,8 +686,7 @@ export default function Console() {
 
           {/* enquiry form */}
           <form ref={formRef} onSubmit={submit} className="col gap-12">
-            <Panel title="New enquiry" sub={c ? 'Linked to the call above · case ID is generated on save' : 'Case ID is generated on save'}
-              actions={f.priority === 'urgent' ? <PriorityBadge p="urgent" /> : null}>
+            <Panel title="New enquiry" sub={c ? 'Linked to the call above · case ID is generated on save' : 'Case ID is generated on save'}>
               <div className="col gap-16">
                 <section>
                   <div className="section-title mb-8">Caller</div>
@@ -1000,13 +996,6 @@ export default function Console() {
                       </div>
                       <div className="tiny faint mt-8">Optional. Saving this books nothing and starts nothing. Callbacks are scheduled in the callback queue; the preferred slot is the visit time.</div>
                     </div>
-                    <Field label="Priority">
-                      <div className="btn-group">
-                        {[['routine', 'Routine'], ['urgent', 'Urgent']].map(([v, l]) => (
-                          <button key={v} type="button" className={`btn ${f.priority === v ? 'on' : ''} ${aiKeys.priority && f.priority === v ? 'ai-filled' : ''}`} onClick={() => set('priority')(v)}>{l}</button>
-                        ))}
-                      </div>
-                    </Field>
                     <Field label="Clinical notes" hint="symptoms, prescriptions, mobility, fasting" className="span2"><Textarea rows={2} value={f.clinical_notes} onChange={set('clinical_notes')} /></Field>
                     <Field label="Additional information" hint="customer requirements, timings, preferences: shared with the provider" className="span2"><Textarea rows={2} value={f.additional_info} onChange={set('additional_info')} /></Field>
                   </div>
@@ -1130,7 +1119,6 @@ function AiFields({ n, svcById }) {
     ['Address', [n.address, n.landmark, n.locality, n.pincode].filter(Boolean).join(', ')],
     ['Services', n.service_ids.map((id) => svcById[id]?.name).filter(Boolean).join(', ')],
     ['Preferred', n.preferred_slot ? n.preferred_slot.replace('T', ' ') : null],
-    ['Priority', n.priority === 'urgent' ? 'Urgent' : null],
   ].filter(([, v]) => v);
   if (!rows.length) return <div className="small muted mt-4">No enquiry details found.</div>;
   return <dl className="kv mt-8 small">{rows.map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{v}</dd></Fragment>)}</dl>;
