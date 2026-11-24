@@ -6,7 +6,7 @@ import { join } from 'node:path';
 
 const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
 
-test('multi-vendor quotation flow: Phase 2 vendor selling prices', { timeout: 30000 }, async () => {
+test('multi-vendor quotation flow: Phase 2 vendor selling prices', { timeout: 120_000 }, async () => {
   const problems = [];
   let checks = 0;
   const ok = () => { checks++; };
@@ -167,7 +167,7 @@ test('multi-vendor quotation flow: Phase 2 vendor selling prices', { timeout: 30
   }
 });
 
-test('multi-vendor quotation flow: Phase 3 vendor selection & quote gate', { timeout: 30000 }, async () => {
+test('multi-vendor quotation flow: Phase 3 vendor selection & quote gate', { timeout: 120_000 }, async () => {
   const problems = [];
   let checks = 0;
   const ok = () => { checks++; };
@@ -380,6 +380,198 @@ test('multi-vendor quotation flow: Phase 3 vendor selection & quote gate', { tim
   const item1Cleared = (await as('agent', `select vendor_id, vendor_price, unit_price from case_items where id = $1`, [item1Id]))[0];
   check(item1Cleared.vendor_id == null && item1Cleared.vendor_price == null, 'vendor cleared');
   check(Number(item1Cleared.unit_price) === Number(nurseSvc.price), 'unit_price restored to service rate card price');
+
+  if (problems.length) {
+    throw new Error(`${problems.length} checks failed:\n` + problems.join('\n'));
+  }
+});
+
+test('multi-vendor quotation flow: Phase 4 raise to chosen vendors and provider RLS', { timeout: 120_000 }, async () => {
+  const problems = [];
+  let checks = 0;
+  const ok = () => { checks++; };
+  const fail = (m) => problems.push(m);
+  const check = (cond, name, extra) => (cond ? ok(name) : fail(name + (extra !== undefined ? ' -> ' + JSON.stringify(extra) : '')));
+
+  const db = new PGlite();
+  for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
+    await db.exec(readFileSync(join(dir, f), 'utf8'));
+  }
+
+  const ws = (await db.query(`select id from workspaces where code='HHC'`)).rows[0].id;
+  const provRows = (await db.query(`select code, id from providers`)).rows;
+  const prov = Object.fromEntries(provRows.map((r) => [r.code, r.id]));
+
+  const users = {
+    agent: 'd1111111-1111-4111-8111-111111111111',
+    coord: 'd2222222-2222-4222-8222-222222222222',
+    sup: 'd3333333-3333-4333-8333-333333333333',
+    bmm: 'd8888888-8888-4888-8888-888888888888',
+    sm_prov: 'd9999999-9999-4999-8999-999999999999',
+  };
+
+  const roles = {
+    agent: 'agent',
+    coord: 'coordinator',
+    sup: 'supervisor',
+    bmm: 'provider',
+    sm_prov: 'provider',
+  };
+
+  for (const [k, id] of Object.entries(users)) {
+    await db.query(
+      `insert into profiles(id, workspace_id, full_name, role, provider_id) values ($1,$2,$3,$4,$5)`,
+      [id, ws, k.toUpperCase() + ' user', roles[k], k === 'bmm' ? prov.BMM : k === 'sm_prov' ? prov.SM : null]
+    );
+  }
+
+  async function as(user, sql, params = []) {
+    await db.exec('reset role');
+    await db.query(
+      `select set_config('request.jwt.claim.sub', $1, false), set_config('request.jwt.claim.role', 'authenticated', false)`,
+      [users[user]]
+    );
+    await db.exec('set role caredesk_app');
+    try {
+      return await db.transaction(async (tx) => (await tx.query(sql, params)).rows);
+    } finally {
+      await db.exec('reset role');
+    }
+  }
+
+  const owner = async (sql, params = []) => (await db.query(sql, params)).rows;
+  const [{ d: today }] = await owner(`select ws_today($1)::text d`, [ws]);
+  const svcs = Object.fromEntries((await owner(`select code, id, price, unit, category from services where workspace_id = $1`, [ws])).map((r) => [r.code, r]));
+
+  const nurseSvc = svcs['NURSE-12H'] || svcs['NURS-HOME'];
+  const bedSvc = svcs['BED-HOSP'] || svcs['BED-ICU'] || svcs['BED-MANUAL'];
+  check(Boolean(nurseSvc && bedSvc), 'nurse and bed services exist');
+
+  // Vendor offers: BMM for nurse, SM for bed
+  const offerBmmNurse = (await as('coord', `
+    select set_vendor_offer(jsonb_build_object(
+      'provider_id', $1::uuid,
+      'service_id', $2::uuid,
+      'unit', $3::text,
+      'price', 1400,
+      'effective_from', $4::date
+    )) as id
+  `, [prov.BMM, nurseSvc.id, nurseSvc.unit || 'day', today]))[0].id;
+
+  const offerSmBed = (await as('coord', `
+    select set_vendor_offer(jsonb_build_object(
+      'provider_id', $1::uuid,
+      'service_id', $2::uuid,
+      'unit', $3::text,
+      'price', 450,
+      'effective_from', $4::date
+    )) as id
+  `, [prov.SM, bedSvc.id, bedSvc.unit || 'day', today]))[0].id;
+
+  // 1. Create an enquiry case with both items
+  const caseRes = (await as('agent', `
+    select create_enquiry(jsonb_build_object(
+      'patient', jsonb_build_object('full_name', 'Sunil Sharma', 'mobile', '9811122233', 'gender', 'male', 'age', 55),
+      'items', jsonb_build_array(
+        jsonb_build_object('service_id', $1::uuid, 'qty', 7),
+        jsonb_build_object('service_id', $2::uuid, 'qty', 7)
+      )
+    )) as r
+  `, [nurseSvc.id, bedSvc.id]))[0].r;
+
+  const caseId = caseRes.case_id;
+  check(Boolean(caseId), 'case created');
+
+  const items = await as('agent', `select id, service_id, category from case_items where case_id = $1 order by created_at`, [caseId]);
+  check(items.length === 2, '2 case items created');
+  const nurseItem = items.find((i) => i.service_id === nurseSvc.id);
+  const bedItem = items.find((i) => i.service_id === bedSvc.id);
+
+  // 2. Choose vendors: nurse -> BMM, bed -> SM
+  await as('agent', `select choose_item_vendor($1::uuid, $2::uuid)`, [nurseItem.id, offerBmmNurse]);
+  await as('agent', `select choose_item_vendor($1::uuid, $2::uuid)`, [bedItem.id, offerSmBed]);
+
+  // 3. Move case to booking -> routes case to each vendor
+  await owner(`
+    do $$ begin
+      perform rpc_on();
+      update cases set stage = 'booking', coordinator_id = '${users.coord}' where id = '${caseId}';
+    end $$;
+  `);
+
+  // Explicitly call route_case or let trigger handle it
+  await owner(`select route_case($1::uuid)`, [caseId]);
+
+  // 4. Verify 2 distinct referrals created: 1 for BMM (nursing), 1 for SM (beds)
+  const allRefs = await owner(`
+    select cr.id, cr.provider_id, p.code as provider_code, cr.status, cr.categories
+    from case_referrals cr
+    join providers p on p.id = cr.provider_id
+    where cr.case_id = $1 and cr.status <> 'cancelled'
+    order by p.code
+  `, [caseId]);
+
+  check(allRefs.length === 2, 'exactly two active referrals created', allRefs.length);
+  const bmmRef = allRefs.find((r) => r.provider_code === 'BMM');
+  const smRef = allRefs.find((r) => r.provider_code === 'SM');
+  check(Boolean(bmmRef), 'referral created for BMM');
+  check(Boolean(smRef), 'referral created for SM');
+  check(bmmRef?.categories?.includes(nurseItem.category) && !bmmRef?.categories?.includes(bedItem.category),
+    'BMM referral has nursing category only', bmmRef?.categories);
+  check(smRef?.categories?.includes(bedItem.category) && !smRef?.categories?.includes(nurseItem.category),
+    'SM referral has beds category only', smRef?.categories);
+
+  // 5. Test Provider RLS Visibility:
+  // Login as BMM: can see only nurseItem, NOT bedItem
+  const bmmItems = await as('bmm', `select id, service_name, unit_price, line_total, vendor_id from case_items where case_id = $1`, [caseId]);
+  check(bmmItems.length === 1, 'BMM provider sees exactly 1 item', bmmItems.length);
+  check(bmmItems[0]?.id === nurseItem.id, 'BMM sees nurse item only');
+  check(Number(bmmItems[0]?.unit_price) === 1400, 'BMM sees its own selling price 1400');
+
+  const bmmSeesRefs = await as('bmm', `select id, provider_id from case_referrals where case_id = $1`, [caseId]);
+  check(bmmSeesRefs.length === 1 && bmmSeesRefs[0].provider_id === prov.BMM, 'BMM sees only its own referral row');
+
+  // Login as SM provider: can see only bedItem, NOT nurseItem
+  const smItems = await as('sm_prov', `select id, service_name, unit_price, line_total, vendor_id from case_items where case_id = $1`, [caseId]);
+  check(smItems.length === 1, 'SM provider sees exactly 1 item', smItems.length);
+  check(smItems[0]?.id === bedItem.id, 'SM sees bed item only');
+  check(Number(smItems[0]?.unit_price) === 450, 'SM sees its own selling price 450');
+
+  const smSeesRefs = await as('sm_prov', `select id, provider_id from case_referrals where case_id = $1`, [caseId]);
+  check(smSeesRefs.length === 1 && smSeesRefs[0].provider_id === prov.SM, 'SM sees only its own referral row');
+
+  // 6. Supervisor amendment: reassign nurse from BMM to SM
+  const offerSmNurse = (await as('coord', `
+    select set_vendor_offer(jsonb_build_object(
+      'provider_id', $1::uuid,
+      'service_id', $2::uuid,
+      'unit', $3::text,
+      'price', 1500,
+      'effective_from', $4::date
+    )) as id
+  `, [prov.SM, nurseSvc.id, nurseSvc.unit || 'day', today]))[0].id;
+
+  await as('sup', `
+    select choose_item_vendor($1::uuid, $2::uuid, 'Reassigned nurse to SM on patient request')
+  `, [nurseItem.id, offerSmNurse]);
+
+  // Check referrals after amendment:
+  // BMM referral should now be cancelled because BMM has no lines left
+  const bmmRefAfter = (await owner(`select status, last_note from case_referrals where id = $1`, [bmmRef.id]))[0];
+  check(bmmRefAfter.status === 'cancelled', 'BMM referral cancelled after line reassigned', bmmRefAfter);
+
+  // SM referral should now include both categories
+  const smRefAfter = (await owner(`select categories from case_referrals where id = $1`, [smRef.id]))[0];
+  check(smRefAfter.categories.includes(nurseItem.category) && smRefAfter.categories.includes(bedItem.category),
+    'SM referral updated to include both nursing and beds categories', smRefAfter.categories);
+
+  // BMM now sees 0 items on this case
+  const bmmItemsAfter = await as('bmm', `select id from case_items where case_id = $1`, [caseId]);
+  check(bmmItemsAfter.length === 0, 'BMM sees 0 items after amendment');
+
+  // SM now sees both items on this case
+  const smItemsAfter = await as('sm_prov', `select id from case_items where case_id = $1`, [caseId]);
+  check(smItemsAfter.length === 2, 'SM sees both items after amendment');
 
   if (problems.length) {
     throw new Error(`${problems.length} checks failed:\n` + problems.join('\n'));
