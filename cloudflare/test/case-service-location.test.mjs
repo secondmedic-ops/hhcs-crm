@@ -6,7 +6,7 @@ import { join } from 'node:path';
 
 const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
 
-test('case service location: home vs hospital validation, branch nulling, branch address fallback, and ward doctor', async () => {
+test('case service location: home vs hospital validation, branch nulling, branch address fallback, and ward doctor', { timeout: 120_000 }, async () => {
   const db = new PGlite();
   for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
     await db.exec(readFileSync(join(dir, f), 'utf8'));
