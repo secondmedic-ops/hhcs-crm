@@ -10,9 +10,10 @@ import {
 } from '../components/ui.jsx';
 import Icon from '../components/icons.jsx';
 
+// Roles that report to a coordinator. A hospital doctor's coordinator receives that doctor's ward requests.
 const FIELD_ROLES = [
   'field_staff', 'nurse', 'phlebotomist', 'physiotherapist',
-  'icu_nurse', 'eldercare_attendant', 'delivery_executive', 'doctor',
+  'icu_nurse', 'eldercare_attendant', 'delivery_executive', 'doctor', 'ward_doctor',
 ];
 
 export default function TeamTab() {

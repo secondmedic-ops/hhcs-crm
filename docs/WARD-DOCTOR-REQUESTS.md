@@ -57,7 +57,9 @@ Raises Ward Request ────────► creates Case (unowned, referral/
    - Invokes `create_enquiry` to generate an unowned case (`owner_id = null`, `care_type = 'post_discharge'`, `source_channel = 'referral'`, `referral_subtype = 'Doctor'`, `intake_disposition = 'requirement_captured'`).
    - Populates location columns (`hospital_building`, `hospital_floor`, `hospital_ward`, `hospital_bed`, `hospital_location_id`, `referring_doctor_id`).
    - Logs inbound referral and consent interactions.
-   - Assigns a Care Coordinator (`assign_ward_coordinator`, migration `20261124170000_ward_requests_to_coordinator`): the active coordinator of the workspace with the fewest open cases as coordinator (ties by name) becomes both `coordinator_id` and `owner_id`, so the case does not sit in the agents' unowned queue.
+   - Assigns a Care Coordinator (`assign_ward_coordinator`, migrations `20261124170000_ward_requests_to_coordinator` and `20261124180000_ward_doctor_own_coordinator`), who becomes both `coordinator_id` and `owner_id`, so the case does not sit in the agents' unowned queue:
+     1. the doctor's own coordinator: the doctor's current reporting line (Settings > Team > Assign staff, Hospital doctor -> Coordinator), when that manager is an active coordinator;
+     2. otherwise the active coordinator of the workspace with the fewest open cases as coordinator (ties by name).
    - Sends one `doctor_request` notification to that coordinator, without patient-identifying data. With no active coordinator the case stays unowned and the `coordinator` and `supervisor` roles get the notification instead.
 
 ### 2. Coordinator Follow-up

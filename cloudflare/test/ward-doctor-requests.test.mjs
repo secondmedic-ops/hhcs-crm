@@ -27,6 +27,14 @@ test('ward doctor requests: intake, notifications, scoping, validations, note an
       ($5, $2, 'Farhan Coord', 'farhan.coord@demo.local', 'coordinator', '+919820000034', true)`,
     [doc1Id, ws, doc2Id, agentId, coordId]
   );
+  // Dr 1's own coordinator (alphabetically after Farhan, so only the reporting line can pick Zara)
+  const coord2Id = '70000000-0000-4000-8000-000000000006';
+  await db.query(
+    `insert into profiles (id, workspace_id, full_name, email, role, phone, active)
+     values ($1, $2, 'Zara Coord', 'zara.coord@demo.local', 'coordinator', '+919820000035', true)`,
+    [coord2Id, ws]
+  );
+  await db.query(`insert into staff_reporting (workspace_id, staff_id, manager_id) values ($1, $2, $3)`, [ws, doc1Id, coord2Id]);
 
   async function asUser(userId, sql, params = []) {
     await db.exec('reset role');
@@ -120,9 +128,9 @@ test('ward doctor requests: intake, notifications, scoping, validations, note an
   expect(createdCase.referral_subtype).toBe('Doctor');
   expect(createdCase.care_type).toBe('post_discharge');
   expect(createdCase.validation_status).toBe('pending');
-  // Goes straight to the (only) active coordinator, as coordinator and owner
-  expect(createdCase.coordinator_id).toBe(coordId);
-  expect(createdCase.owner_id).toBe(coordId);
+  // Goes straight to the doctor's own coordinator (reporting line), as coordinator and owner
+  expect(createdCase.coordinator_id).toBe(coord2Id);
+  expect(createdCase.owner_id).toBe(coord2Id);
   expect(createdCase.referring_doctor_id).toBe(doc1Id);
   expect(createdCase.hospital_building).toBe('Building 1');
   expect(createdCase.hospital_floor).toBe('2nd floor');
@@ -152,7 +160,7 @@ test('ward doctor requests: intake, notifications, scoping, validations, note an
     [ws, '/cases/' + caseId]
   )).rows;
   expect(notifs.length).toBe(1);
-  expect(notifs[0].user_id).toBe(coordId);
+  expect(notifs[0].user_id).toBe(coord2Id);
   expect(notifs[0].role).toBeNull();
   expect(notifs[0].kind).toBe('doctor_request');
 
@@ -388,4 +396,14 @@ test('ward doctor requests: intake, notifications, scoping, validations, note an
   expect((await asUser(doc1Id, `select id from workspaces`)).map((r) => r.id)).toEqual([ws]);
   const agentSees = await asUser(agentId, `select id from profiles where id = any($1::uuid[])`, [[doc1Id, doc2Id, coordId]]);
   expect(agentSees.length).toBe(3);
+
+  // -------------------------------------------------------------------------
+  // 10. A doctor with no coordinator line: the least-loaded coordinator (Farhan, 0 open vs Zara's 2)
+  // -------------------------------------------------------------------------
+  const [res3] = await asUser(doc2Id, `select doctor_raise_requirement($1::jsonb) as res`, [JSON.stringify({
+    ...reqPayload, bed: '9', patient: { ...reqPayload.patient, mrn: 'HND-2026-9903' },
+  })]);
+  const [case3] = (await db.query(`select coordinator_id, owner_id from cases where id = $1`, [res3.res.case_id])).rows;
+  expect(case3.coordinator_id).toBe(coordId);
+  expect(case3.owner_id).toBe(coordId);
 }, 120000);
