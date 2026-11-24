@@ -1776,6 +1776,27 @@
       "delivery_executive",
       "doctor"
     ],
+    "vendor_offers": [
+      "agent",
+      "telecaller",
+      "coordinator",
+      "supervisor",
+      "medical_desk",
+      "client_manager",
+      "client_clinical",
+      "admin",
+      "accounts",
+      "lab_staff",
+      "field_staff",
+      "phlebotomist",
+      "nurse",
+      "physiotherapist",
+      "icu_nurse",
+      "eldercare_attendant",
+      "delivery_executive",
+      "doctor",
+      "provider"
+    ],
     "service_knowledge": [
       "agent",
       "telecaller",
@@ -2291,6 +2312,23 @@
         "admin"
       ],
       "delete": [
+        "supervisor",
+        "admin"
+      ]
+    },
+    "vendor_offers": {
+      "insert": [
+        "coordinator",
+        "supervisor",
+        "admin"
+      ],
+      "update": [
+        "coordinator",
+        "supervisor",
+        "admin"
+      ],
+      "delete": [
+        "coordinator",
         "supervisor",
         "admin"
       ]
@@ -2861,6 +2899,32 @@
     "email_intake_settings_set": [
       "admin",
       "client_manager"
+    ],
+    "set_vendor_offer": [
+      "coordinator",
+      "supervisor",
+      "admin"
+    ],
+    "vendor_offers_for": [
+      "agent",
+      "telecaller",
+      "coordinator",
+      "supervisor",
+      "medical_desk",
+      "client_manager",
+      "client_clinical",
+      "admin",
+      "accounts",
+      "lab_staff",
+      "field_staff",
+      "phlebotomist",
+      "nurse",
+      "physiotherapist",
+      "icu_nurse",
+      "eldercare_attendant",
+      "delivery_executive",
+      "doctor",
+      "provider"
     ]
   }
 }

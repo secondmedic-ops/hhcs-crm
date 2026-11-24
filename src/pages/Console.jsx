@@ -141,6 +141,7 @@ export default function Console() {
     ? q(db.from('v_patients').select('id,full_name,age,gender,mobile,email,address,landmark,locality,pincode,zone_name,case_count,last_case_at,consent_verbal_at').eq('id', c.patient_id).maybeSingle())
     : Promise.resolve(null)), [c?.patient_id]);
   const services = useLoad(() => q(db.from('services').select('id,code,name,category,price,tat_hours,unit').is('active', true).order('category').order('name')), []);
+  const vendorOffers = useLoad(() => q(db.from('vendor_offers').select('id,service_id,provider_id,price,unit,variant,status,effective_from,effective_to').eq('status', 'active')), [], ['vendor_offers']);
   const providers = useLoad(() => q(db.from('providers').select('id,code,name,categories').is('active', true)), []);
   const providerFor = (cat) => (providers.data || []).find((p) => (p.categories || []).includes(cat))?.name;
   const branches = workspace?.settings?.branches || [];
@@ -249,6 +250,37 @@ export default function Console() {
   };
 
   const svcById = useMemo(() => Object.fromEntries((services.data || []).map((s) => [s.id, s])), [services.data]);
+  const todayStr = istDateStr(0);
+  const activeOffers = useMemo(() => {
+    return (vendorOffers.data || []).filter((o) => o.status === 'active' && o.effective_from <= todayStr && (!o.effective_to || o.effective_to > todayStr));
+  }, [vendorOffers.data, todayStr]);
+
+  const offersBySvc = useMemo(() => {
+    const map = {};
+    activeOffers.forEach((o) => {
+      (map[o.service_id] = map[o.service_id] || []).push(o);
+    });
+    return map;
+  }, [activeOffers]);
+
+  const serviceRateText = (s) => {
+    if (!s) return '';
+    const sOffers = offersBySvc[s.id];
+    if (sOffers && sOffers.length > 0) {
+      const prices = sOffers.map((o) => Number(o.price));
+      const minP = Math.min(...prices);
+      const maxP = Math.max(...prices);
+      const u = sOffers[0].unit || s.unit || 'unit';
+      const uText = u && u !== 'unit' ? ` per ${u}` : '';
+      const nVendors = new Set(sOffers.map((o) => o.provider_id)).size;
+      const vText = ` · ${nVendors} vendor${nVendors === 1 ? '' : 's'}`;
+      if (minP === maxP) {
+        return `Rate ${inr(minP)}${uText}${vText}`;
+      }
+      return `Rate ${inr(minP)} to ${inr(maxP)}${uText}${vText}`;
+    }
+    return Number(s.price) > 0 ? `Rate ${inr(s.price)}${s.unit && s.unit !== 'unit' ? ` per ${s.unit}` : ''}` : 'Rate after assessment';
+  };
   const svcGroups = useMemo(() => {
     const g = {};
     (services.data || []).forEach((s) => {
@@ -766,7 +798,7 @@ export default function Console() {
                                     <div className="grow">
                                       <div className="small"><strong>{s.name}</strong> <span className="mono tiny faint">{s.code}</span></div>
                                       <div className="tiny muted">
-                                        {CATEGORY[s.category] || s.category}{providerFor(s.category) ? ` · ${providerFor(s.category)}` : ''} · {Number(s.price) > 0 ? `Rate ${inr(s.price)}${s.unit && s.unit !== 'unit' ? ` per ${s.unit}` : ''}` : 'Rate after assessment'}
+                                        {CATEGORY[s.category] || s.category}{providerFor(s.category) ? ` · ${providerFor(s.category)}` : ''} · {serviceRateText(s)}
                                         {needs.length > 0 && <> · for {needs.join(', ').toLowerCase()}</>}
                                       </div>
                                     </div>
@@ -809,7 +841,7 @@ export default function Console() {
                         )}
                         <Field label="Rate-card product">
                           <Select value={servicePick} onChange={(e) => { setServicePick(e.target.value); setPickDays(null); }}
-                            options={availableServices.map((s) => [s.id, `${s.name} · ${Number(s.price) > 0 ? `Rate ${inr(s.price)}` : 'Rate after assessment'}${s.unit && s.unit !== 'unit' ? ` per ${s.unit}` : ''}`])}
+                            options={availableServices.map((s) => [s.id, `${s.name} · ${serviceRateText(s)}`])}
                             placeholder={!serviceCategory ? 'Choose a category first' : serviceCategory === 'diagnostic' && !diagnosticType ? 'Choose a diagnostic service first' : 'Choose a product'} aria-label="Rate card product"
                             disabled={!serviceCategory || !availableServices.length} />
                         </Field>
@@ -833,7 +865,7 @@ export default function Console() {
                               <div key={item.entry_id || item.service_id} className="list-row">
                                 <div className="grow">
                                   <div className="small"><strong>{s.name}</strong>{item.shift ? <span className="badge outline ml-4">{item.shift === 'day' ? 'Day Shift (12h)' : item.shift === 'night' ? 'Night Shift (12h)' : item.shift}</span> : null}</div>
-                                  <div className="tiny muted">{CATEGORY[s.category] || s.category} · {Number(s.price) > 0 ? `Rate ${inr(s.price)}${s.unit && s.unit !== 'unit' ? ` per ${s.unit}` : ''}` : 'Rate after assessment'}</div>
+                                  <div className="tiny muted">{CATEGORY[s.category] || s.category} · {serviceRateText(s)}</div>
                                   <div className="row gap-8 items-center mt-6">
                                     {isShiftSvc && (
                                       <div className="row gap-4 items-center" title="Nurses required">

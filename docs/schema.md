@@ -1708,6 +1708,27 @@
 | outbound_count | integer | YES |
 | message_count | integer | YES |
 
+## vendor_offers
+| column | type | nullable |
+|---|---|---|
+| id | uuid | NO |
+| workspace_id | uuid | NO |
+| provider_id | uuid | NO |
+| service_id | uuid | NO |
+| unit | text | NO |
+| price | numeric | NO |
+| tax_basis | text | YES |
+| variant | text | YES |
+| lead_time_hours | integer | YES |
+| zone_ids | ARRAY | YES |
+| note | text | YES |
+| effective_from | date | NO |
+| effective_to | date | YES |
+| status | text | NO |
+| created_by | uuid | YES |
+| created_at | timestamp with time zone | NO |
+| replaced_at | timestamp with time zone | YES |
+
 ## webhook_events
 | column | type | nullable |
 |---|---|---|

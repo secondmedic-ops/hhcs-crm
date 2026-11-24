@@ -35,13 +35,18 @@ const BY_CATEGORY = '*category';
 export function RatesTab() {
   const { profile } = useAuth();
   const [sp, setSp] = useSearchParams();
-  const views = [['selling', 'Selling rates (B2C)', null], ['buying', 'Buying rates (B2B)', BUYING_VIEWERS], ['import', 'Import rates', RATE_MANAGERS]]
-    .filter(([, , roles]) => !roles || roleAllows(roles, profile.role));
+  const views = [
+    ['selling', 'Selling rates (B2C)', null],
+    ['vendor', 'Vendor prices', null],
+    ['buying', 'Buying rates (B2B)', BUYING_VIEWERS],
+    ['import', 'Import rates', RATE_MANAGERS],
+  ].filter(([, , roles]) => !roles || roleAllows(roles, profile.role));
   const view = views.some(([k]) => k === sp.get('view')) ? sp.get('view') : 'selling';
   return (
     <div className="col gap-12">
       {views.length > 1 && <div className="row"><Segmented value={view} onChange={(v) => setSp({ tab: 'rates', view: v }, { replace: true })} options={views.map(([k, l]) => [k, l])} /></div>}
       {view === 'selling' && <SellingRates />}
+      {view === 'vendor' && <VendorPrices />}
       {view === 'buying' && <BuyingRates />}
       {view === 'import' && <ImportRates />}
     </div>
@@ -132,6 +137,341 @@ function RateChange({ s, onClose, onDone }) {
         <Field label="Reason" className="span2" hint="seen by the approver"><Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Lab partner revised reagent cost from 1 November" /></Field>
       </div>
       <div className="tiny faint mt-8">The price stays unchanged until Hinduja approves. Open quotes keep the price they were created with.</div>
+    </Modal>
+  );
+}
+
+// ------------------------------------------------------------------ vendor selling prices
+function VendorPrices() {
+  const { profile, can } = useAuth();
+  const isProvider = profile?.role === 'provider';
+  const manager = can('coordinator', 'supervisor', 'admin') && !isProvider;
+  const today = istDateStr(0);
+
+  const [groupBy, setGroupBy] = useState('service');
+  const [prov, setProv] = useState(isProvider ? (profile?.provider_id || '') : '');
+  const [cat, setCat] = useState('');
+  const [timing, setTiming] = useState('active');
+  const [find, setFind] = useState('');
+  const [edit, setEdit] = useState(null);
+  const [ending, setEnding] = useState(null);
+
+  const offers = useLoad(() => q(db.from('vendor_offers').select('*').order('effective_from', { ascending: false }).range(0, 4999)), [], ['vendor_offers']);
+  const svcs = useLoad(() => q(db.from('services').select('id,code,name,category,unit,price,tax_basis,active').order('code')), [], ['services']);
+  const provs = useLoad(() => q(db.from('providers').select('id,code,name,active').order('code')), [], ['providers']);
+  const zones = useLoad(() => q(db.from('zones').select('id,name,code').order('name')), [], ['zones']);
+
+  const S = Object.fromEntries((svcs.data || []).map((s) => [s.id, s]));
+  const P = Object.fromEntries((provs.data || []).map((p) => [p.id, p]));
+  const Z = Object.fromEntries((zones.data || []).map((z) => [z.id, z.name]));
+
+  const stateOf = (r) => {
+    if (r.status === 'replaced') return ['', 'Replaced'];
+    if (r.status === 'ended' || (r.effective_to && r.effective_to <= today)) return ['', 'Ended'];
+    if (r.effective_from > today) return ['info', 'Starts later'];
+    if (r.status === 'paused') return ['warn', 'Paused'];
+    return ['ok', 'Active today'];
+  };
+
+  const f = find.trim().toLowerCase();
+  const allRows = offers.data || [];
+
+  const filtered = allRows.filter((r) => {
+    const s = S[r.service_id] || {};
+    const p = P[r.provider_id] || {};
+    if (prov && r.provider_id !== prov) return false;
+    if (cat && s.category !== cat) return false;
+
+    if (timing === 'active') {
+      if (r.status !== 'active' || r.effective_from > today || (r.effective_to && r.effective_to <= today)) return false;
+    } else if (timing === 'scheduled') {
+      if (r.status !== 'active' || r.effective_from <= today) return false;
+    } else if (timing === 'ended') {
+      if (!(r.status === 'ended' || r.status === 'replaced' || (r.effective_to && r.effective_to <= today))) return false;
+    }
+
+    if (f) {
+      const match = `${s.code || ''} ${s.name || ''} ${p.code || ''} ${p.name || ''} ${r.variant || ''}`.toLowerCase();
+      if (!match.includes(f)) return false;
+    }
+
+    return true;
+  });
+
+  return (
+    <div className="col gap-12">
+      <Panel
+        tight
+        title={
+          <div className="row wrap items-center" style={{ gap: 8 }}>
+            <Segmented value={groupBy} onChange={setGroupBy} options={[['service', 'By service'], ['vendor', 'By vendor']]} />
+            <Segmented
+              value={timing}
+              onChange={setTiming}
+              options={[['active', 'Active today'], ['scheduled', 'Starts later'], ['ended', 'Ended / Replaced'], ['all', 'All']]}
+            />
+            {!isProvider && (
+              <Select
+                value={prov}
+                onChange={(e) => setProv(e.target.value)}
+                options={[['', 'All vendors'], ...(provs.data || []).map((p) => [p.id, p.code + ' · ' + p.name])]}
+                style={{ width: 180 }}
+                aria-label="Filter vendor"
+              />
+            )}
+            <Select
+              value={cat}
+              onChange={(e) => setCat(e.target.value)}
+              options={[['', 'All categories'], ...Object.entries(CAT).map(([k, l]) => [k, l])]}
+              style={{ width: 180 }}
+              aria-label="Filter category"
+            />
+            <Input
+              placeholder="Search code, name, variant"
+              value={find}
+              onChange={(e) => setFind(e.target.value)}
+              style={{ width: 200 }}
+              aria-label="Search vendor offers"
+            />
+          </div>
+        }
+        actions={manager && <Button size="sm" kind="primary" icon="plus" onClick={() => setEdit({})}>Set vendor price</Button>}
+        sub="Patient-facing selling prices by vendor. Each line on a case is priced according to the vendor chosen by the agent."
+      >
+        <ErrorNote error={offers.error} />
+        {offers.loading || svcs.loading || provs.loading ? (
+          <TableSkeleton rows={8} cols={9} />
+        ) : filtered.length ? (
+          <div className="table-wrap">
+            <table className="t compact">
+              <thead>
+                <tr>
+                  {groupBy === 'service' ? (
+                    <>
+                      <th>Service</th>
+                      <th>Vendor</th>
+                    </>
+                  ) : (
+                    <>
+                      <th>Vendor</th>
+                      <th>Service</th>
+                    </>
+                  )}
+                  <th>Variant</th>
+                  <th>Unit</th>
+                  <th className="num">Patient price</th>
+                  <th>GST</th>
+                  <th>Lead time</th>
+                  <th>Zones</th>
+                  <th>From</th>
+                  <th>To</th>
+                  <th>State</th>
+                  {manager && <th />}
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((r) => {
+                  const s = S[r.service_id] || {};
+                  const p = P[r.provider_id] || {};
+                  const [k, l] = stateOf(r);
+                  const isEndingAllowed = r.status === 'active' && !(r.effective_to && r.effective_to <= today);
+                  const zoneNames = (r.zone_ids || []).map((zid) => Z[zid] || zid).join(', ');
+                  return (
+                    <tr key={r.id} className={r.status === 'replaced' ? 'muted' : ''}>
+                      {groupBy === 'service' ? (
+                        <>
+                          <td><span className="mono small">{s.code}</span> {s.name}{r.note && <div className="tiny muted">{r.note}</div>}</td>
+                          <td className="mono small font-bold">{p.code || '–'}</td>
+                        </>
+                      ) : (
+                        <>
+                          <td className="mono small font-bold">{p.code || '–'}</td>
+                          <td><span className="mono small">{s.code}</span> {s.name}{r.note && <div className="tiny muted">{r.note}</div>}</td>
+                        </>
+                      )}
+                      <td className="small">{r.variant || '–'}</td>
+                      <td className="small nowrap">per {r.unit}</td>
+                      <td className="num font-bold">{inr(r.price)}</td>
+                      <td className="small nowrap">{GST[r.tax_basis] || r.tax_basis || '–'}</td>
+                      <td className="small">{r.lead_time_hours != null ? `${r.lead_time_hours}h` : '–'}</td>
+                      <td className="small" title={zoneNames || 'All zones'}>{zoneNames ? (zoneNames.length > 20 ? zoneNames.slice(0, 20) + '…' : zoneNames) : <span className="faint">All</span>}</td>
+                      <td className="small nowrap">{day(r.effective_from)}</td>
+                      <td className="small nowrap">{r.effective_to ? day(r.effective_to) : <span className="faint">open</span>}</td>
+                      <td><Badge kind={k}>{l}</Badge></td>
+                      {manager && (
+                        <td className="right nowrap">
+                          {isEndingAllowed && (
+                            <>
+                              <Button
+                                size="xs"
+                                kind="ghost"
+                                onClick={() => setEdit({ provider_id: r.provider_id, service_id: r.service_id, variant: r.variant, unit: r.unit, price: r.price, tax_basis: r.tax_basis, lead_time_hours: r.lead_time_hours })}
+                              >
+                                New price
+                              </Button>
+                              <Button size="xs" kind="ghost" onClick={() => setEnding(r)}>End</Button>
+                            </>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <Empty title="No vendor prices found">
+            {manager ? 'Click "Set vendor price" to add the first vendor selling offer.' : 'No vendor prices match the current filters.'}
+          </Empty>
+        )}
+      </Panel>
+
+      {edit && (
+        <SetVendorPrice
+          init={edit}
+          services={(svcs.data || []).filter((s) => s.active)}
+          providers={(provs.data || []).filter((p) => p.active)}
+          zones={zones.data || []}
+          onClose={() => setEdit(null)}
+          onDone={() => { setEdit(null); offers.reload(); }}
+        />
+      )}
+      {ending && (
+        <EndVendorPrice
+          r={ending}
+          label={`${P[ending.provider_id]?.code} · ${S[ending.service_id]?.code}${ending.variant ? ` (${ending.variant})` : ''}`}
+          onClose={() => setEnding(null)}
+          onDone={() => { setEnding(null); offers.reload(); }}
+        />
+      )}
+    </div>
+  );
+}
+
+function SetVendorPrice({ init, services, providers, zones, onClose, onDone }) {
+  const [run, busy] = useAction();
+  const today = istDateStr(0);
+  const [f, setF] = useState({
+    provider_id: init.provider_id || (providers[0]?.id || ''),
+    service_id: init.service_id || '',
+    variant: init.variant || '',
+    unit: init.unit || '',
+    price: init.price != null ? String(init.price) : '',
+    tax_basis: init.tax_basis || 'incl_gst',
+    lead_time_hours: init.lead_time_hours != null ? String(init.lead_time_hours) : '',
+    zone_id: '',
+    from: today,
+    note: '',
+  });
+
+  const set = (k) => (e) => setF((prev) => ({ ...prev, [k]: e.target.value }));
+  const s = services.find((x) => x.id === f.service_id);
+
+  useEffect(() => {
+    if (s && !f.unit) {
+      setF((prev) => ({ ...prev, unit: s.unit || 'unit' }));
+    }
+  }, [s, f.unit]);
+
+  const ok = f.provider_id && f.service_id && /^\d+(\.\d{1,2})?$/.test(f.price.trim()) && f.from && (f.unit || s?.unit);
+
+  const save = () => run(async () => {
+    await rpc('set_vendor_offer', {
+      p: {
+        provider_id: f.provider_id,
+        service_id: f.service_id,
+        variant: f.variant.trim() || null,
+        unit: f.unit.trim() || s?.unit || 'unit',
+        price: Number(f.price),
+        tax_basis: f.tax_basis || null,
+        lead_time_hours: f.lead_time_hours !== '' ? Number(f.lead_time_hours) : null,
+        zone_ids: f.zone_id ? [f.zone_id] : null,
+        effective_from: f.from,
+        note: f.note.trim() || null,
+      },
+    });
+    onDone();
+  }, 'Vendor price saved');
+
+  return (
+    <Modal
+      title="Set vendor price"
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button kind="primary" disabled={!ok || busy} onClick={save}>Save vendor price</Button>
+        </>
+      }
+    >
+      <div className="form-grid">
+        <Field label="Vendor">
+          <Select value={f.provider_id} onChange={set('provider_id')} placeholder="Choose vendor" options={providers.map((p) => [p.id, `${p.code} · ${p.name}`])} />
+        </Field>
+        <Field label="Service">
+          <Select
+            value={f.service_id}
+            onChange={(e) => {
+              const sid = e.target.value;
+              const chosen = services.find((x) => x.id === sid);
+              setF((prev) => ({ ...prev, service_id: sid, unit: chosen?.unit || prev.unit }));
+            }}
+            placeholder="Choose service"
+            options={services.map((x) => [x.id, `${x.code} · ${x.name}${x.unit ? ` (${x.unit})` : ''}`])}
+          />
+        </Field>
+        <Field label="Variant" hint="optional, e.g. 12h day, Semi-fowler">
+          <Input value={f.variant} onChange={set('variant')} placeholder="e.g. 12h Day shift" />
+        </Field>
+        <Field label="Unit" hint="defaults to service unit">
+          <Input value={f.unit} onChange={set('unit')} placeholder="day, shift, month, visit..." />
+        </Field>
+        <Field label="Patient price (₹)">
+          <Input className="mono" inputMode="decimal" value={f.price} onChange={set('price')} placeholder="0.00" />
+        </Field>
+        <Field label="GST basis">
+          <Select value={f.tax_basis} onChange={set('tax_basis')} options={GST_OPTS} />
+        </Field>
+        <Field label="Effective from">
+          <Input type="date" value={f.from} onChange={set('from')} />
+        </Field>
+        <Field label="Lead time (hours)" hint="SLA to start">
+          <Input type="number" min="0" value={f.lead_time_hours} onChange={set('lead_time_hours')} placeholder="e.g. 24" />
+        </Field>
+        <Field label="Zone restriction" hint="optional, limit to a specific zone">
+          <Select value={f.zone_id} onChange={set('zone_id')} placeholder="All zones (no restriction)" options={zones.map((z) => [z.id, z.name])} />
+        </Field>
+        <Field label="Internal note" className="span2">
+          <Input value={f.note} onChange={set('note')} placeholder="e.g. Special contracted price for Q4" />
+        </Field>
+      </div>
+      <div className="tiny faint mt-8">
+        This is the selling price charged to the patient when this vendor is selected on a case line. A new price dated today or earlier takes effect immediately, closing any previous version for this vendor, service, and variant.
+      </div>
+    </Modal>
+  );
+}
+
+function EndVendorPrice({ r, label, onClose, onDone }) {
+  const [run, busy] = useAction();
+  const [end, setEnd] = useState(istDateStr(1));
+  return (
+    <Modal
+      title={`End vendor price · ${label}`}
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button kind="danger" disabled={busy || !end} onClick={() => run(async () => {
+            await rpc('set_vendor_offer', { p: { action: 'end', id: r.id, end_date: end } });
+            onDone();
+          }, 'Vendor price ended')}>End price</Button>
+        </>
+      }
+    >
+      <div className="small mb-12">{inr(r.price)} per {r.unit}, in force from {day(r.effective_from)}. From the end date, quotes will no longer see this offer.</div>
+      <Field label="Last day + 1 (first day without this price)"><Input type="date" value={end} min={String(r.effective_from).slice(0, 10)} onChange={(e) => setEnd(e.target.value)} /></Field>
     </Modal>
   );
 }

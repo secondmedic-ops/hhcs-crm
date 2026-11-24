@@ -51,6 +51,7 @@ export const READ: Record<string, readonly Role[]> = {
   // buying rates and imports: SecondMedic rate managers (and coordinators for the buying card); RLS narrows again.
   // Booking costs and margins are not tables here: only case_margins / margin_report return them.
   provider_rates: COMMERCIAL_RATES, rate_imports: RATE_MANAGERS, rate_unit_mappings: RATE_MANAGERS, service_price_history: ALL,
+  vendor_offers: WITH_PROVIDER,
   // product details: staff see all; provider logins (Book My Medicare) only their categories (RLS, provider_product_knowledge)
   service_knowledge: WITH_PROVIDER,
   staff_reporting: ['admin', 'supervisor', 'coordinator'], v_staff_hierarchy: ['admin', 'supervisor', 'coordinator'],
@@ -77,6 +78,7 @@ export const WRITE: Record<string, Partial<Record<'insert' | 'update' | 'upsert'
   zones: { insert: ['admin', 'supervisor'], update: ['admin', 'supervisor'], delete: ['admin', 'supervisor'] },
   callbacks: { insert: OPS },
   rate_unit_mappings: { insert: RATE_MANAGERS, update: RATE_MANAGERS, upsert: RATE_MANAGERS, delete: RATE_MANAGERS },
+  vendor_offers: { insert: ['coordinator', 'supervisor', 'admin'], update: ['coordinator', 'supervisor', 'admin'], delete: ['coordinator', 'supervisor', 'admin'] },
 };
 
 /** Business actions and who may call them (each function checks again inside the database). */
@@ -132,10 +134,12 @@ export const RPC: Record<string, readonly Role[]> = {
   email_intake_decide: [...OPS, 'admin'],
   email_intake_settings_get: ['admin', 'supervisor', 'client_manager'],
   email_intake_settings_set: ['admin', 'client_manager'],
+  set_vendor_offer: ['coordinator', 'supervisor', 'admin'],
+  vendor_offers_for: WITH_PROVIDER,
 };
 /** Read-only actions that may ride in a batch. */
 export const READ_RPC = new Set(['my_live_calls', 'customer_feedback_summary', 'provider_portal','case_gates', 'render_template', 'dashboard_kpis', 'mis_report', 'autodial_settings', 'transition_metrics', 'care_plan_sheet',
-  'rate_import_check', 'case_margins', 'margin_report', 'my_pending_wrapup', 'case_amount_due', 'my_team', 'doctor_form_options', 'my_ward_requests', 'email_intake_settings_get', 'activated_cases_dashboard']);
+  'rate_import_check', 'case_margins', 'margin_report', 'my_pending_wrapup', 'case_amount_due', 'my_team', 'doctor_form_options', 'my_ward_requests', 'email_intake_settings_get', 'activated_cases_dashboard', 'vendor_offers_for']);
 
 const allowed = (roles: readonly Role[] | undefined, role: Role | null) => allows(roles, role);
 const deny = (what: string) => new ApiError(403, `Your role does not allow ${what}. Ask a supervisor.`);

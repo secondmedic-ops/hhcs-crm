@@ -663,5 +663,31 @@ export function buildSeedSql({ ws, services, templates, zones, now = new Date() 
     'Hello Support Team,\n\nCould you please check the delivery status of order #SM-88421? The medicine was supposed to arrive today.\n\nThank you,\nSunita Sharma',
     'held', 'reply_to_unknown_thread', now() - interval '4 hours');`);
   out.push(...Object.entries(counters).map(([d, n]) => `insert into case_counters(workspace_id, day, last_value) values (${q(ws)}, to_date('${d}','YYMMDD'), ${n}) on conflict (workspace_id, day) do update set last_value = excluded.last_value;`));
+  // sample vendor_offers for nursing (BMM Rs 1,400/day, SM Rs 1,500/day), beds (BMM Rs 400/day), ventilator (BMM Rs 2,500/day, SM Rs 2,800/day), blood tests (SM Rs 500), X-ray (SM Rs 1,800)
+  out.push(`
+    insert into vendor_offers (workspace_id, provider_id, service_id, unit, price, tax_basis, variant, effective_from, status)
+    select ${q(ws)}, p.id, s.id, coalesce(s.unit, 'day'), v.price, 'incl_gst', v.variant, (now() at time zone 'Asia/Kolkata')::date - 30, 'active'
+    from (values
+      ('BMM', 'nursing', 'day', 1400::numeric, 'Day shift'),
+      ('SM',  'nursing', 'day', 1500::numeric, 'Day shift'),
+      ('BMM', 'beds',    'day', 400::numeric,  null),
+      ('BMM', 'icu',     'day', 2500::numeric, 'Home ventilator'),
+      ('SM',  'icu',     'day', 2800::numeric, 'Home ventilator'),
+      ('SM',  'lab',     'unit', 500::numeric, null),
+      ('SM',  'xray',    'visit', 1800::numeric, null)
+    ) as v(prov_code, cat, vunit, price, variant)
+    join providers p on p.workspace_id = ${q(ws)} and p.code = v.prov_code
+    join lateral (
+      select id, unit from services
+      where workspace_id = ${q(ws)} and category = v.cat and active
+      order by case when v.cat = 'nursing' and code in ('NURSE-12H', 'NURS-HOME') then 1
+                    when v.cat = 'beds' and code in ('BED-HOSP', 'BED-ICU') then 1
+                    when v.cat = 'icu' and code in ('VENT-HOME') then 1
+                    when v.cat = 'lab' and code in ('LAB-CBC') then 1
+                    when v.cat = 'xray' and code in ('XR-CHEST', 'XR-HOME') then 1
+                    else 2 end, id
+      limit 1
+    ) s on true;
+  `);
   return out.join('\n');
 }
