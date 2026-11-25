@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { Component, lazy, Suspense, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { initDb, isDemo } from './lib/db.js';
 import { AuthProvider, homeFor, NAV, roleAllows, useAuth } from './lib/auth.jsx';
@@ -7,6 +7,24 @@ import { CallProvider } from './components/CallCenter.jsx';
 import Shell from './components/Shell.jsx';
 import Login from './pages/Login.jsx';
 import { Terms, Privacy } from './pages/Legal.jsx';
+
+// After a deploy the old page files are gone: a screen opened from a tab loaded before the deploy asks for a file that no
+// longer exists, gets the app's HTML back and the import fails, so the tab never opened. Reload once to pick up the new
+// build (the guard stops a reload loop when the failure is something else, such as no network).
+const RELOAD_KEY = 'caredesk.chunk-reload';
+function reloadForNewBuild() {
+  let last = 0;
+  try { last = Number(sessionStorage.getItem(RELOAD_KEY)) || 0; } catch { /* storage unavailable */ }
+  if (Date.now() - last < 30000) return false;
+  try { sessionStorage.setItem(RELOAD_KEY, String(Date.now())); } catch { /* storage unavailable */ }
+  window.location.reload();
+  return true;
+}
+const isChunkError = (e) => /dynamically imported module|Importing a module script failed|error loading dynamically|Failed to fetch|MIME type|ChunkLoadError/i.test(String(e?.message || e));
+const page = (load) => () => load().catch((e) => {
+  if (isChunkError(e) && reloadForNewBuild()) return new Promise(() => {});   // the page reloads; keep the skeleton up
+  throw e;
+});
 
 export const routeLoaders = {
   '/': () => import('./pages/Dashboard.jsx'),
@@ -46,38 +64,38 @@ export function preloadRoute(path) {
     || (p.startsWith('/cases/') ? routeLoaders['cases-detail'] : null)
     || (p.startsWith('/patients/') ? routeLoaders['patients-detail'] : null)
     || (p.startsWith('/invoice/') ? routeLoaders['/invoice'] : null);
-  if (loader) loader();
+  if (loader) loader().catch(() => {});   // a hover preload never reloads the page; opening the screen does
 }
 
-const Dashboard = lazy(routeLoaders['/']);
-const Console = lazy(routeLoaders['/console']);
-const Cases = lazy(routeLoaders['/cases']);
-const ProviderFulfilment = lazy(routeLoaders['/fulfilment']);
-const Leads = lazy(routeLoaders['/leads']);
-const CaseDetail = lazy(routeLoaders['cases-detail']);
-const Callbacks = lazy(routeLoaders['/callbacks']);
-const Calls = lazy(routeLoaders['/calls']);
-const Whatsapp = lazy(routeLoaders['/whatsapp']);
-const Patients = lazy(routeLoaders['/patients']);
-const PatientDetail = lazy(routeLoaders['patients-detail']);
-const Field = lazy(routeLoaders['/field']);
-const MyVisits = lazy(routeLoaders['/my-visits']);
-const Approvals = lazy(routeLoaders['/approvals']);
-const Escalations = lazy(routeLoaders['/escalations']);
-const Complaints = lazy(routeLoaders['/complaints']);
-const Mis = lazy(routeLoaders['/mis']);
-const Audit = lazy(routeLoaders['/audit']);
-const Settings = lazy(routeLoaders['/settings']);
-const Find = lazy(routeLoaders['/find']);
-const Checklist = lazy(routeLoaders['/checklist']);
-const Invoice = lazy(routeLoaders['/invoice']);
-const Knowledge = lazy(routeLoaders['/knowledge']);
-const BmmWorkspace = lazy(routeLoaders['/bmm']);
-const Email = lazy(routeLoaders['/email']);
-const Feedback = lazy(routeLoaders['/feedback-list']);
-const WardRequests = lazy(routeLoaders['/ward']);
-const ActivatedCasesDashboard = lazy(routeLoaders['/activated-cases']);
-const PublicFeedback = lazy(() => import('./pages/PublicFeedback.jsx'));
+const Dashboard = lazy(page(routeLoaders['/']));
+const Console = lazy(page(routeLoaders['/console']));
+const Cases = lazy(page(routeLoaders['/cases']));
+const ProviderFulfilment = lazy(page(routeLoaders['/fulfilment']));
+const Leads = lazy(page(routeLoaders['/leads']));
+const CaseDetail = lazy(page(routeLoaders['cases-detail']));
+const Callbacks = lazy(page(routeLoaders['/callbacks']));
+const Calls = lazy(page(routeLoaders['/calls']));
+const Whatsapp = lazy(page(routeLoaders['/whatsapp']));
+const Patients = lazy(page(routeLoaders['/patients']));
+const PatientDetail = lazy(page(routeLoaders['patients-detail']));
+const Field = lazy(page(routeLoaders['/field']));
+const MyVisits = lazy(page(routeLoaders['/my-visits']));
+const Approvals = lazy(page(routeLoaders['/approvals']));
+const Escalations = lazy(page(routeLoaders['/escalations']));
+const Complaints = lazy(page(routeLoaders['/complaints']));
+const Mis = lazy(page(routeLoaders['/mis']));
+const Audit = lazy(page(routeLoaders['/audit']));
+const Settings = lazy(page(routeLoaders['/settings']));
+const Find = lazy(page(routeLoaders['/find']));
+const Checklist = lazy(page(routeLoaders['/checklist']));
+const Invoice = lazy(page(routeLoaders['/invoice']));
+const Knowledge = lazy(page(routeLoaders['/knowledge']));
+const BmmWorkspace = lazy(page(routeLoaders['/bmm']));
+const Email = lazy(page(routeLoaders['/email']));
+const Feedback = lazy(page(routeLoaders['/feedback-list']));
+const WardRequests = lazy(page(routeLoaders['/ward']));
+const ActivatedCasesDashboard = lazy(page(routeLoaders['/activated-cases']));
+const PublicFeedback = lazy(page(() => import('./pages/PublicFeedback.jsx')));
 
 function Boot({ children }) {
   const [ready, setReady] = useState(false);
@@ -96,6 +114,33 @@ function Boot({ children }) {
       </div>
     </div>
   );
+}
+
+// One screen that fails (a page file missing after a deploy, or a bug in one screen) shows a note with Reload here,
+// instead of blanking the whole app with the sidebar. Opening another screen clears it.
+class ScreenBoundary extends Component {
+  constructor(props) { super(props); this.state = { error: null }; }
+  static getDerivedStateFromError(error) { return { error }; }
+  componentDidCatch(error) {
+    if (isChunkError(error)) reloadForNewBuild();
+    console.error('Screen failed', error);
+  }
+  componentDidUpdate(prev) { if (prev.resetKey !== this.props.resetKey && this.state.error) this.setState({ error: null }); }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <div className="panel" style={{ maxWidth: 560 }}>
+        <div className="panel-body col gap-12">
+          <strong>This screen could not open</strong>
+          <div className="small muted">{isChunkError(this.state.error) ? 'CareDesk was updated. Reload to get the new version.' : String(this.state.error?.message || this.state.error)}</div>
+          <div className="row gap-12">
+            <button className="btn primary sm" onClick={() => window.location.reload()}>Reload</button>
+            <button className="btn sm" onClick={() => this.setState({ error: null })}>Try again</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 }
 
 function Guard({ path, children }) {
@@ -134,7 +179,7 @@ function Routed() {
 
   if (loading) return <div className="page"><Skeleton lines={6} /></div>;
   if (!profile) return <Login next={loc.pathname + loc.search} />;
-  const g = (path, el) => <Guard path={path}><Suspense fallback={<Skeleton lines={8} />}>{el}</Suspense></Guard>;
+  const g = (path, el) => <Guard path={path}><ScreenBoundary resetKey={loc.pathname}><Suspense fallback={<Skeleton lines={8} />}>{el}</Suspense></ScreenBoundary></Guard>;
   return (
     <CallProvider>
       <Routes>

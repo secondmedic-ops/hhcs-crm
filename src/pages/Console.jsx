@@ -155,13 +155,6 @@ export default function Console() {
   const providerFor = (cat) => (providers.data || []).find((p) => (p.categories || []).includes(cat))?.name;
   const locations = useLoad(() => q(db.from('hospital_locations').select('id,branch,building,floor,ward,sort_order').is('active', true).order('branch').order('sort_order').order('building').order('floor').order('ward')), []);
   const branches = workspace?.settings?.branches || [];
-  // the IVR department of the call names the branch (Press 1 Khar, 2 Mahim): pre-select it only when hospital is chosen
-  useEffect(() => {
-    if (f.service_location !== 'hospital') return;
-    const d = (c?.department || '').toLowerCase();
-    const b = branches.find((x) => d && d.includes(x.toLowerCase()));
-    if (b) setF((x) => (x.branch ? x : { ...x, branch: b }));
-  }, [c?.id, c?.department, f.service_location, branches]);
   const scripts = useLoad(() => q(db.from('templates').select('id,code,title,body,version').eq('kind', 'script').eq('status', 'approved').order('code')), []);
   const queue = useLoad(() => q(db.from('v_cases').select('id,case_no,patient_name,stage,priority,next_sla_due,next_sla_key,service_names,created_at')
     .eq('owner_id', profile.id).not('stage', 'in', '(closed,cancelled)').order('next_sla_due', { ascending: true }).limit(12)), [], ['cases']);
@@ -187,6 +180,13 @@ export default function Console() {
 
   // ---------- form
   const [f, setF] = useState(BLANK);
+  // (after the form state: it reads f) the IVR department of the call names the branch (Press 1 Khar, 2 Mahim): pre-select it only when hospital is chosen
+  useEffect(() => {
+    if (f.service_location !== 'hospital') return;
+    const d = (c?.department || '').toLowerCase();
+    const b = branches.find((x) => d && d.includes(x.toLowerCase()));
+    if (b) setF((x) => (x.branch ? x : { ...x, branch: b }));
+  }, [c?.id, c?.department, f.service_location, branches]);
   const [aiKeys, setAiKeys] = useState({});
   const [mode, setMode] = useState('known'); // known patient on file vs a different patient for this caller
   const [serviceCategory, setServiceCategory] = useState('');

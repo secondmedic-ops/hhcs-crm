@@ -230,35 +230,43 @@ export async function batch(c: Ctx, body: { ops?: BatchOp[] }) {
   if (!ops.length) return { results: [] };
   if (ops.length > 40) throw new ApiError(400, 'Too many reads in one batch (max 40)');
   for (const op of ops) {
-    if (op.kind === 'rpc') {
-      if (!op.fn || !READ_RPC.has(op.fn) || !allowed(RPC[op.fn], c.user.role)) throw deny(`"${op.fn}"`);
-    } else {
-      const t = op.spec?.table;
-      if (!t || !allowed(READ[t], c.user.role)) throw deny(`reading "${t}"`);
-      if (op.spec && op.spec.op && op.spec.op !== 'select') throw new ApiError(400, 'Only reads can be batched');
-    }
+    if (op.kind !== 'rpc' && op.spec && op.spec.op && op.spec.op !== 'select') throw new ApiError(400, 'Only reads can be batched');
   }
-  const callingConfigured = ops.some(op => op.kind === 'rpc' && op.fn === 'autodial_settings')
+  // A read this role may not make fails only itself: the screen's other reads (and the sidebar's) still load.
+  // It used to fail the whole batch with 403, so one badge or panel the role could not read left a tab blank.
+  const denied = ops.map((op) => {
+    if (op.kind === 'rpc') return !op.fn || !READ_RPC.has(op.fn) || !allowed(RPC[op.fn], c.user.role) ? deny(`"${op.fn}"`).message : null;
+    const t = op.spec?.table;
+    return !t || !allowed(READ[t], c.user.role) ? deny(`reading "${t}"`).message : null;
+  });
+  const allowedOps = ops.filter((_, i) => !denied[i]);
+  const merge = (answers: { data: unknown; count: number | null; error: string | null }[]): { data: unknown; count: number | null; error: string | null }[] => {
+    let k = 0;
+    return denied.map((msg) => (msg ? { data: null, count: null, error: msg } : answers[k++]));
+  };
+  if (!allowedOps.length) throw new ApiError(403, denied[0]!);
+  const callingConfigured = allowedOps.some(op => op.kind === 'rpc' && op.fn === 'autodial_settings')
     ? missingCallingSettings(await moEnv(c.env, c.sql)).length === 0 : undefined;
   const run = (tx: Tx, op: BatchOp) => (op.kind === 'rpc' ? runRpc(tx, op.fn!, op.args ?? {}).then((data) => ({
     data: op.fn === 'autodial_settings' ? { ...data, calling_configured: callingConfigured } : data,
     count: null, error: null,
   })) : runSelect(tx, op.spec!, c.user.role));
+  type Answer = { data: unknown; count: number | null; error: string | null };
   try {
     const results = await readAsUser(c.sql, c.user.id, async (tx) => {
-      const out = [];
-      for (const op of ops) out.push(await run(tx, op));
+      const out: Answer[] = [];
+      for (const op of allowedOps) out.push(await run(tx, op) as Answer);
       return out;
     });
-    return { results };
+    return { results: merge(results) };
   } catch {
     // one bad read aborted the transaction: answer each read on its own, so the others still show
-    const results = [];
-    for (const op of ops) {
-      try { results.push(await readAsUser(c.sql, c.user.id, (tx) => run(tx, op))); }
+    const results: Answer[] = [];
+    for (const op of allowedOps) {
+      try { results.push(await readAsUser(c.sql, c.user.id, (tx) => run(tx, op)) as Answer); }
       catch (e) { results.push({ data: null, count: null, error: (dbMessage(e) ?? new ApiError(500, 'Could not load')).message }); }
     }
-    return { results };
+    return { results: merge(results) };
   }
 }
 

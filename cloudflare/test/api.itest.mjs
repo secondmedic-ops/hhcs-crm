@@ -90,6 +90,9 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   check((await data('agent', 'workspaces', { op: 'update', patch: { brand_name: 'x' }, filters: [{ col: 'id', op: 'eq', val: ws }] })).status === 403, 'agent cannot change workspace settings');
   check((await batch('agent', [sel('audit_log')])).status === 403, 'agent cannot read the audit log');
   check((await batch('sup', [sel('webhook_events')])).status === 403, 'webhook events not readable as a table');
+  const mixed = await batch('agent', [sel('audit_log'), sel('service_knowledge')]);
+  check(mixed.status === 200 && /does not allow/.test(mixed.body?.results?.[0]?.error || '') && !mixed.body?.results?.[1]?.error && Array.isArray(mixed.body?.results?.[1]?.data),
+    'a read the role may not make fails alone; the rest of the batch still loads', JSON.stringify(mixed.body?.results?.map((r) => r.error)));
   check((await call('agent', 'GET', '/api/v1/admin/integrations')).status === 403, 'agent cannot see integration settings');
   check((await call('sup', 'GET', '/api/v1/admin/integrations')).status === 200, 'supervisor sees integration settings');
   check((await call('agent', 'POST', '/api/v1/admin/email/test', {})).status === 403 && (await call('agent', 'GET', '/api/v1/admin/email')).status === 403, 'agent cannot test or see outbound e-mail');
