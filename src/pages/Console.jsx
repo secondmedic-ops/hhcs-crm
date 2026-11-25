@@ -423,7 +423,10 @@ export default function Console() {
     const val = e.target.value;
     setF((x) => {
       const next = { ...x, requested_service_start_on: val };
-      if (val && isDay(val) && pickDays && validDays(pickDays)) {
+      const days = pickDays || (x.items && x.items.find((it) => it.period_days)?.period_days) || defaultDays;
+      if (val && isDay(val) && days && validDays(days) && !x.requested_service_end_on) {
+        next.requested_service_end_on = addDays(val, days);
+      } else if (val && isDay(val) && pickDays && validDays(pickDays)) {
         next.requested_service_end_on = addDays(val, pickDays);
       } else if (val && x.requested_service_end_on && isDay(val) && isDay(x.requested_service_end_on)) {
         const span = daySpan(val, x.requested_service_end_on);
@@ -452,6 +455,9 @@ export default function Console() {
     }
   };
   const timedSelected = selectedServices.filter(isTimed);
+  const hasTimed = timedSelected.length > 0
+    || selectedServices.some((svc) => isManpowerCat(svc.category) || isTimed(svc))
+    || Boolean(f.requested_service_start_on || f.requested_service_end_on);
   const badDays = timedSelected.filter((s) => !validDays(daysOf(s.id)));
   const addSvc = () => {
     if (!servicePick) return;
@@ -1026,7 +1032,7 @@ export default function Console() {
                         ) : <div className="tiny muted mt-8">No rate-card product matches "{quick.trim()}". Try another word, or choose a category below.</div>)}
                       </div>
                       <div className="form-grid">
-                        <Field label="Service category" className={!(serviceCategory === 'nursing' || hasNursing) && hasManpower ? 'span2' : ''}>
+                        <Field label="Service category">
                           <Select value={serviceCategory} onChange={(e) => { setServiceCategory(e.target.value); setDiagnosticType(''); setServicePick(''); }}
                             options={svcGroups.map(([cat]) => [cat, cat === 'diagnostic' ? 'Diagnostic' : `${CATEGORY[cat] || cat}${providerFor(cat) ? ` · ${providerFor(cat)}` : ''}`])}
                             placeholder="Choose a category" aria-label="Rate card service category" />
@@ -1044,16 +1050,6 @@ export default function Console() {
                               placeholder="Choose a shift" aria-label="Nursing shift" />
                           </Field>
                         )}
-                        {hasManpower && (
-                          <>
-                            <Field label="Service start date" hint="when home care should begin">
-                              <Input type="date" value={f.requested_service_start_on} onChange={handleStartChange} />
-                            </Field>
-                            <Field label="Service end date" hint="when home care should end">
-                              <Input type="date" value={f.requested_service_end_on} onChange={handleEndChange} />
-                            </Field>
-                          </>
-                        )}
                         <Field label="Rate-card product" required={req.services}>
                           <Select value={servicePick} onChange={(e) => { setServicePick(e.target.value); setPickDays(null); }}
                             options={availableServices.map((s) => [s.id, `${s.name} · ${serviceRateText(s)}`])}
@@ -1070,40 +1066,61 @@ export default function Console() {
                         </div>
                       </div>
                       {selectedItems.length > 0 && (
-                        <div className="col gap-4" aria-label="Selected rate-card products">
-                          {selectedItems.map((item) => {
-                            const s = svcById[item.service_id];
-                            if (!s) return null;
-                            const isShiftSvc = s.category === 'nursing' || unitKey(s.unit) === 'shift';
-                            return (
-                              <div key={item.entry_id || item.service_id} className="list-row">
-                                <div className="grow">
-                                  <div className="small"><strong>{s.name}</strong>{item.shift ? <span className="badge outline ml-4">{item.shift === 'day' ? 'Day Shift (12h)' : item.shift === 'night' ? 'Night Shift (12h)' : item.shift}</span> : null}</div>
-                                  <div className="tiny muted">{CATEGORY[s.category] || s.category} · {serviceRateText(s)}</div>
-                                  <div className="row gap-8 items-center mt-6">
-                                    {isShiftSvc && (
-                                      <div className="row gap-4 items-center" title="Nurses required">
-                                        <span className="tiny muted">Nurses:</span>
-                                        <Button size="xs" kind="ghost" disabled={item.staff_count <= 1} onClick={() => updateItemCount(item.entry_id, item.staff_count - 1)} aria-label="Decrease nurses">−</Button>
-                                        <span className="mono small font-bold" style={{ minWidth: 20, textAlign: 'center' }}>{item.staff_count}</span>
-                                        <Button size="xs" kind="ghost" onClick={() => updateItemCount(item.entry_id, item.staff_count + 1)} aria-label="Increase nurses">+</Button>
-                                      </div>
-                                    )}
-                                    {isTimed(s) && (
-                                      <div className="row gap-4 items-center" title="Service days">
-                                        <span className="tiny muted">Days:</span>
-                                        <Button size="xs" kind="ghost" disabled={Number(item.period_days || defaultDays) <= 1} onClick={() => updateItemDays(item.entry_id, Number(item.period_days || defaultDays) - 1)} aria-label="Decrease days">−</Button>
-                                        <span className="mono small font-bold" style={{ minWidth: 28, textAlign: 'center' }}>{item.period_days || defaultDays}d</span>
-                                        <Button size="xs" kind="ghost" disabled={Number(item.period_days || defaultDays) >= 365} onClick={() => updateItemDays(item.entry_id, Number(item.period_days || defaultDays) + 1)} aria-label="Increase days">+</Button>
-                                      </div>
-                                    )}
+                        <>
+                          <div className="col gap-4" aria-label="Selected rate-card products">
+                            {selectedItems.map((item) => {
+                              const s = svcById[item.service_id];
+                              if (!s) return null;
+                              const isShiftSvc = s.category === 'nursing' || unitKey(s.unit) === 'shift';
+                              return (
+                                <div key={item.entry_id || item.service_id} className="list-row">
+                                  <div className="grow">
+                                    <div className="small"><strong>{s.name}</strong>{item.shift ? <span className="badge outline ml-4">{item.shift === 'day' ? 'Day Shift (12h)' : item.shift === 'night' ? 'Night Shift (12h)' : item.shift}</span> : null}</div>
+                                    <div className="tiny muted">{CATEGORY[s.category] || s.category} · {serviceRateText(s)}</div>
+                                    <div className="row gap-8 items-center mt-6">
+                                      {isShiftSvc && (
+                                        <div className="row gap-4 items-center" title="Nurses required">
+                                          <span className="tiny muted">Nurses:</span>
+                                          <Button size="xs" kind="ghost" disabled={item.staff_count <= 1} onClick={() => updateItemCount(item.entry_id, item.staff_count - 1)} aria-label="Decrease nurses">−</Button>
+                                          <span className="mono small font-bold" style={{ minWidth: 20, textAlign: 'center' }}>{item.staff_count}</span>
+                                          <Button size="xs" kind="ghost" onClick={() => updateItemCount(item.entry_id, item.staff_count + 1)} aria-label="Increase nurses">+</Button>
+                                        </div>
+                                      )}
+                                      {isTimed(s) && (
+                                        <div className="row gap-4 items-center" title="Service days">
+                                          <span className="tiny muted">Days:</span>
+                                          <Button size="xs" kind="ghost" disabled={Number(item.period_days || defaultDays) <= 1} onClick={() => updateItemDays(item.entry_id, Number(item.period_days || defaultDays) - 1)} aria-label="Decrease days">−</Button>
+                                          <span className="mono small font-bold" style={{ minWidth: 28, textAlign: 'center' }}>{item.period_days || defaultDays}d</span>
+                                          <Button size="xs" kind="ghost" disabled={Number(item.period_days || defaultDays) >= 365} onClick={() => updateItemDays(item.entry_id, Number(item.period_days || defaultDays) + 1)} aria-label="Increase days">+</Button>
+                                        </div>
+                                      )}
+                                    </div>
                                   </div>
+                                  <Button size="xs" kind="ghost" icon="x" aria-label={`Remove ${s.name}`} onClick={() => removeSvc(item.entry_id)} />
                                 </div>
-                                <Button size="xs" kind="ghost" icon="x" aria-label={`Remove ${s.name}`} onClick={() => removeSvc(item.entry_id)} />
-                              </div>
-                            );
-                          })}
-                        </div>
+                              );
+                            })}
+                          </div>
+
+                          <div className={`form-grid ${hasTimed ? 'g3' : ''} mt-10`}>
+                            <Field label="Preferred visit slot" hint="IST">
+                              <Input type="datetime-local" className={cls('preferred_slot')} value={f.preferred_slot} onChange={set('preferred_slot')} />
+                            </Field>
+                            {hasTimed && (
+                              <>
+                                <Field label="Service start date" hint="when care should begin">
+                                  <Input type="date" value={f.requested_service_start_on} onChange={handleStartChange} />
+                                </Field>
+                                <Field label="Service end date" hint="when care should end">
+                                  <Input type="date" value={f.requested_service_end_on} onChange={handleEndChange} />
+                                </Field>
+                                <div className="tiny faint" style={{ gridColumn: '1 / -1' }}>
+                                  The visit slot is the first visit time; the dates define the service period.
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        </>
                       )}
                       <div className="tiny faint">Rates are shown from the approved rate card. "Rate after assessment" = priced by the provider after assessment.</div>
                     </div>
@@ -1118,12 +1135,6 @@ export default function Console() {
                     </div>
                     <Field label="Clinical notes" hint="symptoms, prescriptions, mobility, fasting" className="span2"><Textarea rows={2} value={f.clinical_notes} onChange={set('clinical_notes')} /></Field>
                     <Field label="Additional information" hint="customer requirements, timings, preferences: shared with the provider" className="span2"><Textarea rows={2} value={f.additional_info} onChange={set('additional_info')} /></Field>
-                  </div>
-                </section>
-
-                <section>
-                  <div className="form-grid">
-                    <Field label="Preferred slot" hint="IST"><Input type="datetime-local" className={cls('preferred_slot')} value={f.preferred_slot} onChange={set('preferred_slot')} /></Field>
                   </div>
                 </section>
 
