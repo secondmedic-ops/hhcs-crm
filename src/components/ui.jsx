@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, Children, cloneElement, isValidElement } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Icon from './icons.jsx';
 import { STAGE_LABEL, countdown, SLA_LABEL, initials } from '../lib/fmt.js';
@@ -193,8 +193,32 @@ export function Tabs({ tabs, value, onChange }) {
   );
 }
 
-export function Field({ label, hint, children, className = '' }) {
-  return <label className={`f ${className}`}><span>{label}{hint && <span className="hint"> · {hint}</span>}</span>{children}</label>;
+function attachAriaRequired(element) {
+  if (!isValidElement(element)) return element;
+  const t = element.type;
+  if ((typeof t === 'string' && (t === 'input' || t === 'select' || t === 'textarea')) || t === Input || t === Select || t === Textarea) {
+    return cloneElement(element, { 'aria-required': element.props['aria-required'] ?? true });
+  }
+  if (element.props && element.props.children && typeof t === 'string') {
+    return cloneElement(element, {
+      children: Children.map(element.props.children, attachAriaRequired),
+    });
+  }
+  return element;
+}
+
+export function Field({ label, hint, children, className = '', required = false }) {
+  const content = required ? Children.map(children, attachAriaRequired) : children;
+  return (
+    <label className={`f ${className}`}>
+      <span>
+        {label}
+        {required && <span className="req" aria-hidden="true">*</span>}
+        {hint && <span className="hint"> · {hint}</span>}
+      </span>
+      {content}
+    </label>
+  );
 }
 export function Input({ className = '', type, ...p }) {
   const [show, setShow] = useState(false);

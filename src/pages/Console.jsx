@@ -557,29 +557,43 @@ export default function Console() {
   }, [scripts.data]);
 
   // what is still needed before this can be saved
+  const req = {
+    caller_relation: true,
+    caller_relation_other: f.caller_relation === 'other',
+    patient_name: !useKnown,
+    patient_mobile: !useKnown && !f.email.trim() && !c,
+    service_location: true,
+    home_address: f.service_location === 'home',
+    hospital_branch: f.service_location === 'hospital',
+    services: !f.service_ids.length && !f.services_requested.trim(),
+    nursing_shift: hasNursing,
+    service_days: timedSelected.length > 0 || isTimed(svcById[servicePick]),
+    referral_subtype: !c && f.source_channel === 'referral',
+    consent: true,
+  };
+
   const problems = [];
-  if (!useKnown) {
-    if (!f.full_name.trim()) problems.push('patient name');
-    if (!normMobile(f.mobile) && !f.email.trim() && !c) problems.push('patient mobile');
-    else if (f.mobile && !normMobile(f.mobile)) problems.push('valid 10-digit mobile');
-  }
-  if (!f.caller_relation) problems.push('relation to patient');
-  if (f.caller_relation === 'other' && !f.caller_relation_other?.trim()) problems.push('specific relationship for Other');
-  if (!f.address.trim()) problems.push('address');
+  if (req.patient_name && !f.full_name.trim()) problems.push('patient name');
+  if (req.patient_mobile && !normMobile(f.mobile)) problems.push('patient mobile');
+  else if (!useKnown && f.mobile && !normMobile(f.mobile)) problems.push('valid 10-digit mobile');
+  if (req.caller_relation && !f.caller_relation) problems.push('relation to patient');
+  if (req.caller_relation_other && !f.caller_relation_other?.trim()) problems.push('specific relationship for Other');
+  if (req.service_location && !f.service_location) problems.push('service location');
+  if (req.home_address && !f.address.trim()) problems.push('home address');
   if (f.pincode && !/^\d{6}$/.test(f.pincode)) problems.push('6-digit pincode');
-  if (!f.service_ids.length && !f.services_requested.trim()) problems.push('services');
-  if (hasNursing && !nursingShiftLabel) problems.push('nursing shift');
+  if (req.hospital_branch && !f.branch) problems.push('hospital branch');
+  if (req.services && !f.service_ids.length && !f.services_requested.trim()) problems.push('services');
+  if (req.nursing_shift && !nursingShiftLabel) problems.push('nursing shift');
   if (badDays.length) problems.push(`service days (1 to 365) for ${badDays.map((s) => s.name).join(', ')}`);
   if (f.caller_mobile && !normMobile(f.caller_mobile)) problems.push('valid caller mobile');
-  if (branches.length && !f.branch) problems.push('branch');
-  if (!c && f.source_channel === 'referral' && !f.referral_subtype) problems.push('referring source');
+  if (req.referral_subtype && !f.referral_subtype) problems.push('referring source');
   if (f.expected_discharge_on && !isDay(f.expected_discharge_on)) problems.push('valid expected discharge date');
   if (hasManpower || f.requested_service_start_on || f.requested_service_end_on) {
     if (f.requested_service_start_on && !isDay(f.requested_service_start_on)) problems.push('valid service start date');
     if (f.requested_service_end_on && !isDay(f.requested_service_end_on)) problems.push('valid service end date');
     if (f.requested_service_start_on && f.requested_service_end_on && f.requested_service_end_on < f.requested_service_start_on) problems.push('service end date on or after start date');
   }
-  if (!f.consent) problems.push('consent');
+  if (req.consent && !f.consent) problems.push('consent');
 
   const submit = async (e) => {
     e?.preventDefault();
@@ -601,10 +615,17 @@ export default function Console() {
       const out = await run(() => rpc('create_enquiry', {
         p: {
           patient,
+          service_location: f.service_location || 'home',
+          hospital_location_id: f.service_location === 'hospital' ? (f.hospital_location_id || null) : null,
+          hospital_building: f.service_location === 'hospital' ? (f.hospital_building || null) : null,
+          hospital_floor: f.service_location === 'hospital' ? (f.hospital_floor || null) : null,
+          hospital_ward: f.service_location === 'hospital' ? (f.hospital_ward || null) : null,
+          hospital_room: f.service_location === 'hospital' ? (f.hospital_room || null) : null,
+          hospital_bed: f.service_location === 'hospital' ? (f.hospital_bed || null) : null,
           caller_name: f.caller_name, caller_relation: f.caller_relation, caller_relation_other: f.caller_relation === 'other' ? f.caller_relation_other.trim() : null, caller_mobile: normMobile(f.caller_mobile) || '',
           source_channel: c ? 'phone' : f.source_channel,
           referral_subtype: !c && f.source_channel === 'referral' ? (f.referral_subtype || null) : null,
-          services_requested: f.services_requested, clinical_notes: f.clinical_notes, branch: f.branch || null, additional_info: [f.additional_info.trim(), hasNursing ? `Nursing shift: ${nursingShiftLabel}` : ''].filter(Boolean).join('\n') || null,
+          services_requested: f.services_requested, clinical_notes: f.clinical_notes, branch: f.service_location === 'hospital' ? (f.branch || null) : null, additional_info: [f.additional_info.trim(), hasNursing ? `Nursing shift: ${nursingShiftLabel}` : ''].filter(Boolean).join('\n') || null,
           preferred_slot: fromLocalInput(f.preferred_slot),
           expected_discharge_on: f.expected_discharge_on || null, requested_service_start_on: f.requested_service_start_on || null, requested_service_end_on: f.requested_service_end_on || null,
           consent: true, call_id: c?.id || null, service_ids: f.service_ids,
@@ -686,15 +707,23 @@ export default function Console() {
 
           {/* enquiry form */}
           <form ref={formRef} onSubmit={submit} className="col gap-12">
-            <Panel title="New enquiry" sub={c ? 'Linked to the call above · case ID is generated on save' : 'Case ID is generated on save'}>
+            <Panel
+              title="New enquiry"
+              sub={
+                <>
+                  <div>{c ? 'Linked to the call above · case ID is generated on save' : 'Case ID is generated on save'}</div>
+                  <div className="tiny muted mt-2"><span className="req">*</span> required</div>
+                </>
+              }
+            >
               <div className="col gap-16">
                 <section>
                   <div className="section-title mb-8">Caller</div>
                   <div className="form-grid">
                     <Field label="Caller name"><input ref={firstRef} className={`input ${cls('caller_name')}`} value={f.caller_name} onChange={set('caller_name')} autoComplete="off" /></Field>
-                    <Field label="Relation to patient" required><Select className={cls('caller_relation')} value={f.caller_relation} onChange={set('caller_relation')} options={RELATIONS} placeholder="Select" /></Field>
+                    <Field label="Relation to patient" required={req.caller_relation}><Select className={cls('caller_relation')} value={f.caller_relation} onChange={set('caller_relation')} options={RELATIONS} placeholder="Select" /></Field>
                     {f.caller_relation === 'other' && (
-                      <Field label="Specify relationship" required>
+                      <Field label="Specify relationship" required={req.caller_relation_other}>
                         <Input className={cls('caller_relation_other')} value={f.caller_relation_other} onChange={set('caller_relation_other')} placeholder="e.g. Neighbor, Friend, Guardian" required />
                       </Field>
                     )}
@@ -728,7 +757,7 @@ export default function Console() {
                     </Field>
                     {!c && <Field label="Source channel"><Select value={f.source_channel} onChange={set('source_channel')} options={CHANNELS} /></Field>}
                     {!c && f.source_channel === 'referral' && (
-                      <Field label="Referring source" hint="needed for a referral">
+                      <Field label="Referring source" hint="needed for a referral" required={req.referral_subtype}>
                         <Select value={f.referral_subtype} onChange={set('referral_subtype')} options={REFERRAL_SOURCES} placeholder="Select" />
                       </Field>
                     )}
@@ -757,10 +786,10 @@ export default function Console() {
                     </div>
                   ) : (
                     <div className="form-grid">
-                      <Field label="Patient name" className="span2"><Input className={cls('full_name')} value={f.full_name} onChange={set('full_name')} autoComplete="off" /></Field>
+                      <Field label="Patient name" className="span2" required={req.patient_name}><Input className={cls('full_name')} value={f.full_name} onChange={set('full_name')} autoComplete="off" /></Field>
                       <Field label="Age"><Input inputMode="numeric" className={cls('age')} value={f.age} onChange={set('age')} /></Field>
                       <Field label="Gender"><Select className={cls('gender')} value={f.gender} onChange={set('gender')} options={GENDERS} placeholder="Select" /></Field>
-                      <Field label="Patient mobile" hint={c ? 'leave blank to use the calling number' : "Patient's WhatsApp number"}>
+                      <Field label="Patient mobile" hint={c ? 'leave blank to use the calling number' : "Patient's WhatsApp number"} required={req.patient_mobile}>
                         <div className="row gap-4" style={{ alignItems: 'stretch' }}>
                           <Input inputMode="tel" className={`grow ${cls('mobile')}`} value={f.mobile} onChange={set('mobile')} placeholder="98XXXXXXXX" />
                           <Button
@@ -790,13 +819,100 @@ export default function Console() {
                 </section>
 
                 <section>
-                  <div className="section-title mb-8">Visit address</div>
+                  <div className="section-title mb-8">Service location</div>
                   <div className="form-grid">
-                    <Field label="Address" className="span2"><Input className={cls('address')} value={f.address} onChange={set('address')} placeholder="Flat, building, road" /></Field>
+                    <Field label="Service location" className="span2" required={req.service_location}>
+                      <div className="btn-group">
+                        <button
+                          type="button"
+                          className={`btn ${f.service_location === 'home' ? 'on' : ''}`}
+                          onClick={() => switchServiceLocation('home')}
+                        >
+                          Home
+                        </button>
+                        <button
+                          type="button"
+                          className={`btn ${f.service_location === 'hospital' ? 'on' : ''}`}
+                          onClick={() => switchServiceLocation('hospital')}
+                        >
+                          Hospital
+                        </button>
+                      </div>
+                    </Field>
+                  </div>
+
+                  <div className="section-title mb-8 mt-12">Home address</div>
+                  <div className="form-grid">
+                    <Field label="Address" className="span2" required={req.home_address}><Input className={cls('address')} value={f.address} onChange={set('address')} placeholder="Flat, building, road" /></Field>
                     <Field label="Landmark"><Input className={cls('landmark')} value={f.landmark} onChange={set('landmark')} /></Field>
                     <Field label="Locality"><Input className={cls('locality')} value={f.locality} onChange={set('locality')} placeholder="e.g. Andheri West" /></Field>
                     <Field label="Pincode"><Input inputMode="numeric" maxLength={6} className={cls('pincode')} value={f.pincode} onChange={set('pincode')} /></Field>
                   </div>
+
+                  {f.service_location === 'hospital' && (
+                    <div className="col gap-8 mt-12">
+                      <div className="section-title mb-8">Hospital address</div>
+                      <div className="form-grid">
+                        {branches.length > 0 && (
+                          <Field label="Hospital branch" className="span2" required={req.hospital_branch}>
+                            <div className="btn-group">
+                              {branches.map((b) => (
+                                <button
+                                  key={b}
+                                  type="button"
+                                  className={`btn ${f.branch === b ? 'on' : ''}`}
+                                  onClick={() => handleBranchChange(b)}
+                                >
+                                  {b}
+                                </button>
+                              ))}
+                            </div>
+                          </Field>
+                        )}
+                        <Field label="Building">
+                          <Select
+                            value={f.hospital_building}
+                            onChange={(e) => handleBuildingChange(e.target.value)}
+                            options={availableBuildings.map((b) => [b, b])}
+                            placeholder={f.branch ? 'Choose building' : 'Choose branch first'}
+                            disabled={!f.branch || !availableBuildings.length}
+                          />
+                        </Field>
+                        <Field label="Floor">
+                          <Select
+                            value={f.hospital_floor}
+                            onChange={(e) => handleFloorChange(e.target.value)}
+                            options={availableFloors.map((fl) => [fl, fl])}
+                            placeholder={f.hospital_building ? 'Choose floor' : 'Choose building first'}
+                            disabled={!f.hospital_building || !availableFloors.length}
+                          />
+                        </Field>
+                        <Field label="Ward">
+                          <Select
+                            value={f.hospital_ward}
+                            onChange={(e) => handleWardChange(e.target.value)}
+                            options={availableWards.map((w) => [w, w])}
+                            placeholder={f.hospital_floor ? 'Choose ward' : 'Choose floor first'}
+                            disabled={!f.hospital_floor || !availableWards.length}
+                          />
+                        </Field>
+                        <Field label="Room">
+                          <Input
+                            value={f.hospital_room}
+                            onChange={set('hospital_room')}
+                            placeholder="e.g. 402"
+                          />
+                        </Field>
+                        <Field label="Bed">
+                          <Input
+                            value={f.hospital_bed}
+                            onChange={set('hospital_bed')}
+                            placeholder="e.g. B-12"
+                          />
+                        </Field>
+                      </div>
+                    </div>
+                  )}
                 </section>
               </div>
             </Panel>
@@ -910,7 +1026,7 @@ export default function Console() {
                           </Field>
                         )}
                         {(serviceCategory === 'nursing' || hasNursing) && (
-                          <Field label="Nursing shift" hint="applies to Nursing products in this enquiry">
+                          <Field label="Nursing shift" hint="applies to Nursing products in this enquiry" required={req.nursing_shift}>
                             <Select value={f.nursing_shift} onChange={set('nursing_shift')} options={NURSING_SHIFTS}
                               placeholder="Choose a shift" aria-label="Nursing shift" />
                           </Field>
@@ -925,17 +1041,16 @@ export default function Console() {
                             </Field>
                           </>
                         )}
-                        <Field label="Rate-card product">
+                        <Field label="Rate-card product" required={req.services}>
                           <Select value={servicePick} onChange={(e) => { setServicePick(e.target.value); setPickDays(null); }}
                             options={availableServices.map((s) => [s.id, `${s.name} · ${serviceRateText(s)}`])}
                             placeholder={!serviceCategory ? 'Choose a category first' : serviceCategory === 'diagnostic' && !diagnosticType ? 'Choose a diagnostic service first' : 'Choose a product'} aria-label="Rate card product"
                             disabled={!serviceCategory || !availableServices.length} />
                         </Field>
                         {isTimed(svcById[servicePick]) && (
-                          <div className="f">
-                            <span>Service days<span className="hint"> · how long the customer needs it</span></span>
+                          <Field label="Service days" hint="how long the customer needs it" required={req.service_days}>
                             <DaysPick value={pickDays ?? defaultDays} onChange={handleDaysPick} name={svcById[servicePick].name} />
-                          </div>
+                          </Field>
                         )}
                         <div className="row" style={{ alignItems: 'flex-end' }}>
                           <Button icon="plus" disabled={!servicePick || (svcById[servicePick]?.category === 'nursing' && !nursingShiftLabel) || (isTimed(svcById[servicePick]) && !validDays(pickDays ?? defaultDays))} onClick={addSvc}>Add product</Button>
@@ -981,13 +1096,6 @@ export default function Console() {
                     </div>
                   )}
                   <div className="form-grid mt-12">
-                    {branches.length > 0 && (
-                      <Field label="Hinduja branch">
-                        <div className="btn-group">
-                          {branches.map((b) => <button key={b} type="button" className={`btn ${f.branch === b ? 'on' : ''}`} onClick={() => set('branch')(b)}>{b}</button>)}
-                        </div>
-                      </Field>
-                    )}
                     <Field label="Request note" hint="as the caller said it" className="span2"><Input value={f.services_requested} onChange={set('services_requested')} placeholder="e.g. Fasting blood sugar, doctor's prescription on WhatsApp" /></Field>
                     <div className="span2">
                       <div className="section-title mb-8">Discharge</div>
@@ -1009,9 +1117,9 @@ export default function Console() {
 
                 <div className={`consent-box ${f.consent ? 'on' : ''}`}>
                   <label className="check top">
-                    <input type="checkbox" checked={f.consent} onChange={set('consent')} />
+                    <input type="checkbox" checked={f.consent} onChange={set('consent')} aria-required="true" />
                     <span>
-                      <span className="strong">Caller gave verbal consent</span> <span className="tiny muted">· mandatory · script S-01</span>
+                      <span className="strong">Caller gave verbal consent<span className="req" aria-hidden="true">*</span></span> <span className="tiny muted">· script S-01</span>
                       <span className="consent-line">"{consentLine}"</span>
                     </span>
                   </label>

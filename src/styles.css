@@ -212,6 +212,7 @@ table.t { width: 100%; border-collapse: collapse; }
 /* forms */
 label.f, div.f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--ink-2); font-weight: 500; }
 label.f .hint, div.f .hint { font-weight: 400; color: var(--faint); font-size: 11px; }
+.req { color: var(--danger); margin-left: 2px; }
 .input, select.input, textarea.input {
   height: 32px; padding: 0 9px; border: 1px solid var(--line); background: #fdfcf8; border-radius: var(--r);
   font: inherit; color: var(--ink); width: 100%; min-width: 0;
