@@ -5,7 +5,7 @@
 //   commercials: the family keeps or drops items in Services & quote; the decision-maker's sign-off releases the
 //     partner leads (diagnostics to SecondMedic, manpower and equipment to Book My Medicare)
 // Every change goes through a database action (set_intake, schedule_validation, record_validation, record_signoff).
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { db, q, rpc } from '../lib/db.js';
 import { useLoad } from '../lib/hooks.js';
@@ -30,7 +30,7 @@ export const JOURNEY = [['intake_logged', 'Intake logged'], ['onsite_assessed', 
   ['partner_dispatched', 'Partner dispatched'], ['setup_installed', 'Setup installed'], ['active_care', 'Active care'], ['closed', 'Discharge / closure']];
 const PAY_STATUS = { due: ['', 'Due'], overdue: ['danger', 'Overdue'], part_paid: ['warn', 'Part paid'], paid: ['ok', 'Paid'], waived: ['info', 'Waived'] };
 
-export function TransitionPanel({ c, services, people, items, canAct, can, profile, templates = [] }) {
+export function TransitionPanel({ c, services, people, items, canAct, can, profile, templates = [], fix }) {
   const pd = c.care_type === 'post_discharge';
   const assess = useLoad(() => (pd ? q(db.from('v_assessments').select('*').eq('case_id', c.id).order('created_at', { ascending: false }).limit(5)) : []),
     [c.id, pd, c.validation_status], ['discharge_assessments']);
@@ -42,6 +42,12 @@ export function TransitionPanel({ c, services, people, items, canAct, can, profi
   const canSchedule = can('coordinator', 'supervisor', 'medical_desk') && early;
   const canRecord = early && (can('coordinator', 'supervisor', 'medical_desk') || (can('field_staff') && latest?.nurse_id === profile?.id && latest.status === 'scheduled'));
   const [vk, vl] = VAL[c.validation_status] || ['', c.validation_status];
+  const box = useRef(null);
+  // a stage gate Add / Edit on the case page opens the intake form or the validation visit here
+  useEffect(() => {
+    if (fix?.k === 'intake' && canAct) { setEdit(true); box.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    if (fix?.k === 'validation' && canRecord) setRecording(true);
+  }, [fix]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const sendAssessmentConfirmation = () => waRun(async () => {
     let tplId = templates?.find((t) => t.code === 'T-09')?.id;
@@ -55,7 +61,7 @@ export function TransitionPanel({ c, services, people, items, canAct, can, profi
 
   if (!pd && !c.intake_disposition && !canAct) return null;
   return (
-    <Panel title={pd ? 'Post-discharge transition' : 'Intake'}
+    <div ref={box} className="cd-anchor"><Panel title={pd ? 'Post-discharge transition' : 'Intake'}
       sub={pd ? 'Intake, on-site validation at Hinduja, family sign-off. Partner leads go out only after sign-off.' : 'Interaction reason for this enquiry'}
       actions={<div className="row gap-8">{pd && <Badge kind={vk}>{vl}</Badge>}{pd && can('coordinator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical') && <Link className="btn xs ghost" to={`/checklist?case=${c.id}`}>Checklist</Link>}{canAct && !edit && <Button size="xs" kind="ghost" icon="edit" onClick={() => setEdit(true)}>{c.intake_disposition ? 'Edit intake' : 'Record intake'}</Button>}</div>}>
       {pd && <JourneyStrip state={c.journey_state} />}
@@ -85,7 +91,7 @@ export function TransitionPanel({ c, services, people, items, canAct, can, profi
           </>}
         </div>
       )}
-    </Panel>
+    </Panel></div>
   );
 }
 

@@ -533,9 +533,11 @@ textarea.input { height: auto; padding: 8px 9px; resize: vertical; min-height: 6
 .cd-stepper .step svg { color: var(--accent); }
 .cd-stepper .step.x svg { color: var(--danger); }
 .cd-gate { display: flex; flex-direction: column; gap: 12px; }
-.cd-checks { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px 16px; }
+.cd-checks { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 6px 16px; }
 .cd-checks li { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .cd-checks li.no { color: var(--ink-2); }
+.cd-checks .cd-check-fix { flex: none; padding-left: 6px; padding-right: 6px; }
+.cd-anchor { scroll-margin-top: 64px; }
 .cd-check-icon { width: 18px; height: 18px; display: grid; place-items: center; border-radius: 2px; flex: none; }
 .cd-checks li.ok .cd-check-icon { background: var(--ok-soft); color: var(--ok); }
 .cd-checks li.no .cd-check-icon { background: var(--danger-soft); color: var(--danger); }

@@ -95,6 +95,7 @@ export default function CaseDetail() {
   const [run, busy] = useAction();
   const [modal, setModal] = useState(null);
   const [menu, setMenu] = useState(false);
+  const [gateFix, setGateFix] = useState(null); // { k, n }: a stage gate Add / Edit asked a panel to open its editor
 
   useEffect(() => { rpc('log_access', { p_action: 'view_case', p_entity: 'case', p_entity_id: id, p_meta: {} }).catch(() => {}); }, [id]);
 
@@ -148,6 +149,24 @@ export default function CaseDetail() {
   const updateTemplates = tpl.filter((t) => t.kind !== 'script' && t.code !== 'T-03');
   const s09 = tpl.find((t) => t.code === 'S-09');
   const brief = parseJson(c.ai_brief);
+
+  // stage gate Add / Edit: which editor fixes each check (same roles as the panels that own them)
+  const edit = canAct && open;
+  const validate = ['enquiry', 'pricing'].includes(c.stage) && can('coordinator', 'supervisor', 'medical_desk');
+  const gateFixes = {
+    'Patient name and mobile': edit && { to: `/patients/${c.patient_id}` },
+    'Address and pincode': edit && { k: 'requirements' },
+    'Address verified': edit && { k: 'requirements' },
+    'Services requested noted': edit && { k: 'requirements' },
+    'Consent recorded': edit && !c.consent_verbal_at && { k: 'consent', addOnly: true },
+    'Interaction reason recorded': edit && { k: 'intake' },
+    'Spoke with patient or decision-maker': edit && { k: 'intake' },
+    'Expected discharge date': edit && { k: 'intake' },
+    'On-site validation done, discharge ready': validate && { k: 'validation' },
+    'Recommended item list': validate && { k: 'validation' },
+    'Coordinator assigned': can('supervisor', 'coordinator') && open && { k: 'coordinator' },
+  };
+  const onGateFix = (k) => (['consent', 'coordinator'].includes(k) ? setModal({ k }) : setGateFix({ k, n: Date.now() }));
 
   const insertEsc = (type, text) => q(db.from('escalations').insert({
     workspace_id: profile.workspace_id, case_id: id, type, level: 1, trigger_text: text, raised_by: profile.id,
@@ -227,8 +246,8 @@ export default function CaseDetail() {
 
       <div className="grid g-main-side mt-12 cd-grid">
         <div className="col gap-12 cd-main">
-          {!can('provider') && <GateCard c={c} gates={gates} canAct={canAct} onRaiseException={() => setModal({ k: 'esc', type: 'operational', text: 'Closure exception: Pending service or payment justification for supervisor approval.' })} />}
-          {!can('provider') && <TransitionPanel c={c} services={services.data || []} people={people.data || []} items={items.data || []} canAct={canAct && open} can={can} profile={profile} templates={tpl} />}
+          {!can('provider') && <GateCard c={c} gates={gates} canAct={canAct} fixes={gateFixes} onFix={onGateFix} onRaiseException={() => setModal({ k: 'esc', type: 'operational', text: 'Closure exception: Pending service or payment justification for supervisor approval.' })} />}
+          {!can('provider') && <TransitionPanel c={c} services={services.data || []} people={people.data || []} items={items.data || []} canAct={canAct && open} can={can} profile={profile} templates={tpl} fix={gateFix} />}
           <ServicesQuote c={c} items={items} services={services.data || []} templates={tpl} approvals={appr.data || []} canAct={canAct} band={workspace?.discount_band_pct} workspace={workspace} />
           {can('supervisor', 'coordinator') && (items.data || []).length > 0 && <CaseMargins c={c} />}
           {phase >= 2 && <Booking c={c} coordinators={(people.data || []).filter((p) => p.role === 'coordinator')} templates={tpl} canAct={canAct} me={profile} />}
@@ -243,7 +262,7 @@ export default function CaseDetail() {
         <div className="col gap-12 cd-side">
           {!can('provider') && <BriefCard c={c} brief={brief} canAct={canAct} />}
           <ProvidersPanel c={c} refs={refs} canRefer={(canAct || can('client_manager')) && open} />
-          <RequirementsPanel c={c} canEdit={canAct && open} branches={workspace?.settings?.branches || []} />
+          <RequirementsPanel c={c} canEdit={canAct && open} branches={workspace?.settings?.branches || []} fix={gateFix} />
           <PatientPanel c={c} canAct={canAct && open} />
           {!can('provider') && <SlaPanel timers={timers} />}
           {!can('provider') && <OpenItems c={c} gates={gates.data} escs={escs.data} cmps={cmps.data} appr={appr.data} pays={pays.data} phase={phase} />}
@@ -267,6 +286,12 @@ export default function CaseDetail() {
         <Confirm title={`Reopen ${c.case_no}?`} needReason reasonLabel="Reason for reopening" confirmLabel="Reopen case" busy={busy} onClose={() => setModal(null)}
           onConfirm={async (reason) => { await run(() => rpc('reopen_case', { p_case: id, p_reason: reason }), 'Case reopened'); setModal(null); }}>
           <p className="small">The case returns to the stage it was in before it was {c.stage}. The reason is kept in the audit trail.</p>
+        </Confirm>
+      )}
+      {modal?.k === 'consent' && (
+        <Confirm title={`Record verbal consent · ${c.case_no}`} confirmLabel="Record consent" busy={busy} onClose={() => setModal(null)}
+          onConfirm={async () => { const ok = await run(async () => { await rpc('record_consent', { p_patient: c.patient_id, p_kind: 'verbal', p_call: null }); return true; }, 'Verbal consent recorded'); if (ok) setModal(null); }}>
+          <p className="small">Confirm that {c.patient_name || 'the patient'} or the decision-maker gave verbal consent (DPDP) on a recorded call. The time and your name are kept in the audit trail.</p>
         </Confirm>
       )}
       {modal?.k === 'coordinator' && (
@@ -332,20 +357,28 @@ function Stepper({ c, hist, loading, cancelledFrom }) {
   );
 }
 
-export function GateChecklist({ checks, stage, canAct, onRaiseException }) {
+// fixes: gate check label -> { k } (opens that editor through onFix) or { to } (a page link); addOnly hides it once met
+export function GateChecklist({ checks, stage, canAct, onRaiseException, fixes = {}, onFix }) {
   const hasPending = (checks || []).some((x) => !x.ok);
   const isClosure = stage === 'closure';
 
   return (
     <div className="cd-gate-checklist">
       <ul className="cd-checks">
-        {(checks || []).map((x) => (
-          <li key={x.label} className={x.ok ? 'ok' : 'no'}>
-            <span className="cd-check-icon"><Icon name={x.ok ? 'check' : 'x'} size={12} stroke={1.8} /></span>
-            <span className="grow">{x.label}</span>
-            <Badge kind={x.ok ? 'ok' : 'danger'}>{x.ok ? 'Met' : 'Pending'}</Badge>
-          </li>
-        ))}
+        {(checks || []).map((x) => {
+          const fx = fixes[x.label];
+          const verb = x.ok ? 'Edit' : 'Add';
+          return (
+            <li key={x.label} className={x.ok ? 'ok' : 'no'}>
+              <span className="cd-check-icon"><Icon name={x.ok ? 'check' : 'x'} size={12} stroke={1.8} /></span>
+              <span className="grow">{x.label}</span>
+              <Badge kind={x.ok ? 'ok' : 'danger'}>{x.ok ? 'Met' : 'Pending'}</Badge>
+              {fx && !(fx.addOnly && x.ok) && (fx.to
+                ? <Link className="btn xs ghost cd-check-fix" to={fx.to} aria-label={`${verb}: ${x.label}`}><Icon name="edit" size={12} />{verb}</Link>
+                : <Button size="xs" kind="ghost" className="cd-check-fix" icon={x.ok ? 'edit' : 'plus'} aria-label={`${verb}: ${x.label}`} onClick={() => onFix(fx.k)}>{verb}</Button>)}
+            </li>
+          );
+        })}
       </ul>
       {isClosure && hasPending && canAct && onRaiseException && (
         <div className="row wrap between gap-8 mt-12 pt-8" style={{ borderTop: '1px solid var(--line-2)' }}>
@@ -357,7 +390,7 @@ export function GateChecklist({ checks, stage, canAct, onRaiseException }) {
   );
 }
 
-function GateCard({ c, gates, canAct, onRaiseException }) {
+function GateCard({ c, gates, canAct, onRaiseException, fixes, onFix }) {
   const [run, busy] = useAction();
   const [err, setErr] = useState(null);
   const [note, setNote] = useState('');
@@ -379,7 +412,7 @@ function GateCard({ c, gates, canAct, onRaiseException }) {
       actions={g && <Badge kind={g.ready ? 'ok' : 'warn'}>{g.ready ? 'Ready' : `${g.checks.filter((x) => !x.ok).length} pending`}</Badge>}>
       {!g ? <Skeleton lines={3} /> : (
         <div className="cd-gate">
-          <GateChecklist checks={g.checks} stage={c.stage} canAct={canAct} onRaiseException={onRaiseException} />
+          <GateChecklist checks={g.checks} stage={c.stage} canAct={canAct} onRaiseException={onRaiseException} fixes={fixes} onFix={onFix} />
           {canAct && next && (
             <div className="cd-advance mt-12">
               <Input className="sm" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note for the stage history (optional)" aria-label="Stage note" />
@@ -466,26 +499,31 @@ function ProvidersPanel({ c, refs, canRefer }) {
   );
 }
 
-function RequirementsPanel({ c, canEdit, branches }) {
+function RequirementsPanel({ c, canEdit, branches, fix }) {
   const [edit, setEdit] = useState(false);
   const [f, setF] = useState({});
   const [run, busy] = useAction();
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
+  const home = c.service_location !== 'hospital'; // a hospital case takes its address from the branch
   const start = () => {
     setF({ branch: c.branch || '', services_requested: c.services_requested || '', additional_info: c.additional_info || '',
       expected_discharge_on: dayStr(c.expected_discharge_on), requested_service_start_on: dayStr(c.requested_service_start_on), requested_service_end_on: dayStr(c.requested_service_end_on),
-      referral_subtype: c.referral_subtype || '' });
+      referral_subtype: c.referral_subtype || '', address: c.address || '', pincode: c.pincode || '' });
     setEdit(true);
   };
+  useEffect(() => { if (fix?.k === 'requirements' && canEdit) start(); }, [fix]); // eslint-disable-line react-hooks/exhaustive-deps
   const referral = c.source_channel === 'referral';
   const badDate = (f.expected_discharge_on && !isDay(f.expected_discharge_on)) || (f.requested_service_start_on && !isDay(f.requested_service_start_on)) || (f.requested_service_end_on && !isDay(f.requested_service_end_on));
   const badOrder = f.requested_service_start_on && f.requested_service_end_on && f.requested_service_end_on < f.requested_service_start_on;
-  // one database action: only these five fields change, so editing one date never touches the other
+  const badPin = home && f.pincode?.trim() && !/^\d{6}$/.test(f.pincode.trim());
+  const addrChanged = home && ((f.address || '').trim() !== (c.address || '') || (f.pincode || '').trim() !== (c.pincode || ''));
+  // one database action: only these fields change, so editing one date never touches the other
   const save = () => run(async () => {
     await rpc('set_case_requirements', { p_case: c.id, p: {
       branch: f.branch || null, services_requested: f.services_requested.trim() || null, additional_info: f.additional_info.trim() || null,
       expected_discharge_on: f.expected_discharge_on || null, requested_service_start_on: f.requested_service_start_on || null, requested_service_end_on: f.requested_service_end_on || null,
       ...(referral ? { referral_subtype: f.referral_subtype || null } : {}),
+      ...(addrChanged ? { service_location: 'home', address: f.address.trim() || null, pincode: f.pincode.trim() || null } : {}),
     } });
     setEdit(false);
   }, 'Requirements saved');
@@ -502,8 +540,12 @@ function RequirementsPanel({ c, canEdit, branches }) {
         {c.external_ref && <><dt>Old CRM ID</dt><dd className="mono small">{c.external_ref}</dd></>}
       </dl>
       {edit && (
-        <Modal title={`Requirements · ${c.case_no}`} onClose={() => setEdit(false)} footer={<><Button onClick={() => setEdit(false)}>Cancel</Button><Button kind="primary" disabled={busy || badDate || badOrder} onClick={save}>Save</Button></>}>
+        <Modal title={`Requirements · ${c.case_no}`} onClose={() => setEdit(false)} footer={<><Button onClick={() => setEdit(false)}>Cancel</Button><Button kind="primary" disabled={busy || badDate || badOrder || badPin} onClick={save}>Save</Button></>}>
           <div className="form-grid">
+            {home ? <>
+              <Field label="Visit address" hint="where the service is given" className="span2"><Input value={f.address} onChange={set('address')} placeholder="Flat, building, street, locality" /></Field>
+              <Field label="Pincode" hint={badPin ? '6 digits' : 'sets the zone'}><Input value={f.pincode} onChange={set('pincode')} className="mono" inputMode="numeric" maxLength={6} /></Field>
+            </> : <div className="span2 tiny muted">Hospital visit: the address comes from the branch.</div>}
             <Field label="Expected discharge date" hint="expected, not confirmed"><Input type="date" value={f.expected_discharge_on} onChange={set('expected_discharge_on')} /></Field>
             <Field label="Requested service start date" hint="requested, not booked"><Input type="date" value={f.requested_service_start_on} onChange={set('requested_service_start_on')} /></Field>
             <Field label="Requested service end date" hint="requested, not booked"><Input type="date" value={f.requested_service_end_on} onChange={set('requested_service_end_on')} /></Field>
