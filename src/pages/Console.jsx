@@ -30,7 +30,7 @@ const BLANK = {
   caller_name: '', caller_relation: '', caller_relation_other: '', caller_mobile: '',
   full_name: '', age: '', gender: '', mobile: '', email: '',
   address: '', landmark: '', locality: '', pincode: '',
-  services_requested: '', preferred_slot: '', source_channel: 'phone', referral_subtype: '', clinical_notes: '',
+  preferred_slot: '', source_channel: 'phone', referral_subtype: '', clinical_notes: '',
   nursing_shift: '', service_ids: [], service_days: {}, consent: false, confirm_mobile: '', additional_info: '',
   expected_discharge_on: '', requested_service_start_on: '', requested_service_end_on: '',
 };
@@ -114,6 +114,7 @@ function normaliseAi(x, services) {
   const ids = (x.service_ids || []).filter(Boolean);
   const fromCodes = (x.service_codes || []).map((c) => services.find((s) => s.code === c)?.id).filter(Boolean);
   const slot = x.preferred_slot_iso ? toLocalInput(x.preferred_slot_iso) : parsePreferred(x.preferred);
+  const freeTextService = pick(x.services_requested, x.service_requested, x.services_text, x.service_request, x.request, x.requirements);
   return {
     caller_name: pick(x.caller_name), caller_relation: knownRelation || (relation ? 'other' : ''),
     caller_relation_other: knownRelation || !relation ? '' : String(relation),
@@ -122,6 +123,7 @@ function normaliseAi(x, services) {
     address: pick(p.address, x.address), landmark: pick(p.landmark, x.landmark), locality: pick(p.locality, x.locality), pincode: pick(p.pincode, x.pincode),
     preferred_slot: slot || null,
     service_ids: ids.length ? ids : fromCodes,
+    services_requested: freeTextService ? String(freeTextService).trim() : null,
   };
 }
 
@@ -322,6 +324,17 @@ export default function Console() {
       if (empty(v)) return;
       if (useKnown && PATIENT_KEYS.includes(k)) return;
       if (k === 'service_ids') { if (!f.service_ids.length) { next.service_ids = v; marks.service_ids = true; } return; }
+      if (k === 'services_requested') {
+        const text = String(v).trim();
+        if (text) {
+          const current = (next.additional_info || '').trim();
+          if (!current.includes(text)) {
+            next.additional_info = current ? `${current}\nRequested: ${text}` : `Requested: ${text}`;
+            marks.additional_info = true;
+          }
+        }
+        return;
+      }
       if (empty(f[k])) { next[k] = v; marks[k] = true; }
     });
     setF(next); setAiKeys((a) => ({ ...a, ...marks }));
@@ -565,7 +578,7 @@ export default function Console() {
     service_location: true,
     home_address: f.service_location === 'home',
     hospital_branch: f.service_location === 'hospital',
-    services: !f.service_ids.length && !f.services_requested.trim(),
+    services: !f.service_ids.length,
     nursing_shift: hasNursing,
     service_days: timedSelected.length > 0 || isTimed(svcById[servicePick]),
     referral_subtype: !c && f.source_channel === 'referral',
@@ -582,7 +595,7 @@ export default function Console() {
   if (req.home_address && !f.address.trim()) problems.push('home address');
   if (f.pincode && !/^\d{6}$/.test(f.pincode)) problems.push('6-digit pincode');
   if (req.hospital_branch && !f.branch) problems.push('hospital branch');
-  if (req.services && !f.service_ids.length && !f.services_requested.trim()) problems.push('services');
+  if (req.services && !f.service_ids.length) problems.push('services');
   if (req.nursing_shift && !nursingShiftLabel) problems.push('nursing shift');
   if (badDays.length) problems.push(`service days (1 to 365) for ${badDays.map((s) => s.name).join(', ')}`);
   if (f.caller_mobile && !normMobile(f.caller_mobile)) problems.push('valid caller mobile');
@@ -625,7 +638,7 @@ export default function Console() {
           caller_name: f.caller_name, caller_relation: f.caller_relation, caller_relation_other: f.caller_relation === 'other' ? f.caller_relation_other.trim() : null, caller_mobile: normMobile(f.caller_mobile) || '',
           source_channel: c ? 'phone' : f.source_channel,
           referral_subtype: !c && f.source_channel === 'referral' ? (f.referral_subtype || null) : null,
-          services_requested: f.services_requested, clinical_notes: f.clinical_notes, branch: f.service_location === 'hospital' ? (f.branch || null) : null, additional_info: [f.additional_info.trim(), hasNursing ? `Nursing shift: ${nursingShiftLabel}` : ''].filter(Boolean).join('\n') || null,
+          clinical_notes: f.clinical_notes, branch: f.service_location === 'hospital' ? (f.branch || null) : null, additional_info: [f.additional_info.trim(), hasNursing ? `Nursing shift: ${nursingShiftLabel}` : ''].filter(Boolean).join('\n') || null,
           preferred_slot: fromLocalInput(f.preferred_slot),
           expected_discharge_on: f.expected_discharge_on || null, requested_service_start_on: f.requested_service_start_on || null, requested_service_end_on: f.requested_service_end_on || null,
           consent: true, call_id: c?.id || null, service_ids: f.service_ids,
@@ -1096,7 +1109,6 @@ export default function Console() {
                     </div>
                   )}
                   <div className="form-grid mt-12">
-                    <Field label="Request note" hint="as the caller said it" className="span2"><Input value={f.services_requested} onChange={set('services_requested')} placeholder="e.g. Fasting blood sugar, doctor's prescription on WhatsApp" /></Field>
                     <div className="span2">
                       <div className="section-title mb-8">Discharge</div>
                       <div className="form-grid">
@@ -1225,7 +1237,10 @@ function AiFields({ n, svcById }) {
     ['Patient', [n.full_name, n.age && `${n.age}${n.gender || ''}`].filter(Boolean).join(', ')],
     ['Mobile', n.mobile],
     ['Address', [n.address, n.landmark, n.locality, n.pincode].filter(Boolean).join(', ')],
-    ['Services', n.service_ids.map((id) => svcById[id]?.name).filter(Boolean).join(', ')],
+    ['Services', [
+      ...(n.service_ids || []).map((id) => svcById[id]?.name).filter(Boolean),
+      n.services_requested ? `Requested: ${n.services_requested}` : null,
+    ].filter(Boolean).join(', ')],
     ['Preferred', n.preferred_slot ? n.preferred_slot.replace('T', ' ') : null],
   ].filter(([, v]) => v);
   if (!rows.length) return <div className="small muted mt-4">No enquiry details found.</div>;
