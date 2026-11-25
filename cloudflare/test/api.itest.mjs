@@ -123,12 +123,24 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
 
   // ---- 5. case workflow through the API
   const svc = Object.fromEntries((await sql`select code, id::text from services`).map((r) => [r.code, r.id]));
+  const noConsent = await rpc('agent', 'create_enquiry', { p: {
+    patient: { full_name: 'No Consent', mobile: '98200 99999', address: '12 St', pincode: '400058' },
+    caller_name: 'Test', caller_relation: 'self', consent: false,
+  } });
+  check(noConsent.status >= 400 && /consent is required/i.test(JSON.stringify(noConsent.body || '')), 'create_enquiry requires consent');
+
   const e = await rpc('agent', 'create_enquiry', { p: {
     patient: { full_name: 'R. Sharma', age: 72, gender: 'M', mobile: '98200 12012', address: '12 Link Rd', pincode: '400058', locality: 'Andheri West' },
     caller_name: 'Amit Sharma', caller_relation: 'son', services_requested: 'Blood tests + ECG', consent: true, service_ids: [svc['LAB-PANEL'], svc['ECG-12']],
   } });
   check(e.status === 200 && /^HHC-\d{6}-\d{5}$/.test(e.body?.data?.case_no || ''), 'agent creates enquiry with case ID', JSON.stringify(e.body));
   const cid = e.body?.data?.case_id;
+
+  const dup = await rpc('agent', 'create_enquiry', { p: {
+    patient: { patient_id: e.body?.data?.patient_id, address: '' },
+    caller_name: 'Amit Sharma', caller_relation: 'son', consent: true,
+  } });
+  check(dup.status === 200 && dup.body?.data?.duplicate === true && dup.body?.data?.case_id === cid, 'duplicate submission returns existing case idempotently', JSON.stringify(dup.body));
   const v = await batch('agent', [sel('v_cases', { cols: 'case_no,patient_mobile,subtotal', filters: [{ col: 'id', op: 'eq', val: cid }], mode: 'single' }),
     sel('v_cases', { count: 'exact', head: true }), { kind: 'rpc', fn: 'case_gates', args: { p_case: cid } }]);
   const vc = v.body?.results?.[0]?.data;

@@ -143,12 +143,24 @@ export default function Console() {
   const linkedId = callParam || active?.id || null;
   const isAgent = profile.role === 'agent';
 
+  // ---------- form state
+  const [f, setF] = useState(BLANK);
+
   // ---------- data
   const call = useLoad(() => (linkedId ? q(db.from('v_calls').select('*').eq('id', linkedId).maybeSingle()) : Promise.resolve(null)), [linkedId], ['calls']);
   const c = call.data || liveCalls.find((row) => row.id === linkedId) || null;
-  const known = useLoad(() => (c?.patient_id
-    ? q(db.from('v_patients').select('id,full_name,age,gender,mobile,email,address,landmark,locality,pincode,zone_name,case_count,last_case_at,consent_verbal_at').eq('id', c.patient_id).maybeSingle())
-    : Promise.resolve(null)), [c?.patient_id]);
+  const mobileLookup = normMobile(f.mobile) || (f.caller_relation === 'self' ? normMobile(f.caller_mobile) : '');
+  const known = useLoad(async () => {
+    let patId = c?.patient_id;
+    if (!patId && mobileLookup && mobileLookup.length >= 10) {
+      const match = await q(db.from('patients').select('id').eq('mobile', mobileLookup).maybeSingle());
+      if (match?.id) patId = match.id;
+    }
+    if (patId) {
+      return q(db.from('v_patients').select('id,full_name,age,gender,mobile,email,address,landmark,locality,pincode,zone_name,case_count,last_case_at,consent_verbal_at').eq('id', patId).maybeSingle());
+    }
+    return null;
+  }, [c?.patient_id, mobileLookup]);
   const services = useLoad(() => q(db.from('services').select('id,code,name,category,price,tat_hours,unit').is('active', true).order('category').order('name')), []);
   const vendorOffers = useLoad(() => q(db.from('vendor_offers').select('id,service_id,provider_id,price,unit,variant,status,effective_from,effective_to').eq('status', 'active')), [], ['vendor_offers']);
   const providers = useLoad(() => q(db.from('providers').select('id,code,name,categories').is('active', true)), []);
@@ -178,8 +190,6 @@ export default function Console() {
     };
   }, [], ['calls']);
 
-  // ---------- form
-  const [f, setF] = useState(BLANK);
   // (after the form state: it reads f) the IVR department of the call names the branch (Press 1 Khar, 2 Mahim): pre-select it only when hospital is chosen
   useEffect(() => {
     if (f.service_location !== 'hospital') return;
@@ -203,6 +213,7 @@ export default function Console() {
   const quickRef = useRef(null);
   const formRef = useRef(null);
   const submittingRef = useRef(false);
+  const [submitting, setSubmitting] = useState(false);
 
   const useKnown = !!known.data && mode === 'known';
 
@@ -598,7 +609,9 @@ export default function Console() {
   if (req.caller_relation && !f.caller_relation) problems.push('relation to patient');
   if (req.caller_relation_other && !f.caller_relation_other?.trim()) problems.push('specific relationship for Other');
   if (req.service_location && !f.service_location) problems.push('service location');
-  if (req.home_address && !f.address.trim()) problems.push('home address');
+  const kp = known.data;
+  const effectiveHomeAddress = f.address.trim() || (useKnown ? (kp?.address || '') : '');
+  if (req.home_address && !effectiveHomeAddress) problems.push('home address');
   if (f.pincode && !/^\d{6}$/.test(f.pincode)) problems.push('6-digit pincode');
   if (req.hospital_branch && !f.branch) problems.push('hospital branch');
   if (req.services && !f.service_ids.length) problems.push('services');
@@ -616,19 +629,23 @@ export default function Console() {
 
   const submit = async (e) => {
     e?.preventDefault();
-    if (submittingRef.current || busy) return;
+    if (submittingRef.current || submitting || busy) return;
     if (problems.length) { toast.error(`Still needed: ${problems.join(', ')}`); return; }
     submittingRef.current = true;
-    const kp = known.data;
+    setSubmitting(true);
+    const effectiveAddress = f.address.trim() || (useKnown ? (kp?.address || '') : '');
+    const effectiveLandmark = f.landmark.trim() || (useKnown ? (kp?.landmark || '') : '');
+    const effectiveLocality = f.locality.trim() || (useKnown ? (kp?.locality || '') : '');
+    const effectivePincode = f.pincode.trim() || (useKnown ? (kp?.pincode || '') : '');
     const patient = useKnown
       ? {
         // the patient on file is referenced by id, so agents never handle the full number
         patient_id: kp.id,
-        address: f.address, landmark: f.landmark, locality: f.locality, pincode: f.pincode,
+        address: effectiveAddress, landmark: effectiveLandmark, locality: effectiveLocality, pincode: effectivePincode,
       }
       : {
         full_name: f.full_name.trim(), age: f.age, gender: f.gender, mobile: normMobile(f.mobile) || '', email: f.email.trim(),
-        address: f.address, landmark: f.landmark, locality: f.locality, pincode: f.pincode,
+        address: effectiveAddress, landmark: effectiveLandmark, locality: effectiveLocality, pincode: effectivePincode,
       };
     try {
       const out = await run(() => rpc('create_enquiry', {
@@ -647,7 +664,7 @@ export default function Console() {
           clinical_notes: f.clinical_notes, branch: f.service_location === 'hospital' ? (f.branch || null) : null, additional_info: [f.additional_info.trim(), hasNursing ? `Nursing shift: ${nursingShiftLabel}` : ''].filter(Boolean).join('\n') || null,
           preferred_slot: fromLocalInput(f.preferred_slot),
           expected_discharge_on: f.expected_discharge_on || null, requested_service_start_on: f.requested_service_start_on || null, requested_service_end_on: f.requested_service_end_on || null,
-          consent: true, call_id: c?.id || null, service_ids: f.service_ids,
+          consent: !!f.consent, call_id: c?.id || null, service_ids: f.service_ids,
           service_days: Object.fromEntries(timedSelected.map((s) => [s.id, Number(daysOf(s.id))])),
           items: selectedItems.map((it) => ({
             service_id: it.service_id,
@@ -663,9 +680,14 @@ export default function Console() {
         nav(`/cases/${out.case_id}`);
         setF(BLANK); setAiKeys({});
         setServiceCategory(''); setDiagnosticType(''); setServicePick(''); setQuick('');
+      } else {
+        submittingRef.current = false;
+        setSubmitting(false);
       }
-    } finally {
+    } catch (err) {
       submittingRef.current = false;
+      setSubmitting(false);
+      throw err;
     }
   };
 
@@ -1151,7 +1173,7 @@ export default function Console() {
                 <div className="row wrap between">
                   <span className="small muted">{problems.length ? <>Still needed: {problems.join(', ')}</> : <span className="ok-text">Ready to create the case</span>}</span>
                   <div className="row wrap gap-8">
-                    <Button kind="primary" size="lg" icon="plus" onClick={() => submit()} disabled={busy}>{busy ? 'Creating…' : 'Create enquiry'}</Button>
+                    <Button kind="primary" size="lg" icon="plus" onClick={() => submit()} disabled={busy || submitting}>{busy || submitting ? 'Creating…' : 'Create enquiry'}</Button>
                   </div>
                 </div>
               </div>
