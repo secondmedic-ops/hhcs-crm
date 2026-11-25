@@ -348,6 +348,16 @@ textarea.input { height: auto; padding: 8px 9px; resize: vertical; min-height: 6
 .login { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }
 .login-side { background: var(--side); color: var(--side-ink); padding: 40px; display: flex; flex-direction: column; justify-content: space-between; }
 .login-main { display: flex; align-items: center; justify-content: center; padding: 32px 20px; }
+.login-hosp { display: flex; align-items: center; gap: 12px; color: #fff; }
+.login-hosp strong { display: block; font-size: 15px; letter-spacing: 0.01em; }
+.login-hosp span { display: block; font-size: 12px; color: var(--side-muted); }
+.login-eyebrow { font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #9fd1c8; }
+.login-eyebrow.dark { color: var(--accent); }
+.login-art { display: block; width: 100%; max-width: 380px; margin: 28px 0 20px; color: var(--side-ink); opacity: 0.8; }
+.login-services { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 20px; max-width: 460px; font-size: 13px; color: var(--side-ink); }
+.login-services li { padding-left: 14px; position: relative; }
+.login-services li::before { content: ''; position: absolute; left: 0; top: 7px; width: 6px; height: 6px; background: #9fd1c8; }
+.login-notice { border-left: 2px solid var(--accent); padding: 8px 10px; font-size: 12px; color: var(--ink-2); background: var(--panel-2); }
 .login-card { width: 100%; max-width: 420px; }
 .login-card.wide { max-width: 680px; }
 .login-dept-pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 16px; }
