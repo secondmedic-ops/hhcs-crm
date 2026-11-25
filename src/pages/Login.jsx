@@ -166,9 +166,6 @@ export default function Login({ next }) {
                   <Field label="Password"><Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></Field>
                   <ErrorNote error={err} />
                   <Button kind="primary" size="lg" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Button>
-                  <div className="login-notice">
-                    <strong>Authorised hospital personnel only.</strong> Every sign-in and patient record opened is logged for audit. Multi-factor authentication can be enabled under Settings → Security. Forgot your password? Ask your supervisor or the CareDesk administrator.
-                  </div>
                 </form>
               ) : (
                 <div className="col gap-12 mt-8">
