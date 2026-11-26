@@ -103,6 +103,7 @@ export const RPC: Record<string, readonly Role[]> = {
   assign_reporting: ['admin', 'supervisor'],
   unassign_reporting: ['admin', 'supervisor'],
   set_nav_preset: ['admin'],
+  purge_archived_logs: MANAGERS,
   my_team: ['admin', 'supervisor', 'coordinator'],
   decide_approval: ['client_manager', 'client_clinical', 'supervisor', 'coordinator', 'admin'],
   request_rate_change: ['admin', 'supervisor'],

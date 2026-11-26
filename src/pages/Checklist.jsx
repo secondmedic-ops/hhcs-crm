@@ -56,22 +56,24 @@ const HANDOVER = [
 ];
 
 // ---------- Part B: home readiness ----------
+// Rate-card codes per row for the "on this case" column; a code ending in * matches by prefix.
 const EQUIPMENT = [
-  ['Ventilator / BiPAP', 'Mode, IPAP / EPAP or set volume, rate, FiO2; mask or tracheostomy; internal battery hours', ['VENT-HOME']],
-  ['High-flow (HF) oxygen machine', 'Flow L/min, FiO2 %, temperature; cannula size', ['HFNC']],
-  ['Oxygen concentrator', '5 or 10 L/min unit; prescribed L/min; backup cylinder', ['OXY-CONC']],
-  ['Suction machine', 'Catheter size (Fr); how often; portable unit for power cuts', ['SUCTION']],
-  ['Hospital bed', 'Motorised ICU / semi-Fowler / Fowler; side rails', ['BED-ICU', 'BED-HOSP']],
-  ['Air mattress', 'Alternating pressure; Braden score, existing pressure injury', ['AIRBED']],
-  ['Multipara monitor', 'SpO2, NIBP, ECG, temperature; alarm limits', ['MONITOR']],
-  ['Mini-ICU setup', 'Monitor, suction and oxygen installed together by a technician', ['MINI-ICU']],
-  ['Other', 'Feeding or infusion pump, nebuliser, wheelchair, commode, walker', []],
+  ['Ventilator / BiPAP', 'Mode, IPAP / EPAP or set volume, rate, FiO2; mask or tracheostomy; internal battery hours',
+    ['ASTRAL-*', 'PHILIPS-VENT*', 'STELLAR-*', 'BMC-BIPAP', 'LUMIS-*', 'PHILIPS-A40-BIPAP', 'PHILIPS-AVAPS-BIPAP*', 'CPAP*', 'DREAMSTATION-CPAP']],
+  ['High-flow (HF) oxygen machine', 'Flow L/min, FiO2 %, temperature; cannula size', ['AIRVO-HFNC']],
+  ['Oxygen concentrator', '5 or 10 L/min unit; prescribed L/min; backup cylinder', ['O2-*', 'PORTABLE-O2-CONC']],
+  ['Suction machine', 'Catheter size (Fr); how often; portable unit for power cuts', ['SUCTION*']],
+  ['Hospital bed', 'Motorised ICU / semi-Fowler / Fowler; side rails', ['BED-*']],
+  ['Air mattress', 'Alternating pressure; Braden score, existing pressure injury', ['AIR-MATTRESS*']],
+  ['Multipara monitor', 'SpO2, NIBP, ECG, temperature; alarm limits', ['5-PARA-MONITOR*']],
+  ['Mini-ICU setup', 'Monitor, suction and oxygen installed together by a technician', []],
+  ['Other', 'Feeding or infusion pump, nebuliser, wheelchair, commode, walker', ['INFUSION-PUMP', 'SYRINGE-PUMP', 'DVT-PUMP*', 'WHEELCHAIR*', 'WALKER*']],
 ];
 const MANPOWER = [
-  ['Nurse, ICU-trained', 'Ventilator, tracheostomy, HF oxygen, frequent suction', ['NURSE-12H']],
-  ['Nurse, general', 'Medicines, wound care, feeds, monitoring', ['NURS-HOME']],
-  ['GDA / attendant', 'Hygiene, turning, feeding help, mobility', ['ATTEND-12H']],
-  ['Physiotherapist', 'Chest / limb; sessions a week ____', ['PHYSIO-HOME']],
+  ['Nurse, ICU-trained', 'Ventilator, tracheostomy, HF oxygen, frequent suction', ['NURSING-ICU*', 'NURSING-CRITICAL*']],
+  ['Nurse, general', 'Medicines, wound care, feeds, monitoring', ['NURSING-GENERAL*', 'NURSING-IV*', 'WOUND-DRESSING*', 'PICC-DRESSING*']],
+  ['GDA / attendant', 'Hygiene, turning, feeding help, mobility', ['CARETAKER*']],
+  ['Physiotherapist', 'Chest / limb; sessions a week ____', ['PHYSIO-*']],
   ['Other', 'Dietitian, speech and swallow therapist', []],
 ];
 const HOME = [
@@ -148,7 +150,7 @@ export default function Checklist() {
   const s = sheet.data;
   const plan = s?.case;
   const planDays = s?.days || 30;
-  const onCase = (codes) => (plan?.items || []).filter((i) => codes.includes(i.code));
+  const onCase = (codes) => (plan?.items || []).filter((i) => codes.some((c) => (c.endsWith('*') ? String(i.code || '').startsWith(c.slice(0, -1)) : i.code === c)));
   const caseQty = (codes) => onCase(codes).map((i) => `${num(i.qty)} ${i.unit || ''}${i.excluded ? ' (dropped)' : ''}`).join(', ');
   const agreed = (plan?.items || []).filter((i) => !i.excluded);
   const dropped = (plan?.items || []).filter((i) => i.excluded);

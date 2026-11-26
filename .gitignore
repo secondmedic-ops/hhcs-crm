@@ -50,3 +50,6 @@ sm-ra*
 smra/
 
 scripts/generate_work_report*.py
+
+# Audit trail archive (scripts/archive-logs.mjs): CSV copies of old logs, never committed
+log-archive/

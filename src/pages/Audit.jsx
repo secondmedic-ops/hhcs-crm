@@ -5,17 +5,20 @@ import { db, q, rpc } from '../lib/db.js';
 import { useLoad, useDebounced } from '../lib/hooks.js';
 import { useAuth } from '../lib/auth.jsx';
 import { dateTime, istDateStr, ROLE_LABEL } from '../lib/fmt.js';
-import { PageHead, Panel, Tabs, Badge, Button, Input, Select, TableSkeleton, Empty, ErrorNote, useAction } from '../components/ui.jsx';
+import { PageHead, Panel, Tabs, Badge, Button, Input, Select, TableSkeleton, Empty, ErrorNote, Confirm, useAction, useToast } from '../components/ui.jsx';
+import { LOGS, KEEP_DAYS, cutoffIso, toCsv, fileName } from '../lib/log-archive.js';
 import Icon from '../components/icons.jsx';
 
 const TABLES = ['cases', 'patients', 'payments', 'assignments', 'samples', 'approvals', 'escalations', 'complaints', 'services', 'templates', 'sla_policies', 'escalation_matrix', 'profiles', 'zones'];
 const TABLE_LABEL = { cases: 'Cases', patients: 'Patients', payments: 'Payments', assignments: 'Field assignments', samples: 'Samples', approvals: 'Approvals', escalations: 'Escalations',
   complaints: 'Complaints', services: 'Rate card', templates: 'Templates', sla_policies: 'SLA policies', escalation_matrix: 'Escalation matrix', profiles: 'Users', zones: 'Zones' };
-const ACCESS_ACTIONS = [['login', 'Login'], ['view_case', 'Viewed case'], ['view_patient', 'Viewed patient'], ['play_recording', 'Played recording'], ['export', 'Export']];
+const ACCESS_ACTIONS = [['login', 'Login'], ['view_case', 'Viewed case'], ['view_patient', 'Viewed patient'], ['play_recording', 'Played recording'], ['export', 'Export'], ['archive', 'Archived logs']];
 const ACCESS_LABEL = Object.fromEntries(ACCESS_ACTIONS);
 const CHANGE_KIND = { insert: 'ok', update: 'info', delete: 'danger' };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LIMIT = 500;
+const PAGE = 5000;
+const FIRST_DAY = () => istDateStr(-(KEEP_DAYS - 1)); // oldest day still in the database
 
 const startIso = (d) => new Date(d + 'T00:00:00+05:30').toISOString();
 const endIso = (d) => new Date(new Date(d + 'T00:00:00+05:30').getTime() + 86400e3).toISOString();
@@ -31,7 +34,7 @@ function show(v) {
 export default function Audit() {
   const nav = useNavigate();
   const [tab, setTab] = useState('changes');
-  const [from, setFrom] = useState(istDateStr(-6));
+  const [from, setFrom] = useState(FIRST_DAY());
   const [to, setTo] = useState(istDateStr(0));
   const [table, setTable] = useState('');
   const [actor, setActor] = useState('');
@@ -39,6 +42,8 @@ export default function Audit() {
   const [text, setText] = useState('');
   const term = useDebounced(text.trim(), 300);
   const [run, busy] = useAction();
+  const toast = useToast();
+  const [archive, setArchive] = useState(false);
   const switchTab = (t) => { setTab(t); setAction(''); };
 
   const people = useLoad(() => q(db.from('profiles').select('id,full_name,role').order('full_name')), []);
@@ -90,12 +95,36 @@ export default function Audit() {
     await rpc('log_access', { p_action: 'export', p_entity: 'audit', p_entity_id: tab, p_meta: { from: lo, to: hi, format: 'csv', rows: rows.length, table: table || null, actor: actor || null, action: action || null } });
   }, 'CSV downloaded · export logged');
 
+  // Download every entry older than the last 5 days of this log to a dated CSV, then remove exactly those entries.
+  const archiveKind = tab === 'changes' ? 'changes' : 'access';
+  const archiveOlder = () => run(async () => {
+    const L = LOGS[archiveKind];
+    const before = cutoffIso();
+    const all = [];
+    for (let last = 0; ;) {
+      const page = await q(db.from(L.view).select(L.cols).lt('at', before).gt('id', last).order('id').limit(PAGE));
+      all.push(...page);
+      if (page.length < PAGE) break;
+      last = page[page.length - 1].id;
+    }
+    setArchive(false);
+    if (!all.length) { toast.ok(`Nothing older than ${KEEP_DAYS} days in ${L.label}`); return; }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([toCsv(archiveKind, all)], { type: 'text/csv;charset=utf-8' }));
+    a.download = fileName(archiveKind);
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    const n = await rpc('purge_archived_logs', { p_kind: archiveKind, p_before: before, p_max_id: Math.max(...all.map((r) => Number(r.id))), p_rows: all.length });
+    toast.ok(`${n} entries saved to ${a.download} and cleared`);
+  });
+
   const clear = () => { setTable(''); setActor(''); setAction(''); setText(''); };
   const filtered = table || actor || action || text;
 
   return (
     <>
-      <PageHead title="Audit trail" sub="Who changed what, who opened which record, and every export · read-only, kept for the contract term">
+      <PageHead title="Audit trail" sub={`Who changed what, who opened which record, and every export · last ${KEEP_DAYS} days here, older entries in dated CSV files`}>
+        {tab !== 'exports' && <Button onClick={() => setArchive(true)} disabled={busy}>Download and clear older</Button>}
         <Button icon="download" onClick={download} disabled={busy || data.loading || !rows.length}>Download CSV</Button>
       </PageHead>
 
@@ -104,8 +133,8 @@ export default function Audit() {
           <Tabs value={tab} onChange={switchTab} tabs={[['changes', 'Record changes'], ['access', 'Access log'], ['exports', 'Exports only']]} />
 
           <div className="row wrap au-filters">
-            <Field2 label="From"><Input type="date" value={from} max={istDateStr(0)} onChange={(e) => e.target.value && setFrom(e.target.value)} /></Field2>
-            <Field2 label="To"><Input type="date" value={to} max={istDateStr(0)} onChange={(e) => e.target.value && setTo(e.target.value)} /></Field2>
+            <Field2 label="From"><Input type="date" value={from} min={FIRST_DAY()} max={istDateStr(0)} onChange={(e) => e.target.value && setFrom(e.target.value)} /></Field2>
+            <Field2 label="To"><Input type="date" value={to} min={FIRST_DAY()} max={istDateStr(0)} onChange={(e) => e.target.value && setTo(e.target.value)} /></Field2>
             {tab === 'changes' && <Field2 label="Table"><Select value={table} onChange={(e) => setTable(e.target.value)} placeholder="All tables" options={TABLES.map((t) => [t, TABLE_LABEL[t]])} /></Field2>}
             <Field2 label={tab === 'changes' ? 'Changed by' : 'User'}>
               <Select value={actor} onChange={(e) => setActor(e.target.value)} placeholder="Anyone"
@@ -134,13 +163,23 @@ export default function Audit() {
               <li><strong>Logins and views:</strong> each sign-in and each time a case or patient record is opened.</li>
               <li><strong>Every export:</strong> MIS packs, audit CSVs and full data exports, with period and format.</li>
             </ul>
-            <div className="tiny faint mt-8">Entries are written by the database itself, so they cannot be skipped by the app. No user, including the platform admin, can edit or delete them.</div>
+            <div className="tiny faint mt-8">Entries are written by the database itself, so they cannot be skipped by the app. No user, including the platform admin, can edit them.</div>
+          </Panel>
+          <Panel title={`Kept for ${KEEP_DAYS} days`}>
+            <div className="small">The CRM keeps today and the {KEEP_DAYS - 1} days before. Older entries are saved to dated CSV files, here with Download and clear older, or on the project PC with ARCHIVE-LOGS.bat, and then removed. Those files are the only copy afterwards: keep them safe for at least 180 days. Each clear is logged as Archived logs.</div>
           </Panel>
           <Panel title="Who can see this">
             <div className="small">The SecondMedic supervisor and Hinduja management. Downloads from this page are themselves logged as exports.</div>
           </Panel>
         </div>
       </div>
+      {archive && (
+        <Confirm title={`Download and clear older ${LOGS[archiveKind].label.toLowerCase()}`} confirmLabel="Download and clear" danger busy={busy}
+          onClose={() => setArchive(false)} onConfirm={archiveOlder}>
+          <div className="small">Every {LOGS[archiveKind].label.toLowerCase()} entry before {FIRST_DAY()} is saved to a CSV file on this computer, then removed from the CRM.</div>
+          <div className="small mt-8">The file becomes the only copy. Keep it safe for at least 180 days.</div>
+        </Confirm>
+      )}
     </>
   );
 }
