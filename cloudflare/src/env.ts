@@ -16,6 +16,8 @@ export interface Env {
   BUILD_SHA?: string;
   /** Rehearsal only ("1"): serves /api/_contract and /api/_schema-check. Never set in production. */
   EXPOSE_CONTRACT?: string;
+  /** WhatsApp intake: incoming messages are dropped unless this is "on" (paused 26 Nov 2026, see WHATSAPP_INTAKE_PAUSED). */
+  WHATSAPP_INTAKE?: string;
   /** Workers Rate Limiting binding (wrangler.jsonc ratelimits): unauthenticated requests per IP, shared across
    *  Worker instances. Absent in local runs. */
   PUBLIC_LIMITER?: RateLimit;

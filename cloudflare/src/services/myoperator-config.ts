@@ -28,6 +28,11 @@ export const MO_FIELDS = [
 ] as const;
 export type MoKey = (typeof MO_FIELDS)[number]['key'];
 
+/** WhatsApp intake paused (26 Nov 2026): every incoming message was opening a new patient. Unless the Worker variable
+ *  WHATSAPP_INTAKE is "on", message events from the MyOperator / AuthKey webhooks and the inbox sync are dropped before
+ *  any database work (no patient, no chat row, no stored event). Sending from CareDesk is unchanged. */
+export const whatsappIntakePaused = (env: Env) => String(env.WHATSAPP_INTAKE ?? '').trim().toLowerCase() !== 'on';
+
 /** Calling readiness is shared by the dial endpoint and Settings; values never leave the server. */
 export function missingCallingSettings(env: Env): string[] {
   return MO_FIELDS.filter((f) => ['company_id', 'secret_token', 'obd_api_key', 'public_ivr_id'].includes(f.key))

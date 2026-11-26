@@ -7,7 +7,7 @@
 // The shape holds field names and counts only, never the key, numbers or message text.
 import type { Sql } from '../db';
 import type { Env } from '../env';
-import { moEnv, wabaCompanyId, wabaConfiguration } from './myoperator-config';
+import { moEnv, wabaCompanyId, wabaConfiguration, whatsappIntakePaused } from './myoperator-config';
 import { processEvents } from './myoperator';
 import { notifyLive } from './live';
 
@@ -142,6 +142,7 @@ async function saveState(sql: Sql, s: J) {
 
 /** One sync run. Never throws: errors are kept in the state for Settings and the WhatsApp chats screen. */
 export async function syncWhatsApp(env0: Env, sql: Sql, exec: ExecutionContext, opts: { mo?: Env } = {}): Promise<J> {
+  if (whatsappIntakePaused(env0)) return { skipped: 'WhatsApp intake paused' };
   const env = opts.mo ?? await moEnv(env0, sql);
   const config = wabaConfiguration(env);
   if (config.provider !== 'myoperator' || config.missing.length) return { skipped: 'MyOperator WhatsApp API not configured' };

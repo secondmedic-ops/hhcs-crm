@@ -10,6 +10,8 @@ Read `PROJECT.md` first (values, roles, how this project differs from the sb-spr
 - Security: `docs/INCIDENT-RESPONSE.md` breach runbook (contain, evidence, DPDP / CERT-In notices, readiness checklist); `cloudflare/src/security.ts` headers, CORS allow-list (`corsOrigin`: own host, `APP_URL`, Android app, local), unauthenticated rate limit (`publicRateLimit`: in-memory then the `PUBLIC_LIMITER` binding); every public function pins `search_path` except the inlined RLS helpers (`function-search-path.test.mjs`).
 - Tests: `cloudflare/test/workflow.test.mjs` (SQL workflow per role), `arrays.test.ts` (translator, arrays), `api.itest.mjs` (rehearsal API checks, run by `rehearse.mjs`), `rates.test.mjs` / `rates.itest.mjs` (rates, import, margins, cost confidentiality).
 
+- WhatsApp intake is paused (26 Nov 2026, every incoming message opened a new patient): `whatsappIntakePaused(env)` in `services/myoperator-config.ts` drops `message.*` events in `processEvents` and skips `syncWhatsApp` unless the Worker variable `WHATSAPP_INTAKE` is `on` (the rehearsal sets it). `..._purge_whatsapp_patients` archived and deleted the patients it had made. Sending is unchanged.
+
 ## Rules
 
 - Live transcription: `src/components/LiveTranscription.jsx` stays mounted under CallProvider; `src/lib/live-transcription.js` streams microphone PCM from `pcm-worklet.js`. `liveCallToken` / `saveLiveTranscript` in `services/ai.ts` verify call access, pin one-use REST AuthTokens, and save append-only checkpoints separately from the AI transcript. Summaries wait for call completion and live finalisation; never put the permanent Gemini key in the browser. See `docs/AI-LIVE-TRANSCRIPTION.md`.

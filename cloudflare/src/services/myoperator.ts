@@ -9,7 +9,7 @@ import { asSystem, connect, normMobile, pgArray, type Sql, type Tx } from '../db
 import type { Ctx } from '../api/context';
 import type { Env } from '../env';
 import { notifyLive } from './live';
-import { missingCallingSettings, moEnv, wabaCompanyId, wabaConfiguration } from './myoperator-config';
+import { missingCallingSettings, moEnv, wabaCompanyId, wabaConfiguration, whatsappIntakePaused } from './myoperator-config';
 import { replyValue, sendAuthKey, templateValues } from './authkey';
 import { ApiError } from '../domain/errors';
 import { parseFeedbackReply, receiveFeedbackReply } from './feedback-replies';
@@ -202,6 +202,7 @@ export async function processEvents(sql: Sql, env: Env, env0: Env, exec: Executi
   for (const ev of events) {
     const eventId = String(ev.event_id || `${ev.event_type}:${ev.session_id}:${ev.event_sequence ?? Date.now()}`);
     let payload = ev.v1 || ev.incall || ev.raw || ev;
+    if (String(ev.event_type || '').startsWith('message.') && whatsappIntakePaused(env)) continue;
     if (String(ev.event_type || '').startsWith('message.')) {
       const p = ev.payload || {};
       const text = String(p.data?.context?.body || p.text || p.body || p.caption || '');

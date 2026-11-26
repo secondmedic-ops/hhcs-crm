@@ -179,7 +179,7 @@ if (!existsSync(join(root, 'dist'))) {
 const tmp = mkdtempSync(join(tmpdir(), 'caredesk-'));
 const envFile = join(tmp, 'rehearsal.env');
 writeFileSync(envFile, [
-  `SUPABASE_URL=${SUPABASE}`, `SUPABASE_SERVICE_ROLE_KEY=${ADMIN_KEY}`, 'EXPOSE_CONTRACT=1', 'BUILD_SHA=rehearsal', 'GEMINI_API_KEY=',
+  `SUPABASE_URL=${SUPABASE}`, `SUPABASE_SERVICE_ROLE_KEY=${ADMIN_KEY}`, 'EXPOSE_CONTRACT=1', 'BUILD_SHA=rehearsal', 'GEMINI_API_KEY=', 'WHATSAPP_INTAKE=on',
   'MYOPERATOR_WEBHOOK_KEY=rehearsal-hook', 'MYOPERATOR_COMPANY_ID=co-1', 'MYOPERATOR_SECRET_TOKEN=st', 'MYOPERATOR_OBD_API_KEY=obd-key',
   `MYOPERATOR_WABA_URL=${SUPABASE}/waba/messages`,
   `MYOPERATOR_OBD_URL=${SUPABASE}/obd`, `MYOPERATOR_API_URL=${SUPABASE}/mo`,
