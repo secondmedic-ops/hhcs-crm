@@ -1,5 +1,5 @@
 -- =====================================================================
--- 20261126160000_side_panel_access.sql
+-- 20261126170000_side_panel_access.sql
 -- Side panels per login (Settings > Side panels, admin / administrator only).
 -- The role still decides what a login MAY open (NAV roles in src/lib/auth.jsx, RLS for data). On top of that:
 --   * workspaces.settings.nav_hidden_by_role: { role: [paths] } = the role preset, panels hidden from every login of

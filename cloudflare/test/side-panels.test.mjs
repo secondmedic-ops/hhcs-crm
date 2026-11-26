@@ -1,4 +1,4 @@
-// Side panels per login (20261126160000_side_panel_access): only the admin / an administrator sets a login's hidden
+// Side panels per login (20261126170000_side_panel_access): only the admin / an administrator sets a login's hidden
 // panels or a role preset; a login cannot give itself panels back; Settings is never hidden.
 // Real migrations on PGlite, requests as caredesk_app with the user id set.
 import { test, expect } from 'vitest';

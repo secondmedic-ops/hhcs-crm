@@ -54,7 +54,7 @@ export const roleAllows = (roles, role) => !!role && (roles.includes(role) || (r
 const FIELD_ROLES = ['field_staff', 'phlebotomist', 'nurse', 'physiotherapist', 'icu_nurse', 'eldercare_attendant', 'delivery_executive', 'doctor'];
 export const homeFor = (role, providerId) => (role === 'field_staff' && providerId ? '/bmm' : FIELD_ROLES.includes(role) ? '/my-visits' : ({ agent: '/console', telecaller: '/console', admin: '/settings', provider: '/bmm', accounts: '/cases', lab_staff: '/cases', ward_doctor: '/ward' }[role] || '/'));
 
-// Side panels (Settings > Side panels, admin only; 20261126160000_side_panel_access). The role decides what a login may
+// Side panels (Settings > Side panels, admin only; 20261126170000_side_panel_access). The role decides what a login may
 // open; the admin can hide some of those panels: the login's own list (profiles.nav_hidden), else the role preset
 // (workspace settings nav_hidden_by_role). Settings always stays (Profile & security). Hiding a panel removes it from
 // the menu and its list page; links from other screens (a case opened from the Agent console) still open.
