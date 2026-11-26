@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import { rpc } from '../lib/db.js';
 import { useLoad } from '../lib/hooks.js';
+import { useAuth } from '../lib/auth.jsx';
 import { inr, CAT_LABEL } from '../lib/fmt.js';
 import { Button, Badge, Skeleton, Modal, Field, Textarea, useToast, useAction } from './ui.jsx';
 import Icon from './icons.jsx';
 
 export default function VendorSelection({ c, items = [], canAct = false, onReload }) {
+  const { profile } = useAuth();
+  const isCoord = profile?.role === 'coordinator';
   const toast = useToast();
   const [run, busy] = useAction();
   const matrix = useLoad(() => rpc('case_vendor_matrix', { p_case: c.id }), [c.id], ['case_items', 'cases', 'vendor_offers']);
@@ -63,7 +66,7 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
     if (!d?.lines?.length) return;
     await run(async () => {
       for (const line of d.lines) {
-        const matching = line.offers?.find((o) => o.provider_id === providerId);
+        const matching = line.offers?.find((o) => o.provider_id === providerId && (isCoord || o.serves_area !== false));
         if (matching && !matching.is_chosen) {
           await rpc('choose_item_vendor', { p_item: line.item_id, p_offer: matching.offer_id });
         }
@@ -79,7 +82,8 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
     await run(async () => {
       for (const line of d.lines) {
         if (!line.offers?.length) continue;
-        const cheapest = line.offers[0]; // ordered by line_total asc, price asc
+        const eligible = line.offers.filter((o) => isCoord || o.serves_area !== false);
+        const cheapest = eligible[0];
         if (cheapest && !cheapest.is_chosen) {
           await rpc('choose_item_vendor', { p_item: line.item_id, p_offer: cheapest.offer_id });
         }
@@ -194,6 +198,9 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
                           <td>
                             <strong>{opt.provider_name}</strong>{' '}
                             <span className="tiny muted mono">({opt.provider_code})</span>
+                            {' '}{opt.serves_area === false
+                              ? <Badge kind="warn">Outside area</Badge>
+                              : d.zone_name ? <Badge kind="ok">Serves {d.zone_name}</Badge> : null}
                           </td>
                           <td>{opt.variant || 'Standard'}</td>
                           <td className="num">{inr(opt.price)} / {opt.unit}</td>
@@ -209,7 +216,8 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
                                 <Button
                                   size="xs"
                                   kind="outline"
-                                  disabled={busy}
+                                  disabled={busy || (opt.serves_area === false && !isCoord)}
+                                  title={opt.serves_area === false && !isCoord ? 'Outside case zone: only coordinator can choose' : undefined}
                                   onClick={() => handleChoose(line, opt)}
                                 >
                                   Choose

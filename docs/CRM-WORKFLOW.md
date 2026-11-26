@@ -120,4 +120,13 @@ Priority order (first match wins):
 
 ---
 
-*Ship 3 and beyond will be appended here.*
+## Ship 3 – Nearby Vendors
+
+- **Service zones (`provider_zones`)**: maps each provider to active zones (`Settings > Providers`).
+- **Automatic case zone resolution**: inserting or updating `cases.pincode` automatically resolves `cases.zone_id` via `zone_for_pincode`.
+- **Quotation matrix (`case_vendor_matrix`)**: returns `serves_area` per vendor offer and package, listing nearby vendors first.
+- **Zone enforcement (`choose_item_vendor`)**: refuses out-of-zone vendors for agents; only the case coordinator may assign an outside-area vendor.
+
+---
+
+*Ship 4 and beyond will be appended here.*

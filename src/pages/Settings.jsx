@@ -31,6 +31,7 @@ const TABS = [
   ['sla', 'SLA policies', ALL],
   ['escalation', 'Escalation matrix', ALL],
   ['zones', 'Zones', ['supervisor', 'admin']],
+  ['providers', 'Providers', ['admin', 'supervisor', 'coordinator']],
   ['users', 'Staff & Logins', ['admin', 'supervisor']],
   ['departments', 'Departments & staff', ['admin', 'supervisor']],
   ['telephony', 'Telephony & integrations', ['admin', 'supervisor']],
@@ -62,6 +63,7 @@ export default function Settings() {
       {tab === 'sla' && <SlaTab />}
       {tab === 'escalation' && <EscalationTab />}
       {tab === 'zones' && <ZonesTab />}
+      {tab === 'providers' && <ProvidersTab />}
       {tab === 'users' && <UsersTab />}
       {tab === 'departments' && <DepartmentsTab />}
       {tab === 'telephony' && <TelephonyTab />}
@@ -827,6 +829,86 @@ function ZonesTab() {
       </Panel>
       {edit && <ZoneEdit z={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); z.reload(); }} />}
     </div>
+  );
+}
+
+// ------------------------------------------------------------------ providers & service zones
+function ProvidersTab() {
+  const { can } = useAuth();
+  const canEdit = can('admin', 'supervisor', 'coordinator');
+  const prov = useLoad(() => q(db.from('providers').select('id,code,name,categories,contact_phone,active').order('name')), [], ['providers']);
+  const zones = useLoad(() => q(db.from('zones').select('id,name,active').is('active', true).order('name')), [], ['zones']);
+  const pz = useLoad(() => q(db.from('provider_zones').select('provider_id,zone_id')), [], ['provider_zones']);
+  const [editing, setEditing] = useState(null);
+  const zonesByProv = {};
+  for (const row of pz.data || []) {
+    if (!zonesByProv[row.provider_id]) zonesByProv[row.provider_id] = [];
+    zonesByProv[row.provider_id].push(row.zone_id);
+  }
+  const zoneName = Object.fromEntries((zones.data || []).map((z) => [z.id, z.name]));
+
+  return (
+    <div className="grid g-main-side">
+      <Panel tight title="Service providers & service zones">
+        <ErrorNote error={prov.error || pz.error} />
+        {prov.loading || pz.loading ? <TableSkeleton rows={4} cols={4} /> : prov.data?.length ? (
+          <div className="table-wrap"><table className="t">
+            <thead><tr><th>Provider</th><th>Categories</th><th>Service zones</th><th>Status</th>{canEdit && <th />}</tr></thead>
+            <tbody>{prov.data.map((p) => {
+              const ids = zonesByProv[p.id] || [];
+              return (
+                <tr key={p.id}>
+                  <td><strong>{p.name}</strong> <span className="mono tiny muted">({p.code})</span></td>
+                  <td className="small muted">{(p.categories || []).join(', ') || '–'}</td>
+                  <td className="small">{ids.length ? ids.map((id) => zoneName[id] || id).join(', ') : <span className="muted">All areas (none pinned)</span>}</td>
+                  <td>{p.active ? <Badge kind="ok">Active</Badge> : <Badge>Inactive</Badge>}</td>
+                  {canEdit && <td className="right"><Button size="xs" onClick={() => setEditing({ provider: p, selected: ids })}>Edit zones</Button></td>}
+                </tr>
+              );
+            })}</tbody>
+          </table></div>
+        ) : <Empty title="No providers configured" />}
+      </Panel>
+      <Panel title="How provider zones work">
+        <div className="small">Pin which zones each provider services. Cases resolve their zone automatically from the patient pincode. On the quotation vendor matrix, providers serving the case area are listed first; outside-area vendors require a coordinator to assign.</div>
+      </Panel>
+      {editing && (
+        <ProviderZoneModal
+          provider={editing.provider}
+          initialZones={editing.selected}
+          allZones={zones.data || []}
+          onClose={() => setEditing(null)}
+          onSaved={() => { setEditing(null); pz.reload(); }}
+        />
+      )}
+    </div>
+  );
+}
+
+function ProviderZoneModal({ provider, initialZones, allZones, onClose, onSaved }) {
+  const [selected, setSelected] = useState(() => new Set(initialZones));
+  const [run, busy] = useAction();
+  const toggle = (zid) => setSelected((prev) => {
+    const next = new Set(prev);
+    if (next.has(zid)) next.delete(zid); else next.add(zid);
+    return next;
+  });
+  const save = () => run(async () => {
+    await rpc('set_provider_zones', { p_provider: provider.id, p_zone_ids: [...selected] });
+    onSaved();
+  }, `Service zones updated for ${provider.name}`);
+  return (
+    <Modal title={`Service zones · ${provider.name}`} onClose={onClose} footer={<>
+      <Button onClick={onClose}>Cancel</Button>
+      <Button kind="primary" disabled={busy} onClick={save}>Save zones</Button>
+    </>}>
+      <div className="col gap-8">
+        <div className="small muted">Select the service zones covered by {provider.name}.</div>
+        {allZones.length ? allZones.map((z) => (
+          <Check key={z.id} label={z.name} checked={selected.has(z.id)} onChange={() => toggle(z.id)} />
+        )) : <div className="small muted">No active zones configured. Add zones in Settings &gt; Zones first.</div>}
+      </div>
+    </Modal>
   );
 }
 

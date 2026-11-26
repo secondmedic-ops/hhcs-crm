@@ -43,7 +43,7 @@ export const READ: Record<string, readonly Role[]> = {
   approvals: ALL, sla_timers: WITH_PROVIDER, complaints: WITH_PROVIDER, escalations: WITH_PROVIDER, assignments: WITH_PROVIDER, samples: WITH_PROVIDER, payments: WITH_PROVIDER, staff_locations: WITH_PROVIDER,
   qa_reviews: WITH_PROVIDER, notifications: [...WITH_PROVIDER, 'ward_doctor'], inbound_emails: WITH_PROVIDER,
   hospital_locations: [...OPS, 'admin', 'supervisor', 'client_manager', 'client_clinical'],
-  providers: WITH_PROVIDER, case_referrals: WITH_PROVIDER, v_referrals: WITH_PROVIDER,
+  providers: WITH_PROVIDER, provider_zones: WITH_PROVIDER, case_referrals: WITH_PROVIDER, v_referrals: WITH_PROVIDER,
   discharge_assessments: ALL, v_assessments: ALL,
   payment_schedule: ALL, v_payment_schedule: ALL, partner_deployments: WITH_PROVIDER, v_deployments: WITH_PROVIDER, case_journey_history: WITH_PROVIDER,
   mis_snapshots: ['supervisor', 'coordinator', 'client_manager', 'client_clinical'],
@@ -68,6 +68,7 @@ export const WRITE: Record<string, Partial<Record<'insert' | 'update' | 'upsert'
   notifications: { update: [...WITH_PROVIDER, 'ward_doctor'] },
   hospital_locations: { insert: ['admin', 'supervisor', 'client_manager'], update: ['admin', 'supervisor', 'client_manager'] },
   providers: { update: ['admin', 'client_manager'] },
+  provider_zones: { insert: ['admin', 'coordinator', 'supervisor'], update: ['admin', 'coordinator', 'supervisor'], delete: ['admin', 'coordinator', 'supervisor'] },
   patients: { update: OPS },
   profiles: { update: WITH_PROVIDER },
   qa_reviews: { insert: ['supervisor'] },
@@ -143,6 +144,7 @@ export const RPC: Record<string, readonly Role[]> = {
   claim_case_coordinator: ['coordinator'],
   coordinator_complete_review: ['coordinator'],
   record_quote_response: ['agent', 'coordinator'],
+  set_provider_zones: ['admin', 'coordinator', 'supervisor'],
 };
 /** Read-only actions that may ride in a batch. */
 export const READ_RPC = new Set(['my_live_calls', 'customer_feedback_summary', 'provider_portal','case_gates', 'render_template', 'dashboard_kpis', 'mis_report', 'autodial_settings', 'transition_metrics', 'care_plan_sheet',
