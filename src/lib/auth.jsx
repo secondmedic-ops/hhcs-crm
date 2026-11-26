@@ -36,6 +36,15 @@ export const NAV = [
   { to: '/settings', label: 'Settings', icon: 'gear', roles: ['admin', 'supervisor', 'client_manager', 'coordinator', 'agent', 'medical_desk', 'client_clinical', 'field_staff', 'provider'] },
 ];
 
+// Sidebar groups, in order (Shell, Settings > Side panels).
+export const NAV_GROUPS = [
+  ['Hospital ward', ['/ward']],
+  ['Book My Medicare', ['/bmm']],
+  ['Operate', ['/', '/activated-cases', '/fulfilment', '/leads', '/console', '/cases', '/callbacks', '/calls', '/whatsapp', '/email', '/patients', '/field', '/my-visits', '/checklist', '/knowledge']],
+  ['Govern', ['/approvals', '/escalations', '/complaints', '/feedback-list', '/mis', '/audit']],
+  ['Configure', ['/settings']],
+];
+
 /** Same rule as the server and has_role() in the database: an administrator passes any list that names a senior role
  *  (supervisor, Hinduja management or clinical, coordinator, medical desk) or the platform admin. Lists of only agent /
  *  field staff / partner roles stay closed to it. */
@@ -44,6 +53,22 @@ export const roleAllows = (roles, role) => !!role && (roles.includes(role) || (r
 
 const FIELD_ROLES = ['field_staff', 'phlebotomist', 'nurse', 'physiotherapist', 'icu_nurse', 'eldercare_attendant', 'delivery_executive', 'doctor'];
 export const homeFor = (role, providerId) => (role === 'field_staff' && providerId ? '/bmm' : FIELD_ROLES.includes(role) ? '/my-visits' : ({ agent: '/console', telecaller: '/console', admin: '/settings', provider: '/bmm', accounts: '/cases', lab_staff: '/cases', ward_doctor: '/ward' }[role] || '/'));
+
+// Side panels (Settings > Side panels, admin only; 20261126160000_side_panel_access). The role decides what a login may
+// open; the admin can hide some of those panels: the login's own list (profiles.nav_hidden), else the role preset
+// (workspace settings nav_hidden_by_role). Settings always stays (Profile & security). Hiding a panel removes it from
+// the menu and its list page; links from other screens (a case opened from the Agent console) still open.
+export const NAV_LOCKED = ['/settings'];
+export const roleNav = (p) => (p ? NAV.filter((n) => roleAllows(n.roles, p.role) && (!n.when || n.when(p))) : []);
+export const presetHidden = (role, ws) => ws?.settings?.nav_hidden_by_role?.[role] || [];
+export const hiddenPanels = (p, ws) => (p?.nav_hidden ?? presetHidden(p?.role, ws)).filter((t) => !NAV_LOCKED.includes(t));
+export const navFor = (p, ws) => { const h = hiddenPanels(p, ws); return roleNav(p).filter((n) => !h.includes(n.to)); };
+/** The role's home page, or the first panel this login still sees when the admin hid it. */
+export const homeOf = (p, ws) => {
+  const home = homeFor(p.role, p.provider_id);
+  if (!hiddenPanels(p, ws).includes(home)) return home;
+  return navFor(p, ws)[0]?.to || home;
+};
 
 export function AuthProvider({ children }) {
   const [profile, setProfile] = useState(null);

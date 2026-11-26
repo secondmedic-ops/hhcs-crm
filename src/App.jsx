@@ -1,7 +1,7 @@
 import { Component, lazy, Suspense, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { initDb, isDemo } from './lib/db.js';
-import { AuthProvider, homeFor, NAV, roleAllows, useAuth } from './lib/auth.jsx';
+import { AuthProvider, hiddenPanels, homeOf, NAV, roleAllows, useAuth } from './lib/auth.jsx';
 import { ToastProvider, Skeleton } from './components/ui.jsx';
 import { CallProvider } from './components/CallCenter.jsx';
 import Shell from './components/Shell.jsx';
@@ -144,22 +144,27 @@ class ScreenBoundary extends Component {
 }
 
 function Guard({ path, children }) {
-  const { profile } = useAuth();
+  const { profile, workspace } = useAuth();
+  const loc = useLocation();
   const item = NAV.find((n) => n.to === path);
-  if (item && (!roleAllows(item.roles, profile.role) || (item.when && !item.when(profile)))) return <Navigate to={homeFor(profile.role, profile.provider_id)} replace />;
+  const home = homeOf(profile, workspace);
+  if (item && (!roleAllows(item.roles, profile.role) || (item.when && !item.when(profile)))) return <Navigate to={home} replace />;
+  // a panel the admin hid: its list page goes home; detail pages opened from other screens still open
+  if (item && loc.pathname === path && path !== home && hiddenPanels(profile, workspace).includes(path)) return <Navigate to={home} replace />;
   return children;
 }
 
 function Routed() {
-  const { profile, loading } = useAuth();
+  const { profile, workspace, loading } = useAuth();
   const loc = useLocation();
+  const home = profile ? homeOf(profile, workspace) : '/';
   const navigate = useNavigate();
 
   useEffect(() => {
     let listener;
     Promise.all([import('@capacitor/app'), import('@capacitor/dialog')]).then(([{ App: CapApp }, { Dialog }]) => {
       CapApp.addListener('backButton', async () => {
-        if (loc.pathname === '/' || (profile && loc.pathname === homeFor(profile.role, profile.provider_id))) {
+        if (loc.pathname === '/' || (profile && loc.pathname === home)) {
           const { value } = await Dialog.confirm({
             title: 'Exit',
             message: 'Are you sure you want to exit CareDesk?',
@@ -175,7 +180,7 @@ function Routed() {
     return () => {
       if (listener) listener.remove();
     };
-  }, [loc.pathname, navigate, profile]);
+  }, [loc.pathname, navigate, profile, home]);
 
   if (loading) return <div className="page"><Skeleton lines={6} /></div>;
   if (!profile) return <Login next={loc.pathname + loc.search} />;
@@ -184,7 +189,7 @@ function Routed() {
     <CallProvider>
       <Routes>
         <Route element={<Shell />}>
-          <Route index element={profile && homeFor(profile.role, profile.provider_id) !== '/' ? <Navigate to={homeFor(profile.role, profile.provider_id)} replace /> : g('/', <Dashboard />)} />
+          <Route index element={home !== '/' ? <Navigate to={home} replace /> : g('/', <Dashboard />)} />
           <Route path="console" element={g('/console', <Console />)} />
           <Route path="bmm" element={g('/bmm', <BmmWorkspace />)} />
           <Route path="fulfilment" element={g('/fulfilment', <ProviderFulfilment />)} />
@@ -213,7 +218,7 @@ function Routed() {
           <Route path="invoice/:id" element={g('/cases', <Invoice />)} />
           <Route path="ward" element={g('/ward', <WardRequests />)} />
           <Route path="activated-cases" element={g('/activated-cases', <ActivatedCasesDashboard />)} />
-          <Route path="*" element={<Navigate to={homeFor(profile.role, profile.provider_id)} replace />} />
+          <Route path="*" element={<Navigate to={home} replace />} />
         </Route>
       </Routes>
     </CallProvider>

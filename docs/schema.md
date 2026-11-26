@@ -744,6 +744,7 @@
 | pincodes | ARRAY | YES |
 | area | text | YES |
 | shift_timings | text | YES |
+| nav_hidden | ARRAY | YES |
 
 ## provider_fulfilment_events
 | column | type | nullable |

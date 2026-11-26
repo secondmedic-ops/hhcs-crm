@@ -19,6 +19,7 @@ import TelephonySettings from './TelephonySettings.jsx';
 import IvrSettings from './IvrSettings.jsx';
 import AdvisorCheck from '../components/AdvisorCheck.jsx';
 import TeamTab from './TeamTab.jsx';
+import PanelsTab from './PanelsTab.jsx';
 
 const ALL = ['agent', 'coordinator', 'supervisor', 'field_staff', 'medical_desk', 'client_manager', 'client_clinical', 'admin', 'provider', 'administrator', 'ward_doctor'];
 const TABS = [
@@ -33,6 +34,7 @@ const TABS = [
   ['zones', 'Zones', ['supervisor', 'admin']],
   ['providers', 'Providers', ['admin', 'supervisor', 'coordinator']],
   ['users', 'Staff & Logins', ['admin', 'supervisor']],
+  ['panels', 'Side panels', ['admin']],
   ['departments', 'Departments & staff', ['admin', 'supervisor']],
   ['telephony', 'Telephony & integrations', ['admin', 'supervisor']],
   ['import', 'Import from old CRM', ['supervisor', 'client_manager']],
@@ -65,6 +67,7 @@ export default function Settings() {
       {tab === 'zones' && <ZonesTab />}
       {tab === 'providers' && <ProvidersTab />}
       {tab === 'users' && <UsersTab />}
+      {tab === 'panels' && <PanelsTab />}
       {tab === 'departments' && <DepartmentsTab />}
       {tab === 'telephony' && <TelephonyTab />}
       {tab === 'import' && <ImportTab />}

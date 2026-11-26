@@ -100,6 +100,7 @@ export const RPC: Record<string, readonly Role[]> = {
   case_amount_due: [...OPS, ...FIELD_ROLES],
   assign_reporting: ['admin', 'supervisor'],
   unassign_reporting: ['admin', 'supervisor'],
+  set_nav_preset: ['admin'],
   my_team: ['admin', 'supervisor', 'coordinator'],
   decide_approval: ['client_manager', 'client_clinical', 'supervisor', 'coordinator', 'admin'],
   request_rate_change: ['admin', 'supervisor'],

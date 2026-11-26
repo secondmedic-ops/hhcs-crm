@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { db, q, rpc, isDemo, isLocal, resetDemo, subscribe } from '../lib/db.js';
-import { NAV, homeFor, roleAllows, useAuth } from '../lib/auth.jsx';
+import { homeFor, navFor, NAV_GROUPS as GROUPS, roleAllows, useAuth } from '../lib/auth.jsx';
 import { useKey, useLoad } from '../lib/hooks.js';
 import { ago, dayLong, dayStr, istDateStr, PRODUCT_CATEGORIES, ROLE_LABEL } from '../lib/fmt.js';
 import Icon from './icons.jsx';
@@ -10,14 +10,6 @@ import { preloadRoute } from '../App.jsx';
 import { Avatar, Button, Badge, Skeleton, useToast } from './ui.jsx';
 import { DEMO_USERS } from '../demo/seed.js';
 import { alertNotification, prepareCallAlerts } from '../lib/call-alerts.js';
-
-const GROUPS = [
-  ['Hospital ward', ['/ward']],
-  ['Book My Medicare', ['/bmm']],
-  ['Operate', ['/', '/activated-cases', '/fulfilment', '/leads', '/console', '/cases', '/callbacks', '/calls', '/whatsapp', '/email', '/patients', '/field', '/my-visits', '/checklist', '/knowledge']],
-  ['Govern', ['/approvals', '/escalations', '/complaints', '/feedback-list', '/mis', '/audit']],
-  ['Configure', ['/settings']],
-];
 
 export default function Shell() {
   const { profile, workspace, signOut, staffSession } = useAuth();
@@ -28,8 +20,9 @@ export default function Shell() {
   useKey('escape', useCallback(() => setMenu(false), []));
   useEffect(() => setMenu(false), [loc.pathname]);
 
+  const items = navFor(profile, workspace);
   const counts = useLoad(async () => {
-    const sees = (to) => NAV.some((n) => n.to === to && roleAllows(n.roles, profile?.role));   // only badges this role has menu items for
+    const sees = (to) => items.some((n) => n.to === to);   // only badges for panels this login sees
     const [a, e, w, m] = await Promise.all([
       sees('/approvals') ? q(db.from('approvals').select('id', { count: 'exact', head: true }).eq('status', 'pending')).catch(() => 0) : 0,
       sees('/escalations') ? q(db.from('escalations').select('id', { count: 'exact', head: true }).neq('status', 'resolved')).catch(() => 0) : 0,
@@ -37,16 +30,15 @@ export default function Shell() {
       sees('/email') ? q(db.from('v_email_threads').select('id', { count: 'exact', head: true }).eq('needs_reply', true)).catch(() => 0) : 0,
     ]);
     return { approvals: a, escalations: e, whatsapp: w, email: m };
-  }, [profile?.id], ['approvals', 'escalations', 'interactions', 'cases']);
+  }, [profile?.id, items.length], ['approvals', 'escalations', 'interactions', 'cases']);
 
-  const items = NAV.filter((n) => roleAllows(n.roles, profile.role) && (!n.when || n.when(profile)));
   useEffect(() => {
     const t = setTimeout(() => {
       items.forEach((item) => preloadRoute(item.to));
       preloadRoute('cases-detail');
     }, 1200);
     return () => clearTimeout(t);
-  }, [profile?.role]);
+  }, [profile?.role, items.length]);
   return (
     <div className="shell">
       {menu && <div className="side-scrim" onClick={() => setMenu(false)} />}

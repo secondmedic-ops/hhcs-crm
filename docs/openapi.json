@@ -2555,6 +2555,9 @@
       "admin",
       "supervisor"
     ],
+    "set_nav_preset": [
+      "admin"
+    ],
     "my_team": [
       "admin",
       "supervisor",
