@@ -370,6 +370,48 @@ function AssignCoordinatorModal({ c, people, onClose, onSave, busy }) {
   );
 }
 
+function RenewServiceModal({ c, timedItems, busy, onClose, onSave }) {
+  const [selected, setSelected] = useState(() => timedItems.map((r) => r.id));
+  const [days, setDays] = useState('7');
+  const due = Number(c.amount_due || 0);
+  const blocked = due > 0;
+  const parsedDays = Math.trunc(Number(days));
+  const validDays = Number.isFinite(parsedDays) && parsedDays >= 1 && parsedDays <= 365;
+  const toggle = (id) => setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  return (
+    <Modal title={`Renew services · ${c.case_no}`} onClose={onClose}
+      footer={<>
+        <Button onClick={onClose}>Cancel</Button>
+        <Button kind="primary" disabled={busy || blocked || !selected.length || !validDays} onClick={() => onSave(selected, parsedDays)}>
+          Renew {selected.length} line{selected.length === 1 ? '' : 's'}
+        </Button>
+      </>}>
+      {blocked && (
+        <div className="cd-banner warn mb-12">
+          <Icon name="alert" size={14} />
+          <div className="small">Pending balance {inr(due)} blocks renewal until collected or overridden by the coordinator.</div>
+        </div>
+      )}
+      <Field label="Renewal duration (days)" hint="1–365 days, starting the day after each selected line's end date">
+        <div className="row gap-8 items-center">
+          <Segmented options={[['7', '7d'], ['15', '15d'], ['30', '30d']]} value={['7', '15', '30'].includes(String(days)) ? String(days) : ''} onChange={(v) => setDays(v)} />
+          <Input type="number" min="1" max="365" step="1" className="mono" style={{ width: 90 }} value={days} onChange={(e) => setDays(e.target.value)} />
+        </div>
+      </Field>
+      <Field label="Service lines to renew" className="mt-12">
+        <div className="col gap-6">
+          {timedItems.map((r) => (
+            <label key={r.id} className="row gap-8 items-center small" style={{ cursor: 'pointer' }}>
+              <input type="checkbox" checked={selected.includes(r.id)} onChange={() => toggle(r.id)} />
+              <span className="grow"><strong>{r.service_name}</strong> · ends {dayStr(r.service_end_on)}</span>
+            </label>
+          ))}
+        </div>
+      </Field>
+    </Modal>
+  );
+}
+
 function CoordinatorReviewPanel({ c, calls, profile, open, fix, onDone }) {
   const [note, setNote] = useState('');
   const [run, busy] = useAction();
@@ -1024,11 +1066,19 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
     if (r) toast.ok(`Quote sent on ${CHANNEL_LABEL[r.channel] || r.channel} using ${r.template}${r.delivery?.note ? ` · ${r.delivery.note}` : ''}`);
   };
 
+  const [renewOpen, setRenewOpen] = useState(false);
+  const timedActive = activeItems.filter((r) => r.period_days && r.service_end_on);
+  const canRenew = canAct && ['booking', 'deployment', 'completion', 'payment', 'closure'].includes(c.stage) && timedActive.length > 0;
   return (
     <Panel title="Services & quote" sub="Prices come only from the approved rate card"
       actions={
         <div className="row gap-8">
           <Badge kind={qk}>Quote: {ql}</Badge>
+          {canRenew && (
+            <Button size="xs" kind="primary" icon="refresh" disabled={busy} onClick={() => setRenewOpen(true)}>
+              Renew
+            </Button>
+          )}
           <Button
             size="xs"
             kind="ghost"
@@ -1040,6 +1090,18 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
           </Button>
         </div>
       } tight>
+      {renewOpen && (
+        <RenewServiceModal
+          c={c}
+          timedItems={timedActive}
+          busy={busy}
+          onClose={() => setRenewOpen(false)}
+          onSave={async (itemIds, days) => {
+            await run(() => rpc('renew_service', { p_case: c.id, p_items: itemIds, p_days: days }), 'Services renewed');
+            setRenewOpen(false);
+          }}
+        />
+      )}
       {items.loading ? <div className="panel-body"><TableSkeleton rows={3} cols={4} /></div> : (
         <div className="table-wrap">
           <table className="t compact">

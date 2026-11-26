@@ -98,6 +98,7 @@ export const RPC: Record<string, readonly Role[]> = {
   record_payment: [...OPS, ...FIELD_ROLES, 'accounts'],
   reconcile_payment: ['supervisor', 'coordinator', 'accounts'],
   override_payment_guard: ['supervisor', 'coordinator'],
+  renew_service: ['agent', 'coordinator', 'supervisor'],
   case_amount_due: [...OPS, ...FIELD_ROLES],
   assign_reporting: ['admin', 'supervisor'],
   unassign_reporting: ['admin', 'supervisor'],

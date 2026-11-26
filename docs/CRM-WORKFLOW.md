@@ -152,4 +152,9 @@ Priority order (first match wins):
 
 ---
 
-*Ship 6 will be appended here.*
+## Ship 6 – Service Renewal & Equipment Pickup
+
+- **RPC `renew_service(p_case, p_items uuid[], p_days int)`**: callable by the owning agent (`owner_id`) or case coordinator (`coordinator_id`) on booked/active cases (`booking` through `closure`).
+- **Payment guard**: blocked while `case_amount_due(case) > 0`; settled payment or coordinator `override_payment_guard` unblocks renewal.
+- **Renewal pricing & routing**: creates new time-based `case_items` rows starting `(old.service_end_on + 1)` for `p_days`, preserving the chosen vendor at today's active `vendor_offers` price and buying cost (`case_item_costs`), recalculating SQL totals (`recalc_case`), and keeping existing provider `case_referrals` carrying on.
+- **Renewal callbacks (`Callbacks.jsx`, `callback_close`)**: closing a `'renewal'` callback as `'renewing'` notifies owner/coordinator and opens the case; `'not_renewing'` sets `return_required = true` and `pickup_requested_at` on open equipment `partner_deployments`, notifying the equipment provider Desk and coordinator through the existing returns step.

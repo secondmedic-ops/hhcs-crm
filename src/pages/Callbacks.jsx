@@ -15,7 +15,8 @@ const REASON = { missed: ['Missed', 'danger'], abandoned: ['Abandoned', 'warn'],
 const OUTCOMES = [['resolved', 'Resolved'], ['follow_up', 'Follow-up needed'], ['wrong_number', 'Wrong number'], ['not_needed', 'No longer needed']];
 const PERSUADE_OUTCOMES = [['accepted', 'Accepted'], ['still_declined', 'Still declined']];
 const PAYMENT_OUTCOMES = [['collected', 'Payment collected'], ['follow_up', 'Follow-up needed'], ['override_requested', 'Coordinator override requested'], ['not_needed', 'No longer needed'], ['wrong_number', 'Wrong number']];
-const OUTCOME = Object.fromEntries([...OUTCOMES, ...PERSUADE_OUTCOMES, ...PAYMENT_OUTCOMES]);
+const RENEWAL_OUTCOMES = [['renewing', 'Renewing'], ['not_renewing', 'Not renewing'], ['follow_up', 'Follow-up needed'], ['not_needed', 'No longer needed'], ['wrong_number', 'Wrong number']];
+const OUTCOME = Object.fromEntries([...OUTCOMES, ...PERSUADE_OUTCOMES, ...PAYMENT_OUTCOMES, ...RENEWAL_OUTCOMES]);
 const EMPTY = { pending: 'No callbacks waiting', outcome: 'Every reached callback has an outcome', done: 'No callbacks closed today', unreachable: 'No unreachable callbacks', agent_unavailable: 'No callbacks with agent unavailable' };
 
 export default function Callbacks() {
@@ -56,8 +57,11 @@ export default function Callbacks() {
   // Pending and Needs outcome rows carry right-hand actions; unreachable rows have the call option right in the outcome column
   const actions = canAct && (tab === 'pending' || tab === 'outcome');
   const closeWith = ({ outcome, note }) => run(async () => {
-    await rpc('callback_close', { p_id: closing.id, p_outcome: outcome, p_note: note || null });
+    const target = closing;
+    const res = await rpc('callback_close', { p_id: target.id, p_outcome: outcome, p_note: note || null });
     setClosing(null);
+    const openId = res?.open_case_id || target?.open_case_id || target?.case_id;
+    if (outcome === 'renewing' && openId) nav(`/cases/${openId}`);
   }, 'Callback closed');
   const markUnreachable = (reason) => run(async () => {
     const cb = unreach;
@@ -189,16 +193,27 @@ export default function Callbacks() {
 function OutcomeModal({ cb, busy, onClose, onSave }) {
   const isPersuade = cb.reason === 'persuade';
   const isPayment = cb.reason === 'payment';
-  const opts = isPersuade ? PERSUADE_OUTCOMES : isPayment ? PAYMENT_OUTCOMES : OUTCOMES;
-  const [outcome, setOutcome] = useState(isPersuade ? 'accepted' : isPayment ? 'collected' : (cb.status === 'reached' ? 'resolved' : ''));
+  const isRenewal = cb.reason === 'renewal';
+  const opts = isPersuade ? PERSUADE_OUTCOMES : isPayment ? PAYMENT_OUTCOMES : isRenewal ? RENEWAL_OUTCOMES : OUTCOMES;
+  const [outcome, setOutcome] = useState(
+    isPersuade ? 'accepted' : isPayment ? 'collected' : isRenewal ? 'renewing' : (cb.status === 'reached' ? 'resolved' : '')
+  );
   const [note, setNote] = useState('');
   const needNote = outcome === 'follow_up' || outcome === 'override_requested';
-  const modalTitle = isPersuade ? 'Record persuade callback outcome' : isPayment ? 'Record payment callback outcome' : 'Record callback outcome';
+  const modalTitle = isPersuade
+    ? 'Record persuade callback outcome'
+    : isPayment
+      ? 'Record payment callback outcome'
+      : isRenewal
+        ? 'Record renewal callback outcome'
+        : 'Record callback outcome';
   const modalHint = isPersuade
     ? ' Accepted moves the case to Booking; Still declined schedules the next persuade follow-up or closes as Lost after max attempts.'
     : isPayment
       ? ' Choose whether the pending payment was collected or notify the coordinator for a payment guard override.'
-      : ' The outcome goes on the patient timeline.';
+      : isRenewal
+        ? ' Renewing opens the case to extend services; Not renewing schedules equipment pickup through the returns step.'
+        : ' The outcome goes on the patient timeline.';
   return (
     <Modal title={modalTitle} onClose={onClose} footer={<>
       <Button onClick={onClose}>Cancel</Button>
