@@ -45,6 +45,11 @@ Relationships are effective-dated:
   - Ends the current active reporting line (`effective_to = now()`).
   - Audited to `audit_log`.
 
+## 5a. Reports to, on the login form
+- Settings > Users > Add staff (admin) has a **Reports to** field: the new login and its reporting line are saved in one transaction (`POST /api/v1/admin/users` with `manager_id`, which calls `assign_reporting` as the signed-in admin, so the line is audited and the admin rules above apply). Example: a Coordinator (Sandesh) reports to a Supervisor (Dhananjay); a CRM agent reports to their team lead (Shankar).
+- Edit user changes or clears the line (`assign_reporting` / `unassign_reporting`). Partner (provider) logins have no Reports to field.
+- The Users list shows each login's current manager (admins and supervisors).
+
 ## 6. Access & Visibility (RLS)
 - `v_staff_hierarchy`:
   - Supervisors and administrators see all active/historical reporting lines in their workspace.

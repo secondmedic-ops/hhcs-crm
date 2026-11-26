@@ -825,19 +825,23 @@ function UsersTab() {
   const u = useLoad(() => q(db.from('profiles').select('*').order('role').order('full_name')), [], ['profiles']);
   const prov = useLoad(() => q(db.from('providers').select('id,code,name').order('code', { ascending: false })), []);
   const provName = (id) => (prov.data || []).find((p) => p.id === id)?.name;
+  const lines = useLoad(() => (admin || sup ? q(db.from('staff_reporting').select('staff_id,manager_id').is('effective_to', null)) : Promise.resolve([])), [admin, sup], ['staff_reporting', 'profiles']);
+  const name = (id) => (u.data || []).find((p) => p.id === id)?.full_name;
+  const reportsTo = (id) => name((lines.data || []).find((l) => l.staff_id === id)?.manager_id);
   const rows = (u.data || []).filter((x) => !role || x.role === role);
   return (
     <>
       <Panel tight title={<Select value={role} onChange={(e) => setRole(e.target.value)} placeholder="All roles" options={ALL.map((r) => [r, ROLE_LABEL[r]])} style={{ width: 200 }} />}
         actions={<>{<span className="small muted">{rows.length} staff</span>}{admin && <Button size="sm" kind="primary" icon="plus" onClick={() => setAdd(true)}>Add staff</Button>}</>}>
         <ErrorNote error={u.error} />
-        {u.loading ? <TableSkeleton rows={10} cols={8} /> : rows.length ? (
+        {u.loading ? <TableSkeleton rows={10} cols={9} /> : rows.length ? (
           <div className="table-wrap"><table className="t">
-            <thead><tr><th>Name</th><th>Role</th><th>Phone / Email</th><th>Area & Pincodes</th><th>Shift</th><th>Skills</th><th>Status</th>{(admin || sup) && <th />}</tr></thead>
+            <thead><tr><th>Name</th><th>Role</th>{(admin || sup) && <th>Reports to</th>}<th>Phone / Email</th><th>Area & Pincodes</th><th>Shift</th><th>Skills</th><th>Status</th>{(admin || sup) && <th />}</tr></thead>
             <tbody>{rows.map((x) => (
               <tr key={x.id} className={x.active ? '' : 'muted'}>
                 <td><div><strong>{x.full_name}</strong></div>{x.agent_code && <span className="mono tiny muted">Code: {x.agent_code}</span>}</td>
                 <td className="small nowrap">{ROLE_LABEL[x.role]}{x.provider_id && <div className="tiny muted">{provName(x.provider_id)}</div>}</td>
+                {(admin || sup) && <td className="small">{x.role === 'provider' ? <span className="muted">–</span> : reportsTo(x.id) || <span className="muted">Not set</span>}</td>}
                 <td><div className="mono small">{x.phone || '–'}</div><div className="tiny muted">{x.email || '–'}</div></td>
                 <td className="small"><div>{x.area || '–'}</div>{x.pincodes?.length ? <div className="mono tiny muted">{x.pincodes.join(', ')}</div> : null}</td>
                 <td className="small mono">{dash(x.shift_timings)}</td>
@@ -983,6 +987,9 @@ function TelephonyForm({ u, onClose, onSaved }) {
   );
 }
 
+// Reports to list: senior roles first.
+const MGR_RANK = { admin: 0, administrator: 0, supervisor: 1, coordinator: 2, medical_desk: 3, client_manager: 3, agent: 4 };
+
 function UserForm({ u, onClose, onSaved, providers = [] }) {
   const isNew = !u;
   const [f, setF] = useState({
@@ -991,6 +998,14 @@ function UserForm({ u, onClose, onSaved, providers = [] }) {
     area: u?.area || '', pincodes: (u?.pincodes || []).join(', '), shift_timings: u?.shift_timings || '', active: u?.active ?? true,
     provider_id: u?.provider_id || '',
   });
+  // Reports to: keeps the hierarchy (Coordinator to Supervisor, CRM agent to their team lead, field staff to a Coordinator).
+  const staff = useLoad(() => q(db.from('profiles').select('id,full_name,role,integration_only').eq('active', true).order('full_name')), []);
+  const line = useLoad(() => (u ? q(db.from('staff_reporting').select('manager_id').eq('staff_id', u.id).is('effective_to', null)) : Promise.resolve([])), [u?.id]);
+  const oldMgr = line.data?.[0]?.manager_id || '';
+  const [mgr, setMgr] = useState(null);
+  const manager = mgr ?? oldMgr;
+  const managers = (staff.data || []).filter((p) => p.id !== u?.id && p.role !== 'provider' && !p.integration_only)
+    .sort((a, b) => (MGR_RANK[a.role] ?? 9) - (MGR_RANK[b.role] ?? 9) || a.full_name.localeCompare(b.full_name));
   const [run, busy] = useAction();
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
   const ok = f.full_name.trim() && (f.role !== 'provider' || f.provider_id) && (!isNew || (/\S+@\S+\.\S+/.test(f.email) && f.password.length >= 10));
@@ -999,8 +1014,13 @@ function UserForm({ u, onClose, onSaved, providers = [] }) {
       myoperator_extension: f.myoperator_extension.trim() || null, skills: list(f.skills),
       area: f.area.trim() || null, pincodes: list(f.pincodes), shift_timings: f.shift_timings.trim() || null,
       provider_id: ['provider','field_staff','phlebotomist','nurse','physiotherapist','icu_nurse','eldercare_attendant','delivery_executive','doctor'].includes(f.role) ? (f.provider_id || null) : null };
-    if (isNew) await createUser({ ...base, email: f.email.trim(), password: f.password, phone: f.phone.trim() || null });
-    else await q(db.from('profiles').update({ ...base, phone: f.phone.trim() || null, active: f.active }).eq('id', u.id));
+    const reports = f.role !== 'provider' ? manager || null : null;
+    if (isNew) await createUser({ ...base, email: f.email.trim(), password: f.password, phone: f.phone.trim() || null, manager_id: reports });
+    else {
+      await q(db.from('profiles').update({ ...base, phone: f.phone.trim() || null, active: f.active }).eq('id', u.id));
+      if (reports && reports !== oldMgr) await rpc('assign_reporting', { p_staff: u.id, p_manager: reports, p_reason: 'Changed in Edit user' });
+      else if (!reports && oldMgr) await rpc('unassign_reporting', { p_staff: u.id, p_reason: 'Cleared in Edit user' });
+    }
     onSaved();
   }, isNew ? 'User created' : 'User updated');
   return (
@@ -1011,6 +1031,10 @@ function UserForm({ u, onClose, onSaved, providers = [] }) {
         {isNew && <Field label="Temporary password" hint="10+ characters"><Input type="text" className="mono" value={f.password} onChange={set('password')} autoComplete="new-password" /></Field>}
         <Field label="Role"><Select value={f.role} onChange={set('role')} options={ALL.map((r) => [r, ROLE_LABEL[r]])} /></Field>
         {['provider','field_staff'].includes(f.role) && <Field label="Provider" hint="Provider: manages leads. Field staff: assigned provider jobs only. Leave empty for SecondMedic field staff."><Select value={f.provider_id} onChange={set('provider_id')} placeholder="Pick provider" options={providers.map((p) => [p.id, p.name])} /></Field>}
+        {f.role !== 'provider' && <Field label="Reports to" hint="e.g. Coordinator to a Supervisor, CRM agent to their team lead, field staff to a Coordinator. Shown in Settings > Team.">
+          <Select value={manager} onChange={(e) => setMgr(e.target.value)} placeholder={staff.loading || line.loading ? 'Loading...' : 'No manager'} disabled={staff.loading || line.loading}
+            options={managers.map((p) => [p.id, `${p.full_name} · ${ROLE_LABEL[p.role] || p.role}`])} aria-label="Reports to" />
+        </Field>}
         <Field label="Phone"><Input className="mono" value={f.phone} onChange={set('phone')} /></Field>
         <Field label="Agent code" hint="e.g. A-12"><Input className="mono" value={f.agent_code} onChange={set('agent_code')} /></Field>
         <Field label="Skills" hint="comma-separated: phlebotomy, nursing, ecg, xray"><Input value={f.skills} onChange={set('skills')} /></Field>

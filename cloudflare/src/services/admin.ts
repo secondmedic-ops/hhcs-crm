@@ -34,6 +34,13 @@ export async function createUser(c: Ctx, b: J) {
       targetProviderId = b.provider_id;
     }
   }
+  // Reports to: the new login's manager, saved with the profile (Settings > Team shows the line). Partner logins stay out.
+  const managerId = c.user.role !== 'provider' && b.role !== 'provider' && b.manager_id ? String(b.manager_id) : null;
+  if (managerId) {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(managerId)) throw new ApiError(400, 'Choose a valid manager');
+    const [m] = await c.sql`select role, active, integration_only from profiles where id = ${managerId}::uuid and workspace_id = ${c.user.workspaceId}::uuid`;
+    if (!m?.active || m.role === 'provider' || m.integration_only) throw new ApiError(400, 'Reports to: choose an active staff login in this workspace');
+  }
   const base = supabaseBase(c.env);
   const r = await fetch(base + '/auth/v1/admin/users', {
     method: 'POST',
@@ -50,6 +57,12 @@ export async function createUser(c: Ctx, b: J) {
         ${c.user.role === 'provider' ? null : (b.myoperator_user_id || null)}, ${c.user.role === 'provider' ? null : (b.myoperator_extension || null)}, ${pgArray((rawSkills as string[]).map(String))}::text[],
         ${pgArray((rawPins as string[]).map(String))}::text[], ${b.area ? String(b.area).trim() : null}, ${b.shift_timings ? String(b.shift_timings).trim() : null},
         ${['provider','field_staff'].includes(b.role) ? (targetProviderId || null) : null}::uuid) returning *`;
+    if (managerId) {
+      // assign_reporting checks the caller's role and writes the audited line as the signed-in admin.
+      await tx`select set_config('request.jwt.claim.sub', ${c.user.id}, true)`;
+      await tx`select assign_reporting(${p.id}::uuid, ${managerId}::uuid, 'Set when the login was created')`;
+      p.manager_id = managerId;
+    }
     return p;
   });
   c.changed.push(...changed);
