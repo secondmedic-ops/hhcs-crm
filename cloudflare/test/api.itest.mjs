@@ -176,8 +176,10 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   check(adm.status === 200 && adm.body.results[0].data.length === 0, 'platform admin sees no patient data');
   const fld = await batch('field', [sel('v_cases', { cols: 'id' })]);
   check(fld.status === 200 && fld.body.results[0].data.length === 0, 'field staff see only cases assigned to them');
-  const bad = await rpc('agent', 'advance_case', { p_case: cid, p_note: null });
-  check(bad.status === 200, 'pricing -> booking after the quote');
+  const badGate = await rpc('agent', 'advance_case', { p_case: cid, p_note: null });
+  check(badGate.status === 400 && /Customer accepted/.test(badGate.body?.message || ''), 'pricing gate requires Customer accepted');
+  const bad = await rpc('agent', 'record_quote_response', { p_case: cid, p_response: 'accepted', p_reason: null, p_note: 'Accepted in test' });
+  check(bad.status === 200, 'pricing -> booking after customer acceptance');
   const gate = await rpc('agent', 'advance_case', { p_case: cid, p_note: null });
   check(gate.status === 400 && /Stage gate/.test(gate.body?.message || ''), 'stage gate message reaches the screen', JSON.stringify(gate.body));
 

@@ -773,7 +773,17 @@ function ItemPeriodModal({ item, caseRecord, busy, onClose, onSave }) {
   );
 }
 
+const DECLINE_REASONS = [
+  ['price', 'Price too high'],
+  ['timing', 'Timing / start date issue'],
+  ['chose_other_provider', 'Chose another provider'],
+  ['not_needed', 'Service no longer needed'],
+  ['no_reply', 'No reply / unreachable'],
+  ['other', 'Other'],
+];
+
 function ServicesQuote({ c, items, services, templates, approvals, canAct, band, workspace }) {
+  const { profile } = useAuth();
   const toast = useToast();
   const [run, busy] = useAction();
   const editable = canAct && ['enquiry', 'pricing'].includes(c.stage);
@@ -818,6 +828,13 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
   const pctNum = Number(pct || 0);
   const overBand = band != null && pctNum > Number(band);
   const [shareQuotation, setShareQuotation] = useState(null);
+  const [declineOpen, setDeclineOpen] = useState(false);
+  const [declineReason, setDeclineReason] = useState('price');
+  const [declineNote, setDeclineNote] = useState('');
+  const canRecordResp = c.stage === 'pricing' && (
+    (profile?.role === 'coordinator' && (c.coordinator_id === profile?.id || c.owner_id === profile?.id)) ||
+    (profile?.role === 'agent' && c.owner_id === profile?.id)
+  );
 
   const activeItems = rows.filter((r) => !r.excluded);
   const unselectedVendors = activeItems.filter((r) => !r.vendor_id);
@@ -1247,6 +1264,56 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
           </div>
         )}
         {!showQuote && c.quote_sent_at && <div className="small muted">Quote sent {dateTime(c.quote_sent_at)}</div>}
+
+        {c.stage === 'pricing' && (
+          <div className="cd-quote">
+            <div className="row between wrap gap-8 items-center">
+              <div className="row gap-8 items-center wrap">
+                <span className="upper">Customer response</span>
+                {c.quote_response === 'accepted' && <Badge kind="ok">Accepted · {dateTime(c.quote_response_at)}</Badge>}
+                {c.quote_response === 'declined' && (
+                  <Badge kind="warn">
+                    Declined ({DECLINE_REASONS.find(([k]) => k === c.quote_decline_reason)?.[1] || c.quote_decline_reason || 'Other'}) · Attempt {c.persuade_count || 1}
+                  </Badge>
+                )}
+                {!c.quote_response && <Badge kind="">Awaiting customer Yes / No</Badge>}
+              </div>
+              {canRecordResp && c.quote_response !== 'accepted' && (
+                <div className="row gap-8">
+                  <Button size="sm" kind="primary" icon="check" disabled={busy || !['approved', 'sent'].includes(c.quote_status) || Number(c.total) <= 0 || !allVendorsChosen}
+                    onClick={() => run(() => rpc('record_quote_response', { p_case: c.id, p_response: 'accepted', p_reason: null, p_note: null }), 'Customer accepted quotation · moved to Booking')}>
+                    Yes, accepted
+                  </Button>
+                  <Button size="sm" kind="danger" icon="x" disabled={busy}
+                    onClick={() => setDeclineOpen((v) => !v)}>
+                    No, declined
+                  </Button>
+                </div>
+              )}
+            </div>
+            {declineOpen && canRecordResp && (
+              <div className="col gap-8 mt-8 pt-8" style={{ borderTop: '1px solid var(--line-2)' }}>
+                <div className="row wrap gap-8 items-end">
+                  <Field label="Reason" className="grow">
+                    <Select value={declineReason} onChange={(e) => setDeclineReason(e.target.value)} options={DECLINE_REASONS} />
+                  </Field>
+                  <Field label="Note" hint="optional" className="grow">
+                    <Input value={declineNote} onChange={(e) => setDeclineNote(e.target.value)} placeholder="What the customer said" />
+                  </Field>
+                  <Button size="sm" kind="danger" disabled={busy || !declineReason}
+                    onClick={() => run(async () => {
+                      const r = await rpc('record_quote_response', { p_case: c.id, p_response: 'declined', p_reason: declineReason, p_note: declineNote.trim() || null });
+                      setDeclineOpen(false);
+                      setDeclineNote('');
+                      return r;
+                    }, 'Decline recorded · persuade callback scheduled')}>
+                    Record decline
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {shareQuotation && (
           <Modal title="Share quotation PDF" onClose={() => setShareQuotation(null)} footer={<Button onClick={() => setShareQuotation(null)}>Close</Button>}>

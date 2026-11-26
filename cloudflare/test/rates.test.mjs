@@ -268,7 +268,7 @@ console.log('\nBooking: snapshots kept, rate changes never rewrite it; amendment
 const tpl = (await owner(`select id from templates where code = 'T-03'`))[0].id;
 await as('agent', `select send_quote($1, $2)`, [A, tpl]);
 await expectError('agent', `select refresh_case_prices($1)`, [A], 'draft quote');
-await as('agent', `select advance_case($1, null)`, [A]);
+await as('agent', `select record_quote_response($1, 'accepted', null, 'Customer agreed')`, [A]);
 await as('coord', `select confirm_booking($1, now() + interval '2 hours', $2)`, [A, users.coord]);
 await as('sup', `select set_provider_rate($1, $2, 1700, $3::date, 'no_gst', null)`, [prov.BMM, svc['NURSE-12H'], today]);
 await as('sup', `select request_rate_change($1, 2500, 'Revision')`, [svc['NURSE-12H']]);
@@ -284,7 +284,7 @@ await as('sup', `select set_item_provider($1, $2, 'BMM revised the shift rate')`
 m = await margins(A);
 const [{ total: totalAfter }] = await owner(`select total from cases where id = $1`, [A]);
 check(Number(m.lines[0].buy_rate) === 1700 && m.lines[0].cost_source === 'amendment' && m.history[0]?.reason === 'BMM revised the shift rate'
-  && Number(m.history[0].old_rate) === 1500 && Number(totalAfter) === Number(totalBefore) && so0 === null,
+  && Number(m.history[0].old_rate) === 1500 && Number(totalAfter) === Number(totalBefore) && Boolean(so0),
   'supervisor amendment recorded with reason and old value; customer total untouched', { l: m.lines[0], h: m.history[0] });
 
 console.log('\nDraft quote: quantity, missing vs zero cost, dropped items, refresh');

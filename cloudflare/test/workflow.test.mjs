@@ -81,7 +81,8 @@ await as('coord', `select decide_approval(id, true, 'OK for senior') from approv
 ok('coordinator approved discount');
 const [q] = await as('agent', `select send_quote($1,$2) r`, [cid, tpl]);
 q.r.text.includes('Total payable: ₹3861.55') ? ok('quote rendered: ' + q.r.text.split('\n')[4]) : fail(q.r.text);
-await as('agent', `select advance_case($1, null)`, [cid]); ok('pricing → booking');
+await expectError('agent', `select advance_case($1, null)`, [cid], 'Customer accepted');
+await as('agent', `select record_quote_response($1, 'accepted', null, 'Family accepted')`, [cid]); ok('pricing → booking (customer accepted)');
 await expectError('agent', `select advance_case($1, null)`, [cid], 'Stage gate not met');
 await as('coord', `select confirm_booking($1, now() + interval '2 hours', $2)`, [cid, users.coord]);
 await as('coord', `select advance_case($1, null)`, [cid]); ok('booking → deployment');
@@ -119,7 +120,7 @@ await db.query(`insert into calls(workspace_id, direction, customer_number, stat
 await as('coord', `select coordinator_complete_review($1, '{}'::jsonb)`, [cidOvr]);
 await as('agent', `select advance_case($1, null)`, [cidOvr]); // enquiry -> pricing
 await as('agent', `select send_quote($1,$2)`, [cidOvr, tpl]);
-await as('agent', `select advance_case($1, null)`, [cidOvr]); // pricing -> booking
+await as('agent', `select record_quote_response($1, 'accepted', null, 'Customer agreed')`, [cidOvr]); // pricing -> booking
 await as('coord', `select confirm_booking($1, now() + interval '10 hours', $2)`, [cidOvr, users.coord]);
 await as('coord', `select advance_case($1, null)`, [cidOvr]); // booking -> deployment
 const [{ assign_staff: asgOvr }] = await as('coord', `select assign_staff($1,$2,'visit', now() + interval '10 hours')`, [cidOvr, users.field]);
@@ -552,7 +553,9 @@ so.signoff_at && smR?.status === 'new' && bmR?.status === 'new' && smR.categorie
   && ['beds', 'caretaker_attendant', 'equipment', 'icu', 'nursing'].every((c) => bmR.categories.includes(c)) && !bmR.categories.includes('lab')
   ? ok('sign-off → diagnostics to SecondMedic, manpower + equipment to Book My Medicare') : fail(JSON.stringify(split));
 const [{ g: g1 }] = await as('coord', `select case_gates($1) g`, [pd.case_id]);
-g1.ready ? ok('pricing gate met: quote sent + family sign-off') : fail(JSON.stringify(g1));
+!g1.ready && g1.checks.filter((x) => !x.ok).map((x) => x.label).join(',') === 'Customer accepted'
+  ? ok('pricing gate met except Customer accepted: quote sent + family sign-off')
+  : fail(JSON.stringify(g1));
 await as('coord', `select set_item_scope($1, false, 'Not needed')`, [await itemId('MONITOR')]);
 const [{ s: reset }] = await as('coord', `select signoff_at s from cases where id = $1`, [pd.case_id]);
 reset === null ? ok('scope change after sign-off clears the sign-off') : fail('signoff kept ' + reset);

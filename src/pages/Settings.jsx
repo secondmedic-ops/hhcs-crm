@@ -203,6 +203,8 @@ function WorkspaceTab() {
     feedback_expiry_hours: s.feedback_expiry_hours ?? 168, feedback_auto_email: s.feedback_auto_email !== false,
     patient_followup_days: s.patient_followup_days ?? 3, patient_followup_auto_message: s.patient_followup_auto_message !== false,
     renewal_call_days_before: s.renewal_call_days_before ?? 2,
+    persuade_gap_hours: s.persuade_gap_hours ?? 24,
+    persuade_attempts: s.persuade_attempts ?? 3,
     feedback_reply_to: s.feedback_reply_to || '',
     default_coordinator_id: s.default_coordinator_id || '',
     branch_coordinators: s.branch_coordinators || {},
@@ -225,6 +227,8 @@ function WorkspaceTab() {
       settings: { ...s, allow_cash: f.allow_cash, collection_model: f.collection_model, idle_logout_minutes: Math.max(0, Number(f.idle_logout_minutes) || 0), quote_show_vendor: f.quote_show_vendor, feedback_expiry_hours: Math.max(1, Math.min(720, Math.trunc(Number(f.feedback_expiry_hours) || 168))), feedback_auto_email: f.feedback_auto_email, feedback_reply_to: f.feedback_reply_to.trim() || null,
         patient_followup_days: Math.max(1, Math.min(30, Math.trunc(Number(f.patient_followup_days) || 3))), patient_followup_auto_message: f.patient_followup_auto_message,
         renewal_call_days_before: Number.isFinite(Number(f.renewal_call_days_before)) && f.renewal_call_days_before !== '' ? Math.max(0, Math.min(30, Math.trunc(Number(f.renewal_call_days_before)))) : 2,
+        persuade_gap_hours: Number.isFinite(Number(f.persuade_gap_hours)) && f.persuade_gap_hours !== '' ? Math.max(1, Math.min(168, Math.trunc(Number(f.persuade_gap_hours)))) : 24,
+        persuade_attempts: Number.isFinite(Number(f.persuade_attempts)) && f.persuade_attempts !== '' ? Math.max(1, Math.min(10, Math.trunc(Number(f.persuade_attempts)))) : 3,
         default_coordinator_id: f.default_coordinator_id || null,
         branch_coordinators: cleanBranchCoords,
         ...parseLines(f.did_lines) },
@@ -265,6 +269,12 @@ function WorkspaceTab() {
           </Field>
           <Field label="Renewal call before service end (days)" hint="0–30 days · a renewal callback for the family goes to the callback queue this many days before a service ends · 2 days: an 8-day service is called on day 6">
             <Input type="number" min="0" max="30" step="1" value={f.renewal_call_days_before} onChange={set('renewal_call_days_before')} />
+          </Field>
+          <Field label="Persuade callback wait (hours)" hint="1–168 hours · delay before a persuade callback runs after a quote decline">
+            <Input type="number" min="1" max="168" step="1" value={f.persuade_gap_hours} onChange={set('persuade_gap_hours')} />
+          </Field>
+          <Field label="Persuade max declines" hint="1–10 declines · case closes as Lost after this many declined quote responses">
+            <Input type="number" min="1" max="10" step="1" value={f.persuade_attempts} onChange={set('persuade_attempts')} />
           </Field>
           <Field label="Default coordinator" hint="Fallback coordinator when a location or branch has none">
             <Select value={f.default_coordinator_id} onChange={set('default_coordinator_id')} placeholder="Load-balanced (fewest open cases)" options={coordOpts} />

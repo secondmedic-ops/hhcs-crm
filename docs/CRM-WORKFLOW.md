@@ -110,4 +110,14 @@ Priority order (first match wins):
 
 ---
 
-*Ship 2 and beyond will be appended here.*
+## Ship 2 – Customer Yes / No and Persuade
+
+- **RPC `record_quote_response(p_case, p_response, p_reason, p_note)`**: callable by the owning agent (`owner_id`) or the case coordinator (`coordinator_id`) while the case is in `pricing`.
+- **Yes (`accepted`)**: records `quote_response = 'accepted'`, runs commercial `record_signoff` (generalised across every care type), moves the case directly to `booking`, closes any open persuade callbacks on the case, and runs `route_case` to the chosen providers.
+- **No (`declined`)**: requires a reason (`price`, `timing`, `chose_other_provider`, `not_needed`, `no_reply`, `other`), increments `cases.persuade_count`, and queues a `'persuade'` callback to the owning agent after `workspaces.settings.persuade_gap_hours` (default `24`). Once declines reach `workspaces.settings.persuade_attempts` (default `3`), `cancel_case` cancels the case with `'Lost: <reason>'`.
+- **Closing persuade callbacks (`callback_close`)**: `'persuade'` callbacks ask `'accepted'` (moves to `booking` via `record_quote_response`) or `'still_declined'` (queues next persuade callback or cancels as `'Lost: <reason>'`).
+- **Pricing stage gate (`case_gates`)**: adds `"Customer accepted"`.
+
+---
+
+*Ship 3 and beyond will be appended here.*

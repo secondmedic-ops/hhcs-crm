@@ -142,6 +142,7 @@ export const RPC: Record<string, readonly Role[]> = {
   assign_case_coordinator: ['coordinator', 'supervisor', 'admin'],
   claim_case_coordinator: ['coordinator'],
   coordinator_complete_review: ['coordinator'],
+  record_quote_response: ['agent', 'coordinator'],
 };
 /** Read-only actions that may ride in a batch. */
 export const READ_RPC = new Set(['my_live_calls', 'customer_feedback_summary', 'provider_portal','case_gates', 'render_template', 'dashboard_kpis', 'mis_report', 'autodial_settings', 'transition_metrics', 'care_plan_sheet',

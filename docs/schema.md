@@ -128,6 +128,7 @@
 | eligible_at | timestamp with time zone | YES |
 | backfilled | boolean | NO |
 | merged_call_ids | ARRAY | NO |
+| case_id | uuid | YES |
 
 ## calls
 | column | type | nullable |
@@ -394,6 +395,11 @@
 | requirements_reviewed_at | timestamp with time zone | YES |
 | requirements_reviewed_by | uuid | YES |
 | review_note | text | YES |
+| quote_response | text | YES |
+| quote_response_at | timestamp with time zone | YES |
+| quote_response_by | uuid | YES |
+| quote_decline_reason | text | YES |
+| persuade_count | integer | NO |
 
 ## complaints
 | column | type | nullable |
@@ -1205,6 +1211,7 @@
 | notes | text | YES |
 | origin_call_at | timestamp with time zone | YES |
 | eligible_at | timestamp with time zone | YES |
+| case_id | uuid | YES |
 
 ## v_calls
 | column | type | nullable |
@@ -1383,6 +1390,11 @@
 | requirements_reviewed_by_name | text | YES |
 | review_note | text | YES |
 | needs_coordinator | boolean | YES |
+| quote_response | text | YES |
+| quote_response_at | timestamp with time zone | YES |
+| quote_response_by | uuid | YES |
+| quote_decline_reason | text | YES |
+| persuade_count | integer | YES |
 
 ## v_complaints
 | column | type | nullable |
