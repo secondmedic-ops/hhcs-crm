@@ -11,6 +11,7 @@ vi.mock('../src/services/live', () => ({ notifyLive: vi.fn() }));
 
 const mo = { MYOPERATOR_COMPANY_ID: 'co', MYOPERATOR_WABA_API_KEY: 'secret-waba-key', MYOPERATOR_WABA_PHONE_ID: '123' } as Env;
 const exec = { waitUntil: () => {} } as unknown as ExecutionContext;
+const on = { WHATSAPP_INTAKE: 'on' } as Env; // intake is paused unless this Worker variable is on
 afterEach(() => { clearWaSyncCache(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.mocked(processEvents).mockClear(); });
 
 /** A tagged-template stand-in for postgres.js that keeps the saved state and counts queries. */
@@ -39,10 +40,18 @@ test('message fields: number with country code, direction, timestamps', () => {
   expect(ev!.payload.conversation.customer_name).toBe('Meera');
 });
 
+test('paused intake (WHATSAPP_INTAKE not on): no fetch, no query', async () => {
+  const fetch = vi.fn(); vi.stubGlobal('fetch', fetch);
+  const db = fakeSql(null);
+  expect(await syncWhatsApp({} as Env, db.sql, exec, { mo })).toEqual({ skipped: 'WhatsApp intake paused' });
+  expect(fetch).not.toHaveBeenCalled();
+  expect(db.sql).not.toHaveBeenCalled();
+});
+
 test('first run sets the starting point and imports no history', async () => {
   const fetch = vi.fn(); vi.stubGlobal('fetch', fetch);
   const db = fakeSql(null);
-  const r = await syncWhatsApp({} as Env, db.sql, exec, { mo });
+  const r = await syncWhatsApp(on, db.sql, exec, { mo });
   expect(r).toMatchObject({ ok: true, started: true });
   expect(fetch).not.toHaveBeenCalled();
   expect(db.state()?.last_at).toBeTypeOf('number');
@@ -64,7 +73,7 @@ test('new messages after the watermark become one event each; older ones are ski
     ] } });
   }));
   const db = fakeSql({ last_at: now - 2 * 60_000, saved_at: now - 60_000 });
-  const r = await syncWhatsApp({} as Env, db.sql, exec, { mo });
+  const r = await syncWhatsApp(on, db.sql, exec, { mo });
   expect(r).toMatchObject({ ok: true, new: 2 });
   const evs = vi.mocked(processEvents).mock.calls[0][4] as any[];
   expect(evs.map((e) => [e.event_id, e.event_type])).toEqual([['wa:m-new', 'message.received'], ['wa:m-out', 'message.sent']]);
@@ -80,25 +89,25 @@ test('a refused read tells a key without read access apart from a wrong key, and
     : new Response('{"detail":"Invalid token for +919811122233"}', { status: 403 }));
   vi.stubGlobal('fetch', fetch);
   const db = fakeSql({ last_at: Date.now() - 60_000 });
-  expect((await syncWhatsApp({} as Env, db.sql, exec, { mo })).ok).toBe(false);
+  expect((await syncWhatsApp(on, db.sql, exec, { mo })).ok).toBe(false);
   expect(String(db.state()?.last_error)).toMatch(/does not let it read conversations/);
   expect(String(db.state()?.last_error)).not.toMatch(/9811122233/);
   expect(fetch.mock.calls[0][1]).toMatchObject({ headers: { 'X-WABA-PHONENUMBER-ID': '123' } });
   // the next minute asks nobody
   fetch.mockClear(); db.sql.mockClear();
-  expect(await syncWhatsApp({} as Env, db.sql, exec, { mo })).toMatchObject({ skipped: expect.any(String) });
+  expect(await syncWhatsApp(on, db.sql, exec, { mo })).toMatchObject({ skipped: expect.any(String) });
   expect(fetch).not.toHaveBeenCalled();
   expect(db.sql).not.toHaveBeenCalled();
   // a new key is tried at once; both calls refused = wrong key or Company ID
   vi.stubGlobal('fetch', vi.fn(async () => new Response('{"message":"Forbidden"}', { status: 403 })));
-  expect((await syncWhatsApp({} as Env, db.sql, exec, { mo: { ...mo, MYOPERATOR_WABA_API_KEY: 'other' } })).ok).toBe(false);
+  expect((await syncWhatsApp(on, db.sql, exec, { mo: { ...mo, MYOPERATOR_WABA_API_KEY: 'other' } })).ok).toBe(false);
   expect(String(db.state()?.last_error)).toMatch(/refused the WhatsApp API key \(HTTP 403, Forbidden\)/);
 });
 
 test('without WhatsApp credentials nothing is fetched or queried', async () => {
   const fetch = vi.fn(); vi.stubGlobal('fetch', fetch);
   const db = fakeSql(null);
-  expect(await syncWhatsApp({} as Env, db.sql, exec, { mo: {} as Env })).toMatchObject({ skipped: expect.any(String) });
+  expect(await syncWhatsApp(on, db.sql, exec, { mo: {} as Env })).toMatchObject({ skipped: expect.any(String) });
   expect(fetch).not.toHaveBeenCalled();
   expect(db.sql).not.toHaveBeenCalled();
 });
