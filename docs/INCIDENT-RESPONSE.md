@@ -86,7 +86,7 @@ Never post about the incident on social media or in group chats. Patient notices
 
 Run in Supabase > SQL editor (read-only). Replace the user id and the window (UTC; IST minus 5:30).
 
-The database keeps only the last 5 days (IST) of `audit_log` and `access_log` (`20261126190000_audit_log_archive`). Older entries are in the dated CSV files: `log-archive/<date>/record-changes.csv` and `access-log.csv` on the project PC (`ARCHIVE-LOGS.bat`), or `HHCS-<log>-before-<date>-saved-<date>.csv` saved from Audit trail > Download and clear older. Keep those files for at least 180 days (CERT-In); for an older window, search them instead of the queries below. Each clear is an `access_log` row with action `archive`.
+The database keeps only the last 5 days (IST) of `audit_log` and `access_log` (`20261126210000_audit_log_archive`). Older entries are in the dated CSV files: `log-archive/<date>/record-changes.csv` and `access-log.csv` on the project PC (`ARCHIVE-LOGS.bat`), or `HHCS-<log>-before-<date>-saved-<date>.csv` saved from Audit trail > Download and clear older. Keep those files for at least 180 days (CERT-In); for an older window, search them instead of the queries below. Each clear is an `access_log` row with action `archive`.
 
 ```sql
 -- everything one login did in the window (opens, exports, recording plays, delegated staff sessions)

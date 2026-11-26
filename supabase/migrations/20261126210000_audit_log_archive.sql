@@ -1,5 +1,5 @@
 -- =====================================================================
--- 20261126190000_audit_log_archive.sql
+-- 20261126210000_audit_log_archive.sql
 -- Audit trail retention: the database keeps the last 5 days (today and the 4 days before, IST) of record changes
 -- (audit_log) and the access log (access_log). Older entries are downloaded to dated CSV files, then removed here:
 --   * Audit trail screen, "Download and clear older" (supervisor / Hinduja management), one log at a time;

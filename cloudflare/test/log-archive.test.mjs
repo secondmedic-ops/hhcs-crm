@@ -1,4 +1,4 @@
-// Audit trail archive (20261126190000_audit_log_archive): the database keeps the last 5 days (IST) of record changes
+// Audit trail archive (20261126210000_audit_log_archive): the database keeps the last 5 days (IST) of record changes
 // and access log; purge_archived_logs clears only what was downloaded, only older than that, only for supervisors /
 // Hinduja management, and logs the clear. CSV layout shared with scripts/archive-logs.mjs (src/lib/log-archive.js).
 // Real migrations on PGlite, requests as caredesk_app with the user id set.
