@@ -148,6 +148,7 @@ test('ship5: payment due alerts in cron_minute, owning agent collection, closure
   // Owning agent collects partial payment -> amount_due still > 0 -> closure still blocked
   await as(users.agent1, `select record_payment($1, 100, 'upi', 'U-PART', 'HHC_HINDUJA')`, [cid]);
   await db.exec('set session_replication_role = replica');
+  await db.query(`update case_referrals set status = 'completed', completed_at = now() where case_id = $1`, [cid]);
   await db.query(
     `update cases set stage = 'closure', service_completed_at = now(), report_status = 'delivered', feedback_rating = 5 where id = $1`,
     [cid]
