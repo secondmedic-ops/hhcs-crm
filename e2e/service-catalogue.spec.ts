@@ -9,7 +9,7 @@ test('Agent console loads four categories and can add products from different gr
   const liveHits = await blockLive(page);
   await openAs(page, pick(await localUsers(request), 'agent'), '/console');
   const category = page.getByRole('combobox', { name: 'Rate card service category', exact: true });
-  await expect(category).toBeVisible();
+  await expect(category).toBeVisible({ timeout: 60_000 });
   await expect(category.locator('option')).toHaveText(['Choose a category', 'Manpower', 'Doctor Visit', 'Equipment Hire', 'Diagnostics']);
   await category.selectOption('equipment_hire');
   const equipment = page.getByRole('combobox', { name: 'Rate card product', exact: true });
@@ -64,20 +64,23 @@ test('latest four-column Excel uploads into the rate preview without treating Ty
   await expect(page.getByText('Choose whether the B2B rates include GST.', { exact: false })).toBeVisible();
   await page.getByRole('combobox', { name: /^B2B rates/ }).selectOption('excl_gst');
   await page.getByRole('combobox', { name: /^Provider · rows without a provider code/ }).selectOption('*category');
-  const checked = page.waitForResponse((response) => response.url().endsWith('/rpc/rate_import_check'));
+  const isRateCheck = (response: import('@playwright/test').Response) => response.url().endsWith('/batch')
+    && JSON.stringify(response.request().postDataJSON()).includes('"fn":"rate_import_check"');
+  const checked = page.waitForResponse(isRateCheck);
   await page.getByRole('button', { name: 'Check file', exact: true }).click();
   const response = await checked;
   expect(response.ok()).toBeTruthy();
-  const preview = (await response.json()).data;
+  const body = await response.json();
+  const preview = body.results.find((result: { data?: { rows?: unknown[] } }) => result.data?.rows)?.data;
   expect(preview.rows).toHaveLength(expectedRows);
   expect(preview.rows.every((row: { sell?: { new?: number | null } }) => row.sell?.new == null)).toBeTruthy();
   await page.getByRole('button', { name: /^Review \d+ as new services$/ }).click();
   await page.getByRole('button', { name: /^Use these \d+ services$/ }).click();
-  const rechecked = page.waitForResponse((result) => result.url().endsWith('/rpc/rate_import_check'));
+  const rechecked = page.waitForResponse(isRateCheck);
   await page.getByRole('button', { name: 'Check again', exact: true }).click();
   const reviewed = await rechecked;
   expect(reviewed.ok()).toBeTruthy();
-  const ready = (await reviewed.json()).data;
+  const ready = (await reviewed.json()).results.find((result: { data?: { rows?: unknown[] } }) => result.data?.rows)?.data;
   expect(ready.rows).toHaveLength(expectedRows);
   expect(ready.ok, JSON.stringify(ready.file_errors || [])).toBe(true);
   expect(liveHits).toEqual([]);

@@ -719,7 +719,11 @@ function ImportRates() {
     && r.errors.some((e) => e.startsWith('Unknown service code') || e.startsWith('No service code')));
   const confirmNew = (defs) => {
     const next = { ...resolve };
-    for (const [row, ns] of Object.entries(defs)) next[row] = { ...(next[row] || {}), new_service: ns };
+    for (const [row, ns] of Object.entries(defs)) {
+      next[row] = ns.service_id
+        ? { ...(next[row] || {}), service_id: ns.service_id, unit: ns.unit }
+        : { ...(next[row] || {}), new_service: ns };
+    }
     setResolve(next); setReviewing(false); touch();
   };
   const s = check?.summary;
@@ -1035,6 +1039,7 @@ function NewServices({ rows, existing, overrides = [], onClose, onSave }) {
     for (const g of list) {
       for (const row of g.rows) {
         defs[row] = {
+          ...(g.isExisting && g.code === g.suggestedCode ? { service_id: existing.find((service) => service.code === g.code)?.id } : {}),
           code: g.code,
           name: g.name,
           category: g.category,
