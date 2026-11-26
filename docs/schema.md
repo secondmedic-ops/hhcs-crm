@@ -908,6 +908,17 @@
 | updated_by | uuid | YES |
 | updated_at | timestamp with time zone | NO |
 
+## service_payment_alerts
+| column | type | nullable |
+|---|---|---|
+| id | uuid | NO |
+| workspace_id | uuid | NO |
+| case_id | uuid | NO |
+| end_on | date | NO |
+| lead_days | integer | NO |
+| callback_id | uuid | YES |
+| created_at | timestamp with time zone | NO |
+
 ## service_price_history
 | column | type | nullable |
 |---|---|---|

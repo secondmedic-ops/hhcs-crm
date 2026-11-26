@@ -1518,6 +1518,14 @@
       "doctor",
       "provider"
     ],
+    "service_payment_alerts": [
+      "agent",
+      "telecaller",
+      "coordinator",
+      "supervisor",
+      "medical_desk",
+      "supervisor"
+    ],
     "hospital_locations": [
       "agent",
       "telecaller",
