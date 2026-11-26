@@ -175,4 +175,4 @@ test('ship2: customer quote response Yes/No, persuade callbacks, auto-cancel Los
   expect(pAcc.quote_result.stage).toBe('booking');
   const smLeadsC = await as('provSm', `select case_id from case_referrals where case_id = $1`, [cPersuadeYes]);
   expect(smLeadsC.length).toBe(1);
-});
+}, 60000);

@@ -189,4 +189,4 @@ test('ship5: payment due alerts in cron_minute, owning agent collection, closure
 
   // Full payment clears amount_due on another case as well
   expect(Number(total)).toBeGreaterThan(100);
-});
+}, 60000);

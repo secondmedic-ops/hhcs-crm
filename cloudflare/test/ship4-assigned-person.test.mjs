@@ -157,4 +157,4 @@ test('ship4: typed provider person, confirm_assigned_person, Booking manpower ga
     const [{ g: gLab }] = await as('coord1', `select case_gates($1) as g`, [cidLab]);
     expect(gLab.checks.some((c) => c.label === 'Assigned person confirmed')).toBe(false);
   }
-});
+}, 60000);

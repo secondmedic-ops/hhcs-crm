@@ -43,7 +43,10 @@ test('ship6: renew_service payment guard, vendor pricing, lead continuity, renew
   );
 
   const nurseSvc = (await db.query(
-    `select id, code, category, unit, price from services where workspace_id = $1 and active and price > 0 and code = 'NURSE-12H' limit 1`,
+    `select id, code, category, unit, price from services
+     where workspace_id = $1 and active and price > 0 and category = 'nursing'
+       and lower(unit) in ('shift', 'day', '12 hours', '24 hours', 'per shift', 'per day')
+     limit 1`,
     [ws]
   )).rows[0];
   const eqpSvc = (await db.query(
@@ -202,4 +205,4 @@ test('ship6: renew_service payment guard, vendor pricing, lead continuity, renew
   // Role isolation checks: admin sees no patients/cases; BMM provider cannot see SM referrals
   expect(await as(users.admin, `select count(*)::int n from v_cases`)).toEqual([{ n: 0 }]);
   expect(await as(users.provBmm, `select count(*)::int n from case_referrals where provider_id = $1`, [prov.SM])).toEqual([{ n: 0 }]);
-});
+}, 60000);

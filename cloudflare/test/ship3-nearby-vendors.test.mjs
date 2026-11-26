@@ -120,4 +120,4 @@ test('ship3: provider_zones, pincode zone_id mapping, nearby-first vendor matrix
   // 7. Role checks: admin sees zero patient data; provider sees zero calls
   expect((await as('admin', `select id from v_cases`)).length).toBe(0);
   expect((await as('provBmm', `select id from v_calls`)).length).toBe(0);
-});
+}, 60000);

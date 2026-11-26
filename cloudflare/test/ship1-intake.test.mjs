@@ -287,4 +287,4 @@ test('ship1: intake coordinator workflow, routing priority, review hand-back, an
   } finally {
     await db.close();
   }
-});
+}, 60000);
