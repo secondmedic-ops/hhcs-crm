@@ -655,6 +655,15 @@
 | issue_open | boolean | NO |
 | issue_note | text | YES |
 | version | integer | NO |
+| assigned_person_name | text | YES |
+| assigned_person_phone | text | YES |
+| assigned_person_role | text | YES |
+| assigned_person_start | date | YES |
+| assigned_confirmed_at | timestamp with time zone | YES |
+| assigned_confirmed_by | uuid | YES |
+| reached_patient_at | timestamp with time zone | YES |
+| reached_confirmed_at | timestamp with time zone | YES |
+| reached_confirmed_by | uuid | YES |
 
 ## patients
 | column | type | nullable |
@@ -1483,6 +1492,16 @@
 | service_name | text | YES |
 | service_code | text | YES |
 | item_qty | integer | YES |
+| assigned_person_name | text | YES |
+| assigned_person_phone | text | YES |
+| assigned_person_role | text | YES |
+| assigned_person_start | date | YES |
+| assigned_confirmed_at | timestamp with time zone | YES |
+| assigned_confirmed_by | uuid | YES |
+| reached_patient_at | timestamp with time zone | YES |
+| reached_confirmed_at | timestamp with time zone | YES |
+| reached_confirmed_by | uuid | YES |
+| service_category | text | YES |
 
 ## v_email_threads
 | column | type | nullable |

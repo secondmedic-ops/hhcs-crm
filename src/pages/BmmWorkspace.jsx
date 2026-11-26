@@ -44,7 +44,7 @@ export default function BmmWorkspace() {
   const field = profile.role === 'field_staff';
   const prov = useLoad(() => q(db.from('providers').select('id,code,name,active')), [], ['providers']);
   const provider = (prov.data || []).find((p) => (partner ? p.id === profile.provider_id : p.code === 'BMM'));
-  const tabs = [...(field ? [] : [['leads', 'Leads']]), ['jobs', field ? 'My jobs' : 'Jobs'], ['products', 'Products'], ...(field ? [] : [['team', 'Team']])];
+  const tabs = [...(field ? [] : [['leads', 'Leads']]), ['jobs', field ? 'My jobs' : 'Jobs'], ['products', 'Products'], ...(!partner && !field ? [['team', 'Team']] : [])];
   const [tab, setTab] = useState(field ? 'jobs' : 'leads');
   // staff viewing BMM: filter the shared screens to BMM; a partner login is already limited to its own provider
   const only = partner ? null : provider?.id;

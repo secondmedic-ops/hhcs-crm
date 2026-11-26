@@ -129,4 +129,18 @@ Priority order (first match wins):
 
 ---
 
-*Ship 4 and beyond will be appended here.*
+## Ship 4 – Assigned Person Confirmation & Reached Patient
+
+- **Provider fulfilment without field-staff logins (`Leads.jsx`, `ProviderFulfilment.jsx`)**:
+  - Equipment deployments capture the delivery person's name and phone.
+  - Manpower lines (`nursing`, `physio`, `caretaker_attendant`, `eldercare`, `icu`, `homecare`) capture `assigned_person_name`, `assigned_person_phone`, `assigned_person_role`, and `assigned_person_start` on `partner_deployments`.
+  - No live GPS tracking is run for provider logins.
+- **Confirmation (`confirm_assigned_person` & `POST /api/v1/deployments/{id}/confirm-person`)**:
+  - Owning agent or case coordinator confirms the assigned caregiver/person.
+  - Notifies owning agent and coordinator, and sends the patient WhatsApp template `"caregiver_assigned"` (`[name, role, vendor desk number]`) via AuthKey/WABA; if missing/unconfigured, logs `"not sent"` on the timeline and succeeds cleanly.
+- **Booking gate (`case_gates`)**: requires `"Assigned person confirmed"` for manpower lines before leaving Booking.
+- **Reached patient (`provider_mark_reached`, `confirm_reached_patient`)**: provider marks arrival time per deployment line; owning agent or coordinator confirms arrival with the family.
+
+---
+
+*Ship 5 and beyond will be appended here.*

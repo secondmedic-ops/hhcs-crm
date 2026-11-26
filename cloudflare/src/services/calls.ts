@@ -222,6 +222,92 @@ export async function sendMessage(c: Ctx, body: J) {
   return { text: m.text, delivery: await deliver(c, caseId, { text: m.text, channel: m.t.kind, provider_template_name: m.t.provider_template_name, template_body: m.t.body, subject: m.t.title }) };
 }
 
+export async function confirmDeploymentPerson(c: Ctx, body: J) {
+  const depId = c.params.id;
+  const note = typeof body?.note === 'string' ? body.note : null;
+  const { result: res, changed } = await asUser(c.sql, c.user.id, async (tx) => {
+    const [row] = await tx`select confirm_assigned_person(${depId}, ${note}) as r`;
+    return row.r as J;
+  }).catch(wrap);
+  c.changed.push(...changed);
+
+  const [tpl] = await asSystem(c.sql, (tx) =>
+    tx`select id, code, title, body, provider_template_name
+       from templates
+       where workspace_id = ${res.workspace_id}::uuid
+         and kind = 'whatsapp'
+         and status = 'approved'
+         and (
+           lower(coalesce(provider_template_name, '')) = 'caregiver_assigned'
+           or lower(code) = 'caregiver_assigned'
+           or lower(title) = 'caregiver_assigned'
+         )
+       limit 1`
+  ).then((x) => x.result);
+
+  let whatsapp: J = { sent: false };
+  if (!tpl) {
+    const { changed: logChg } = await asSystem(c.sql, (tx) =>
+      tx`insert into interactions (workspace_id, case_id, patient_id, channel, direction, actor_id, actor_label, summary, body)
+         values (${res.workspace_id}::uuid, ${res.case_id}::uuid, ${res.patient_id}::uuid, 'system', 'internal', ${c.user.id}, 'System',
+                 'WhatsApp caregiver_assigned not sent (template missing)', null)`
+    );
+    c.changed.push(...logChg);
+    whatsapp = { sent: false, reason: 'template_missing' };
+  } else if (!res.patient_mobile) {
+    const { changed: logChg } = await asSystem(c.sql, (tx) =>
+      tx`insert into interactions (workspace_id, case_id, patient_id, channel, direction, actor_id, actor_label, summary, body)
+         values (${res.workspace_id}::uuid, ${res.case_id}::uuid, ${res.patient_id}::uuid, 'system', 'internal', ${c.user.id}, 'System',
+                 'WhatsApp caregiver_assigned not sent (no patient mobile)', null)`
+    );
+    c.changed.push(...logChg);
+    whatsapp = { sent: false, reason: 'no_patient_mobile' };
+  } else {
+    const params = [String(res.person_name || ''), String(res.person_role || 'Caregiver'), String(res.vendor_desk_phone || '')];
+    try {
+      const delivery = await sendWhatsApp(
+        c.env,
+        {
+          to: String(res.patient_mobile),
+          text: `Assigned: ${params[0]} (${params[1]}). Desk: ${params[2]}`,
+          templateName: tpl.provider_template_name || tpl.code || 'caregiver_assigned',
+          templateBody: tpl.body,
+          params,
+        },
+        c.sql
+      );
+      if ((delivery as J)?.skipped) {
+        const { changed: logChg } = await asSystem(c.sql, (tx) =>
+          tx`insert into interactions (workspace_id, case_id, patient_id, channel, direction, actor_id, actor_label, summary, body)
+             values (${res.workspace_id}::uuid, ${res.case_id}::uuid, ${res.patient_id}::uuid, 'system', 'internal', ${c.user.id}, 'System',
+                     'WhatsApp caregiver_assigned not sent', ${String((delivery as J).skipped)})`
+        );
+        c.changed.push(...logChg);
+        whatsapp = { sent: false, reason: String((delivery as J).skipped) };
+      } else {
+        const { changed: logChg } = await asSystem(c.sql, (tx) =>
+          tx`insert into interactions (workspace_id, case_id, patient_id, channel, direction, actor_id, actor_label, summary, body, template_id)
+             values (${res.workspace_id}::uuid, ${res.case_id}::uuid, ${res.patient_id}::uuid, 'whatsapp', 'outbound', ${c.user.id}, ${c.user.agentCode || c.user.fullName},
+                     'WhatsApp caregiver_assigned sent', ${params.join(' · ')}, ${tpl.id})`
+        );
+        c.changed.push(...logChg);
+        whatsapp = { sent: true, delivery };
+      }
+    } catch (e) {
+      const msg = (e as Error)?.message || 'send failed';
+      const { changed: logChg } = await asSystem(c.sql, (tx) =>
+        tx`insert into interactions (workspace_id, case_id, patient_id, channel, direction, actor_id, actor_label, summary, body)
+           values (${res.workspace_id}::uuid, ${res.case_id}::uuid, ${res.patient_id}::uuid, 'system', 'internal', ${c.user.id}, 'System',
+                   'WhatsApp caregiver_assigned not sent', ${msg})`
+      );
+      c.changed.push(...logChg);
+      whatsapp = { sent: false, reason: msg };
+    }
+  }
+
+  return { ...res, whatsapp };
+}
+
 export async function sendWhatsAppChat(c: Ctx, body: J) {
   const reqCaseId = body.case_id ? String(body.case_id) : null;
   let reqPatientId = body.patient_id ? String(body.patient_id) : null;

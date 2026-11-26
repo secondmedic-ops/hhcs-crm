@@ -317,7 +317,9 @@ function WorkOrders({ lead }) {
   const [run, busy] = useAction();
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const save = (p, msg) => run(async () => { await rpc('log_deployment', { p_referral: lead.id, p }); setForm(null); setStep(null); wo.reload(); }, msg);
-  const ok = form && (form.resource_type === 'staff' ? form.staff_name?.trim() && form.staff_ref?.trim() : true);
+  const ok = form && (form.resource_type === 'staff'
+    ? (form.assigned_person_name?.trim() && form.assigned_person_phone?.trim())
+    : true);
   return (
     <div className="col gap-8 mt-16">
       <div className="section-title">Staff and equipment</div>
@@ -325,15 +327,38 @@ function WorkOrders({ lead }) {
         <table className="t compact"><tbody>{wo.data.map((d) => {
           const [k, l] = WO_STATUS[d.status] || ['', d.status];
           const nx = WO_NEXT[d.resource_type]?.[d.status];
+          const personName = d.assigned_person_name || d.staff_name;
           return (
             <tr key={d.id}>
-              <td><div className="small strong">{d.resource_type === 'staff' ? `${d.staff_name} · ID ${d.staff_ref}` : `${d.equipment_model || d.service_name || 'Equipment'}`}</div>
-                <div className="tiny muted">{d.service_name ? `${d.service_name} · ` : ''}{d.resource_type === 'staff' ? (d.shift ? `${d.shift} shift` : '') : (d.equipment_serial ? `Serial ${d.equipment_serial}` : 'Serial not logged')}</div>
-                <div className="tiny faint">{[d.dispatched_at && `out ${dateTime(d.dispatched_at)}`, d.delivered_at && `delivered ${dateTime(d.delivered_at)}`,
-                  d.installed_at && `installed ${dateTime(d.installed_at)}`, d.active_from && `from ${dateTime(d.active_from)}`].filter(Boolean).join(' · ')}</div></td>
+              <td>
+                <div className="small strong">
+                  {d.resource_type === 'staff'
+                    ? `${personName || 'Caregiver'}${d.assigned_person_role ? ` · ${d.assigned_person_role}` : ''}`
+                    : `${d.equipment_model || d.service_name || 'Equipment'}${personName ? ` · Delivery: ${personName}` : ''}`}
+                </div>
+                <div className="tiny muted">
+                  {d.service_name ? `${d.service_name} · ` : ''}
+                  {d.assigned_person_phone ? `Ph ${d.assigned_person_phone} · ` : ''}
+                  {d.assigned_person_start ? `Start ${dayLong(d.assigned_person_start)} · ` : ''}
+                  {d.resource_type === 'staff' ? (d.shift ? `${d.shift} shift` : '') : (d.equipment_serial ? `Serial ${d.equipment_serial}` : 'Serial not logged')}
+                </div>
+                <div className="tiny faint">{[
+                  d.dispatched_at && `out ${dateTime(d.dispatched_at)}`,
+                  d.reached_patient_at && `reached ${dateTime(d.reached_patient_at)}`,
+                  d.delivered_at && `delivered ${dateTime(d.delivered_at)}`,
+                  d.installed_at && `installed ${dateTime(d.installed_at)}`,
+                  d.active_from && `from ${dateTime(d.active_from)}`,
+                  d.assigned_confirmed_at && `confirmed ${dateTime(d.assigned_confirmed_at)}`,
+                ].filter(Boolean).join(' · ')}</div>
+              </td>
               <td className="nowrap"><Badge kind={k}>{l}</Badge></td>
-              {can && <td className="right nowrap">{nx && <Button size="xs" disabled={busy} onClick={() => (nx[0] === 'installed' && !d.equipment_serial ? setStep({ d, to: nx[0], serial: '' })
-                : save({ id: d.id, status: nx[0] }, `${l} → ${WO_STATUS[nx[0]][1]}`))}>{nx[1]}</Button>}</td>}
+              {can && <td className="right nowrap"><div className="row gap-4" style={{ justifyContent: 'flex-end' }}>
+                {!d.reached_patient_at && !['returned', 'cancelled'].includes(d.status) && (
+                  <Button size="xs" kind="ghost" disabled={busy} onClick={() => run(async () => { await rpc('provider_mark_reached', { p_deployment: d.id }); wo.reload(); }, 'Marked reached patient')}>Reached patient</Button>
+                )}
+                {nx && <Button size="xs" disabled={busy} onClick={() => (nx[0] === 'installed' && !d.equipment_serial ? setStep({ d, to: nx[0], serial: '' })
+                  : save({ id: d.id, status: nx[0] }, `${l} → ${WO_STATUS[nx[0]][1]}`))}>{nx[1]}</Button>}
+              </div></td>}
             </tr>
           );
         })}</tbody></table>
@@ -346,22 +371,26 @@ function WorkOrders({ lead }) {
         </div>
       )}
       {can && !form && <div className="row gap-8">
-        <Button size="sm" onClick={() => setForm({ resource_type: 'staff', case_item_id: '', staff_name: '', staff_ref: '', shift: 'day', note: '' })}>Dispatch staff</Button>
-        <Button size="sm" onClick={() => setForm({ resource_type: 'equipment', case_item_id: '', equipment_model: '', equipment_serial: '', note: '' })}>Dispatch equipment</Button>
+        <Button size="sm" onClick={() => setForm({ resource_type: 'staff', case_item_id: '', assigned_person_name: '', assigned_person_phone: '', assigned_person_role: '', assigned_person_start: '', shift: 'day', note: '' })}>Assign & dispatch person</Button>
+        <Button size="sm" onClick={() => setForm({ resource_type: 'equipment', case_item_id: '', equipment_model: '', equipment_serial: '', assigned_person_name: '', assigned_person_phone: '', note: '' })}>Dispatch equipment</Button>
       </div>}
       {form && (
         <div className="col gap-8">
           <Field label="For item"><Select value={form.case_item_id} onChange={set('case_item_id')} placeholder="Choose" options={mine.map((i) => [i.id, `${i.service_name} × ${i.qty}${i.period_days ? ` (${i.period_days} days, ${dayLong(i.service_start_on)} to ${dayLong(i.service_end_on)}${i.cover_per_day === 2 ? ', 24-hour cover' : ''})` : ''}`])} /></Field>
           {form.resource_type === 'staff' ? (
-            <div className="grid g3" style={{ gap: 8 }}>
-              <Field label="Name"><Input value={form.staff_name} onChange={set('staff_name')} /></Field>
-              <Field label="Staff ID"><Input value={form.staff_ref} onChange={set('staff_ref')} placeholder="BMM-N-114" /></Field>
+            <div className="grid g2" style={{ gap: 8 }}>
+              <Field label="Assigned person name"><Input value={form.assigned_person_name} onChange={set('assigned_person_name')} placeholder="Full name" /></Field>
+              <Field label="Phone number"><Input value={form.assigned_person_phone} onChange={set('assigned_person_phone')} placeholder="10-digit mobile" /></Field>
+              <Field label="Role / qualification"><Input value={form.assigned_person_role} onChange={set('assigned_person_role')} placeholder="e.g. GNM Nurse, Physiotherapist" /></Field>
+              <Field label="Start date"><Input type="date" value={form.assigned_person_start} onChange={set('assigned_person_start')} /></Field>
               <Field label="Shift"><Select value={form.shift} onChange={set('shift')} options={[['day', 'Day (12 h)'], ['night', 'Night (12 h)'], ['24h', '24 hours']]} /></Field>
             </div>
           ) : (
             <div className="grid g2" style={{ gap: 8 }}>
               <Field label="Model"><Input value={form.equipment_model} onChange={set('equipment_model')} placeholder="Airvo 2" /></Field>
               <Field label="Serial number" hint="needed at delivery"><Input value={form.equipment_serial} onChange={set('equipment_serial')} /></Field>
+              <Field label="Delivery person name"><Input value={form.assigned_person_name} onChange={set('assigned_person_name')} placeholder="Delivery executive name" /></Field>
+              <Field label="Delivery person phone"><Input value={form.assigned_person_phone} onChange={set('assigned_person_phone')} placeholder="Delivery phone" /></Field>
             </div>
           )}
           <Field label="Note (optional)"><Input value={form.note} onChange={set('note')} /></Field>

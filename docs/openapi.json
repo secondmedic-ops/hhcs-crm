@@ -411,6 +411,20 @@
         ]
       }
     },
+    "/api/v1/deployments/{id}/confirm-person": {
+      "post": {
+        "summary": "Confirm assigned provider person and send WhatsApp caregiver_assigned template if configured",
+        "x-access": [
+          "agent",
+          "coordinator"
+        ],
+        "security": [
+          {
+            "supabase": []
+          }
+        ]
+      }
+    },
     "/api/v1/whatsapp/session": {
       "get": {
         "summary": "WhatsApp Business API configuration status",
@@ -3008,6 +3022,19 @@
       "admin",
       "coordinator",
       "supervisor"
+    ],
+    "confirm_assigned_person": [
+      "agent",
+      "coordinator"
+    ],
+    "provider_mark_reached": [
+      "provider",
+      "coordinator",
+      "supervisor"
+    ],
+    "confirm_reached_patient": [
+      "agent",
+      "coordinator"
     ]
   }
 }

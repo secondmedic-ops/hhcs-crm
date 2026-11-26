@@ -6,7 +6,7 @@ import { ivrSettings, saveIvrSettings } from '../services/ivr';
 import type { Role } from './auth';
 import { staffDirectory, startStaffSession, endStaffSession } from '../services/staff-session';
 import { batch, rpc, write, READ, WRITE, RPC } from '../services/data';
-import { dial, recording, sendMessage, sendQuote, sendWhatsAppChat } from '../services/calls';
+import { confirmDeploymentPerson, dial, recording, sendMessage, sendQuote, sendWhatsAppChat } from '../services/calls';
 import { sendEmailChat, syncEmailChat } from '../services/emailChat';
 import { issueFeedbackLink } from '../services/feedback';
 import { whatsappSession, whatsappSessionAction, testWaba } from '../services/myoperator';
@@ -62,6 +62,7 @@ export const routes: Route[] = [
   { method: 'GET', path: '/api/v1/calls/{id}/recording', access: RECORDINGS, handler: (c) => recording(c), summary: 'Call recording audio (logged)' },
   { method: 'POST', path: '/api/v1/cases/{id}/quote', access: OPS, handler: (c, b) => sendQuote(c, b ?? {}), summary: 'Send the quote on an approved template' },
   { method: 'POST', path: '/api/v1/cases/{id}/message', access: OPS, handler: (c, b) => sendMessage(c, b ?? {}), summary: 'Send an approved template message' },
+  { method: 'POST', path: '/api/v1/deployments/{id}/confirm-person', access: ['agent', 'coordinator'], handler: (c, b) => confirmDeploymentPerson(c, b ?? {}), summary: 'Confirm assigned provider person and send WhatsApp caregiver_assigned template if configured' },
   { method: 'GET', path: '/api/v1/whatsapp/session', access: ALL, handler: (c) => whatsappSession(c), summary: 'WhatsApp Business API configuration status' },
   { method: 'POST', path: '/api/v1/whatsapp/session', access: WA_OPS, handler: (c, b) => whatsappSessionAction(c, b ?? {}), summary: 'QR sessions disabled for enterprise compliance' },
   { method: 'POST', path: '/api/v1/whatsapp/send', access: WA_OPS, handler: (c, b) => sendWhatsAppChat(c, b ?? {}), summary: 'Send a WhatsApp reply or approved template' },

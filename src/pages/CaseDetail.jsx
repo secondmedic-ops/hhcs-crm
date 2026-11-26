@@ -6,7 +6,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { db, q, rpc } from '../lib/db.js';
 import { useLoad, useNow } from '../lib/hooks.js';
 import { useAuth } from '../lib/auth.jsx';
-import { dial, sendQuote, sendMessage, sendWhatsAppChat, aiBrief, recordingUrl } from '../lib/api.js';
+import { dial, sendQuote, sendMessage, sendWhatsAppChat, aiBrief, recordingUrl, confirmAssignedPerson } from '../lib/api.js';
 import {
   inr, ago, time, date, dateTime, dur, STAGES, STAGE_LABEL, SLA_LABEL, CHANNEL_LABEL, toLocalInput, fromLocalInput, dayStr, dayLong, isDay, REFERRAL_SOURCES,
   daysToServiceEnd, endsInLabel, isTimed, unitKey, isProduct, quoteSplit,
@@ -26,7 +26,7 @@ import {
   Segmented, Confirm, Empty, TableSkeleton, Skeleton, ErrorNote, useToast, useAction,
 } from '../components/ui.jsx';
 
-const LIVE = ['cases', 'interactions', 'case_items', 'assignments', 'samples', 'payments', 'approvals', 'escalations', 'complaints', 'calls', 'case_referrals', 'discharge_assessments'];
+const LIVE = ['cases', 'interactions', 'case_items', 'assignments', 'samples', 'payments', 'approvals', 'escalations', 'complaints', 'calls', 'case_referrals', 'discharge_assessments', 'partner_deployments'];
 const DASH = '–';
 const QUOTE_KIND = { draft: ['', 'Draft'], pending_approval: ['warn', 'Awaiting approval'], approved: ['ok', 'Approved'], rejected: ['danger', 'Rejected'], sent: ['accent', 'Sent'] };
 const PAY_KIND = { unpaid: ['', 'Unpaid'], partial: ['warn', 'Part paid'], paid: ['accent', 'Paid, not reconciled'], reconciled: ['ok', 'Reconciled'], refund: ['danger', 'Refund'], waived: ['info', 'Waived'] };
@@ -114,6 +114,7 @@ export default function CaseDetail() {
   const escs = L(() => q(db.from('v_escalations').select('*').eq('case_id', id).order('raised_at', { ascending: false })));
   const cmps = L(() => q(db.from('v_complaints').select('*').eq('case_id', id).order('opened_at', { ascending: false })));
   const refs = L(() => q(db.from('v_referrals').select('id,case_id,case_no,provider_id,provider_code,provider_name,status,categories,service_names,services_requested,patient_name,scheduled_at,accepted_at,completed_at,decline_reason,last_note,assigned_name,preferred_slot,created_at,fulfilment_managed').eq('case_id', id).order('created_at')));
+  const deps = L(() => q(db.from('v_deployments').select('*').eq('case_id', id).order('created_at')));
   const services = useLoad(() => q(db.from('services').select('id,code,name,category,price,tat_hours,unit,version').is('active', true).order('category').order('price')), []);
   const templates = useLoad(() => q(db.from('templates').select('id,kind,code,title,body,status,version').eq('status', 'approved').order('code')), []);
   const people = useLoad(() => q(db.from('profiles').select('id,full_name,role,skills,on_duty,agent_code,zone_id').in('role', ['coordinator', 'supervisor', 'field_staff', 'phlebotomist', 'nurse', 'physiotherapist', 'icu_nurse', 'eldercare_attendant', 'delivery_executive', 'doctor']).is('active', true).order('full_name')), []);
@@ -126,7 +127,7 @@ export default function CaseDetail() {
   const gateKey = c ? [c.stage, c.updated_at, c.quote_status, c.payment_status, c.report_status, c.feedback_rating, c.open_complaints,
     (items.data || []).length, (asg.data || []).map((a) => a.status + a.patient_signoff).join(), (samples.data || []).length,
     c.consent_verbal_at, c.consent_digital_at, c.booked_slot, c.coordinator_id, c.validation_status, c.signoff_at, c.intake_disposition,
-    c.spoke_with, c.expected_discharge_on, c.care_type, c.requirements_reviewed_at, c.address, c.pincode, (items.data || []).map((i) => i.excluded).join()].join('|') : '';
+    c.spoke_with, c.expected_discharge_on, c.care_type, c.requirements_reviewed_at, c.address, c.pincode, (items.data || []).map((i) => i.excluded).join(), (deps.data || []).map((d) => `${d.id}:${d.assigned_confirmed_at || ''}`).join()].join('|') : '';
   const gates = useLoad(() => (c ? rpc('case_gates', { p_case: id }) : null), [gateKey]);
 
   if (cs.loading) return <DetailSkeleton />;
@@ -265,6 +266,7 @@ export default function CaseDetail() {
           <ServicesQuote c={c} items={items} services={services.data || []} templates={tpl} approvals={appr.data || []} canAct={canAct} band={workspace?.discount_band_pct} workspace={workspace} />
           {can('supervisor', 'coordinator') && (items.data || []).length > 0 && <CaseMargins c={c} />}
           {phase >= 2 && <Booking c={c} coordinators={(people.data || []).filter((p) => p.role === 'coordinator')} templates={tpl} canAct={canAct} me={profile} />}
+          {(phase >= 2 || (deps.data || []).length > 0) && <AssignedPersonPanel c={c} deps={deps} profile={profile} onDone={() => { deps.reload(); gates.reload(); }} />}
           {phase >= 2 && <FieldPanel c={c} items={items.data || []} asg={asg} staff={(people.data || []).filter((p) => ['field_staff', 'phlebotomist', 'nurse', 'physiotherapist', 'icu_nurse', 'eldercare_attendant', 'delivery_executive', 'doctor'].includes(p.role))} teamStaffIds={teamStaffIds} activeBookings={activeBookings.data || []} canDispatch={canDispatch && open} isSupervisor={can('supervisor')} />}
           {(phase >= 3 || (samples.data || []).length > 0) && <LabPanel c={c} samples={samples} canAct={canAct && open} />}
           {(phase >= 2 || (pays.data || []).length > 0) && <PaymentPanel c={c} pays={pays} canAct={canAct && open} canReconcile={can('supervisor', 'coordinator')} allowCash={!!workspace?.settings?.allow_cash} templates={tpl} />}
@@ -1387,6 +1389,78 @@ function Booking({ c, coordinators, templates, canAct, me }) {
           <Field label="Coordinator"><Select value={coord} onChange={(e) => setCoord(e.target.value)} placeholder="Choose" options={coordinators.map((p) => [p.id, p.full_name])} /></Field>
           <Field label="Confirmation"><Select value={tid} onChange={(e) => setTplId(e.target.value)} placeholder="No message" options={tpls.map((t) => [t.id, `${t.code} · ${t.title}`])} /></Field>
           <Button kind="primary" icon="check" disabled={busy || !slot} onClick={confirm}>{c.booking_confirmed_at ? 'Rebook' : 'Confirm booking'}</Button>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+function AssignedPersonPanel({ c, deps, profile, onDone }) {
+  const toast = useToast();
+  const [run, busy] = useAction();
+  const rows = (deps.data || []).filter((d) => d.status !== 'cancelled');
+  const canConfirm = (profile?.role === 'coordinator' && (c.coordinator_id === profile?.id || c.owner_id === profile?.id))
+    || (profile?.role === 'agent' && c.owner_id === profile?.id);
+
+  if (!rows.length && !deps.loading) return null;
+
+  return (
+    <Panel title="Assigned person & arrival" sub="Provider-assigned caregivers and delivery personnel; confirm assignment and family arrival"
+      actions={rows.some((d) => d.assigned_confirmed_at) ? <Badge kind="ok">{rows.filter((d) => d.assigned_confirmed_at).length}/{rows.length} confirmed</Badge> : null}>
+      {deps.loading ? <Skeleton lines={2} /> : (
+        <div className="col gap-8">
+          {rows.map((d) => {
+            const name = d.assigned_person_name || d.staff_name || 'Pending assignment';
+            const hasName = Boolean(d.assigned_person_name || d.staff_name);
+            return (
+              <div key={d.id} className="panel" style={{ padding: 10 }}>
+                <div className="row between wrap gap-8 items-center">
+                  <div>
+                    <strong className="small">{name}</strong>
+                    {d.assigned_person_role && <span className="small muted"> · {d.assigned_person_role}</span>}
+                    {d.service_name && <span className="tiny muted"> · {d.service_name}</span>}
+                  </div>
+                  <div className="row gap-6 wrap">
+                    {d.assigned_confirmed_at ? <Badge kind="ok">Person confirmed</Badge> : <Badge kind="warn">Awaiting confirmation</Badge>}
+                    {d.reached_patient_at && (d.reached_confirmed_at ? <Badge kind="ok">Arrival confirmed</Badge> : <Badge kind="info">Reached patient</Badge>)}
+                  </div>
+                </div>
+                <div className="tiny muted mt-4">
+                  {[
+                    d.provider_name && `Provider: ${d.provider_name}`,
+                    d.assigned_person_phone && `Phone: ${d.assigned_person_phone}`,
+                    d.assigned_person_start && `Start: ${dayLong(d.assigned_person_start)}`,
+                    d.reached_patient_at && `Reached: ${dateTime(d.reached_patient_at)}`,
+                  ].filter(Boolean).join(' · ') || 'Waiting for provider details'}
+                </div>
+                {canConfirm && (
+                  <div className="row gap-8 mt-8 wrap">
+                    {!d.assigned_confirmed_at && hasName && (
+                      <Button size="xs" kind="primary" icon="check" disabled={busy}
+                        onClick={() => run(async () => {
+                          const r = await confirmAssignedPerson(d.id);
+                          onDone?.();
+                          if (r?.whatsapp?.sent) toast.ok('Assigned person confirmed · WhatsApp sent');
+                          else toast.ok('Assigned person confirmed');
+                        })}>
+                        Confirm assigned person
+                      </Button>
+                    )}
+                    {d.reached_patient_at && !d.reached_confirmed_at && (
+                      <Button size="xs" kind="outline" icon="check" disabled={busy}
+                        onClick={() => run(async () => {
+                          await rpc('confirm_reached_patient', { p_deployment: d.id, p_note: null });
+                          onDone?.();
+                          toast.ok('Confirmed arrival with family');
+                        })}>
+                        Confirm reached with family
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
     </Panel>
