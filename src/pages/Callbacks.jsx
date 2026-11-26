@@ -11,10 +11,11 @@ import { num, pct, ago, time, istDayRange } from '../lib/fmt.js';
 import { PageHead, Panel, Kpi, Tabs, Button, Badge, Countdown, TableSkeleton, Empty, ErrorNote, Confirm, Modal, Field, Select, Textarea, useAction, useToast } from '../components/ui.jsx';
 
 const COLS = 'id,call_id,reason,due_at,status,assigned_to,assignee_name,attempts,last_attempt_at,completed_at,created_at,patient_id,patient_name,number,open_case_id,next_attempt_at,auto_dialled,reached_at,outcome,outcome_note,notes,origin_call_at,eligible_at,case_id';
-const REASON = { missed: ['Missed', 'danger'], abandoned: ['Abandoned', 'warn'], requested: ['Requested', 'info'], followup: ['Follow-up', ''], renewal: ['Renewal', 'info'], persuade: ['Persuade', 'warn'] };
+const REASON = { missed: ['Missed', 'danger'], abandoned: ['Abandoned', 'warn'], requested: ['Requested', 'info'], followup: ['Follow-up', ''], renewal: ['Renewal', 'info'], persuade: ['Persuade', 'warn'], payment: ['Payment', 'warn'] };
 const OUTCOMES = [['resolved', 'Resolved'], ['follow_up', 'Follow-up needed'], ['wrong_number', 'Wrong number'], ['not_needed', 'No longer needed']];
 const PERSUADE_OUTCOMES = [['accepted', 'Accepted'], ['still_declined', 'Still declined']];
-const OUTCOME = Object.fromEntries([...OUTCOMES, ...PERSUADE_OUTCOMES]);
+const PAYMENT_OUTCOMES = [['collected', 'Payment collected'], ['follow_up', 'Follow-up needed'], ['override_requested', 'Coordinator override requested'], ['not_needed', 'No longer needed'], ['wrong_number', 'Wrong number']];
+const OUTCOME = Object.fromEntries([...OUTCOMES, ...PERSUADE_OUTCOMES, ...PAYMENT_OUTCOMES]);
 const EMPTY = { pending: 'No callbacks waiting', outcome: 'Every reached callback has an outcome', done: 'No callbacks closed today', unreachable: 'No unreachable callbacks', agent_unavailable: 'No callbacks with agent unavailable' };
 
 export default function Callbacks() {
@@ -187,24 +188,31 @@ export default function Callbacks() {
 
 function OutcomeModal({ cb, busy, onClose, onSave }) {
   const isPersuade = cb.reason === 'persuade';
-  const opts = isPersuade ? PERSUADE_OUTCOMES : OUTCOMES;
-  const [outcome, setOutcome] = useState(isPersuade ? 'accepted' : (cb.status === 'reached' ? 'resolved' : ''));
+  const isPayment = cb.reason === 'payment';
+  const opts = isPersuade ? PERSUADE_OUTCOMES : isPayment ? PAYMENT_OUTCOMES : OUTCOMES;
+  const [outcome, setOutcome] = useState(isPersuade ? 'accepted' : isPayment ? 'collected' : (cb.status === 'reached' ? 'resolved' : ''));
   const [note, setNote] = useState('');
-  const needNote = outcome === 'follow_up';
+  const needNote = outcome === 'follow_up' || outcome === 'override_requested';
+  const modalTitle = isPersuade ? 'Record persuade callback outcome' : isPayment ? 'Record payment callback outcome' : 'Record callback outcome';
+  const modalHint = isPersuade
+    ? ' Accepted moves the case to Booking; Still declined schedules the next persuade follow-up or closes as Lost after max attempts.'
+    : isPayment
+      ? ' Choose whether the pending payment was collected or notify the coordinator for a payment guard override.'
+      : ' The outcome goes on the patient timeline.';
   return (
-    <Modal title={isPersuade ? 'Record persuade callback outcome' : 'Record callback outcome'} onClose={onClose} footer={<>
+    <Modal title={modalTitle} onClose={onClose} footer={<>
       <Button onClick={onClose}>Cancel</Button>
       <Button kind="primary" disabled={busy || !outcome || (needNote && !note.trim())} onClick={() => onSave({ outcome, note: note.trim() })}>Close callback</Button>
     </>}>
       <div className="small">
         <span className="mono">{cb.number}</span>{cb.patient_name ? ` · ${cb.patient_name}` : ''}
         {cb.reached_at ? ` · reached at ${time(cb.reached_at)}` : ' · not reached by a CareDesk call'}.
-        {isPersuade ? ' Accepted moves the case to Booking; Still declined schedules the next persuade follow-up or closes as Lost after max attempts.' : ' The outcome goes on the patient timeline.'}
+        {modalHint}
       </div>
       <Field label="Outcome" className="mt-12">
         <Select value={outcome} onChange={(e) => setOutcome(e.target.value)} placeholder="Choose" options={opts} />
       </Field>
-      <Field label={needNote ? 'What follow-up is needed' : 'Note'} hint={needNote ? null : 'optional'} className="mt-12">
+      <Field label={outcome === 'override_requested' ? 'Override justification' : needNote ? 'What follow-up is needed' : 'Note'} hint={needNote ? null : 'optional'} className="mt-12">
         <Textarea value={note} onChange={(e) => setNote(e.target.value)} />
       </Field>
     </Modal>

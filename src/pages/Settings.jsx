@@ -210,6 +210,7 @@ function WorkspaceTab() {
     renewal_call_days_before: s.renewal_call_days_before ?? 2,
     persuade_gap_hours: s.persuade_gap_hours ?? 24,
     persuade_attempts: s.persuade_attempts ?? 3,
+    payment_due_alert_days: (Array.isArray(s.payment_due_alert_days) ? s.payment_due_alert_days : [2, 1, 0]).join(', '),
     feedback_reply_to: s.feedback_reply_to || '',
     default_coordinator_id: s.default_coordinator_id || '',
     branch_coordinators: s.branch_coordinators || {},
@@ -234,6 +235,10 @@ function WorkspaceTab() {
         renewal_call_days_before: Number.isFinite(Number(f.renewal_call_days_before)) && f.renewal_call_days_before !== '' ? Math.max(0, Math.min(30, Math.trunc(Number(f.renewal_call_days_before)))) : 2,
         persuade_gap_hours: Number.isFinite(Number(f.persuade_gap_hours)) && f.persuade_gap_hours !== '' ? Math.max(1, Math.min(168, Math.trunc(Number(f.persuade_gap_hours)))) : 24,
         persuade_attempts: Number.isFinite(Number(f.persuade_attempts)) && f.persuade_attempts !== '' ? Math.max(1, Math.min(10, Math.trunc(Number(f.persuade_attempts)))) : 3,
+        payment_due_alert_days: (() => {
+          const d = String(f.payment_due_alert_days ?? '').split(/[,\s]+/).map((x) => Number(x.trim())).filter((n) => Number.isInteger(n) && n >= 0 && n <= 30);
+          return d.length ? [...new Set(d)].sort((a, b) => b - a) : [2, 1, 0];
+        })(),
         default_coordinator_id: f.default_coordinator_id || null,
         branch_coordinators: cleanBranchCoords,
         ...parseLines(f.did_lines) },
@@ -280,6 +285,9 @@ function WorkspaceTab() {
           </Field>
           <Field label="Persuade max declines" hint="1–10 declines · case closes as Lost after this many declined quote responses">
             <Input type="number" min="1" max="10" step="1" value={f.persuade_attempts} onChange={set('persuade_attempts')} />
+          </Field>
+          <Field label="Payment alert days before end" hint="Comma-separated days before service end (default 2, 1, 0)">
+            <Input className="mono" value={f.payment_due_alert_days} onChange={set('payment_due_alert_days')} placeholder="2, 1, 0" />
           </Field>
           <Field label="Default coordinator" hint="Fallback coordinator when a location or branch has none">
             <Select value={f.default_coordinator_id} onChange={set('default_coordinator_id')} placeholder="Load-balanced (fewest open cases)" options={coordOpts} />

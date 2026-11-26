@@ -9,7 +9,7 @@ import { useAuth } from '../lib/auth.jsx';
 import { dial, sendQuote, sendMessage, sendWhatsAppChat, aiBrief, recordingUrl, confirmAssignedPerson } from '../lib/api.js';
 import {
   inr, ago, time, date, dateTime, dur, STAGES, STAGE_LABEL, SLA_LABEL, CHANNEL_LABEL, toLocalInput, fromLocalInput, dayStr, dayLong, isDay, REFERRAL_SOURCES,
-  daysToServiceEnd, endsInLabel, isTimed, unitKey, isProduct, quoteSplit,
+  daysToServiceEnd, endsInLabel, isTimed, unitKey, isProduct, quoteSplit, istDateStr,
 } from '../lib/fmt.js';
 import Icon, { channelIcon } from '../components/icons.jsx';
 import { useCalls, LiveCallBar } from '../components/CallCenter.jsx';
@@ -246,6 +246,31 @@ export default function CaseDetail() {
           )}
         </div>
       )}
+      {(() => {
+        const due = Number(c.amount_due || 0);
+        if (!open || !(due > 0) || ['enquiry', 'pricing'].includes(c.stage)) return null;
+        const leads = Array.isArray(workspace?.settings?.payment_due_alert_days) && workspace.settings.payment_due_alert_days.length
+          ? workspace.settings.payment_due_alert_days : [2, 1, 0];
+        const maxLead = Math.max(...leads);
+        const todayMs = Date.parse(istDateStr() + 'T00:00:00Z');
+        const ending = (items.data || [])
+          .filter((r) => !r.excluded && r.service_end_on)
+          .map((r) => ({ ...r, dLeft: Math.round((Date.parse(String(r.service_end_on).slice(0, 10) + 'T00:00:00Z') - todayMs) / 86400000) }))
+          .filter((r) => r.dLeft >= 0 && r.dLeft <= maxLead)
+          .sort((a, b) => a.dLeft - b.dLeft)[0];
+        if (!ending) return null;
+        const canOverride = can('coordinator', 'supervisor') && (!can('coordinator') || c.coordinator_id === profile?.id);
+        return (
+          <div className="cd-banner warn mt-8">
+            <Icon name="alert" size={14} />
+            <div className="grow small">
+              <strong>Payment due before service ends</strong> · {inr(due)} pending · service ends {ending.dLeft === 0 ? 'today' : ending.dLeft === 1 ? 'tomorrow' : `in ${ending.dLeft} days`} ({dayStr(ending.service_end_on)}).
+            </div>
+            {canAct && <Button size="sm" kind="primary" onClick={() => setModal({ k: 'pay' })}>Record payment</Button>}
+            {canOverride && <Button size="sm" onClick={() => setModal({ k: 'pay_override' })}>Override guard</Button>}
+          </div>
+        );
+      })()}
       {c.stage === 'cancelled' && (
         <div className="cd-banner danger mt-8"><Icon name="x" size={14} /><span><strong>Cancelled</strong> at {STAGE_LABEL[cancelledFrom] || 'an earlier stage'}{c.cancel_reason ? ` · ${c.cancel_reason}` : ''}</span></div>
       )}
@@ -317,6 +342,15 @@ export default function CaseDetail() {
             cs.reload();
             setModal(null);
           }} busy={busy} />
+      )}
+      {modal?.k === 'pay' && (
+        <RecordPaymentModal c={c} outstanding={Number(c.amount_due || Math.max(0, Number(c.total || 0) - Number(c.amount_collected || 0)))} allowCash={!!workspace?.settings?.allow_cash} onClose={() => { setModal(null); cs.reload(); pays.reload(); }} />
+      )}
+      {modal?.k === 'pay_override' && (
+        <Confirm title={`Override payment guard · ${c.case_no}`} needReason reasonLabel="Override reason" confirmLabel="Override guard" busy={busy} onClose={() => setModal(null)}
+          onConfirm={async (reason) => { await run(() => rpc('override_payment_guard', { p_case: id, p_reason: reason }), 'Payment guard overridden'); cs.reload(); gates.reload(); setModal(null); }}>
+          <p className="small">Allow renewal and closure despite {inr(c.amount_due)} pending. Logged in the case timeline and audit trail.</p>
+        </Confirm>
       )}
     </div>
   );

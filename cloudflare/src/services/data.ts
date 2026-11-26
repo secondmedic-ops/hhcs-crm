@@ -42,6 +42,7 @@ export const READ: Record<string, readonly Role[]> = {
   patients: WITH_PROVIDER, cases: WITH_PROVIDER, case_items: WITH_PROVIDER, case_stage_history: WITH_PROVIDER, calls: ALL, interactions: WITH_PROVIDER, callbacks: WITH_PROVIDER,
   approvals: ALL, sla_timers: WITH_PROVIDER, complaints: WITH_PROVIDER, escalations: WITH_PROVIDER, assignments: WITH_PROVIDER, samples: WITH_PROVIDER, payments: WITH_PROVIDER, staff_locations: WITH_PROVIDER,
   qa_reviews: WITH_PROVIDER, notifications: [...WITH_PROVIDER, 'ward_doctor'], inbound_emails: WITH_PROVIDER,
+  service_payment_alerts: [...OPS, 'supervisor'],
   hospital_locations: [...OPS, 'admin', 'supervisor', 'client_manager', 'client_clinical'],
   providers: WITH_PROVIDER, provider_zones: WITH_PROVIDER, case_referrals: WITH_PROVIDER, v_referrals: WITH_PROVIDER,
   discharge_assessments: ALL, v_assessments: ALL,

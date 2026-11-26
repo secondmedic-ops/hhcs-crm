@@ -143,4 +143,13 @@ Priority order (first match wins):
 
 ---
 
-*Ship 5 and beyond will be appended here.*
+## Ship 5 – Pending Payment Before Service End
+
+- **Cron scan (`cron_minute()` → `service_end_scan()`)**: within the existing `service_end_scan` step (no extra DB query round trip), active cases with `case_amount_due(case) > 0` within `workspaces.settings.payment_due_alert_days` (default `[2, 1, 0]`) notify the owning agent and coordinator (`kind = 'payment_due'`), log once per `(case_id, end_on, lead_days)` in `service_payment_alerts`, and queue a `'payment'` callback assigned to the owning agent.
+- **Collection (`record_payment`)**: allowed for the case's owning agent (`owner_id`) and coordinator (blocked for non-owning agents, providers, and admins).
+- **Closure & renewal guard (`case_gates`, `override_payment_guard`)**: closure requires `case_amount_due(case) = 0` unless overridden by the case's coordinator via `override_payment_guard(p_case, p_reason)` (audited in `audit_log` and timeline).
+- **Callbacks (`Callbacks.jsx`, `callback_close`)**: `'payment'` callbacks support `collected`, `follow_up`, `override_requested` (notifies the case coordinator), `not_needed`, and `wrong_number`.
+
+---
+
+*Ship 6 will be appended here.*
