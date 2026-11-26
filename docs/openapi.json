@@ -1536,6 +1536,27 @@
       "doctor",
       "provider"
     ],
+    "provider_zones": [
+      "agent",
+      "telecaller",
+      "coordinator",
+      "supervisor",
+      "medical_desk",
+      "client_manager",
+      "client_clinical",
+      "admin",
+      "accounts",
+      "lab_staff",
+      "field_staff",
+      "phlebotomist",
+      "nurse",
+      "physiotherapist",
+      "icu_nurse",
+      "eldercare_attendant",
+      "delivery_executive",
+      "doctor",
+      "provider"
+    ],
     "case_referrals": [
       "agent",
       "telecaller",
@@ -2194,6 +2215,23 @@
       "update": [
         "admin",
         "client_manager"
+      ]
+    },
+    "provider_zones": {
+      "insert": [
+        "admin",
+        "coordinator",
+        "supervisor"
+      ],
+      "update": [
+        "admin",
+        "coordinator",
+        "supervisor"
+      ],
+      "delete": [
+        "admin",
+        "coordinator",
+        "supervisor"
       ]
     },
     "patients": {
@@ -2965,6 +3003,11 @@
     "record_quote_response": [
       "agent",
       "coordinator"
+    ],
+    "set_provider_zones": [
+      "admin",
+      "coordinator",
+      "supervisor"
     ]
   }
 }

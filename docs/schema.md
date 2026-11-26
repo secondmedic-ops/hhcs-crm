@@ -780,6 +780,14 @@
 | created_at | timestamp with time zone | NO |
 | replaced_at | timestamp with time zone | YES |
 
+## provider_zones
+| column | type | nullable |
+|---|---|---|
+| workspace_id | uuid | NO |
+| provider_id | uuid | NO |
+| zone_id | uuid | NO |
+| created_at | timestamp with time zone | NO |
+
 ## providers
 | column | type | nullable |
 |---|---|---|
