@@ -10,6 +10,7 @@ import {
 } from '../components/ui.jsx';
 import Icon from '../components/icons.jsx';
 import { RELATIONS as ALL_RELATIONS } from '../lib/caller-relations.js';
+import { SERVICE_GROUPS, serviceGroup } from '../lib/service-groups.js';
 
 const RELATIONS = ALL_RELATIONS.filter(([v]) => v !== 'doctor');
 
@@ -286,12 +287,12 @@ function NewRequestForm({ onSubmitted }) {
     }
   }, [branch, building, floor, block, ward]);
 
-  // Services catalog (deduplicated by category + name)
+  // Keep separate billing units (for example 12-hour and 24-hour nursing).
   const allServices = useMemo(() => {
     const list = formOptions.data?.services || [];
     const seen = new Set();
     return list.filter((s) => {
-      const key = `${s.category}::${s.name}`.toLowerCase();
+      const key = `${s.category}::${s.name}::${s.unit || ''}`.toLowerCase();
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
@@ -312,7 +313,7 @@ function NewRequestForm({ onSubmitted }) {
   const servicesByCategory = useMemo(() => {
     const groups = {};
     filteredServices.forEach((s) => {
-      const cat = s.category || 'other';
+      const cat = serviceGroup(s);
       if (!groups[cat]) groups[cat] = [];
       groups[cat].push(s);
     });
@@ -702,11 +703,11 @@ function NewRequestForm({ onSubmitted }) {
             {Object.keys(servicesByCategory).length === 0 ? (
               <div className="small muted p-8">No matching services</div>
             ) : (
-              Object.entries(servicesByCategory).map(([cat, list]) => (
+              SERVICE_GROUPS.filter(([cat]) => servicesByCategory[cat]?.length).map(([cat, label]) => (
                 <div key={cat} className="mb-12">
-                  <div className="tiny strong muted uppercase mb-4" style={{ letterSpacing: '0.05em' }}>{cat}</div>
+                  <div className="tiny strong muted uppercase mb-4" style={{ letterSpacing: '0.05em' }}>{label}</div>
                   <div className="col gap-4">
-                    {list.map((s) => {
+                    {servicesByCategory[cat].map((s) => {
                       const sel = selectedServiceIds.includes(s.id);
                       return (
                         <label key={s.id} className="row gap-8 items-center click small" style={{ padding: '2px 0' }}>
@@ -715,7 +716,7 @@ function NewRequestForm({ onSubmitted }) {
                             checked={sel}
                             onChange={() => toggleService(s.id)}
                           />
-                          <span>{s.name}</span>
+                          <span>{s.name}{s.unit ? ` · per ${s.unit}` : ''}</span>
                         </label>
                       );
                     })}

@@ -95,7 +95,7 @@ export const RPC: Record<string, readonly Role[]> = {
   upsert_sample: [...OPS, 'lab_staff', ...FIELD_ROLES],
   record_payment: [...OPS, ...FIELD_ROLES, 'accounts'],
   reconcile_payment: ['supervisor', 'coordinator', 'accounts'],
-  override_payment_guard: ['supervisor'],
+  override_payment_guard: ['supervisor', 'coordinator'],
   case_amount_due: [...OPS, ...FIELD_ROLES],
   assign_reporting: ['admin', 'supervisor'],
   unassign_reporting: ['admin', 'supervisor'],
@@ -139,6 +139,9 @@ export const RPC: Record<string, readonly Role[]> = {
   choose_item_vendor: OPS,
   clear_item_vendor: OPS,
   case_vendor_matrix: OPS,
+  assign_case_coordinator: ['coordinator', 'supervisor', 'admin'],
+  claim_case_coordinator: ['coordinator'],
+  coordinator_complete_review: ['coordinator'],
 };
 /** Read-only actions that may ride in a batch. */
 export const READ_RPC = new Set(['my_live_calls', 'customer_feedback_summary', 'provider_portal','case_gates', 'render_template', 'dashboard_kpis', 'mis_report', 'autodial_settings', 'transition_metrics', 'care_plan_sheet',
@@ -314,6 +317,8 @@ async function enforceRateImportRules(tx: Tx, fn: string, args: Record<string, u
       {
         row: rowNum as number,
         unit: r.unit,
+        service_type: r.service_type,
+        category: r.category,
         b2b: r.b2b,
         b2c: r.b2c,
         service_name: name,

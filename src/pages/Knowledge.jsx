@@ -6,6 +6,7 @@ import * as XLSX from 'xlsx';
 import { db, q, rpc } from '../lib/db.js';
 import { useAuth, roleAllows } from '../lib/auth.jsx';
 import { num, ago, inr } from '../lib/fmt.js';
+import { SERVICE_GROUPS, serviceGroup } from '../lib/service-groups.js';
 import { PageHead, Panel, Kpi, Tabs, Segmented, Button, Input, Field, Textarea, Drawer, Empty, ErrorNote, TableSkeleton, useAction, useToast } from '../components/ui.jsx';
 import { useCatalogue, matches, KnowledgeBody, KB_FIELDS, CAT_LABEL, kbBadge, priceText } from '../components/ProductKnowledge.jsx';
 
@@ -46,7 +47,7 @@ export default function Knowledge({ embedded = false, providerId = null } = {}) 
   const rows = (cat.data?.rows || []).filter((r) => !partnerLogin || (!NON_BMM_CATEGORIES.includes(r.category) && (partner?.categories || []).includes(r.category)));
   const active = rows.filter((r) => r.active);
   const cats = [...new Set(active.map((r) => r.category))];
-  const list = useMemo(() => active.filter((r) => (!catF || r.category === catF) && (!gap || r.kbSource !== 'service') && matches(r, term)), [active, catF, gap, term]);
+  const list = useMemo(() => active.filter((r) => (!catF || serviceGroup(r) === catF) && (!gap || r.kbSource !== 'service') && matches(r, term)), [active, catF, gap, term]);
   const own = active.filter((r) => r.kbSource === 'service').length;
   const none = active.filter((r) => r.kbSource === 'none').length;
 
@@ -69,7 +70,7 @@ export default function Knowledge({ embedded = false, providerId = null } = {}) 
       <Tabs tabs={[['services', 'Services', active.length], ['categories', 'Category defaults'], ...(partnerLogin ? [] : [['dispositions', 'Call dispositions']])]} value={tab} onChange={setTab} />
 
       {tab === 'services' && (
-        <Panel tight title={<div className="panel-pills-scroll"><Segmented value={catF} onChange={setCatF} options={[['', 'All'], ...cats.map((c) => [c, CAT_LABEL[c] || c])]} /></div>}
+        <Panel tight title={<div className="panel-pills-scroll"><Segmented value={catF} onChange={setCatF} options={[['', 'All'], ...SERVICE_GROUPS]} /></div>}
           actions={<div className="row gap-12">
             <Button size="sm" kind={gap ? 'primary' : 'ghost'} onClick={() => setGap(!gap)}>{gap ? 'Showing gaps only' : 'Show gaps only'}</Button>
             <Input style={{ width: 220 }} value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Search services" aria-label="Search services" />

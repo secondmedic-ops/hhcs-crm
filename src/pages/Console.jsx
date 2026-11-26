@@ -17,6 +17,7 @@ import { KnowledgePanel } from '../components/ProductKnowledge.jsx';
 import CareAdvisor from '../components/CareAdvisor.jsx';
 import { searchProducts } from '../lib/care-search.js';
 import { RELATIONS } from '../lib/caller-relations.js';
+import { SERVICE_GROUPS, serviceGroup } from '../lib/service-groups.js';
 
 const BLANK = {
   service_location: '',
@@ -200,7 +201,6 @@ export default function Console() {
   const [aiKeys, setAiKeys] = useState({});
   const [mode, setMode] = useState('known'); // known patient on file vs a different patient for this caller
   const [serviceCategory, setServiceCategory] = useState('');
-  const [diagnosticType, setDiagnosticType] = useState('');
   const [servicePick, setServicePick] = useState('');
   const [pickDays, setPickDays] = useState(null); // service days for the product being picked; null = the default below // known patient on file vs a different patient for this caller
   const [quick, setQuick] = useState(''); // quick search: condition ("accident") or product word ("oxygen")
@@ -315,7 +315,7 @@ export default function Console() {
   const cls = (k) => (aiKeys[k] ? 'ai-filled' : '');
 
   // fresh form per call
-  useEffect(() => { setF(BLANK); setAiKeys({}); setExtracted(null); setPaste(''); setMode('known'); setServiceCategory(''); setDiagnosticType(''); setServicePick(''); setQuick(''); }, [linkedId]);
+  useEffect(() => { setF(BLANK); setAiKeys({}); setExtracted(null); setPaste(''); setMode('known'); setServiceCategory(''); setServicePick(''); setQuick(''); }, [linkedId]);
   // visit address defaults to the address on file
   useEffect(() => {
     const p = known.data;
@@ -394,17 +394,9 @@ export default function Console() {
     return Number(s.price) > 0 ? `Rate ${inr(s.price)}${s.unit && s.unit !== 'unit' ? ` per ${s.unit}` : ''}` : 'Rate after assessment';
   };
   const svcGroups = useMemo(() => {
-    const g = {};
-    (services.data || []).forEach((s) => {
-      const cat = ['ecg', 'xray'].includes(s.category) ? 'diagnostic' : s.category;
-      (g[cat] = g[cat] || []).push(s);
-    });
-    const order = ['diagnostic', 'lab', 'nursing', 'physio', 'beds', 'eldercare', 'caretaker_attendant', 'homecare', 'equipment', 'icu', 'consumables', 'ambulance', 'visit', 'other'];
-    return Object.entries(g).sort(([a], [b]) => order.indexOf(a) - order.indexOf(b));
+    return SERVICE_GROUPS.map(([key, label]) => [key, label, (services.data || []).filter((s) => serviceGroup(s) === key)]);
   }, [services.data]);
-  const categoryServices = svcGroups.find(([cat]) => cat === serviceCategory)?.[1] || [];
-  const diagnosticOptions = [['ecg', 'ECG'], ['xray', 'X-ray']]
-    .filter(([cat]) => categoryServices.some((s) => s.category === cat));
+  const availableServices = svcGroups.find(([key]) => key === serviceCategory)?.[2] || [];
   const selectedItems = (f.items && f.items.length)
     ? f.items
     : f.service_ids.map((id) => ({
@@ -418,14 +410,12 @@ export default function Console() {
   const selectedServices = selectedItems.map((it) => svcById[it.service_id]).filter(Boolean);
   const hasNursing = selectedServices.some((s) => s.category === 'nursing');
   const nursingShiftLabel = NURSING_SHIFTS.find(([value]) => value === f.nursing_shift)?.[1];
-  const availableServices = categoryServices
-    .filter((s) => (serviceCategory !== 'diagnostic' || s.category === diagnosticType));
   // products charged by time (shift, day, 12 / 24 hours, month) take service days; SQL turns them into the quantity.
   // Default: the requested start-to-end span when both dates are filled, else 7 days.
   const defaultDays = daySpan(f.requested_service_start_on, f.requested_service_end_on) || 7;
   const daysOf = (id) => f.service_days[id] ?? defaultDays;
   const setDays = (id, v) => setF((x) => ({ ...x, service_days: { ...x.service_days, [id]: v } }));
-  const hasManpower = isManpowerCat(serviceCategory)
+  const hasManpower = serviceCategory === 'manpower'
     || isManpowerCat(svcById[servicePick]?.category)
     || isTimed(svcById[servicePick])
     || selectedServices.some((svc) => isManpowerCat(svc.category) || isTimed(svc));
@@ -593,7 +583,7 @@ export default function Console() {
     patient_name: !useKnown,
     patient_mobile: !useKnown && !f.email.trim() && !c,
     service_location: true,
-    home_address: f.service_location === 'home',
+    home_address: false,
     hospital_branch: f.service_location === 'hospital',
     services: !f.service_ids.length,
     nursing_shift: hasNursing,
@@ -676,10 +666,12 @@ export default function Console() {
         },
       }));
       if (out?.case_id) {
-        toast.ok(`Case ${out.case_no} created`);
+        toast.ok(out.coordinator_name
+          ? `Case ${out.case_no} created · Forwarded to ${out.coordinator_name}`
+          : `Case ${out.case_no} created · No coordinator available`);
         nav(`/cases/${out.case_id}`);
         setF(BLANK); setAiKeys({});
-        setServiceCategory(''); setDiagnosticType(''); setServicePick(''); setQuick('');
+        setServiceCategory(''); setServicePick(''); setQuick('');
       } else {
         submittingRef.current = false;
         setSubmitting(false);
@@ -882,17 +874,9 @@ export default function Console() {
                     </Field>
                   </div>
 
-                  <div className="section-title mb-8 mt-12">Home address</div>
-                  <div className="form-grid">
-                    <Field label="Address" className="span2" required={req.home_address}><Input className={cls('address')} value={f.address} onChange={set('address')} placeholder="Flat, building, road" /></Field>
-                    <Field label="Landmark"><Input className={cls('landmark')} value={f.landmark} onChange={set('landmark')} /></Field>
-                    <Field label="Locality"><Input className={cls('locality')} value={f.locality} onChange={set('locality')} placeholder="e.g. Andheri West" /></Field>
-                    <Field label="Pincode"><Input inputMode="numeric" maxLength={6} className={cls('pincode')} value={f.pincode} onChange={set('pincode')} /></Field>
-                  </div>
-
                   {f.service_location === 'hospital' && (
                     <div className="col gap-8 mt-12">
-                      <div className="section-title mb-8">Hospital address</div>
+                      <div className="section-title mb-8">Hospital location</div>
                       <div className="form-grid">
                         {branches.length > 0 && (
                           <Field label="Hospital branch" className="span2" required={req.hospital_branch}>
@@ -954,6 +938,14 @@ export default function Console() {
                       </div>
                     </div>
                   )}
+
+                  <div className="section-title mb-8 mt-12">Home address <span className="tiny muted" style={{ fontWeight: 400 }}>(optional at enquiry, required before quote)</span></div>
+                  <div className="form-grid">
+                    <Field label="Address" className="span2"><Input className={cls('address')} value={f.address} onChange={set('address')} placeholder="Flat, building, road" /></Field>
+                    <Field label="Landmark"><Input className={cls('landmark')} value={f.landmark} onChange={set('landmark')} /></Field>
+                    <Field label="Locality"><Input className={cls('locality')} value={f.locality} onChange={set('locality')} placeholder="e.g. Andheri West" /></Field>
+                    <Field label="Pincode"><Input inputMode="numeric" maxLength={6} className={cls('pincode')} value={f.pincode} onChange={set('pincode')} /></Field>
+                  </div>
                 </section>
               </div>
             </Panel>
@@ -1055,29 +1047,22 @@ export default function Console() {
                       </div>
                       <div className="form-grid">
                         <Field label="Service category">
-                          <Select value={serviceCategory} onChange={(e) => { setServiceCategory(e.target.value); setDiagnosticType(''); setServicePick(''); }}
-                            options={svcGroups.map(([cat]) => [cat, cat === 'diagnostic' ? 'Diagnostic' : `${CATEGORY[cat] || cat}${providerFor(cat) ? ` · ${providerFor(cat)}` : ''}`])}
-                            placeholder="Choose a category" aria-label="Rate card service category" />
+                          <Select value={serviceCategory}
+                            onChange={(e) => { setServiceCategory(e.target.value); setServicePick(''); setPickDays(null); }}
+                            options={SERVICE_GROUPS} placeholder="Choose a category" aria-label="Rate card service category" />
                         </Field>
-                        {serviceCategory === 'diagnostic' && (
-                          <Field label="Diagnostic service">
-                            <Select value={diagnosticType} onChange={(e) => { setDiagnosticType(e.target.value); setServicePick(''); }}
-                              options={diagnosticOptions.map(([cat, label]) => [cat, label + (providerFor(cat) ? ' · ' + providerFor(cat) : '')])}
-                              placeholder="Choose ECG or X-ray" aria-label="Diagnostic service" />
-                          </Field>
-                        )}
-                        {(serviceCategory === 'nursing' || hasNursing) && (
+                        <Field label="Rate-card product" required={req.services}>
+                          <Select value={servicePick} onChange={(e) => { setServicePick(e.target.value); setPickDays(null); }}
+                            options={availableServices.map((s) => [s.id, `${s.name} · ${serviceRateText(s)}`])}
+                            placeholder={!serviceCategory ? 'Choose a category first' : availableServices.length ? 'Choose a product' : 'No active products'}
+                            disabled={services.loading || !serviceCategory || !availableServices.length} aria-label="Rate card product" />
+                        </Field>
+                        {(svcById[servicePick]?.category === 'nursing' || hasNursing) && (
                           <Field label="Nursing shift" hint="applies to Nursing products in this enquiry" required={req.nursing_shift}>
                             <Select value={f.nursing_shift} onChange={set('nursing_shift')} options={NURSING_SHIFTS}
                               placeholder="Choose a shift" aria-label="Nursing shift" />
                           </Field>
                         )}
-                        <Field label="Rate-card product" required={req.services}>
-                          <Select value={servicePick} onChange={(e) => { setServicePick(e.target.value); setPickDays(null); }}
-                            options={availableServices.map((s) => [s.id, `${s.name} · ${serviceRateText(s)}`])}
-                            placeholder={!serviceCategory ? 'Choose a category first' : serviceCategory === 'diagnostic' && !diagnosticType ? 'Choose a diagnostic service first' : 'Choose a product'} aria-label="Rate card product"
-                            disabled={!serviceCategory || !availableServices.length} />
-                        </Field>
                         {isTimed(svcById[servicePick]) && (
                           <Field label="Service days" hint="how long the customer needs it" required={req.service_days}>
                             <DaysPick value={pickDays ?? defaultDays} onChange={handleDaysPick} name={svcById[servicePick].name} />

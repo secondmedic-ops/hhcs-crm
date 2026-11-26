@@ -2529,7 +2529,8 @@
       "accounts"
     ],
     "override_payment_guard": [
-      "supervisor"
+      "supervisor",
+      "coordinator"
     ],
     "case_amount_due": [
       "agent",
@@ -2946,6 +2947,17 @@
       "coordinator",
       "supervisor",
       "medical_desk"
+    ],
+    "assign_case_coordinator": [
+      "coordinator",
+      "supervisor",
+      "admin"
+    ],
+    "claim_case_coordinator": [
+      "coordinator"
+    ],
+    "coordinator_complete_review": [
+      "coordinator"
     ]
   }
 }

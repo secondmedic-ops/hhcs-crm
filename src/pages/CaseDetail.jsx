@@ -1,7 +1,7 @@
 // 360-degree case view (proposal slide 8): stage gates, locked rate card and discount governance,
 // booking, field dispatch, chain of custody, payments, unified timeline and audit, with an AI brief.
 import ProviderProgress from '../components/ProviderProgress.jsx';
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { db, q, rpc } from '../lib/db.js';
 import { useLoad, useNow } from '../lib/hooks.js';
@@ -20,6 +20,7 @@ import CaseMargins from '../components/CaseMargins.jsx';
 import FinalInvoiceModal from '../components/FinalInvoiceModal.jsx';
 import { downloadQuotationPdf, generateQuotationPdfBytes } from '../lib/pdf.js';
 import VendorSelection from '../components/VendorSelection.jsx';
+import ServiceSelect from '../components/ServiceSelect.jsx';
 import {
   Panel, Button, Badge, StageBadge, SlaBadge, PriorityBadge, Countdown, AiTag, Tabs, Modal, Field, Input, Select, Textarea,
   Segmented, Confirm, Empty, TableSkeleton, Skeleton, ErrorNote, useToast, useAction,
@@ -125,7 +126,7 @@ export default function CaseDetail() {
   const gateKey = c ? [c.stage, c.updated_at, c.quote_status, c.payment_status, c.report_status, c.feedback_rating, c.open_complaints,
     (items.data || []).length, (asg.data || []).map((a) => a.status + a.patient_signoff).join(), (samples.data || []).length,
     c.consent_verbal_at, c.consent_digital_at, c.booked_slot, c.coordinator_id, c.validation_status, c.signoff_at, c.intake_disposition,
-    c.spoke_with, c.expected_discharge_on, c.care_type, (items.data || []).map((i) => i.excluded).join()].join('|') : '';
+    c.spoke_with, c.expected_discharge_on, c.care_type, c.requirements_reviewed_at, c.address, c.pincode, (items.data || []).map((i) => i.excluded).join()].join('|') : '';
   const gates = useLoad(() => (c ? rpc('case_gates', { p_case: id }) : null), [gateKey]);
 
   if (cs.loading) return <DetailSkeleton />;
@@ -164,6 +165,7 @@ export default function CaseDetail() {
     'Expected discharge date': edit && { k: 'intake' },
     'On-site validation done, discharge ready': validate && { k: 'validation' },
     'Recommended item list': validate && { k: 'validation' },
+    'Requirements reviewed by coordinator': can('coordinator') && open && { k: 'review' },
     'Coordinator assigned': can('supervisor', 'coordinator') && open && { k: 'coordinator' },
   };
   const onGateFix = (k) => (['consent', 'coordinator'].includes(k) ? setModal({ k }) : setGateFix({ k, n: Date.now() }));
@@ -234,6 +236,15 @@ export default function CaseDetail() {
       </div>
 
       {onCall && <div className="mt-8"><LiveCallBar call={active} /></div>}
+      {!c.coordinator_id && open && (
+        <div className="cd-banner warn mt-8">
+          <Icon name="alert" size={14} />
+          <div className="grow small"><strong>No coordinator assigned</strong> · This case is in the Needs coordinator queue.</div>
+          {can('coordinator') && (
+            <Button size="sm" kind="primary" disabled={busy} onClick={() => run(() => rpc('claim_case_coordinator', { p_case: id }), 'Claimed as coordinator')}>Claim as coordinator</Button>
+          )}
+        </div>
+      )}
       {c.stage === 'cancelled' && (
         <div className="cd-banner danger mt-8"><Icon name="x" size={14} /><span><strong>Cancelled</strong> at {STAGE_LABEL[cancelledFrom] || 'an earlier stage'}{c.cancel_reason ? ` · ${c.cancel_reason}` : ''}</span></div>
       )}
@@ -247,6 +258,9 @@ export default function CaseDetail() {
       <div className="grid g-main-side mt-12 cd-grid">
         <div className="col gap-12 cd-main">
           {!can('provider') && <GateCard c={c} gates={gates} canAct={canAct} fixes={gateFixes} onFix={onGateFix} onRaiseException={() => setModal({ k: 'esc', type: 'operational', text: 'Closure exception: Pending service or payment justification for supervisor approval.' })} />}
+          {!can('provider') && (c.stage === 'enquiry' || c.requirements_reviewed_at) && (
+            <CoordinatorReviewPanel c={c} calls={calls.data || []} profile={profile} open={open} fix={gateFix} onDone={() => { cs.reload(); gates.reload(); }} />
+          )}
           {!can('provider') && <TransitionPanel c={c} services={services.data || []} people={people.data || []} items={items.data || []} canAct={canAct && open} can={can} profile={profile} templates={tpl} fix={gateFix} />}
           <ServicesQuote c={c} items={items} services={services.data || []} templates={tpl} approvals={appr.data || []} canAct={canAct} band={workspace?.discount_band_pct} workspace={workspace} />
           {can('supervisor', 'coordinator') && (items.data || []).length > 0 && <CaseMargins c={c} />}
@@ -317,6 +331,59 @@ function AssignCoordinatorModal({ c, people, onClose, onSave, busy }) {
           options={coordinators.map((p) => [p.id, p.full_name])} />
       </Field>
     </Modal>
+  );
+}
+
+function CoordinatorReviewPanel({ c, calls, profile, open, fix, onDone }) {
+  const [note, setNote] = useState('');
+  const [run, busy] = useAction();
+  const box = useRef(null);
+  const isCoord = profile?.role === 'coordinator' && c.coordinator_id === profile?.id;
+  useEffect(() => {
+    if (fix?.k === 'review') box.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [fix]);
+
+  const complete = () => run(async () => {
+    await rpc('coordinator_complete_review', { p_case: c.id, p: { note: note.trim() || null } });
+    setNote('');
+    onDone?.();
+  }, 'Review completed · handed back to agent');
+
+  return (
+    <div ref={box} className="cd-anchor">
+      <Panel
+        title="Coordinator review"
+        sub={c.requirements_reviewed_at ? 'Requirements reviewed and handed back to agent for pricing' : 'Coordinator calls or visits the patient, updates requirements, then sends the case back to the agent'}
+        actions={c.requirements_reviewed_at ? <Badge kind="ok">Reviewed</Badge> : <Badge kind="warn">Awaiting review</Badge>}
+      >
+        {c.requirements_reviewed_at ? (
+          <dl className="kv">
+            <dt>Reviewed by</dt><dd>{c.requirements_reviewed_by_name || c.coordinator_name || DASH}</dd>
+            <dt>Reviewed at</dt><dd>{dateTime(c.requirements_reviewed_at)}</dd>
+            <dt>Intake agent</dt><dd>{c.intake_agent_name || DASH}</dd>
+            {c.review_note && <><dt>Review note</dt><dd className="small">{c.review_note}</dd></>}
+          </dl>
+        ) : (
+          <div className="col gap-12">
+            <div className="small muted">
+              {calls.length > 0
+                ? `${calls.length} call${calls.length === 1 ? '' : 's'} logged on this case. Adjust services or dates in Requirements / Services if needed, then complete the review.`
+                : 'Log a call or an on-site assessment visit before completing the review.'}
+            </div>
+            {isCoord && open && (
+              <>
+                <Field label="Review note (optional)" hint="Clinical or coordination notes for the agent before quoting">
+                  <Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Condition verified, services confirmed" />
+                </Field>
+                <div className="row">
+                  <Button kind="primary" icon="check" disabled={busy} onClick={complete}>Complete review and send back to agent</Button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </Panel>
+    </div>
   );
 }
 
@@ -1005,7 +1072,7 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
         {editable && (
           <div className="col gap-6">
             <div className="cd-add" style={{ flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-              <Select value={pick} onChange={(e) => {
+              <ServiceSelect services={avail} value={pick} onChange={(e) => {
                 const sid = e.target.value;
                 setPick(sid);
                 const s = avail.find((x) => x.id === sid);
@@ -1018,7 +1085,7 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
                   setAddShift('day');
                 }
               }} placeholder="Add a service from the rate card" aria-label="Rate card service"
-                options={avail.map((s) => [s.id, `${s.name} · ${Number(s.price) > 0 ? inr(s.price) : 'not priced'}${s.unit && s.unit !== 'unit' ? ` per ${s.unit}` : ''} · ${CAT_LABEL[s.category] || s.category}`])} />
+                labelFor={(s) => `${s.name} · ${Number(s.price) > 0 ? inr(s.price) : 'not priced'}${s.unit && s.unit !== 'unit' ? ` per ${s.unit}` : ''} · ${CAT_LABEL[s.category] || s.category}`} />
 
               {(() => {
                 const s = avail.find((x) => x.id === pick);

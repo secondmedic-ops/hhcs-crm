@@ -23,8 +23,8 @@ const fmtMins = (m) => (m == null ? '–' : m < 60 ? `${m} min` : m < 1440 ? `${
 
 export default function Approvals() {
   const nav = useNavigate();
-  const { can, workspace } = useAuth();
-  const decider = can('client_manager');
+  const { can, profile, workspace } = useAuth();
+  const decider = can('coordinator', 'client_manager');
   const now = useNow(30000);
   const [tab, setTab] = useState('pending');
   const { data, loading, error, reload } = useLoad(() => q(db.from('v_approvals').select('*').order('requested_at', { ascending: false }).limit(300)), [], ['approvals']);
@@ -70,7 +70,7 @@ export default function Approvals() {
 
       {tab === 'pending' ? (
         loading ? <div className="col gap-12">{[0, 1].map((i) => <Panel key={i}><Skeleton lines={4} /></Panel>)}</div>
-          : pending.length ? <div className="col gap-12">{pending.map((a) => <PendingItem key={a.id} a={a} now={now} decider={decider} onCase={openCase} onDone={reload} />)}</div>
+          : pending.length ? <div className="col gap-12">{pending.map((a) => <PendingItem key={a.id} a={a} now={now} can={can} profile={profile} onCase={openCase} onDone={reload} />)}</div>
             : <Panel><Empty title="Nothing waiting for a decision">Quotes within the approved band go out without approval.</Empty></Panel>
       ) : (
         <Panel tight>
@@ -98,11 +98,13 @@ export default function Approvals() {
   );
 }
 
-function PendingItem({ a, now, decider, onCase, onDone }) {
+function PendingItem({ a, now, can, profile, onCase, onDone }) {
   const [run, busy] = useAction();
   const [note, setNote] = useState('');
   const [k, kk] = KIND[a.kind] || [a.kind, ''];
   const p = a.payload || {};
+  const isOwn = a.requested_by && profile?.id && a.requested_by === profile.id;
+  const decider = !isOwn && (a.kind === 'discount' ? can('coordinator', 'client_manager') : can('client_manager'));
   const decide = (approve) => run(async () => {
     await rpc('decide_approval', { p_id: a.id, p_approve: approve, p_note: note.trim() || null });
     onDone();

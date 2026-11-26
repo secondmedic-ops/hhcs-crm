@@ -11,6 +11,8 @@ Read `PROJECT.md` first (values, roles, how this project differs from the sb-spr
 
 ## Rules
 
+- Shared catalogue display categories: Manpower, Doctor Visit, Equipment Hire, Diagnostics (`src/lib/service-groups.js`), for all users. Preserve operational `services.category` for routing. Latest rate-sheet headings: Service/ Equipment, Category, Type, Quotation Start (B2B). Type stays separate from Unit; Equipment Hire uses the existing monthly base, pro-rated /30 with 15% extra below 30 days. B2B is confidential buying data, never a patient selling price.
+
 - Incoming call alerts: `my_live_calls` supplies own calls and unassigned inbound ringing calls to agents, telecallers, coordinators, supervisors and administrators; medical desk gets own calls. Platform admin gets generic metadata only, with no patient/case details or recording access. Keep this RPC in both read-only maps. Deliver `calls` changes in hidden tabs; recover on reconnect/focus. Filter before limiting, and show an assigned inbound call first seen as answered. Desktop notification text must contain no patient details.
 
 - Customer feedback: keep call and delivered-service ratings separate (`experience` in `feedback_requests`), independent of the legacy staff closure rating. Never change delivery/closure from a rating. `/feedback` uses private tokens, hash storage and no error analytics. Direct replies enter through `feedback-replies.ts`: explicit 1–5 ratings only, verified sender, exact request/quoted WhatsApp message (or one unambiguous pending request), email also requires the quoted private link. Staff use `v_customer_feedback` with RLS; email is claimed in `cron_minute`, uncertain sends never retried. See `docs/CUSTOMER-FEEDBACK.md`.

@@ -56,8 +56,8 @@ test('dashboard case scope sync: a case created by user A, owned/coordinated by 
   );
   const case1Id = enq1.case_id;
 
-  // Set coordB as owner_id on Case 1
-  await db.query(`update cases set owner_id = $1 where id = $2`, [coordB, case1Id]);
+  // Set coordB as owner_id (and coordinator_id so it is not in the unassigned Needs coordinator pool) on Case 1
+  await db.query(`update cases set owner_id = $1, coordinator_id = $1 where id = $2`, [coordB, case1Id]);
 
   // 2. User A creates Case 2 (coordinated by coordB)
   const [{ create_enquiry: enq2 }] = await as(
@@ -74,8 +74,8 @@ test('dashboard case scope sync: a case created by user A, owned/coordinated by 
   );
   const case2Id = enq2.case_id;
 
-  // Set coordB as coordinator_id on Case 2
-  await db.query(`update cases set coordinator_id = $1 where id = $2`, [coordB, case2Id]);
+  // Set coordB as coordinator_id on Case 2 (restore owner_id to userA so coordC has no access)
+  await db.query(`update cases set coordinator_id = $1, owner_id = $2 where id = $3`, [coordB, userA, case2Id]);
 
   const from = new Date(Date.now() - 7 * 86400e3).toISOString();
   const to = new Date(Date.now() + 7 * 86400e3).toISOString();

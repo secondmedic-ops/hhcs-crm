@@ -390,6 +390,10 @@
 | caller_relation_other | text | YES |
 | decision_maker_relation_other | text | YES |
 | service_location | text | YES |
+| intake_agent_id | uuid | YES |
+| requirements_reviewed_at | timestamp with time zone | YES |
+| requirements_reviewed_by | uuid | YES |
+| review_note | text | YES |
 
 ## complaints
 | column | type | nullable |
@@ -531,6 +535,7 @@
 | sort_order | integer | NO |
 | active | boolean | NO |
 | created_at | timestamp with time zone | NO |
+| coordinator_id | uuid | YES |
 
 ## inbound_emails
 | column | type | nullable |
@@ -1371,6 +1376,13 @@
 | decision_maker_relation_other | text | YES |
 | referring_doctor_name | text | YES |
 | service_location | text | YES |
+| intake_agent_id | uuid | YES |
+| intake_agent_name | text | YES |
+| requirements_reviewed_at | timestamp with time zone | YES |
+| requirements_reviewed_by | uuid | YES |
+| requirements_reviewed_by_name | text | YES |
+| review_note | text | YES |
+| needs_coordinator | boolean | YES |
 
 ## v_complaints
 | column | type | nullable |

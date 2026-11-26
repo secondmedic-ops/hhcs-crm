@@ -285,7 +285,7 @@ test('multi-vendor quotation flow: Phase 3 vendor selection & quote gate', { tim
   // Create an enquiry case with both items
   const caseRes = (await as('agent', `
     select create_enquiry(jsonb_build_object(
-      'patient', jsonb_build_object('full_name', 'Ramesh Patel', 'mobile', '9876543210', 'gender', 'male', 'age', 65),
+      'patient', jsonb_build_object('full_name', 'Ramesh Patel', 'mobile', '9876543210', 'gender', 'male', 'age', 65, 'address', 'Test Address', 'pincode', '400058'),
       'items', jsonb_build_array(
         jsonb_build_object('service_id', $1::uuid, 'qty', 10),
         jsonb_build_object('service_id', $2::uuid, 'qty', 10)

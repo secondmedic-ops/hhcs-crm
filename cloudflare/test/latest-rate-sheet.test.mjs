@@ -1,0 +1,51 @@
+import { test, expect } from 'vitest';
+import { mapRateHeaders, sheetCategory } from '../src/domain/rate-sheet';
+import { deriveUnit } from '../src/domain/rate-parser';
+import { SERVICE_GROUPS, serviceGroup } from '../../src/lib/service-groups.js';
+
+test('latest headings map Type separately and B2B never becomes a patient selling price', () => {
+  const map = mapRateHeaders(['Service/ Equipment', 'Category', 'Type', 'Quotation Start (B2B)']);
+  expect(map).toMatchObject({ service_name: '0', category: '1', service_type: '2', b2b: '3', b2c: '', unit: '' });
+  expect(mapRateHeaders(['Service Name', 'Unit', 'B2B Rate', 'B2C Rate']))
+    .toMatchObject({ service_name: '0', unit: '1', b2b: '2', b2c: '3' });
+  expect(mapRateHeaders(['BMM B2C / Listed Tariff']).b2c).toBe('');
+});
+
+test('equipment types require an explicit billing unit and never inherit a previous sheet unit', () => {
+  const catalogue = [{ code: 'SAMPLE-PUMP', name: 'Example Pump', unit: 'month' }];
+  const context = { overrides: [{ service_name: 'Example Pump', unit: 'day', unit_key: 'PER_DAY' }] };
+  for (const type of ['Respiratory', 'Bed', 'Diagnostics', 'Infusion']) {
+    const unit = deriveUnit({ service_name: 'Example Pump', service_type: type }, context, catalogue);
+    expect(unit.unitLabel).toBe('');
+    expect(unit.exception).toContain('confirm');
+  }
+  expect(deriveUnit({ service_name: 'Example Pump', service_type: 'Respiratory', unit: 'month' }, context, catalogue).unitLabel).toBe('month');
+  expect(deriveUnit({ service_type: 'Respiratory', category: 'Equipment Hire' }, context, catalogue).unitLabel).toBe('month');
+  expect(deriveUnit({ service_type: '24 hours / 24x7' }).unitLabel).toBe('24 hours');
+  expect(deriveUnit({ service_type: 'Visit; up to 2 hours' }).unitLabel).toBe('visit');
+  expect(deriveUnit({ service_type: 'Procedure' }).unitLabel).toBe('procedure');
+  expect(deriveUnit({ service_type: '48 Hours' }).unitLabel).toBe('48 hours');
+  expect(deriveUnit({ service_type: '72 Hours' }).unitLabel).toBe('72 hours');
+});
+
+test('the four display groups keep diagnostics and doctors out of legacy home-care groups', () => {
+  expect(SERVICE_GROUPS.map(([, label]) => label)).toEqual(['Manpower', 'Doctor Visit', 'Equipment Hire', 'Diagnostics']);
+  for (const [category, name, group] of [
+    ['nursing', 'Example Nurse', 'manpower'],
+    ['physio', 'Example Physiotherapy', 'manpower'],
+    ['homecare', 'Doctor Visit', 'doctor_visit'],
+    ['visit', 'Doctor Visit', 'doctor_visit'],
+    ['beds', 'Example Bed', 'equipment_hire'],
+    ['equipment', 'Example Pump', 'equipment_hire'],
+    ['lab', 'Example Blood Test', 'diagnostics'],
+    ['ecg', 'Example ECG', 'diagnostics'],
+    ['xray', 'Example X-ray', 'diagnostics'],
+    ['homecare', 'Holter Monitoring 48 Hrs', 'diagnostics'],
+    ['homecare', '12 Hours Sleep Study', 'diagnostics'],
+  ]) expect(serviceGroup({ category, name })).toBe(group);
+  expect(sheetCategory('Manpower', 'Example Physiotherapy')).toBe('physio');
+  expect(sheetCategory('Manpower', 'Example Nurse')).toBe('nursing');
+  expect(sheetCategory('Equipment Hire', 'Example Bed')).toBe('beds');
+  expect(sheetCategory('Doctor Visit', 'Example Doctor')).toBe('visit');
+  expect(sheetCategory('Diagnostics', 'Example ECG')).toBe('ecg');
+});

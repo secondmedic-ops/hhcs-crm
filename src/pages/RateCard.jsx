@@ -4,8 +4,11 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import * as XLSX from 'xlsx';
+import { RATE_FIELDS as FIELDS, mapRateHeaders as autoMap, sheetCategory } from '../../cloudflare/src/domain/rate-sheet.ts';
 import { db, q, rpc } from '../lib/db.js';
 import { useLoad } from '../lib/hooks.js';
+import { SERVICE_GROUPS, serviceGroup } from '../lib/service-groups.js';
+import ServiceSelect from '../components/ServiceSelect.jsx';
 import { roleAllows, useAuth } from '../lib/auth.jsx';
 import { inr, dateTime, dateLong, ago, istDateStr } from '../lib/fmt.js';
 import {
@@ -64,12 +67,11 @@ function SellingRates() {
   const pend = useLoad(() => (can('supervisor', 'coordinator', 'client_manager', 'admin')
     ? q(db.from('v_approvals').select('id,kind,title,payload,status,requested_at,requested_by_name,decided_at,decision_note').in('kind', ['rate_change', 'rate_import']).order('requested_at', { ascending: false }).limit(10))
     : Promise.resolve([])), [], ['approvals']);
-  const cats = [...new Set((svc.data || []).map((s) => s.category))];
-  const rows = (svc.data || []).filter((s) => !cat || s.category === cat);
+  const rows = (svc.data || []).filter((s) => !cat || serviceGroup(s) === cat);
   const byId = Object.fromEntries((svc.data || []).map((s) => [s.id, s]));
   return (
     <div className="grid g-main-side">
-      <Panel tight title={<div className="panel-pills-scroll"><Segmented value={cat} onChange={setCat} options={[['', 'All'], ...cats.map((c) => [c, CAT[c] || c])]} /></div>}
+      <Panel tight title={<div className="panel-pills-scroll"><Segmented value={cat} onChange={setCat} options={[['', 'All'], ...SERVICE_GROUPS]} /></div>}
         actions={<span className="small muted">{rows.length} services</span>}>
         <ErrorNote error={svc.error} />
         {svc.loading ? <TableSkeleton rows={10} cols={8} /> : rows.length ? (
@@ -180,7 +182,7 @@ function VendorPrices() {
     const s = S[r.service_id] || {};
     const p = P[r.provider_id] || {};
     if (prov && r.provider_id !== prov) return false;
-    if (cat && s.category !== cat) return false;
+    if (cat && serviceGroup(s) !== cat) return false;
 
     if (timing === 'active') {
       if (r.status !== 'active' || r.effective_from > today || (r.effective_to && r.effective_to <= today)) return false;
@@ -222,7 +224,7 @@ function VendorPrices() {
             <Select
               value={cat}
               onChange={(e) => setCat(e.target.value)}
-              options={[['', 'All categories'], ...Object.entries(CAT).map(([k, l]) => [k, l])]}
+              options={[['', 'All categories'], ...SERVICE_GROUPS]}
               style={{ width: 180 }}
               aria-label="Filter category"
             />
@@ -410,7 +412,7 @@ function SetVendorPrice({ init, services, providers, zones, onClose, onDone }) {
           <Select value={f.provider_id} onChange={set('provider_id')} placeholder="Choose vendor" options={providers.map((p) => [p.id, `${p.code} · ${p.name}`])} />
         </Field>
         <Field label="Service">
-          <Select
+          <ServiceSelect services={services}
             value={f.service_id}
             onChange={(e) => {
               const sid = e.target.value;
@@ -418,7 +420,7 @@ function SetVendorPrice({ init, services, providers, zones, onClose, onDone }) {
               setF((prev) => ({ ...prev, service_id: sid, unit: chosen?.unit || prev.unit }));
             }}
             placeholder="Choose service"
-            options={services.map((x) => [x.id, `${x.code} · ${x.name}${x.unit ? ` (${x.unit})` : ''}`])}
+            labelFor={(x) => `${x.code} · ${x.name}${x.unit ? ` (${x.unit})` : ''}`}
           />
         </Field>
         <Field label="Variant" hint="optional, e.g. 12h day, Semi-fowler">
@@ -556,7 +558,7 @@ function SetBuyingRate({ init, services, providers, rates, onClose }) {
     <Modal title="Set buying rate" onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={!ok || busy} onClick={save}>Save</Button></>}>
       <div className="form-grid">
         <Field label="Provider"><Select value={f.provider_id} onChange={set('provider_id')} placeholder="Choose" options={providers.map((p) => [p.id, `${p.code} · ${p.name}`])} /></Field>
-        <Field label="Service"><Select value={f.service_id} onChange={set('service_id')} placeholder="Choose" options={services.map((x) => [x.id, `${x.code} · ${x.name} · per ${x.unit}`])} /></Field>
+        <Field label="Service"><ServiceSelect services={services} value={f.service_id} onChange={set('service_id')} placeholder="Choose" labelFor={(x) => `${x.code} · ${x.name} · per ${x.unit}`} /></Field>
         <Field label={`B2B rate (₹)${s ? ` per ${s.unit}` : ''}`}><Input className="mono" inputMode="decimal" value={f.rate} onChange={set('rate')} placeholder="0.00" /></Field>
         <Field label="Applies from"><Input type="date" value={f.from} onChange={set('from')} /></Field>
         <Field label="GST basis"><Select value={f.gst} onChange={set('gst')} placeholder="Choose" options={GST_OPTS} /></Field>
@@ -579,24 +581,12 @@ function EndRate({ r, label, onClose }) {
 }
 
 // ------------------------------------------------------------------ import
-const FIELDS = [
-  ['service_code', 'Service Code', ['servicecode', 'code']],
-  ['service_name', 'Service Name', ['servicename', 'service', 'name', 'serviceequipmentdiagnostics', 'serviceequipment', 'item']],
-  ['provider_code', 'Provider Code', ['providercode', 'provider', 'suppliercode', 'supplier']],
-  ['category', 'Category', ['category', 'clinicalcategory']],
-  ['unit', 'Unit', ['unit', 'uom', 'unitperdaypervisitpermonth', 'unitperdayvisitmonth', 'billingbasis', 'basis', 'per', 'unitfrequency', 'unitofmeasure', 'duration', 'shiftduration']],
-  ['b2b', 'B2B Rate', ['b2brate', 'b2b', 'buyingrate', 'partnerbuyingrateb2b', 'partnerbuyingrate', 'buyingrateb2b']],
-  // never "BMM B2C / Listed Tariff": that is a provider's own customer price, not ours
-  ['b2c', 'B2C Rate', ['b2crate', 'b2c', 'sellingrate', 'proposedhindujapatientprice', 'hindujapatientprice', 'patientprice', 'sellingpriceb2c', 'sellingprice']],
-  ['effective_from', 'Effective From', ['effectivefrom', 'effectivedate']],
-];
 const CAT_IN = { lab: 'lab', 'sample collection': 'lab', 'blood test': 'lab', 'blood tests': 'lab', xray: 'xray', 'x-ray': 'xray', 'portable x-ray': 'xray',
   ecg: 'ecg', 'ecg at home': 'ecg', visit: 'visit', 'visit charges': 'visit', nursing: 'nursing', physio: 'physio', physiotherapy: 'physio', beds: 'beds',
   'hospital beds': 'beds', eldercare: 'eldercare', 'elder care': 'eldercare', homecare: 'homecare', 'home care': 'homecare', 'other home care': 'homecare',
   equipment: 'equipment', icu: 'icu', 'icu setup': 'icu', consumables: 'consumables', other: 'other',
   'caretaker / attendant': 'caretaker_attendant', 'caretaker and attendant': 'caretaker_attendant', 'caretaker': 'caretaker_attendant', 'attendant': 'caretaker_attendant', caretaker_attendant: 'caretaker_attendant',
   ambulance: 'ambulance' };
-const normHead = (h) => String(h || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const pad = (n) => String(n).padStart(2, '0');
 // rate-card codes: letters and digits joined by hyphens, at most 30, cut at a word where it can be
 const codeWords = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-+|-+$/g, '');
@@ -646,14 +636,6 @@ function sheetGrid(ws) {
   return { cols, rows };
 }
 const firstHeader = (rows) => Math.max(0, rows.findIndex((r) => r.cells.filter(Boolean).length >= 2));
-function autoMap(headers) {
-  const map = {};
-  for (const [k, , aliases] of FIELDS) {
-    const i = headers.findIndex((h, j) => aliases.includes(normHead(h)) && !Object.values(map).includes(String(j)));
-    map[k] = i >= 0 ? String(i) : '';
-  }
-  return map;
-}
 
 function ImportRates() {
   const [run, busy] = useAction();
@@ -702,7 +684,7 @@ function ImportRates() {
       // If unit not in dedicated column, auto-detect from rate cell, header, section, or name
       if (!o.unit || String(o.unit).trim() === '') {
         const du = deriveUnit(
-          { row: g.n, unit: o.unit, b2b: o.b2b, b2c: o.b2c, service_name: o.service_name },
+          { row: g.n, unit: o.unit, service_type: o.service_type, category: o.category, b2b: o.b2b, b2c: o.b2c, service_name: o.service_name },
           ctx,
           svcs.data || []
         );
@@ -755,6 +737,7 @@ function ImportRates() {
     !hasB2b && !hasB2c && 'Match a B2B Rate or B2C Rate column.',
   ].filter(Boolean);
   const notes = [
+    mapped('service_type') && 'Type is kept separate from Unit. Equipment Hire uses monthly rates and the existing short-rental rule (15% extra below 30 days). Confirm other missing billing units during review. B2B starting prices do not change patient selling prices.',
     !mapped('service_code') && 'No Service Code column: after the check, review the rows as new services in one list (codes are suggested), or upload the prepared import file that has the codes.',
     hasB2c && !hasB2b && 'No B2B rates: only selling prices are submitted. Set "B2B = % of B2C" to derive buying rates.',
   ].filter(Boolean);
@@ -762,11 +745,15 @@ function ImportRates() {
   const template = async () => {
     const [svc, prov] = await Promise.all([q(db.from('services').select('code,name,category,unit,price,tax_basis,active').order('code')), q(db.from('providers').select('code,name,active').order('code'))]);
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([FIELDS.map((x) => x[1])]), 'Rates');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Service/ Equipment', 'Category', 'Type', 'Quotation Start (B2B)']]), 'Rates');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
       ['Column', 'What to enter'],
       ['Service Code', 'The rate-card code (sheet "Rate card"). A new code is added only when you confirm it as a new service in the preview.'],
       ['Service Name', 'For reading and for new services. Existing services are found by code, never by name.'],
+      ['Service/ Equipment', 'Service name from the latest price list. Review new services before submitting.'],
+      ['Category', 'Latest sheet groups: Manpower, Doctor Visit, Equipment Hire, Diagnostics. Review the suggested operational category used for routing.'],
+      ['Type', 'Keep the source type, such as 12 hours or Respiratory. Equipment Hire uses the existing monthly base and 15% short-rental extra below 30 days. Confirm other missing units during review.'],
+      ['Quotation Start (B2B)', 'Starting buying rate in rupees. This never populates B2C; choose provider, GST basis and effective date in the import screen.'],
       ['Provider Code', 'Who SecondMedic pays (sheet "Providers"). Needed on every row with a B2B rate.'],
       ['Category', 'For new services: ' + Object.values(CAT).join(', ') + '.'],
       ['Unit', 'Must equal the rate-card unit of the service (e.g. shift, day, visit, test). "Per day" and "day" are the same; nothing is converted.'],
@@ -939,7 +926,7 @@ function NewServices({ rows, existing, overrides = [], onClose, onSave }) {
     for (const o of rows) {
       const name = String(o.service_name || '').trim();
       const derived = deriveUnit(
-        { row: o.row, unit: o.unit, b2b: o.b2b, b2c: o.b2c, service_name: name },
+        { row: o.row, unit: o.unit, service_type: o.service_type, category: o.category, b2b: o.b2b, b2c: o.b2c, service_name: name },
         { overrides },
         existing
       );
@@ -974,7 +961,7 @@ function NewServices({ rows, existing, overrides = [], onClose, onSave }) {
           unitKey: uKey,
           unitOverride: false,
           unitException: !unit ? (derived.exception || 'unit not found in file') : null,
-          category: fileCat || guessCategory(name),
+          category: fileCat || sheetCategory(o.category, name) || guessCategory(name),
           guessed: !fileCat,
           isExisting,
         });
@@ -1078,7 +1065,7 @@ function NewServices({ rows, existing, overrides = [], onClose, onSave }) {
   return (
     <Modal wide title={`Review ${list.length} new service${list.length === 1 ? '' : 's'}`} onClose={onClose}
       footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={bad > 0} onClick={save}>Use these {list.length} services</Button></>}>
-      <div className="small muted mb-8">Codes and units are auto-detected from the file. Categories are suggested from clinical names. Units are kept exactly as written and never converted. Services are added only when you submit the import, and stay off the quotable card until priced.</div>
+      <div className="small muted mb-8">Review the suggested operational categories and billing units. Type describes the source service or equipment and may not specify a billing unit. Confirm missing units before continuing. Services are added only when you submit the import, and stay off the quotable card until a selling price is approved.</div>
       {bad > 0 && (
         <div className="cd-banner warn mb-8 row items-center justify-between" style={{ padding: '8px 12px' }}>
           <div className="small grow">
@@ -1088,7 +1075,7 @@ function NewServices({ rows, existing, overrides = [], onClose, onSave }) {
         </div>
       )}
       <div className="table-wrap"><table className="t compact">
-        <thead><tr><th>File rows</th><th>Service</th><th>Unit</th><th>Code</th><th>Category</th></tr></thead>
+        <thead><tr><th>File rows</th><th>Service</th><th>Type</th><th>Unit</th><th>Code</th><th>Category</th></tr></thead>
         <tbody>{list.map((g) => {
           const p = problem(g);
           const isEditUnit = editing[g.key]?.unit;
@@ -1098,6 +1085,7 @@ function NewServices({ rows, existing, overrides = [], onClose, onSave }) {
             <tr key={g.key} id={`review-row-${g.key}`}>
               <td className="mono small">{g.rows.join(', ')}</td>
               <td className="small">{g.name || <span className="danger-text">no name</span>}</td>
+              <td className="small">{rows.find((r) => r.row === g.rows[0])?.service_type || '–'}</td>
               <td className="small nowrap">
                 {isEditUnit ? (
                   <div className="row items-center gap-4">
@@ -1187,7 +1175,7 @@ function ResolveRow({ r, current, row, services, providers, onClose, onSave }) {
   const [mode, setMode] = useState(current?.new_service ? 'new' : 'existing');
   const [sid, setSid] = useState(current?.service_id || r.service_id || '');
   const [ns, setNs] = useState(current?.new_service || { code: String(row?.service_code || '').trim().toUpperCase() || suggestCode(row?.service_name), name: row?.service_name || '',
-    category: CAT_IN[String(row?.category || '').trim().toLowerCase()] || '', unit: row?.unit || '' });
+    category: CAT_IN[String(row?.category || '').trim().toLowerCase()] || sheetCategory(row?.category, row?.service_name), unit: row?.unit || '' });
   const [pid, setPid] = useState(current?.provider_id || r.provider_id || '');
   const needsProvider = r.errors.some((e) => e.includes('provider'));
   const sameUnit = services.filter((x) => !row?.unit || x.unit.toLowerCase().replace(/^per\s+/, '') === String(row.unit).trim().toLowerCase().replace(/^per\s+/, ''));
@@ -1200,7 +1188,7 @@ function ResolveRow({ r, current, row, services, providers, onClose, onSave }) {
       <div className="row mt-12"><Segmented value={mode} onChange={setMode} options={[['existing', 'Rate-card service'], ['new', 'New service']]} /></div>
       {mode === 'existing' ? (
         <Field label={`Service${row?.unit ? ` (sold per ${row.unit})` : ''}`} className="mt-12">
-          <Select value={sid} onChange={(e) => setSid(e.target.value)} placeholder="Choose" options={(sameUnit.length ? sameUnit : services).map((x) => [x.id, `${x.code} · ${x.name} · per ${x.unit}`])} />
+          <ServiceSelect services={sameUnit.length ? sameUnit : services} value={sid} onChange={(e) => setSid(e.target.value)} placeholder="Choose" labelFor={(x) => `${x.code} · ${x.name} · per ${x.unit}`} />
           {!sameUnit.length && <div className="tiny warn-text mt-4">No rate-card service is sold per {row?.unit}. Choosing another unit will fail the check: units are never converted.</div>}
         </Field>
       ) : (

@@ -152,6 +152,8 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   check(vs.body?.results?.[0]?.data?.patient_mobile === '+919820012012', 'supervisor sees the full number');
   const ins = await data('agent', 'case_items', { op: 'insert', rows: [{ case_id: cid, service_id: svc['VISIT-STD'], unit_price: 1 }], returning: true });
   check(ins.status === 200 && Number(ins.body?.data?.[0]?.unit_price) === 150, 'price typed by the agent is replaced by the rate card', JSON.stringify(ins.body));
+  await sql`insert into calls(workspace_id, direction, customer_number, status, case_id) values (${ws}, 'inbound', '+919820012012', 'completed', ${cid})`;
+  check((await rpc('coord', 'coordinator_complete_review', { p_case: cid, p: {} })).status === 200, 'coordinator completes review and hands back to agent');
   check((await rpc('agent', 'advance_case', { p_case: cid, p_note: null })).status === 200, 'enquiry -> pricing');
   check((await rpc('agent', 'override_payment_guard', { p_case: cid, p_reason: 'test' })).status === 403, 'agent cannot override payment guard');
   check((await rpc('sup', 'override_payment_guard', { p_case: cid, p_reason: 'Supervisor override approved' })).status === 200, 'supervisor can override payment guard');
@@ -467,9 +469,9 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
     where k.${where} = $1 and n.kind = 'incoming_call'`, [v]);
   const fresh = await notesFor('customer_number', '+919876500002');
   const got = (k) => fresh.find((n) => n.u === U[k]);
-  check(['agent', 'agent2', 'telecaller', 'coord', 'sup', 'administrator', 'admin'].every(got) && !got('medical') && !got('field') && !got('bmm')
-    && /XXX XX/.test(got('agent').body) && got('sup').body.includes('+919876500002') && !/9876500002/.test(got('admin').body) && got('admin').link === null
-    && /^Missed call/.test(got('sup').title), 'new caller from the call log: agents, telecallers, coordinators, supervisors and admins told (masked for agents)', JSON.stringify(fresh).slice(0, 600));
+  check(['agent', 'agent2', 'telecaller', 'coord'].every(got) && !got('sup') && !got('administrator') && !got('admin') && !got('medical') && !got('field') && !got('bmm')
+    && /XXX XX/.test(got('agent').body) && got('coord').body.includes('+919876500002')
+    && /^Missed call/.test(got('coord').title), 'new caller from the call log: agents, telecallers and coordinators told (masked for agents; never admin/administrator/supervisor)', JSON.stringify(fresh).slice(0, 600));
   const [{ id: ownPat }] = await sql`insert into patients (workspace_id, full_name, mobile) values (${ws}, 'Routing Patient', '+919876500004') returning id::text`;
   await sql`insert into cases (workspace_id, patient_id, owner_id, coordinator_id, stage) values (${ws}, ${ownPat}, ${U.agent2}, ${U.coord}, 'enquiry')`;
   const t5 = Math.floor(Date.now() / 1000) - 60;
@@ -477,8 +479,8 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   const ownCall = await one(`select id::text from calls where session_id = 'log-route-own'`);
   const own = await notesFor('session_id', 'log-route-own');
   const ownTo = new Set(own.map((n) => n.u));
-  check(ownCall && ownTo.has(U.agent2) && ownTo.has(U.coord) && ownTo.has(U.sup) && ownTo.has(U.administrator) && !ownTo.has(U.agent) && !ownTo.has(U.telecaller)
-    && own.some((n) => n.title === 'Answered call · Routing Patient'), 'existing caller: the case owner and coordinator are told, not every agent', JSON.stringify(own));
+  check(ownCall && ownTo.has(U.agent2) && ownTo.has(U.coord) && !ownTo.has(U.sup) && !ownTo.has(U.administrator) && !ownTo.has(U.admin) && !ownTo.has(U.agent) && !ownTo.has(U.telecaller)
+    && own.some((n) => n.title === 'Answered call · Routing Patient'), 'existing caller: only the case owner and coordinator are told', JSON.stringify(own));
   // without webhooks a CareDesk dial is matched to its call-log entry (same number, seconds later, even if logged as incoming)
   await sql`insert into calls (workspace_id, direction, customer_number, agent_id, agent_name, status, session_id, click_to_call_ref, started_at, ended_at)
     values (${ws}, 'outbound', '+919876500005', ${U.agent}, 'AGENT user', 'failed', 'crm-adopt-1', 'crm-adopt-1', now() - interval '40 seconds', now())`;

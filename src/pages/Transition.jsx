@@ -12,6 +12,7 @@ import { useLoad } from '../lib/hooks.js';
 import { inr, date, dateTime, toLocalInput, fromLocalInput, istDateStr, dayStr, dayLong } from '../lib/fmt.js';
 import { Panel, Button, Badge, Modal, Field, Input, Select, Textarea, Segmented, Check, Skeleton, useAction } from '../components/ui.jsx';
 import { sendMessage } from '../lib/api.js';
+import ServiceSelect from '../components/ServiceSelect.jsx';
 
 export const DISPOSITIONS = [
   ['requirement_captured', 'Requirement captured'], ['information_only', 'Information only'], ['price_enquiry', 'Price enquiry'],
@@ -327,9 +328,9 @@ function ValidationModal({ c, services, items, onClose, onDone }) {
           <div className="tiny muted">Quantity in the service's unit for the whole plan, e.g. two 12-hour nurses for {c.plan_days} days = {2 * c.plan_days} shifts.</div>
           {list.map((r, i) => (
             <div key={i} className="row gap-8">
-              <Select className="grow" value={r.service_id} placeholder="Rate-card service" aria-label={`Item ${i + 1}`}
+              <ServiceSelect services={services} className="grow" value={r.service_id} placeholder="Rate-card service" aria-label={`Item ${i + 1}`}
                 onChange={(e) => setList((l) => l.map((x, j) => (j === i ? { ...x, service_id: e.target.value } : x)))}
-                options={services.map((s) => [s.id, `${s.name} · ${Number(s.price) > 0 ? `${inr(s.price)} per ${s.unit}` : 'not priced yet'}`])} />
+                labelFor={(s) => `${s.name} · ${Number(s.price) > 0 ? `${inr(s.price)} per ${s.unit}` : 'not priced yet'}`} />
               <Input type="number" min="1" style={{ width: 80 }} value={r.qty} aria-label={`Quantity ${i + 1}`} placeholder="Qty"
                 onChange={(e) => setList((l) => l.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} />
               <Button size="xs" kind="ghost" icon="x" aria-label={`Remove item ${i + 1}`} onClick={() => setList((l) => l.filter((_, j) => j !== i))} />

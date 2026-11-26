@@ -106,7 +106,7 @@ test('service ending reminders: services only, once per lead, grouped per case, 
     expect(await notes(P.id)).toEqual([]);
     for (const s of stages) expect(await notes(s.id)).toEqual([]);
     expect((await notes(O.id))[0]).toMatchObject({ user_id: owner, role: null });
-    expect((await notes(S.id))[0]).toMatchObject({ user_id: null, role: 'supervisor' });
+    expect((await notes(S.id))[0]).toMatchObject({ user_id: null, role: 'coordinator' });
 
     // the period changed to a new end date: reminders start again for it
     await db.exec('set session_replication_role = replica');

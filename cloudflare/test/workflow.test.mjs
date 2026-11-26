@@ -67,16 +67,18 @@ await as('agent', `insert into case_items(case_id, service_id, unit_price) value
 const [it] = await as('agent', `select unit_price from case_items where case_id=$1 and service_code='VISIT-STD'`, [cid]);
 Number(it.unit_price) === 150 ? ok('client-supplied price ignored (₹150 from rate card)') : fail('price ' + it.unit_price);
 
+await db.query(`insert into calls(workspace_id, direction, customer_number, status, case_id) values ($1,'inbound','+919820012012','completed',$2)`, [ws, cid]);
+await as('coord', `select coordinator_complete_review($1, '{}'::jsonb)`, [cid]);
 await as('agent', `select advance_case($1, null)`, [cid]); ok('enquiry → pricing');
 const [d1] = await as('agent', `select set_discount($1, 15, 'Senior citizen') r`, [cid]);
 d1.r.status === 'pending_approval' ? ok('15% > 10% band → approval requested') : fail(JSON.stringify(d1));
 const tpl = (await db.query(`select id from templates where code='T-03'`)).rows[0].id;
 await expectError('agent', `select send_quote($1,$2)`, [cid, tpl], 'approval needed');
 await expectError('agent', `select decide_approval(id, true, 'x') from approvals where case_id=$1`, [cid], 'client approver');
-const [{ n: notifs }] = await as('client', `select count(*)::int n from notifications where title like 'Discount approval%'`);
-notifs === 1 ? ok('client approver notified') : fail('notifs ' + notifs);
-await as('client', `select decide_approval(id, true, 'OK for senior') from approvals where case_id=$1 and status='pending'`, [cid]);
-ok('client approved discount');
+const [{ n: notifs }] = await as('coord', `select count(*)::int n from notifications where user_id=$1 and title like 'Discount approval%'`, [users.coord]);
+notifs === 1 ? ok('coordinator notified for discount') : fail('notifs ' + notifs);
+await as('coord', `select decide_approval(id, true, 'OK for senior') from approvals where case_id=$1 and status='pending'`, [cid]);
+ok('coordinator approved discount');
 const [q] = await as('agent', `select send_quote($1,$2) r`, [cid, tpl]);
 q.r.text.includes('Total payable: ₹3861.55') ? ok('quote rendered: ' + q.r.text.split('\n')[4]) : fail(q.r.text);
 await as('agent', `select advance_case($1, null)`, [cid]); ok('pricing → booking');
@@ -102,18 +104,19 @@ await as('field', `select record_payment($1, 1000.00, 'upi', 'UPI-PART1')`, [cid
 await expectError('field', `select field_update($1,'complete','{"signoff":true,"checklist":{"consent":true,"id_check":true,"procedure":true}}'::jsonb)`, [asg], 'Payment pending: Rs 2861.55 due');
 ok('partial payment still refused');
 
-// 3. Non-supervisor override is refused
-await expectError('field', `select override_payment_guard($1, 'Field reason')`, [cid], 'Only supervisors');
-await expectError('coord', `select override_payment_guard($1, 'Coord reason')`, [cid], 'Only supervisors');
-ok('non-supervisor override is refused');
+// 3. Non-supervisor/non-coordinator override is refused
+await expectError('field', `select override_payment_guard($1, 'Field reason')`, [cid], 'Only supervisors and coordinators');
+ok('non-supervisor/non-coordinator override is refused');
 
-// 4. Test supervisor override on a secondary visit/case to prove override works and is audited
+// 4. Test coordinator & supervisor override on a secondary visit/case to prove override works and is audited
 const [{ create_enquiry: enqOvr }] = await as('agent', `select create_enquiry($1::jsonb)`, [JSON.stringify({
   patient: { full_name: 'Override Patient', mobile: '9820011122', address: '14 Hill Rd', pincode: '400050' },
   caller_name: 'Test Family', caller_mobile: '9820011122', services_requested: 'Visit',
   consent: true, service_ids: [svc['VISIT-STD']],
 })]);
 const cidOvr = enqOvr.case_id;
+await db.query(`insert into calls(workspace_id, direction, customer_number, status, case_id) values ($1,'inbound','+919820011122','completed',$2)`, [ws, cidOvr]);
+await as('coord', `select coordinator_complete_review($1, '{}'::jsonb)`, [cidOvr]);
 await as('agent', `select advance_case($1, null)`, [cidOvr]); // enquiry -> pricing
 await as('agent', `select send_quote($1,$2)`, [cidOvr, tpl]);
 await as('agent', `select advance_case($1, null)`, [cidOvr]); // pricing -> booking
@@ -528,6 +531,11 @@ const [{ r: valHome }] = await as('field', `select record_validation($1, $2::jso
 valHome.validation_status === 'done' ? ok('home assessment records discharge ready with family met and no treating doctor') : fail(JSON.stringify(valHome));
 await db.query(`delete from cases where id = $1`, [pdHome.case_id]);
 
+const [{ coordinator_id: pdCoord }] = (await db.query(`select coordinator_id from cases where id = $1`, [pd.case_id])).rows;
+await db.query(`select set_config('request.jwt.claim.sub', $1, false), set_config('request.jwt.claim.role', 'authenticated', false)`, [pdCoord]);
+await db.exec('set role caredesk_app');
+await db.query(`select coordinator_complete_review($1, '{}'::jsonb)`, [pd.case_id]);
+await db.exec('reset role');
 await as('coord', `select advance_case($1, null)`, [pd.case_id]); ok('enquiry → pricing after validation');
 const itemId = async (code) => (await db.query(`select id from case_items where case_id = $1 and service_code = $2`, [pd.case_id, code])).rows[0].id;
 await expectError('coord', `select set_item_scope($1, false, null)`, [await itemId('OXY-CONC')], 'reason');
@@ -666,7 +674,7 @@ const [{ create_enquiry: enqClosure }] = await as('agent', `select create_enquir
 })]);
 const clId = enqClosure.case_id;
 
-await db.exec(`select rpc_on(); update cases set stage = 'closure', service_completed_at = null, amount_collected = 0, total = 1500, payment_status = 'unpaid' where id = '${clId}';`);
+await db.exec(`select rpc_on(); update cases set stage = 'closure', owner_id = '${users.agent}', service_completed_at = null, amount_collected = 0, total = 1500, payment_status = 'unpaid' where id = '${clId}';`);
 
 const [{ g: clGates }] = await as('agent', `select case_gates($1) g`, [clId]);
 const clSvcCheck = clGates.checks.find((x) => x.label === 'Service completion');
@@ -826,7 +834,13 @@ Number(e2eCasePriced.subtotal) === 52500 && Number(e2eCasePriced.total) === 6195
   ? ok('server-side subtotal computation: ₹52,500 across all 4 items, with 18% GST total ₹61,950')
   : fail('subtotal mismatch: ' + JSON.stringify(e2eCasePriced));
 
-// Advance to pricing stage
+// Coordinator review & advance to pricing stage
+await db.query(`insert into calls(workspace_id, direction, customer_number, status, case_id) values ($1,'inbound','+919820055566','completed',$2)`, [ws, e2eCid]);
+const [{ coordinator_id: e2eCoord }] = (await db.query(`select coordinator_id from cases where id = $1`, [e2eCid])).rows;
+await db.query(`select set_config('request.jwt.claim.sub', $1, false), set_config('request.jwt.claim.role', 'authenticated', false)`, [e2eCoord]);
+await db.exec('set role caredesk_app');
+await db.query(`select coordinator_complete_review($1, '{}'::jsonb)`, [e2eCid]);
+await db.exec('reset role');
 await as('agent', `select advance_case($1, null)`, [e2eCid]);
 const [e2eStagePricing] = await as('agent', `select stage from cases where id = $1`, [e2eCid]);
 e2eStagePricing.stage === 'pricing' ? ok('enquiry advanced to pricing stage') : fail('stage: ' + e2eStagePricing.stage);
@@ -886,12 +900,9 @@ e2eCaseBlocked.quote_status === 'pending_approval'
 await expectError('agent', `select send_quote($1, $2)`, [e2eCid, tpl], 'approval needed');
 // - Cannot advance case to booking
 await expectError('agent', `select advance_case($1, null)`, [e2eCid], 'Stage gate not met');
-// - Unauthorized role (agent / coordinator) cannot approve discount
+// - Unauthorized role (agent) cannot approve discount; coordinator approves
 await expectError('agent', `select decide_approval($1, true, 'self approval')`, [e2eDiscReq.r.approval_id], 'client approver');
-await expectError('coord', `select decide_approval($1, true, 'coord approval')`, [e2eDiscReq.r.approval_id], 'client approver');
-
-// Client manager (Hinduja approver) decides approval
-await as('client', `select decide_approval($1, true, 'Approved by Hinduja Administration')`, [e2eDiscReq.r.approval_id]);
+await as('coord', `select decide_approval($1, true, 'Approved by Coordinator')`, [e2eDiscReq.r.approval_id]);
 const [e2eCaseApproved] = await as('agent', `select quote_status from cases where id = $1`, [e2eCid]);
 e2eCaseApproved.quote_status === 'approved' ? ok('client manager approved discount; quote_status -> approved') : fail('approval status: ' + e2eCaseApproved.quote_status);
 

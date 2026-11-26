@@ -1,0 +1,113 @@
+# CareDesk CRM – Case Workflow
+
+> This document grows with each ship. Ship 1 covers the intake and coordinator review path.
+
+---
+
+## Ship 1 – Intake, Coordinator Forwarding, Review and Hand-back
+
+### Roles involved
+
+| Role | Responsibility |
+|------|----------------|
+| **Agent** | First contact; captures the enquiry, prices the case, sends the quote |
+| **Coordinator** | Reviews requirements after enquiry; hands back to agent for pricing |
+| **Supervisor / Admin** | Override payment guard; approve rate changes |
+
+---
+
+### Workflow steps
+
+**1. Agent creates enquiry** (`create_enquiry`)
+- Agent takes the inbound call and fills the Agent console.
+- Home address is **optional at enquiry** (required at pricing stage via stage gates).
+- `cases.intake_agent_id` is set to the calling agent (never changes).
+- `cases.coordinator_id` starts as `null`.
+- After routing, `assign_case_coordinator` runs automatically.
+
+**2. Coordinator assignment** (`assign_case_coordinator`)
+
+Priority order (first match wins):
+1. `hospital_locations.coordinator_id` — explicit override for a hospital ward/location.
+2. `workspaces.settings.branch_coordinators->>branch` — branch-level coordinator setting.
+3. `workspaces.settings.default_coordinator_id` — workspace-wide fallback.
+4. Active coordinator with fewest open cases (load-balanced).
+
+- Sets `cases.coordinator_id` and `cases.owner_id` to the chosen coordinator.
+- Sends a notification to the coordinator: *"New case X forwarded for review"*.
+- If no coordinator is found: logs *"No coordinator available – case flagged"* on the timeline; `owner_id` stays as the agent, `v_cases.needs_coordinator` is `true`, and any coordinator can claim it via `claim_case_coordinator`.
+
+**3. Coordinator reviews the case** (`coordinator_complete_review`)
+- The coordinator (and only that case's coordinator) may call this RPC.
+- **Gate:** at least one call logged for this case **OR** a discharge assessment with `visited_at` set.
+- Sets `cases.requirements_reviewed_at`, `requirements_reviewed_by`, `review_note`.
+- Hands `owner_id` back to the intake agent (if still active), or to the active agent with fewest open cases.
+- `coordinator_id` stays — coordinator remains responsible throughout.
+- Logs *"Coordinator review complete · handing back to agent"* on timeline.
+- Notifies the agent.
+
+**4. Agent prices and sends quote**
+- Stage gate at **Enquiry -> Pricing** now checks:
+  - Patient name and mobile
+  - Services requested noted
+  - Consent recorded
+  - `requirements_reviewed_at is not null` (Requirements reviewed by coordinator)
+- Stage gate at **Pricing -> Booking** checks:
+  - At least one rate-card service
+  - Address and pincode filled (`send_quote` also enforces address and pincode before sending)
+  - Discount approved (if above band)
+  - Quote sent on approved template
+- `record_signoff` now works for **all** care types (not just post-discharge).
+- `set_discount`: discount-approval notification goes to the coordinator (`coordinator_id`, else `coordinator` role); `decide_approval` allows the case's coordinator (or `client_manager`) to decide discount approvals, and blocks self-approval (`requested_by = app_uid()`).
+
+**5. Payment and override**
+- `override_payment_guard`: coordinators may override payment on their own cases; supervisors may override any case.
+- `service_renewal_scan`: renewal callbacks assigned to `owner_id` first (agent after hand-back), then `coordinator_id`.
+
+---
+
+### Notifications & approvals rerouted (Ship 1)
+
+| Event | Before | After |
+|-------|--------|-------|
+| Discount approval needed | `notify_role(client_manager)` | `notify_user(coordinator_id)` if set, else `notify_role(coordinator)` |
+| Discount approval decision | `client_manager` only | Case `coordinator` (or `client_manager`), self-approval blocked |
+| New complaint | `notify_role(supervisor)` + `notify_role(client_manager)` | `notify_user(coordinator_id)` if case set, else `notify_role(coordinator)` |
+| Escalation inserted & level-ups | `notify_role(supervisor/client_manager/client_clinical/medical_desk)` | `notify_user(coordinator_id)` + `notify_user(owner_id)` if different; fallback to `notify_role(coordinator)` |
+| Service end reminder fallback | `supervisor` role | `coordinator` role |
+| Renewal callback assigned | `coalesce(coordinator_id, owner_id)` | `coalesce(owner_id, coordinator_id)` — owner first |
+| Provider issue / declined lead | `notify_role(supervisor)` | `notify_user(coordinator_id)` (else `notify_role(coordinator)`) + `owner_id` |
+| Incoming call notifications | Included `supervisor`, `administrator`, `admin` | Only case owner/coordinator (existing) or `agent`/`telecaller`/`coordinator` (new caller) |
+| Ward request fallback | `coordinator` + `supervisor` | `coordinator` only |
+
+---
+
+### Stage gate changes (Ship 1)
+
+| Stage | Removed | Added |
+|-------|---------|-------|
+| **Enquiry** | Address and pincode | Requirements reviewed by coordinator |
+| **Pricing** | — | Address and pincode (also enforced in `send_quote`) |
+
+---
+
+### New columns
+
+| Table | Column | Purpose |
+|-------|--------|---------|
+| `cases` | `intake_agent_id uuid` | Agent who created the enquiry (immutable) |
+| `cases` | `requirements_reviewed_at timestamptz` | When coordinator completed review |
+| `cases` | `requirements_reviewed_by uuid` | Which coordinator reviewed |
+| `cases` | `review_note text` | Optional coordinator note |
+| `hospital_locations` | `coordinator_id uuid` | Optional coordinator override per location |
+
+### New workspace settings keys
+
+| Key | Type | Meaning |
+|-----|------|---------|
+| `branch_coordinators` | JSONB object | Maps branch name → coordinator profile UUID |
+| `default_coordinator_id` | text (UUID) | Fallback coordinator for all cases |
+
+---
+
+*Ship 2 and beyond will be appended here.*

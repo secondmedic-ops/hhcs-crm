@@ -22,10 +22,10 @@ const users = {
   agent: 'c1111111-1111-4111-8111-111111111111', coord: 'c2222222-2222-4222-8222-222222222222', sup: 'c3333333-3333-4333-8333-333333333333',
   field: 'c4444444-4444-4444-8444-444444444444', client: 'c5555555-5555-4555-8555-555555555555', admin: 'c6666666-6666-4666-8666-666666666666',
   medical: 'c7777777-7777-4777-8777-777777777777', bmm: 'c8888888-8888-4888-8888-888888888888', administrator: 'c9999999-9999-4999-8999-999999999999',
-  clinical: 'caaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  clinical: 'caaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', coord2: 'cbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
 };
 const roles = { agent: 'agent', coord: 'coordinator', sup: 'supervisor', field: 'field_staff', client: 'client_manager', admin: 'admin',
-  medical: 'medical_desk', bmm: 'provider', administrator: 'administrator', clinical: 'client_clinical' };
+  medical: 'medical_desk', bmm: 'provider', administrator: 'administrator', clinical: 'client_clinical', coord2: 'coordinator' };
 for (const [k, id] of Object.entries(users)) {
   await db.query(`insert into profiles(id, workspace_id, full_name, role, provider_id) values ($1,$2,$3,$4,$5)`,
     [id, ws, k.toUpperCase() + ' user', roles[k], k === 'bmm' ? prov.BMM : null]);
@@ -221,6 +221,11 @@ let l = m.lines[0];
 check(l.provider_code === 'BMM' && Number(l.buy_rate) === 1500 && Number(l.buying_total) === 12000 && Number(l.net_selling) === 16000
   && Number(l.margin) === 4000 && Number(l.margin_pct) === 25 && l.unit === 'shift' && l.price_version === 2, 'margin ₹4,000 and 25%', l);
 check(m.totals.status === 'complete' && Number(m.totals.margin_pct) === 25 && m.reconciles, 'booking totals complete and reconciled', m.totals);
+await owner(`insert into calls(workspace_id, direction, customer_number, status, case_id) values ($1,'inbound','+919820011001','completed',$2)`, [ws, A]);
+const aCoordId = (await owner(`select coordinator_id from cases where id = $1`, [A]))[0].coordinator_id;
+const aCoordKey = aCoordId === users.coord ? 'coord' : 'coord2';
+const otherCoordKey = aCoordKey === 'coord' ? 'coord2' : 'coord';
+await as(aCoordKey, `select coordinator_complete_review($1, '{}'::jsonb)`, [A]);
 await as('agent', `select advance_case($1, null)`, [A]);
 const [{ r: disc }] = await as('agent', `select set_discount($1, 10, 'Senior citizen') r`, [A]);
 m = await margins(A);
@@ -254,7 +259,7 @@ const [{ r: quoteText }] = await as('agent', `select render_template((select id 
 check(!quoteText.includes('1500') && !quoteText.includes('12000') && !quoteText.includes('12,000'), 'patient quote shows no cost', quoteText);
 const [{ r: misPack }] = await as('client', `select mis_report($1::date, $2::date) r`, [today, today]);
 check(!J(misPack).includes('buy') && !J(misPack).includes('margin'), 'Hinduja MIS pack carries no costs');
-const [coordView] = await as('coord', `select count(*)::int n from case_item_costs where case_id = $1`, [A]);
+const [coordView] = await as(otherCoordKey, `select count(*)::int n from case_item_costs where case_id = $1`, [A]);
 check(coordView.n === 0, 'a coordinator only sees costs on cases they can see (partner case not theirs)', coordView);
 const [admView] = await as('administrator', `select (case_margins($1))->'totals'->>'margin' m`, [A]);
 check(Number(admView.m) === 2400, 'administrator sees margins');

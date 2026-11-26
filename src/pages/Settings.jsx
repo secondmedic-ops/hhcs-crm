@@ -190,8 +190,11 @@ function parseLines(text) {
 // ------------------------------------------------------------------ workspace
 function WorkspaceTab() {
   const { workspace, can, reload } = useAuth();
-  const cm = can('client_manager');
+  const cm = can('client_manager', 'admin');
   const s = workspace?.settings || {};
+  const coords = useLoad(() => q(db.from('profiles').select('id,full_name').eq('role', 'coordinator').is('active', true).order('full_name')), []);
+  const coordOpts = (coords.data || []).map((c) => [c.id, c.full_name]);
+  const branches = s.branches || ['Khar', 'Mahim'];
   const [f, setF] = useState({
     brand_name: workspace?.brand_name || '', support_number: workspace?.support_number || '', support_email: workspace?.support_email || '',
     discount_band_pct: workspace?.discount_band_pct ?? 10, allow_cash: !!s.allow_cash, collection_model: s.collection_model || 'A',
@@ -201,18 +204,30 @@ function WorkspaceTab() {
     patient_followup_days: s.patient_followup_days ?? 3, patient_followup_auto_message: s.patient_followup_auto_message !== false,
     renewal_call_days_before: s.renewal_call_days_before ?? 2,
     feedback_reply_to: s.feedback_reply_to || '',
+    default_coordinator_id: s.default_coordinator_id || '',
+    branch_coordinators: s.branch_coordinators || {},
     did_lines: (s.did_numbers || []).map((n) => (s.did_labels?.[n] ? `${n} = ${s.did_labels[n]}` : n)).join('\n'),
   });
   const [run, busy] = useAction();
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
+  const setBranchCoord = (b) => (e) => setF((x) => ({
+    ...x,
+    branch_coordinators: { ...x.branch_coordinators, [b]: e.target.value || null },
+  }));
   const band = Number(f.discount_band_pct);
   const save = () => run(async () => {
     if (f.feedback_reply_to && !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(f.feedback_reply_to.trim())) throw new Error('Enter a valid feedback reply email address');
+    const cleanBranchCoords = Object.fromEntries(
+      Object.entries(f.branch_coordinators || {}).filter(([, v]) => !!v)
+    );
     const patch = {
       brand_name: f.brand_name.trim(), support_number: f.support_number.trim() || null, support_email: f.support_email.trim() || null,
       settings: { ...s, allow_cash: f.allow_cash, collection_model: f.collection_model, idle_logout_minutes: Math.max(0, Number(f.idle_logout_minutes) || 0), quote_show_vendor: f.quote_show_vendor, feedback_expiry_hours: Math.max(1, Math.min(720, Math.trunc(Number(f.feedback_expiry_hours) || 168))), feedback_auto_email: f.feedback_auto_email, feedback_reply_to: f.feedback_reply_to.trim() || null,
         patient_followup_days: Math.max(1, Math.min(30, Math.trunc(Number(f.patient_followup_days) || 3))), patient_followup_auto_message: f.patient_followup_auto_message,
-        renewal_call_days_before: Number.isFinite(Number(f.renewal_call_days_before)) && f.renewal_call_days_before !== '' ? Math.max(0, Math.min(30, Math.trunc(Number(f.renewal_call_days_before)))) : 2, ...parseLines(f.did_lines) },
+        renewal_call_days_before: Number.isFinite(Number(f.renewal_call_days_before)) && f.renewal_call_days_before !== '' ? Math.max(0, Math.min(30, Math.trunc(Number(f.renewal_call_days_before)))) : 2,
+        default_coordinator_id: f.default_coordinator_id || null,
+        branch_coordinators: cleanBranchCoords,
+        ...parseLines(f.did_lines) },
     };
     if (cm) patch.discount_band_pct = band;
     await q(db.from('workspaces').update(patch).eq('id', workspace.id));
@@ -251,6 +266,14 @@ function WorkspaceTab() {
           <Field label="Renewal call before service end (days)" hint="0–30 days · a renewal callback for the family goes to the callback queue this many days before a service ends · 2 days: an 8-day service is called on day 6">
             <Input type="number" min="0" max="30" step="1" value={f.renewal_call_days_before} onChange={set('renewal_call_days_before')} />
           </Field>
+          <Field label="Default coordinator" hint="Fallback coordinator when a location or branch has none">
+            <Select value={f.default_coordinator_id} onChange={set('default_coordinator_id')} placeholder="Load-balanced (fewest open cases)" options={coordOpts} />
+          </Field>
+          {branches.map((b) => (
+            <Field key={b} label={`${b} branch coordinator`} hint="Overrides default coordinator for this hospital branch">
+              <Select value={f.branch_coordinators?.[b] || ''} onChange={setBranchCoord(b)} placeholder="Use default coordinator" options={coordOpts} />
+            </Field>
+          ))}
           <div className="span2"><Check label="Automatically dispatch post-service message (WhatsApp/Email) when 3-day follow-up triggers" checked={f.patient_followup_auto_message} onChange={set('patient_followup_auto_message')} /></div>
         </div>
         <div className="row mt-16"><Button kind="primary" onClick={save} disabled={busy || !f.brand_name.trim() || !(band >= 0 && band <= 100)}>Save workspace</Button></div>
@@ -623,6 +646,8 @@ function HospitalLocationsTab() {
     [],
     ['hospital_locations']
   );
+  const coords = useLoad(() => q(db.from('profiles').select('id,full_name').eq('role', 'coordinator').is('active', true).order('full_name')), []);
+  const coordMap = Object.fromEntries((coords.data || []).map((c) => [c.id, c.full_name]));
   const [edit, setEdit] = useState(null);
   const branches = workspace?.settings?.branches || ['Khar', 'Mahim'];
 
@@ -631,12 +656,12 @@ function HospitalLocationsTab() {
       <Panel
         tight
         title="Hospital locations"
-        sub="Master list of hospital wards and floors where hospital doctors raise post-discharge care requests"
+        sub="Master list of hospital wards and floors, with optional default coordinator per location"
         actions={<Button size="sm" icon="plus" onClick={() => setEdit({})}>Add location</Button>}
       >
         <ErrorNote error={locs.error} />
         {locs.loading ? (
-          <TableSkeleton rows={5} cols={6} />
+          <TableSkeleton rows={5} cols={7} />
         ) : locs.data?.length ? (
           <div className="table-wrap">
             <table className="t">
@@ -646,6 +671,7 @@ function HospitalLocationsTab() {
                   <th>Building</th>
                   <th>Floor</th>
                   <th>Ward</th>
+                  <th>Coordinator</th>
                   <th className="num">Sort order</th>
                   <th>Status</th>
                   <th />
@@ -658,6 +684,7 @@ function HospitalLocationsTab() {
                     <td>{x.building}</td>
                     <td>{x.floor}</td>
                     <td>{x.ward}</td>
+                    <td className="small">{x.coordinator_id ? (coordMap[x.coordinator_id] || 'Assigned') : <span className="faint">–</span>}</td>
                     <td className="num mono small">{x.sort_order}</td>
                     <td>{x.active ? <Badge kind="ok">Active</Badge> : <Badge>Inactive</Badge>}</td>
                     <td className="right">
@@ -676,6 +703,7 @@ function HospitalLocationsTab() {
           <HospitalLocationModal
             loc={edit}
             branches={branches}
+            coordinators={coords.data || []}
             workspaceId={workspace?.id}
             onClose={() => setEdit(null)}
             onSaved={() => { setEdit(null); locs.reload(); }}
@@ -686,13 +714,14 @@ function HospitalLocationsTab() {
   );
 }
 
-function HospitalLocationModal({ loc, branches, workspaceId, onClose, onSaved }) {
+function HospitalLocationModal({ loc, branches, coordinators, workspaceId, onClose, onSaved }) {
   const isNew = !loc.id;
   const [f, setF] = useState({
     branch: loc.branch || branches[0] || 'Khar',
     building: loc.building || '',
     floor: loc.floor || '',
     ward: loc.ward || '',
+    coordinator_id: loc.coordinator_id || '',
     sort_order: loc.sort_order ?? 0,
     active: loc.active ?? true,
   });
@@ -711,6 +740,7 @@ function HospitalLocationModal({ loc, branches, workspaceId, onClose, onSaved })
         building: f.building.trim(),
         floor: f.floor.trim(),
         ward: f.ward.trim(),
+        coordinator_id: f.coordinator_id || null,
         sort_order: Number(f.sort_order) || 0,
         active: f.active,
       };
@@ -744,6 +774,9 @@ function HospitalLocationModal({ loc, branches, workspaceId, onClose, onSaved })
         </Field>
         <Field label="Ward" hint="e.g. General Ward, ICU, Day Care" required>
           <Input value={f.ward} onChange={set('ward')} placeholder="Ward name" required />
+        </Field>
+        <Field label="Coordinator (optional)" hint="Cases here forward directly to this coordinator">
+          <Select value={f.coordinator_id} onChange={set('coordinator_id')} placeholder="Use branch / default coordinator" options={coordinators.map((c) => [c.id, c.full_name])} />
         </Field>
         <Field label="Sort order" hint="Lower appears first in lists">
           <Input type="number" value={f.sort_order} onChange={set('sort_order')} />

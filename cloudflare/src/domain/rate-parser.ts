@@ -281,12 +281,41 @@ export function extractUnitFromName(name: unknown): { unitLabel: string; unitKey
  * If no source gives a unit, returns exception "unit not found in file".
  */
 export function deriveUnit(
-  row: { row?: number | string; unit?: unknown; b2b?: unknown; b2c?: unknown; service_name?: unknown },
+  row: { row?: number | string; unit?: unknown; service_type?: unknown; category?: unknown; b2b?: unknown; b2c?: unknown; service_name?: unknown },
   sheetContext: SheetContext = {},
   catalogue: ServiceCatalogueItem[] = []
 ): DerivedUnitResult {
   const name = String(row.service_name || '').trim();
   const rowNum = Number(row.row);
+
+  // The latest four-column sheet has a Type column, not a Unit column. Never
+  // infer rental periods from old catalogues or incidental words in equipment names.
+  const type = String(row.service_type || '').trim();
+  if (type) {
+    const explicitUnit = String(row.unit || '').trim();
+    if (explicitUnit) {
+      return { unitLabel: explicitUnit, unitKey: parseUnitText(explicitUnit)?.unitKey || null, source: 'column' };
+    }
+    // Equipment Hire uses the existing monthly base and SQL short-rental rule.
+    if (normText(row.category) === 'equipment hire') {
+      return { unitLabel: 'month', unitKey: 'PER_MONTH', source: 'column' };
+    }
+    const normalized = normText(type);
+    const units: Record<string, { unitLabel: string; unitKey: CanonicalUnitKey | null }> = {
+      '12 hours': { unitLabel: '12 hours', unitKey: 'PER_12HR' },
+      '24 hours': { unitLabel: '24 hours', unitKey: 'PER_24HR' },
+      '24 hours / 24x7': { unitLabel: '24 hours', unitKey: 'PER_24HR' },
+      '48 hours': { unitLabel: '48 hours', unitKey: null },
+      '72 hours': { unitLabel: '72 hours', unitKey: null },
+      'per visit': { unitLabel: 'visit', unitKey: 'PER_VISIT' },
+      'visit; up to 2 hours': { unitLabel: 'visit', unitKey: 'PER_VISIT' },
+      'single session': { unitLabel: 'session', unitKey: 'PER_SESSION' },
+      'procedure': { unitLabel: 'procedure', unitKey: null },
+    };
+    const unit = units[normalized];
+    return unit ? { ...unit, source: 'column' }
+      : { unitLabel: '', unitKey: null, source: 'none', exception: 'Type is not a billing unit: confirm the rental period or billing unit' };
+  }
 
   // 1. Learned DB Overrides
   if (sheetContext.overrides && name) {
