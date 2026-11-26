@@ -1,6 +1,6 @@
 import { test, expect } from 'vitest';
 import { mapRateHeaders, sheetCategory } from '../src/domain/rate-sheet';
-import { deriveUnit } from '../src/domain/rate-parser';
+import { deriveUnit, deriveCode } from '../src/domain/rate-parser';
 import { SERVICE_GROUPS, serviceGroup } from '../../src/lib/service-groups.js';
 
 test('latest headings map Type separately and B2B never becomes a patient selling price', () => {
@@ -21,6 +21,7 @@ test('equipment types require an explicit billing unit and never inherit a previ
   }
   expect(deriveUnit({ service_name: 'Example Pump', service_type: 'Respiratory', unit: 'month' }, context, catalogue).unitLabel).toBe('month');
   expect(deriveUnit({ service_type: 'Respiratory', category: 'Equipment Hire' }, context, catalogue).unitLabel).toBe('month');
+  expect(deriveUnit({ service_name: 'Telemonitoring', service_type: 'Diagnostics', category: 'Diagnostics' }).unitLabel).toBe('day');
   expect(deriveUnit({ service_type: '24 hours / 24x7' }).unitLabel).toBe('24 hours');
   expect(deriveUnit({ service_type: 'Visit; up to 2 hours' }).unitLabel).toBe('visit');
   expect(deriveUnit({ service_type: 'Procedure' }).unitLabel).toBe('procedure');
@@ -48,4 +49,15 @@ test('the four display groups keep diagnostics and doctors out of legacy home-ca
   expect(sheetCategory('Equipment Hire', 'Example Bed')).toBe('beds');
   expect(sheetCategory('Doctor Visit', 'Example Doctor')).toBe('visit');
   expect(sheetCategory('Diagnostics', 'Example ECG')).toBe('ecg');
+});
+
+test('latest diagnostic labels reuse exact catalogue codes and their units without creating duplicate products', () => {
+  const catalogue = [{ id: 'example', code: 'XR-HOME', name: 'X-ray at Home', unit: 'First Shot' }];
+  const row = { service_name: 'X-ray at Home – First Shoot', category: 'Diagnostics', service_type: 'Diagnostics' };
+  const unit = deriveUnit(row, {}, catalogue);
+  expect(unit.unitLabel).toBe('First Shot');
+  expect(deriveCode(row.service_name, unit.unitKey, catalogue, new Set(), unit.unitLabel))
+    .toMatchObject({ code: 'XR-HOME', isExisting: true, serviceId: 'example' });
+  expect(deriveCode(row.service_name, 'PER_MONTH', catalogue, new Set(), 'month').isExisting).toBe(false);
+  expect(deriveUnit({ ...row, service_name: 'Unknown imaging service' }, {}, catalogue).unitLabel).toBe('');
 });

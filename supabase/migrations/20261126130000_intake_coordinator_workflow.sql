@@ -564,8 +564,10 @@ begin
   perform route_case(v_case);
   perform recalc_case(v_case);
 
-  -- Assign coordinator (after routing so hospital_location_id is available)
-  v_coord := assign_case_coordinator(v_case);
+  -- Assign coordinator unless doctor_raise_requirement handles doctor-specific routing right after
+  if coalesce(current_setting('app.doctor_intake', true), '') <> 'on' then
+    v_coord := assign_case_coordinator(v_case);
+  end if;
 
   -- Update the case_assignment notification created by trg_case_assignment_notify (avoid duplicate)
   if v_coord is not null then
@@ -1084,8 +1086,7 @@ language sql stable security definer set search_path = public as $$
       me.role::text in ('supervisor','medical_desk','client_manager','client_clinical','administrator')
       or (me.role::text in ('coordinator','agent','telecaller') and (c.created_by = me.id or c.owner_id = me.id))
       or (me.role::text = 'coordinator' and (
-            (c.coordinator_id is null and c.stage not in ('closed','cancelled'))
-            or not exists (select 1 from case_referrals r where r.case_id = c.id and r.status <> 'cancelled')
+            not exists (select 1 from case_referrals r where r.case_id = c.id and r.status <> 'cancelled')
             or exists (select 1 from case_referrals r join providers pv on pv.id = r.provider_id
                         where r.case_id = c.id and pv.code = 'SM' and r.status <> 'cancelled')))
       or (me.role::text in ('coordinator','field_staff','nurse','doctor','physiotherapist') and (

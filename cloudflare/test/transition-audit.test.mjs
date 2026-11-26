@@ -368,7 +368,7 @@ test('Audit requirements 3-7: intake, call wrap-up, hospital validation, commerc
     service_ids: [svcs['NURSE-12H'].id, svcs['BED-ICU'].id]
   })]);
   const bmmCaseId = bmmOnlyEnq.case_id;
-  await setCase("update cases set validation_status = 'done', stage = 'pricing', quote_status = 'approved' where id = $1", [bmmCaseId]);
+  await setCase("update cases set coordinator_id = null, owner_id = created_by, validation_status = 'done', stage = 'pricing', quote_status = 'approved' where id = $1", [bmmCaseId]);
   await fn('agent', 'select record_signoff($1, $2::jsonb) v', [bmmCaseId, JSON.stringify({ signed_by: 'Suresh Patel', mode: 'phone' })]);
   const bmmOnlyRefs = (await db.query('select provider_id, status from case_referrals where case_id = $1', [bmmCaseId])).rows;
   expect(bmmOnlyRefs.map(r => r.provider_id)).toEqual([pv.BMM]);

@@ -96,6 +96,18 @@ export function normText(s: unknown): string {
     .trim();
 }
 
+// Exact source labels for existing diagnostic products. These resolve to known
+// catalogue codes, never to a fuzzy name match or a previous sheet's prices.
+const DIAGNOSTIC_CODES: Record<string, string> = {
+  'telemonitoring': 'TELEMONITORING-DAY',
+  'x-ray at home - first shoot': 'XR-HOME',
+  'additional x-ray shoot - same visit/same address': 'XR-ADDITIONAL',
+  'ecg at home - acquisition & digital transfer': 'ECG-HOME-ACQ',
+  'ecg at home - with physician interpretation': 'ECG-HOME-INTERP',
+  'ecg at home - urgent physician interpretation': 'ECG-HOME-URGENT',
+  'additional printed x-ray film': 'XR-PRINT',
+};
+
 /**
  * Parses raw text from any source (unit cell, rate cell, header, bracket, etc.)
  * into a canonical unitKey and clean unitLabel.
@@ -300,6 +312,16 @@ export function deriveUnit(
     if (normText(row.category) === 'equipment hire') {
       return { unitLabel: 'month', unitKey: 'PER_MONTH', source: 'column' };
     }
+    if (normText(row.category) === 'diagnostics' && normText(name) === 'telemonitoring') {
+      // Confirmed for the latest sheet: telemonitoring is charged per day.
+      return { unitLabel: 'day', unitKey: 'PER_DAY', source: 'column' };
+    }
+    if (normText(row.category) === 'diagnostics') {
+      const existing = catalogue.find((service) => service.code === DIAGNOSTIC_CODES[normText(name)]);
+      if (existing?.unit) {
+        return { unitLabel: existing.unit, unitKey: parseUnitText(existing.unit)?.unitKey || null, source: 'catalogue' };
+      }
+    }
     const normalized = normText(type);
     const units: Record<string, { unitLabel: string; unitKey: CanonicalUnitKey | null }> = {
       '12 hours': { unitLabel: '12 hours', unitKey: 'PER_12HR' },
@@ -499,6 +521,10 @@ export function deriveCode(
   fileCodes: Set<string> = new Set(),
   unitLabel: string = ''
 ): { code: string; isExisting: boolean; serviceId?: string; reusedCode?: string } {
+  const diagnostic = existingCatalogue.find((service) => service.code === DIAGNOSTIC_CODES[normText(name)]);
+  if (diagnostic && unitLabel && normText(diagnostic.unit).replace(/^per\s+/, '') === normText(unitLabel).replace(/^per\s+/, '')) {
+    return { code: diagnostic.code, isExisting: true, serviceId: diagnostic.id, reusedCode: diagnostic.code };
+  }
   const cleanName = cleanServiceName(name);
   const normClean = normText(cleanName);
 

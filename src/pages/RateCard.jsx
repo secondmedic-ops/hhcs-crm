@@ -943,7 +943,7 @@ function NewServices({ rows, existing, overrides = [], onClose, onSave }) {
         let code = fileCode;
         let isExisting = false;
         if (!code) {
-          const dc = deriveCode(name, uKey, existing, fileCodes);
+          const dc = deriveCode(name, uKey, existing, fileCodes, unit);
           code = dc.code;
           isExisting = dc.isExisting;
         }
@@ -1004,7 +1004,7 @@ function NewServices({ rows, existing, overrides = [], onClose, onSave }) {
           updated.unitException = !val ? 'unit not found in file' : null;
           updated.unitKey = parseUnitText(val)?.unitKey || null;
           if (!updated.codeOverride) {
-            const dc = deriveCode(updated.name, updated.unitKey, existing, new Set());
+            const dc = deriveCode(updated.name, updated.unitKey, existing, new Set(), updated.unit);
             updated.code = dc.code;
           }
         }
@@ -1180,7 +1180,9 @@ function ResolveRow({ r, current, row, services, providers, onClose, onSave }) {
   const needsProvider = r.errors.some((e) => e.includes('provider'));
   const sameUnit = services.filter((x) => !row?.unit || x.unit.toLowerCase().replace(/^per\s+/, '') === String(row.unit).trim().toLowerCase().replace(/^per\s+/, ''));
   const ok = (mode === 'existing' ? sid : ns.code && ns.name && ns.category && ns.unit) && (!needsProvider || pid);
-  const save = () => onSave({ ...(mode === 'existing' ? { service_id: sid } : { new_service: ns }), ...(pid ? { provider_id: pid } : {}) });
+  const save = () => onSave({ ...(mode === 'existing'
+    ? { service_id: sid, ...(!row?.unit ? { unit: services.find((s) => s.id === sid)?.unit } : {}) }
+    : { new_service: ns }), ...(pid ? { provider_id: pid } : {}) });
   return (
     <Modal title={`Resolve row ${r.row}`} onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button>{current && <Button onClick={() => onSave(undefined)}>Clear</Button>}<Button kind="primary" disabled={!ok} onClick={save}>Use this</Button></>}>
       <div className="small muted mb-8">In the file: {row?.service_code || 'no code'} · {row?.service_name || 'no name'} · per {row?.unit || '?'}{row?.provider_code ? ` · ${row.provider_code}` : ''}</div>

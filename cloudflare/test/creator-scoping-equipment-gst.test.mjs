@@ -28,6 +28,10 @@ test('creator access, scoped dashboard, other relation, equipment surcharge and 
       ($4, $5, 'client_manager', 'Hinduja Admin', 'admin@hinduja.com', true)`,
     [coordA, coordB, sup, clientMgr, ws]
   );
+  await db.query(
+    `update workspaces set settings = coalesce(settings, '{}'::jsonb) || jsonb_build_object('default_coordinator_id', $1::text) where id = $2`,
+    [coordA, ws]
+  );
 
   async function as(userId, sql, params = []) {
     await db.exec('reset role');

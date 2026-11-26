@@ -98,21 +98,20 @@ test('case service location: home vs hospital validation, branch nulling, branch
   expect(homeWithBranchDb.service_location).toBe('home');
   expect(homeWithBranchDb.branch).toBeNull();
 
-  // Home without address fails
-  await expect(
-    asUser(agentId, `select create_enquiry($1::jsonb) as res`, [
-      JSON.stringify({
-        service_location: 'home',
-        patient: {
-          full_name: 'Home Patient No Addr',
-          mobile: '9820111113',
-        },
-        caller_name: 'Home Caller Three',
-        caller_relation: 'self',
-        consent: true,
-      }),
-    ])
-  ).rejects.toThrow(/Enter the patient's home address/i);
+  // Home without address succeeds on first call (Ship 1: address required later before quote)
+  const [homeNoAddr] = await asUser(agentId, `select create_enquiry($1::jsonb) as res`, [
+    JSON.stringify({
+      service_location: 'home',
+      patient: {
+        full_name: 'Home Patient No Addr',
+        mobile: '9820111113',
+      },
+      caller_name: 'Home Caller Three',
+      caller_relation: 'self',
+      consent: true,
+    }),
+  ]);
+  expect(homeNoAddr.res.case_id).toBeDefined();
 
   // 2. hospital without branch fails
   await expect(

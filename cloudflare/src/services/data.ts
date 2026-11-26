@@ -346,7 +346,7 @@ async function enforceRateImportRules(tx: Tx, fn: string, args: Record<string, u
       const codeOverride = Boolean(ns.code_override || r.code_override);
       const uKey = parseUnitText(String(ns.unit || r.unit))?.unitKey || null;
       if (!codeOverride) {
-        const derivedCode = deriveCode(name, uKey, catalogue, assignedCodes);
+        const derivedCode = deriveCode(name, uKey, catalogue, assignedCodes, String(ns.unit || r.unit || ''));
         ns.code = derivedCode.code;
         r.service_code = derivedCode.code;
       }
