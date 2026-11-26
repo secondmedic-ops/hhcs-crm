@@ -110,7 +110,8 @@ test('ship6: renew_service payment guard, vendor pricing, lead continuity, renew
   )).rows;
   await as(users.coord1, `select choose_item_vendor($1, $2, 'SM equipment')`, [eqpItem, smEqpOffer]);
 
-  // Quote & accept -> Booking -> provider accepts referral
+  // Move Enquiry -> Pricing, then quote & accept -> Booking -> provider accepts referral
+  await as(users.agent1, `select advance_case($1, 'Requirements reviewed')`, [cid]);
   await db.exec('set session_replication_role = replica');
   await db.query(`update cases set quote_status = 'sent' where id = $1`, [cid]);
   await db.exec('set session_replication_role = origin');
