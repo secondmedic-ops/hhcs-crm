@@ -13,6 +13,7 @@ Read `PROJECT.md` first (values, roles, how this project differs from the sb-spr
 
 - Shared catalogue display categories: Manpower, Doctor Visit, Equipment Hire, Diagnostics (`src/lib/service-groups.js`), for all users. Preserve operational `services.category` for routing. Latest rate-sheet headings: Service/ Equipment, Category, Type, Quotation Start (B2B). Type stays separate from Unit; Equipment Hire uses the existing monthly base, pro-rated /30 with 15% extra below 30 days; Telemonitoring is daily; GST is added separately (26 Nov user confirmation). B2B is confidential buying data, never a patient selling price.
   Group imported products by their explicit billing unit, not only the parser's generic unit key: 48-hour and 72-hour monitoring must remain separate.
+  Renewal cost snapshots use `source = 'renewal'`; keep it allowed by `case_item_costs_source_check` alongside the existing sources.
 
 - Incoming call alerts: `my_live_calls` supplies own calls and unassigned inbound ringing calls to agents, telecallers, coordinators, supervisors and administrators; medical desk gets own calls. Platform admin gets generic metadata only, with no patient/case details or recording access. Keep this RPC in both read-only maps. Deliver `calls` changes in hidden tabs; recover on reconnect/focus. Filter before limiting, and show an assigned inbound call first seen as answered. Desktop notification text must contain no patient details.
 
@@ -25,5 +26,6 @@ Read `PROJECT.md` first (values, roles, how this project differs from the sb-spr
 - Money: Postgres `numeric`, computed in SQL (rate card, discounts, totals are server-side only). Times: IST in screens, UTC in the database.
 - Migrations: `YYYYMMDDHHMMSS_snake_name.sql`, idempotent, expand first, `[contract]` for drops.
 - Before shipping: `cd cloudflare && npx tsc --noEmit && npm test && npm run rehearse`, then at the root `npx tsc --noEmit`, `npm run build`, `node scripts/check-api.mjs`, `node scripts/lint.mjs`. Then `SHIP.bat` (or `node scripts/ship.mjs "what changed"`).
+- Local test fixtures that seed managed work orders need transaction-local `app.provider_job` set to the seeded job ID. Production writes use the fulfilment RPCs.
 - Deployment: When done with any task, deploy immediately without asking (`node scripts/ship.mjs "what changed"` or `SHIP.bat`).
 - UI: follow `docs/DEVGUIDE.md` and the no-vibe-coded rules (no gradients, shadows, rounded cards, lucide icons, emojis, em dashes; skeleton loaders; Terms and Privacy linked).

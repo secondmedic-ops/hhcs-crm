@@ -110,6 +110,18 @@ test('ship6: renew_service payment guard, vendor pricing, lead continuity, renew
   )).rows;
   await as(users.coord1, `select choose_item_vendor($1, $2, 'SM equipment')`, [eqpItem, smEqpOffer]);
 
+  // A separate partner equipment line exercises the managed pickup workflow.
+  const [{ id: bmmEqpItem }] = (await db.query(
+    `insert into case_items (case_id, service_id, period_days, service_start_on) values ($1, $2, 5, '2026-11-10') returning id`,
+    [cid, eqpSvc.id]
+  )).rows;
+  const [{ id: bmmEqpOffer }] = (await db.query(
+    `insert into vendor_offers (workspace_id, provider_id, service_id, unit, price, tax_basis, status, effective_from)
+     values ($1, $2, $3, $4, 2800, 'incl_gst', 'active', $5) returning id`,
+    [ws, prov.BMM, eqpSvc.id, eqpSvc.unit, today]
+  )).rows;
+  await as(users.coord1, `select choose_item_vendor($1, $2, 'Partner equipment')`, [bmmEqpItem, bmmEqpOffer]);
+
   // Move Enquiry -> Pricing, then quote & accept -> Booking -> provider accepts referral
   await as(users.agent1, `select advance_case($1, 'Requirements reviewed')`, [cid]);
   await db.exec('set session_replication_role = replica');
@@ -162,6 +174,11 @@ test('ship6: renew_service payment guard, vendor pricing, lead continuity, renew
   expect(Number(newCost.buy_rate)).toBe(1700);
   expect(newCost.source).toBe('renewal');
 
+  // Reapplying the source expansion preserves an already captured renewal cost.
+  await db.exec(readFileSync(join(dir, '20261127110000_renewal_cost_source.sql'), 'utf8'));
+  const [reappliedCost] = (await db.query(`select buy_rate, source from case_item_costs where case_item_id = $1`, [renewRes.created_ids[0]])).rows;
+  expect(reappliedCost).toEqual(newCost);
+
   // Existing BMM lead carried on ('accepted', never reset to 'new')
   const [bmmRefAfter] = (await db.query(`select status from case_referrals where id = $1`, [bmmRefBefore.id])).rows;
   expect(bmmRefAfter.status).toBe('accepted');
@@ -175,13 +192,16 @@ test('ship6: renew_service payment guard, vendor pricing, lead continuity, renew
   const [{ r: closeRenew }] = await as(users.agent1, `select callback_close($1, 'renewing', 'Extending 7 days') r`, [cbRenew]);
   expect(closeRenew.open_case_id).toBe(cid);
 
-  // Seed an active equipment deployment (portal-managed SM lead) then close renewal callback as 'not_renewing'
-  const [smRef] = (await db.query(`select id from case_referrals where case_id = $1 and provider_id = $2`, [cid, prov.SM])).rows;
-  const [{ id: depEqp }] = (await db.query(
-    `insert into partner_deployments (workspace_id, case_id, referral_id, case_item_id, resource_type, status, portal_managed, return_required, scheduled_at)
-     values ($1, $2, $3, $4, 'equipment', 'active', true, false, now()) returning id`,
-    [ws, cid, smRef.id, eqpItem]
-  )).rows;
+  // Seed an active partner deployment, then request pickup through the renewal callback.
+  const depEqp = uid(200);
+  await db.transaction(async (tx) => {
+    await tx.query(`select set_config('app.provider_job', $1, true)`, [depEqp]);
+    await tx.query(
+      `insert into partner_deployments (id, workspace_id, case_id, referral_id, case_item_id, resource_type, status, portal_managed, return_required, scheduled_at)
+       values ($1, $2, $3, $4, $5, 'equipment', 'active', true, false, now())`,
+      [depEqp, ws, cid, bmmRefBefore.id, bmmEqpItem]
+    );
+  });
 
   const [{ id: cbStop }] = (await db.query(
     `insert into callbacks (workspace_id, number, patient_id, case_id, reason, due_at, assigned_to)
@@ -196,7 +216,7 @@ test('ship6: renew_service payment guard, vendor pricing, lead continuity, renew
   expect(depAfter.pickup_requested_at).not.toBeNull();
 
   // Provider can now complete the return through existing update_provider_job('returned')
-  await as(users.provSm, `select update_provider_job($1, gen_random_uuid(), 1, 'returned', $2::jsonb)`, [
+  await as(users.provBmm, `select update_provider_job($1, gen_random_uuid(), 1, 'returned', $2::jsonb)`, [
     depEqp,
     JSON.stringify({ confirmed_by: 'Meera Nair', handover_confirmed: true, note: 'Picked up concentrator' }),
   ]);

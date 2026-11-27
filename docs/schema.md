@@ -664,6 +664,7 @@
 | reached_patient_at | timestamp with time zone | YES |
 | reached_confirmed_at | timestamp with time zone | YES |
 | reached_confirmed_by | uuid | YES |
+| pickup_requested_at | timestamp with time zone | YES |
 
 ## patients
 | column | type | nullable |

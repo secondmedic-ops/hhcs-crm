@@ -2592,6 +2592,11 @@
       "supervisor",
       "coordinator"
     ],
+    "renew_service": [
+      "agent",
+      "coordinator",
+      "supervisor"
+    ],
     "case_amount_due": [
       "agent",
       "telecaller",
@@ -2617,6 +2622,10 @@
     ],
     "set_nav_preset": [
       "admin"
+    ],
+    "purge_archived_logs": [
+      "supervisor",
+      "client_manager"
     ],
     "my_team": [
       "admin",
