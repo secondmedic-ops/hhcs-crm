@@ -37,7 +37,7 @@ test('latest four-column Excel uploads into the rate preview without treating Ty
   const liveHits = await blockLive(page);
   await openAs(page, pick(await localUsers(request), 'supervisor'), '/settings?tab=rates&view=import');
   const input = page.getByLabel('Rate file', { exact: true });
-  let expectedRows = 2;
+  let expectedRows = 4;
   if (process.env.REVIEW_RATE_FILE) {
     const workbook = XLSX.read(readFileSync(process.env.REVIEW_RATE_FILE), { type: 'buffer' });
     expectedRows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]).length;
@@ -48,6 +48,8 @@ test('latest four-column Excel uploads into the rate preview without treating Ty
       ['Service/ Equipment', 'Category', 'Type', 'Quotation Start (B2B)'],
       ['Example Nurse', 'Manpower', '12 hours', 1500],
       ['Example Pump', 'Equipment Hire', 'Respiratory', 2000],
+      ['Example monitoring 48 hours', 'Diagnostics', '48 Hours', 4000],
+      ['Example monitoring 72 hours', 'Diagnostics', '72 Hours', 5000],
     ]), 'Rates');
     await input.setInputFiles({ name: 'latest-rates.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       buffer: XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' }) });

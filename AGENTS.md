@@ -12,6 +12,7 @@ Read `PROJECT.md` first (values, roles, how this project differs from the sb-spr
 ## Rules
 
 - Shared catalogue display categories: Manpower, Doctor Visit, Equipment Hire, Diagnostics (`src/lib/service-groups.js`), for all users. Preserve operational `services.category` for routing. Latest rate-sheet headings: Service/ Equipment, Category, Type, Quotation Start (B2B). Type stays separate from Unit; Equipment Hire uses the existing monthly base, pro-rated /30 with 15% extra below 30 days; Telemonitoring is daily; GST is added separately (26 Nov user confirmation). B2B is confidential buying data, never a patient selling price.
+  Group imported products by their explicit billing unit, not only the parser's generic unit key: 48-hour and 72-hour monitoring must remain separate.
 
 - Incoming call alerts: `my_live_calls` supplies own calls and unassigned inbound ringing calls to agents, telecallers, coordinators, supervisors and administrators; medical desk gets own calls. Platform admin gets generic metadata only, with no patient/case details or recording access. Keep this RPC in both read-only maps. Deliver `calls` changes in hidden tabs; recover on reconnect/focus. Filter before limiting, and show an assigned inbound call first seen as answered. Desktop notification text must contain no patient details.
 

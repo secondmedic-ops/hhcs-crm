@@ -940,7 +940,8 @@ function NewServices({ rows, existing, overrides = [], onClose, onSave }) {
       const fileCode = String(o.service_code || '').trim().toUpperCase();
 
       const cleanName = cleanServiceName(name);
-      const key = fileCode || `${cleanName.toLowerCase()}|${String(uKey || unit || '').toLowerCase()}`;
+      // Preserve the actual billing unit: 48 and 72 hours share PER_HOUR but are distinct products.
+      const key = fileCode || `${normText(cleanName)}|${normText(unit || uKey).replace(/^per\s+/, '')}`;
 
       if (!groups.has(key)) {
         const fileCat = CAT_IN[String(o.category || '').trim().toLowerCase()];
