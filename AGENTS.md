@@ -11,6 +11,9 @@ Read `PROJECT.md` first (values, roles, how this project differs from the sb-spr
 
 ## Rules
 
+- Agent console equipment / beds use `staff_count` for unit count (1-20) and `period_days` for rental days (1-365). Consumables and other non-timed products use `qty` (1-100), with no period. Keep rental quantities and totals in SQL; manpower count remains limited to 10.
+- Local UI checks must set `VITE_API_URL` explicitly to the local Worker or proxy; a blank value defaults to production. Blank the Supabase auth settings and block live hosts in browser tests.
+
 - Shared catalogue display categories: Manpower, Doctor Visit, Equipment Hire, Diagnostics (`src/lib/service-groups.js`), for all users. Preserve operational `services.category` for routing. Latest rate-sheet headings: Service/ Equipment, Category, Type, Quotation Start (B2B). Type stays separate from Unit; Equipment Hire uses the existing monthly base, pro-rated /30 with 15% extra below 30 days; Telemonitoring is daily; GST is added separately (26 Nov user confirmation). B2B is confidential buying data, never a patient selling price.
   Group imported products by their explicit billing unit, not only the parser's generic unit key: 48-hour and 72-hour monitoring must remain separate.
   Renewal cost snapshots use `source = 'renewal'`; keep it allowed by `case_item_costs_source_check` alongside the existing sources.

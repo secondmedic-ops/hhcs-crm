@@ -42,13 +42,13 @@ test('create_enquiry stores service days as the line period', async () => {
     catch (e) { check(e.message.includes(match), `wrong error: ${e.message}`); }
   }
   const svc = Object.fromEntries((await db.query(`select code, id from services where workspace_id = $1
-    and code in ('NURSE-12H', 'CARETAKER-12H', 'OXY-CONC', 'O2-CONC-5L-PHILIPS', 'WOUND-DRESSING-STANDARD')`, [ws])).rows.map((r) => [r.code, r.id]));
-  check(Object.keys(svc).length === 5, 'rate-card codes present ' + JSON.stringify(svc));
+    and code in ('NURSE-12H', 'NURSING-GENERAL-12H', 'CARETAKER-12H', 'OXY-CONC', 'O2-CONC-5L-PHILIPS', 'WOUND-DRESSING-STANDARD')`, [ws])).rows.map((r) => [r.code, r.id]));
+  check(Object.keys(svc).length === 6, 'rate-card codes present ' + JSON.stringify(svc));
   const enquiry = (extra) => as(`select create_enquiry($1::jsonb) r`, [JSON.stringify({
     patient: { full_name: 'Synthetic Patient', mobile: '98111' + String(Math.floor(Math.random() * 1e5)).padStart(5, '0'), address: '1 Test Rd', pincode: '400050' },
     services_requested: 'Home care', branch: 'Mahim', consent: true, ...extra,
   })]);
-  const lines = async (caseId) => Object.fromEntries((await as(`select service_code, qty, unit_price, line_total, period_days,
+  const lines = async (caseId) => Object.fromEntries((await as(`select service_code, staff_count, shift, qty, unit_price, line_total, surcharge, period_days,
     service_start_on::text s, service_end_on::text e from case_items where case_id = $1`, [caseId])).map((r) => [r.service_code, r]));
 
   // A. caretaker 10 days (manual), nursing 15, oxygen by day 7, concentrator by month 45, wound dressing by visit
@@ -87,6 +87,69 @@ test('create_enquiry stores service days as the line period', async () => {
     service_ids: [svc['OXY-CONC']], service_days: [7] })], 'Service days must be given per service');
   const [{ n: after }] = await as(`select count(*)::int n from cases`);
   check(after === before, 'C: no case created on refused days');
+
+  // D. manpower items: 2 nurses x 15 days gives qty 30 and SQL line_total; staff_count 0 or 11 refused
+  const [{ r: d }] = await enquiry({
+    requested_service_start_on: '2026-11-05',
+    items: [
+      { service_id: svc['NURSING-GENERAL-12H'], shift: 'day', staff_count: 2, period_days: 15, qty: 1 },
+      { service_id: svc['NURSE-12H'], shift: 'night', staff_count: 2, period_days: 15, qty: 1 },
+    ],
+  });
+  const ld = await lines(d.case_id);
+  const ng = ld['NURSING-GENERAL-12H'];
+  check(ng.staff_count === 2 && ng.period_days === 15 && Number(ng.qty) === 30
+    && Number(ng.unit_price) > 0 && Number(ng.line_total) === Number(ng.unit_price) * 30,
+    'D: 2 nurses x 15 days 12h nursing ' + JSON.stringify(ng));
+  const n12 = ld['NURSE-12H'];
+  check(n12.staff_count === 2 && n12.period_days === 15 && Number(n12.qty) === 30
+    && Number(n12.line_total) === Number(n12.unit_price) * 30,
+    'D: 2 nurses x 15 days shift nursing ' + JSON.stringify(n12));
+
+  const [{ n: beforeStaff }] = await as(`select count(*)::int n from cases`);
+  await refused(`select create_enquiry($1::jsonb)`, [JSON.stringify({
+    patient: { full_name: 'X', mobile: '9811100002', address: 'a' }, consent: true,
+    items: [{ service_id: svc['NURSING-GENERAL-12H'], shift: 'day', staff_count: 0, period_days: 15, qty: 1 }],
+  })], 'Staff count must be 1 to 10');
+  await refused(`select create_enquiry($1::jsonb)`, [JSON.stringify({
+    patient: { full_name: 'X', mobile: '9811100003', address: 'a' }, consent: true,
+    items: [{ service_id: svc['NURSING-GENERAL-12H'], shift: 'day', staff_count: 11, period_days: 15, qty: 1 }],
+  })], 'Staff count must be 1 to 10');
+  const [{ n: afterStaff }] = await as(`select count(*)::int n from cases`);
+  check(afterStaff === beforeStaff, 'D: no case created on refused staff_count');
+
+  // E. Equipment units travel as staff_count; SQL calculates rental quantity and the short-rental surcharge.
+  const consumable = 'b2222222-2222-4222-8222-222222222222';
+  await db.query(`insert into services(id, workspace_id, code, name, category, unit, price)
+    values ($1,$2,'TEST-CONSUMABLE','Synthetic consumable','consumables','unit',10)`, [consumable, ws]);
+  const [{ r: e }] = await enquiry({ items: [
+    { service_id: svc['O2-CONC-5L-PHILIPS'], staff_count: 2, period_days: 15, qty: 1 },
+    { service_id: consumable, qty: 5 },
+  ] });
+  const le = await lines(e.case_id);
+  const oxygen = le['O2-CONC-5L-PHILIPS'];
+  const [expected] = await as(`select 2 * period_qty(unit, category, 15, 1) qty,
+    round(price / 30 * 15, 2) * 2 rental,
+    round(round(price / 30 * 15, 2) * 2 * 0.15, 2) surcharge
+    from services where id = $1`, [svc['O2-CONC-5L-PHILIPS']]);
+  expect(oxygen.staff_count).toBe(2);
+  expect(oxygen.period_days).toBe(15);
+  expect(Number(oxygen.qty)).toBe(expected.qty);
+  expect(Number(expected.surcharge)).toBeGreaterThan(0);
+  expect(Number(oxygen.surcharge)).toBe(Number(expected.surcharge));
+  expect(Number(oxygen.line_total)).toBe(Number(expected.rental) + Number(expected.surcharge));
+  expect(Number(le['TEST-CONSUMABLE'].qty)).toBe(5);
+  expect(le['TEST-CONSUMABLE'].period_days).toBe(null);
+  expect(Number(le['TEST-CONSUMABLE'].line_total)).toBe(50);
+
+  const [{ r: maxEquipment }] = await enquiry({ items: [
+    { service_id: svc['O2-CONC-5L-PHILIPS'], staff_count: 20, period_days: 15, qty: 1 },
+  ] });
+  expect((await lines(maxEquipment.case_id))['O2-CONC-5L-PHILIPS'].staff_count).toBe(20);
+  await refused(`select create_enquiry($1::jsonb)`, [JSON.stringify({
+    patient: { full_name: 'Synthetic limit test', mobile: '9811100004' }, consent: true,
+    items: [{ service_id: svc['O2-CONC-5L-PHILIPS'], staff_count: 21, period_days: 15, qty: 1 }],
+  })], 'equipment quantity must be 1 to 20');
 
   expect(problems).toEqual([]);
 }, 180000);

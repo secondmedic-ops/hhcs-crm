@@ -941,3 +941,71 @@ textarea.input { height: auto; padding: 8px 9px; resize: vertical; min-height: 6
   border-bottom: none;
 }
 
+/* ---------- Agent console steppers (Console.jsx) */
+.stepper-ctrl {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.stepper-btn {
+  min-width: 30px;
+  padding: 0 6px;
+  font-family: var(--mono);
+  font-weight: 600;
+}
+.stepper-ctrl.compact .stepper-btn {
+  min-width: 26px;
+  padding: 0 5px;
+}
+.stepper-input {
+  width: 58px;
+  text-align: center;
+  padding: 0 4px;
+  -moz-appearance: textfield;
+}
+.stepper-ctrl.compact .stepper-input {
+  width: 50px;
+}
+.stepper-input::-webkit-outer-spin-button,
+.stepper-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.console-line-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+@media (max-width: 767px) {
+  .stepper-ctrl .stepper-btn,
+  .stepper-ctrl.compact .stepper-btn {
+    min-width: 44px;
+    min-height: 44px;
+    height: 44px;
+    padding: 0;
+    font-size: 16px;
+  }
+  .stepper-ctrl .stepper-input,
+  .stepper-ctrl.compact .stepper-input {
+    min-height: 44px;
+    height: 44px;
+    min-width: 56px;
+    font-size: 16px;
+  }
+  .days-pick .btn-group .btn {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 12px;
+  }
+  .days-pick .switch {
+    min-height: 44px;
+  }
+  .console-add-btn,
+  .console-line-remove {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+

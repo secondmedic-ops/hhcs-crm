@@ -6,7 +6,7 @@ import { db, q, rpc } from '../lib/db.js';
 import { useLoad, useNow } from '../lib/hooks.js';
 import { useAuth } from '../lib/auth.jsx';
 import { dial, aiExtract } from '../lib/api.js';
-import { inr, num, pct, dur, time, ago, istDayRange, istDateStr, toLocalInput, fromLocalInput, isDay, REFERRAL_SOURCES, isTimed, unitKey, daySpan, PERIOD_PRESETS } from '../lib/fmt.js';
+import { inr, num, pct, dur, time, ago, istDayRange, istDateStr, toLocalInput, fromLocalInput, isDay, REFERRAL_SOURCES, isTimed, PRODUCT_CATEGORIES, unitKey, daySpan, PERIOD_PRESETS } from '../lib/fmt.js';
 import {
   PageHead, Panel, Kpi, Button, Badge, StageBadge, Countdown, TableSkeleton, Skeleton, Empty, AiTag,
   Field, Input, Select, Textarea, Tabs, Segmented, Switch, useToast, useAction,
@@ -66,6 +66,12 @@ const isManpowerCat = (cat) => {
     || c.includes('physio')
     || c.includes('homecare');
 };
+const MANPOWER_PICK_CATS = new Set(['nursing', 'eldercare', 'caretaker_attendant']);
+const isManpowerPick = (s) => Boolean(s && MANPOWER_PICK_CATS.has(String(s.category || '').trim().toLowerCase()));
+const isShiftService = (s) => Boolean(s && (s.category === 'nursing' || unitKey(s.unit) === 'shift'));
+const isEquipment = (s) => Boolean(s && s.category !== 'consumables' && PRODUCT_CATEGORIES.includes(s.category));
+const needsPeriod = (s) => Boolean(s && s.category !== 'consumables' && (isEquipment(s) || isTimed(s)));
+const clampInt = (v, min, max) => Math.max(min, Math.min(max, Math.trunc(Number(v) || min)));
 const addDays = (day, days) => {
   if (!isDay(day) || !days || Number(days) < 1) return '';
   const d = new Date(day + 'T00:00:00Z');
@@ -202,6 +208,7 @@ export default function Console() {
   const [mode, setMode] = useState('known'); // known patient on file vs a different patient for this caller
   const [serviceCategory, setServiceCategory] = useState('');
   const [servicePick, setServicePick] = useState('');
+  const [pickStaffCount, setPickStaffCount] = useState(1);
   const [pickDays, setPickDays] = useState(null); // service days for the product being picked; null = the default below // known patient on file vs a different patient for this caller
   const [quick, setQuick] = useState(''); // quick search: condition ("accident") or product word ("oxygen")
   const [paste, setPaste] = useState('');
@@ -315,7 +322,7 @@ export default function Console() {
   const cls = (k) => (aiKeys[k] ? 'ai-filled' : '');
 
   // fresh form per call
-  useEffect(() => { setF(BLANK); setAiKeys({}); setExtracted(null); setPaste(''); setMode('known'); setServiceCategory(''); setServicePick(''); setQuick(''); }, [linkedId]);
+  useEffect(() => { setF(BLANK); setAiKeys({}); setExtracted(null); setPaste(''); setMode('known'); setServiceCategory(''); setServicePick(''); setPickStaffCount(1); setPickDays(null); setQuick(''); }, [linkedId]);
   // visit address defaults to the address on file
   useEffect(() => {
     const p = known.data;
@@ -397,27 +404,38 @@ export default function Console() {
     return SERVICE_GROUPS.map(([key, label]) => [key, label, (services.data || []).filter((s) => serviceGroup(s) === key)]);
   }, [services.data]);
   const availableServices = svcGroups.find(([key]) => key === serviceCategory)?.[2] || [];
-  const selectedItems = (f.items && f.items.length)
-    ? f.items
-    : f.service_ids.map((id) => ({
-      entry_id: id,
-      service_id: id,
-      shift: f.nursing_shift || '',
-      staff_count: 1,
-      period_days: f.service_days[id] ?? 7,
-      qty: 1,
-    }));
-  const selectedServices = selectedItems.map((it) => svcById[it.service_id]).filter(Boolean);
-  const hasNursing = selectedServices.some((s) => s.category === 'nursing');
-  const nursingShiftLabel = NURSING_SHIFTS.find(([value]) => value === f.nursing_shift)?.[1];
-  // products charged by time (shift, day, 12 / 24 hours, month) take service days; SQL turns them into the quantity.
   // Default: the requested start-to-end span when both dates are filled, else 7 days.
   const defaultDays = daySpan(f.requested_service_start_on, f.requested_service_end_on) || 7;
+  const toBaseItems = (x) => (x.items && x.items.length)
+    ? x.items
+    : (x.service_ids || []).map((id) => {
+      const s = svcById[id];
+      return {
+        entry_id: id,
+        service_id: id,
+        shift: isShiftService(s) ? (x.nursing_shift || '') : '',
+        staff_count: 1,
+        period_days: needsPeriod(s) ? (x.service_days[id] ?? defaultDays) : null,
+        qty: 1,
+      };
+    });
+  const selectedItems = toBaseItems(f);
+  const selectedServices = selectedItems.map((it) => svcById[it.service_id]).filter(Boolean);
+  const hasShiftSvc = selectedServices.some(isShiftService);
+  const hasNursing = selectedServices.some((s) => s.category === 'nursing');
+  const nursingShiftLabel = NURSING_SHIFTS.find(([value]) => value === f.nursing_shift)?.[1];
   const daysOf = (id) => f.service_days[id] ?? defaultDays;
   const setDays = (id, v) => setF((x) => ({ ...x, service_days: { ...x.service_days, [id]: v } }));
+  const pickedSvc = svcById[servicePick] || null;
+  const isPickedManpower = isManpowerPick(pickedSvc);
+  const pickedNeedsShift = isShiftService(pickedSvc);
+  const shiftReady = !pickedNeedsShift || Boolean(nursingShiftLabel);
+  const showManpowerNurses = isPickedManpower && shiftReady;
+  const showQuantity = Boolean(pickedSvc && (isEquipment(pickedSvc) || !needsPeriod(pickedSvc)));
+  const showDaysPicker = Boolean(needsPeriod(pickedSvc) && (!isPickedManpower || shiftReady));
   const hasManpower = serviceCategory === 'manpower'
-    || isManpowerCat(svcById[servicePick]?.category)
-    || isTimed(svcById[servicePick])
+    || isManpowerCat(pickedSvc?.category)
+    || isTimed(pickedSvc)
     || selectedServices.some((svc) => isManpowerCat(svc.category) || isTimed(svc));
 
   const handleStartChange = (e) => {
@@ -459,59 +477,48 @@ export default function Console() {
   const hasTimed = timedSelected.length > 0
     || selectedServices.some((svc) => isManpowerCat(svc.category) || isTimed(svc))
     || Boolean(f.requested_service_start_on || f.requested_service_end_on);
-  const badDays = timedSelected.filter((s) => !validDays(daysOf(s.id)));
-  const addSvc = () => {
-    if (!servicePick) return;
-    const s = svcById[servicePick];
-    const isShiftSvc = s?.category === 'nursing' || unitKey(s?.unit) === 'shift';
-    if (isShiftSvc && !nursingShiftLabel) return;
-    const days = isTimed(s) ? (pickDays ?? defaultDays) : null;
-    const entryId = `${servicePick}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  const badItems = selectedItems.filter((it) => needsPeriod(svcById[it.service_id]) && !validDays(it.period_days ?? daysOf(it.service_id)));
+  const appendItem = (id, { shift = '', staffCount = 1, days = null, qty = 1 } = {}) => {
     const newItem = {
-      entry_id: entryId,
-      service_id: servicePick,
-      shift: isShiftSvc ? f.nursing_shift : '',
-      staff_count: 1,
+      entry_id: `${id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      service_id: id,
+      shift,
+      staff_count: staffCount,
       period_days: days,
-      qty: 1,
+      qty,
     };
     setF((x) => {
-      const baseItems = (x.items && x.items.length) ? x.items : (x.service_ids || []).map((id) => ({
-        entry_id: id, service_id: id, shift: x.nursing_shift || '', staff_count: 1, period_days: x.service_days[id] ?? defaultDays, qty: 1,
-      }));
-      const nextItems = [...baseItems, newItem];
+      const nextItems = [...toBaseItems(x), newItem];
       return {
         ...x,
         items: nextItems,
         service_ids: nextItems.map((i) => i.service_id),
-        service_days: { ...x.service_days, ...(days ? { [servicePick]: days } : {}) },
+        service_days: { ...x.service_days, ...(days ? { [id]: days } : {}) },
       };
     });
-    setServicePick(''); setPickDays(null);
+  };
+  const addSvc = () => {
+    if (!servicePick) return;
+    const s = svcById[servicePick];
+    if (isShiftService(s) && !nursingShiftLabel) return;
+    const days = needsPeriod(s) ? clampInt(pickDays ?? defaultDays, 1, 365) : null;
+    const staffCount = isEquipment(s) ? clampInt(pickStaffCount, 1, 20) : needsPeriod(s) && isManpowerPick(s) ? clampInt(pickStaffCount, 1, 10) : 1;
+    appendItem(servicePick, {
+      shift: isShiftService(s) ? f.nursing_shift : '',
+      staffCount,
+      days,
+      qty: !needsPeriod(s) ? clampInt(pickStaffCount, 1, 100) : 1,
+    });
+    setServicePick(''); setPickDays(null); setPickStaffCount(1);
   };
   const quickFound = useMemo(() => searchProducts(quick, services.data || [], (cat) => CATEGORY[cat] || cat), [quick, services.data]);
   // from the quick search: added straight away, then the search clears for the next need; a Nursing product asks for its shift below before the enquiry can be saved
   const addById = (id) => {
     const s = svcById[id];
-    const defaultDays = s && isTimed(s) ? 30 : null;
-    const newItem = {
-      entry_id: `${id}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      service_id: id,
+    appendItem(id, {
       shift: s?.category === 'nursing' ? '12_day' : '',
-      staff_count: 1,
-      period_days: defaultDays,
-      qty: 1,
-    };
-    setF((x) => {
-      const baseItems = (x.items && x.items.length) ? x.items : (x.service_ids || []).map((sid) => ({
-        entry_id: sid, service_id: sid, shift: x.nursing_shift || '', staff_count: 1, period_days: x.service_days[sid] ?? defaultDays, qty: 1,
-      }));
-      const nextItems = [...baseItems, newItem];
-      return {
-        ...x,
-        items: nextItems,
-        service_ids: nextItems.map((i) => i.service_id),
-      };
+      staffCount: 1,
+      days: needsPeriod(s) ? 30 : null,
     });
     setQuick('');
     quickRef.current?.focus();
@@ -519,48 +526,44 @@ export default function Console() {
   // from the AI care advisor: added and marked as AI-filled, without moving the agent away from the suggestions
   const addFromAdvisor = (id) => {
     const s = svcById[id];
-    const defaultDays = s && isTimed(s) ? 30 : null;
-    const newItem = {
-      entry_id: `${id}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      service_id: id,
+    appendItem(id, {
       shift: s?.category === 'nursing' ? '12_day' : '',
-      staff_count: 1,
-      period_days: defaultDays,
-      qty: 1,
-    };
-    setF((x) => {
-      const baseItems = (x.items && x.items.length) ? x.items : (x.service_ids || []).map((sid) => ({
-        entry_id: sid, service_id: sid, shift: x.nursing_shift || '', staff_count: 1, period_days: x.service_days[sid] ?? defaultDays, qty: 1,
-      }));
-      const nextItems = [...baseItems, newItem];
-      return {
-        ...x,
-        items: nextItems,
-        service_ids: nextItems.map((i) => i.service_id),
-      };
+      staffCount: 1,
+      days: needsPeriod(s) ? 30 : null,
     });
     setAiKeys((a) => ({ ...a, service_ids: true }));
   };
   const updateItemCount = (entryId, count) => {
-    setF((x) => {
-      const nextItems = (x.items || []).map((it) => it.entry_id === entryId ? { ...it, staff_count: Math.max(1, count) } : it);
-      return { ...x, items: nextItems };
-    });
+    setF((x) => ({
+      ...x,
+      items: toBaseItems(x).map((it) => {
+        if (it.entry_id !== entryId) return it;
+        const s = svcById[it.service_id];
+        if (!needsPeriod(s)) return { ...it, qty: clampInt(count, 1, 100) };
+        return { ...it, staff_count: clampInt(count, 1, isEquipment(s) ? 20 : 10) };
+      }),
+    }));
   };
   const updateItemDays = (entryId, days) => {
+    const nextDays = clampInt(days, 1, 365);
     setF((x) => {
-      const nextItems = (x.items || []).map((it) => it.entry_id === entryId ? { ...it, period_days: Math.max(1, Math.min(365, days)) } : it);
-      return { ...x, items: nextItems };
+      const base = toBaseItems(x);
+      const hit = base.find((it) => it.entry_id === entryId);
+      return {
+        ...x,
+        items: base.map((it) => it.entry_id === entryId ? { ...it, period_days: nextDays } : it),
+        service_days: hit ? { ...x.service_days, [hit.service_id]: nextDays } : x.service_days,
+      };
     });
   };
   const removeSvc = (idOrEntryId) => setF((x) => {
-    const nextItems = (x.items || []).filter((i) => i.entry_id !== idOrEntryId && i.service_id !== idOrEntryId);
+    const nextItems = toBaseItems(x).filter((i) => i.entry_id !== idOrEntryId && i.service_id !== idOrEntryId);
     const ids = nextItems.map((i) => i.service_id);
     return {
       ...x,
       items: nextItems,
       service_ids: ids,
-      nursing_shift: ids.some((i) => svcById[i]?.category === 'nursing') ? x.nursing_shift : '',
+      nursing_shift: ids.some((i) => isShiftService(svcById[i])) ? x.nursing_shift : '',
     };
   });
 
@@ -586,8 +589,8 @@ export default function Console() {
     home_address: false,
     hospital_branch: f.service_location === 'hospital',
     services: !f.service_ids.length,
-    nursing_shift: hasNursing,
-    service_days: timedSelected.length > 0 || isTimed(svcById[servicePick]),
+    nursing_shift: hasShiftSvc,
+    service_days: timedSelected.length > 0 || isTimed(pickedSvc),
     referral_subtype: !c && f.source_channel === 'referral',
     consent: true,
   };
@@ -606,7 +609,7 @@ export default function Console() {
   if (req.hospital_branch && !f.branch) problems.push('hospital branch');
   if (req.services && !f.service_ids.length) problems.push('services');
   if (req.nursing_shift && !nursingShiftLabel) problems.push('nursing shift');
-  if (badDays.length) problems.push(`service days (1 to 365) for ${badDays.map((s) => s.name).join(', ')}`);
+  if (badItems.length) problems.push(`service days (1 to 365) for ${badItems.map((it) => svcById[it.service_id]?.name).filter(Boolean).join(', ')}`);
   if (f.caller_mobile && !normMobile(f.caller_mobile)) problems.push('valid caller mobile');
   if (req.referral_subtype && !f.referral_subtype) problems.push('referring source');
   if (f.expected_discharge_on && !isDay(f.expected_discharge_on)) problems.push('valid expected discharge date');
@@ -651,11 +654,11 @@ export default function Console() {
           caller_name: f.caller_name, caller_relation: f.caller_relation, caller_relation_other: f.caller_relation === 'other' ? f.caller_relation_other.trim() : null, caller_mobile: normMobile(f.caller_mobile) || '',
           source_channel: c ? 'phone' : f.source_channel,
           referral_subtype: !c && f.source_channel === 'referral' ? (f.referral_subtype || null) : null,
-          clinical_notes: f.clinical_notes, branch: f.service_location === 'hospital' ? (f.branch || null) : null, additional_info: [f.additional_info.trim(), hasNursing ? `Nursing shift: ${nursingShiftLabel}` : ''].filter(Boolean).join('\n') || null,
+          clinical_notes: f.clinical_notes, branch: f.service_location === 'hospital' ? (f.branch || null) : null, additional_info: [f.additional_info.trim(), hasShiftSvc && nursingShiftLabel ? `Nursing shift: ${nursingShiftLabel}` : ''].filter(Boolean).join('\n') || null,
           preferred_slot: fromLocalInput(f.preferred_slot),
           expected_discharge_on: f.expected_discharge_on || null, requested_service_start_on: f.requested_service_start_on || null, requested_service_end_on: f.requested_service_end_on || null,
           consent: !!f.consent, call_id: c?.id || null, service_ids: f.service_ids,
-          service_days: Object.fromEntries(timedSelected.map((s) => [s.id, Number(daysOf(s.id))])),
+          service_days: Object.fromEntries(selectedItems.filter((it) => needsPeriod(svcById[it.service_id])).map((it) => [it.service_id, Number(it.period_days ?? daysOf(it.service_id))])),
           items: selectedItems.map((it) => ({
             service_id: it.service_id,
             shift: it.shift || null,
@@ -671,7 +674,7 @@ export default function Console() {
           : `Case ${out.case_no} created · No coordinator available`);
         nav(`/cases/${out.case_id}`);
         setF(BLANK); setAiKeys({});
-        setServiceCategory(''); setServicePick(''); setQuick('');
+        setServiceCategory(''); setServicePick(''); setPickStaffCount(1); setPickDays(null); setQuick('');
       } else {
         submittingRef.current = false;
         setSubmitting(false);
@@ -709,7 +712,7 @@ export default function Console() {
   return (
     <>
       <PageHead title="Agent console" sub={<>{workspace?.name || 'Hinduja Home Care Services'} · ECG, X-ray and blood tests by SecondMedic; nursing, physiotherapy, beds and elder care by Book My Medicare</>}>
-        {(callParam || f !== BLANK) && <Button size="sm" icon="refresh" onClick={() => { setF(BLANK); setAiKeys({}); setExtracted(null); if (callParam) setSp({}); }}>Clear form</Button>}
+        {(callParam || f !== BLANK) && <Button size="sm" icon="refresh" onClick={() => { setF(BLANK); setAiKeys({}); setExtracted(null); setServiceCategory(''); setServicePick(''); setPickStaffCount(1); setPickDays(null); if (callParam) setSp({}); }}>Clear form</Button>}
       </PageHead>
 
       {active && <div className="mb-12"><LiveCallBar call={active} /></div>}
@@ -1048,28 +1051,54 @@ export default function Console() {
                       <div className="form-grid">
                         <Field label="Service category">
                           <Select value={serviceCategory}
-                            onChange={(e) => { setServiceCategory(e.target.value); setServicePick(''); setPickDays(null); }}
+                            onChange={(e) => { setServiceCategory(e.target.value); setServicePick(''); setPickDays(null); setPickStaffCount(1); }}
                             options={SERVICE_GROUPS} placeholder="Choose a category" aria-label="Rate card service category" />
                         </Field>
                         <Field label="Rate-card product" required={req.services}>
-                          <Select value={servicePick} onChange={(e) => { setServicePick(e.target.value); setPickDays(null); }}
+                          <Select value={servicePick} onChange={(e) => { setServicePick(e.target.value); setPickDays(null); setPickStaffCount(1); }}
                             options={availableServices.map((s) => [s.id, `${s.name} · ${serviceRateText(s)}`])}
                             placeholder={!serviceCategory ? 'Choose a category first' : availableServices.length ? 'Choose a product' : 'No active products'}
                             disabled={services.loading || !serviceCategory || !availableServices.length} aria-label="Rate card product" />
                         </Field>
-                        {(svcById[servicePick]?.category === 'nursing' || hasNursing) && (
+                        {(pickedNeedsShift || hasShiftSvc) && (
                           <Field label="Nursing shift" hint="applies to Nursing products in this enquiry" required={req.nursing_shift}>
                             <Select value={f.nursing_shift} onChange={set('nursing_shift')} options={NURSING_SHIFTS}
                               placeholder="Choose a shift" aria-label="Nursing shift" />
                           </Field>
                         )}
-                        {isTimed(svcById[servicePick]) && (
-                          <Field label="Service days" hint="how long the customer needs it" required={req.service_days}>
-                            <DaysPick value={pickDays ?? defaultDays} onChange={handleDaysPick} name={svcById[servicePick].name} />
+                        {showManpowerNurses && !showQuantity && (
+                          <Field label="Nurses required" hint="1 to 10">
+                            <Stepper
+                              value={pickStaffCount}
+                              min={1}
+                              max={10}
+                              onChange={setPickStaffCount}
+                              label={`Nurses required for ${pickedSvc.name}`}
+                              decLabel="Decrease nurses required"
+                              incLabel="Increase nurses required"
+                            />
+                          </Field>
+                        )}
+                        {showQuantity && (
+                          <Field label="Quantity" hint={isEquipment(pickedSvc) ? '1 to 20' : '1 to 100'}>
+                            <Stepper value={pickStaffCount} min={1} max={isEquipment(pickedSvc) ? 20 : 100}
+                              onChange={setPickStaffCount} label={`Quantity for ${pickedSvc.name}`} />
+                          </Field>
+                        )}
+                        {showDaysPicker && (
+                          <Field label={isPickedManpower || isEquipment(pickedSvc) ? 'Days required' : 'Service days'} hint="how long the customer needs it" required={req.service_days}>
+                            <DaysPick value={pickDays ?? defaultDays} onChange={handleDaysPick} name={pickedSvc.name} />
                           </Field>
                         )}
                         <div className="row" style={{ alignItems: 'flex-end' }}>
-                          <Button icon="plus" disabled={!servicePick || (svcById[servicePick]?.category === 'nursing' && !nursingShiftLabel) || (isTimed(svcById[servicePick]) && !validDays(pickDays ?? defaultDays))} onClick={addSvc}>Add product</Button>
+                          <Button
+                            icon="plus"
+                            className="console-add-btn"
+                            disabled={!servicePick || (pickedNeedsShift && !nursingShiftLabel) || (needsPeriod(pickedSvc) && !validDays(pickDays ?? defaultDays))}
+                            onClick={addSvc}
+                          >
+                            Add product
+                          </Button>
                         </div>
                       </div>
                       {selectedItems.length > 0 && (
@@ -1078,32 +1107,60 @@ export default function Console() {
                             {selectedItems.map((item) => {
                               const s = svcById[item.service_id];
                               if (!s) return null;
-                              const isShiftSvc = s.category === 'nursing' || unitKey(s.unit) === 'shift';
+                              const isManpowerLine = isManpowerPick(s) || isShiftService(s);
+                              const quantityLine = isEquipment(s) || !needsPeriod(s);
+                              const lineDays = item.period_days ?? daysOf(s.id);
                               return (
                                 <div key={item.entry_id || item.service_id} className="list-row">
                                   <div className="grow">
                                     <div className="small"><strong>{s.name}</strong>{item.shift ? <span className="badge outline ml-4">{item.shift === 'day' ? 'Day Shift (12h)' : item.shift === 'night' ? 'Night Shift (12h)' : item.shift}</span> : null}</div>
                                     <div className="tiny muted">{CATEGORY[s.category] || s.category} · {serviceRateText(s)}</div>
-                                    <div className="row gap-8 items-center mt-6">
-                                      {isShiftSvc && (
-                                        <div className="row gap-4 items-center" title="Nurses required">
-                                          <span className="tiny muted">Nurses:</span>
-                                          <Button size="xs" kind="ghost" disabled={item.staff_count <= 1} onClick={() => updateItemCount(item.entry_id, item.staff_count - 1)} aria-label="Decrease nurses">−</Button>
-                                          <span className="mono small font-bold" style={{ minWidth: 20, textAlign: 'center' }}>{item.staff_count}</span>
-                                          <Button size="xs" kind="ghost" onClick={() => updateItemCount(item.entry_id, item.staff_count + 1)} aria-label="Increase nurses">+</Button>
-                                        </div>
-                                      )}
-                                      {isTimed(s) && (
-                                        <div className="row gap-4 items-center" title="Service days">
-                                          <span className="tiny muted">Days:</span>
-                                          <Button size="xs" kind="ghost" disabled={Number(item.period_days || defaultDays) <= 1} onClick={() => updateItemDays(item.entry_id, Number(item.period_days || defaultDays) - 1)} aria-label="Decrease days">−</Button>
-                                          <span className="mono small font-bold" style={{ minWidth: 28, textAlign: 'center' }}>{item.period_days || defaultDays}d</span>
-                                          <Button size="xs" kind="ghost" disabled={Number(item.period_days || defaultDays) >= 365} onClick={() => updateItemDays(item.entry_id, Number(item.period_days || defaultDays) + 1)} aria-label="Increase days">+</Button>
-                                        </div>
-                                      )}
-                                    </div>
+                                    {quantityLine && <div className="small mono">{isEquipment(s) ? `${item.staff_count || 1} units x ${lineDays} days` : `${item.qty || 1} units`}</div>}
+                                    {(quantityLine || isManpowerLine || needsPeriod(s)) && (
+                                      <div className="console-line-controls mt-6">
+                                        {quantityLine && (
+                                          <div className="row gap-4 items-center">
+                                            <span className="tiny muted">Quantity:</span>
+                                            <Stepper compact value={isEquipment(s) ? item.staff_count || 1 : item.qty || 1}
+                                              min={1} max={isEquipment(s) ? 20 : 100}
+                                              onChange={(v) => updateItemCount(item.entry_id, v)} label={`Quantity for ${s.name}`} />
+                                          </div>
+                                        )}
+                                        {isManpowerLine && !quantityLine && (
+                                          <div className="row gap-4 items-center" title="Nurses required">
+                                            <span className="tiny muted">Nurses:</span>
+                                            <Stepper
+                                              compact
+                                              value={item.staff_count || 1}
+                                              min={1}
+                                              max={10}
+                                              onChange={(v) => updateItemCount(item.entry_id, v)}
+                                              label={`Nurses for ${s.name}`}
+                                              decLabel="Decrease nurses"
+                                              incLabel="Increase nurses"
+                                            />
+                                          </div>
+                                        )}
+                                        {needsPeriod(s) && (
+                                          <div className="row gap-4 items-center" title="Days required">
+                                            <span className="tiny muted">Days:</span>
+                                            <Stepper
+                                              compact
+                                              value={lineDays}
+                                              min={1}
+                                              max={365}
+                                              onChange={(v) => updateItemDays(item.entry_id, v)}
+                                              label={`Days for ${s.name}`}
+                                              decLabel="Decrease days"
+                                              incLabel="Increase days"
+                                              suffix="d"
+                                            />
+                                          </div>
+                                        )}
+                                      </div>
+                                    )}
                                   </div>
-                                  <Button size="xs" kind="ghost" icon="x" aria-label={`Remove ${s.name}`} onClick={() => removeSvc(item.entry_id)} />
+                                  <Button size="xs" kind="ghost" icon="x" className="console-line-remove" aria-label={`Remove ${s.name}`} onClick={() => removeSvc(item.entry_id)} />
                                 </div>
                               );
                             })}
@@ -1219,6 +1276,63 @@ export default function Console() {
 
 const validDays = (v) => /^\d+$/.test(String(v).trim()) && Number(v) >= 1 && Number(v) <= 365;
 
+// Bounded integer stepper: minus button, editable clamped number box, plus button.
+function Stepper({ value, min = 1, max = 10, onChange, label, decLabel, incLabel, suffix, compact = false }) {
+  const clamp = (n) => Math.max(min, Math.min(max, Math.trunc(n)));
+  const current = Number.isFinite(Number(value)) && String(value).trim() !== '' ? clamp(Number(value)) : min;
+  const [draft, setDraft] = useState(null);
+  useEffect(() => { setDraft(null); }, [value]);
+  const shown = draft !== null ? draft : String(current);
+  const handleInput = (e) => {
+    const raw = String(e.target.value ?? '').trim();
+    if (raw === '') { setDraft(''); return; }
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed)) { e.target.value = String(current); setDraft(null); return; }
+    const next = clamp(parsed);
+    // Keep DOM value in sync when a typed out-of-range digit clamps back to the same current number.
+    if (String(next) !== raw) e.target.value = String(next);
+    setDraft(null);
+    onChange(next);
+  };
+  const handleBlur = () => {
+    if (draft === '') { setDraft(null); onChange(current); }
+  };
+  return (
+    <div className={`stepper-ctrl ${compact ? 'compact' : ''}`}>
+      <Button
+        size={compact ? 'xs' : 'sm'}
+        className="stepper-btn"
+        disabled={current <= min}
+        onClick={() => { setDraft(null); onChange(clamp(current - 1)); }}
+        aria-label={decLabel || `Decrease ${label || 'value'}`}
+      >
+        −
+      </Button>
+      <Input
+        type="number"
+        inputMode="numeric"
+        min={min}
+        max={max}
+        value={shown}
+        onChange={handleInput}
+        onBlur={handleBlur}
+        className={`stepper-input mono ${compact ? 'sm' : ''}`}
+        aria-label={label || 'Value'}
+      />
+      <Button
+        size={compact ? 'xs' : 'sm'}
+        className="stepper-btn"
+        disabled={current >= max}
+        onClick={() => { setDraft(null); onChange(clamp(current + 1)); }}
+        aria-label={incLabel || `Increase ${label || 'value'}`}
+      >
+        +
+      </Button>
+      {suffix && <span className="small muted">{suffix}</span>}
+    </div>
+  );
+}
+
 // Service days for a product charged by time: 7, 15 or 30, or any 1 to 365 with Manual days on. The quantity and
 // line total are worked out in SQL from the days (period_qty); nothing is priced here.
 function DaysPick({ value, onChange, name }) {
@@ -1235,11 +1349,16 @@ function DaysPick({ value, onChange, name }) {
   return (
     <div className="days-pick">
       {manual ? (
-        <>
-          <Input type="number" inputMode="numeric" min="1" max="365" value={value} aria-invalid={!validDays(value)}
-            onChange={(e) => { setManualOn(true); onChange(e.target.value); }} aria-label={`Service days for ${name}`} />
-          <span className="small muted">days</span>
-        </>
+        <Stepper
+          value={value}
+          min={1}
+          max={365}
+          onChange={(v) => { setManualOn(true); onChange(v); }}
+          label={`Service days for ${name}`}
+          decLabel="Decrease days"
+          incLabel="Increase days"
+          suffix="days"
+        />
       ) : (
         <Segmented options={PERIOD_PRESETS.map((d) => [d, `${d} days`])} value={Number(value)} onChange={onChange} />
       )}
