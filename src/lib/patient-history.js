@@ -28,7 +28,7 @@ export function patientHistory({ cases = [], assessments = [], interactions = []
   if (!provider) calls.forEach((r) => add('calls', r, r.started_at));
   interactions.forEach((r) => {
     if (provider && (r.channel === 'phone' || r.call_id)) return;
-    if (r.call_id && callIds.has(r.call_id)) return;
+    if (r.channel === 'phone' && r.call_id && callIds.has(r.call_id)) return;
     add(r.channel === 'phone' ? 'calls' : 'interactions', r, r.occurred_at);
   });
   return events.sort((a, b) => new Date(b.at) - new Date(a.at) || a.key.localeCompare(b.key));

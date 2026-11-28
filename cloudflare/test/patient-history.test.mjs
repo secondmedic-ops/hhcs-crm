@@ -17,8 +17,8 @@ test('patient history merges case sources newest first and never includes provid
     complaints: [{ id: 'complaint', case_id: 'case-new', opened_at: '2026-11-26' }],
   };
   const history = patientHistory(data);
-  expect(history.map((e) => e.type)).toEqual(['complaints', 'payments', 'stages', 'interactions', 'calls', 'calls', 'assessments', 'cases', 'cases']);
-  expect(history.filter((e) => e.row.call_id)).toHaveLength(0);
+  expect(history.map((e) => e.type)).toEqual(['complaints', 'payments', 'stages', 'interactions', 'calls', 'calls', 'interactions', 'assessments', 'cases', 'cases']);
+  expect(history.filter((e) => e.row.call_id).map((e) => e.row.id)).toEqual(['call-note']);
   expect(patientHistory(data, true).some((e) => e.type === 'calls' || e.row.call_id)).toBe(false);
   expect(currentPatientCase(data.cases)?.id).toBe('case-new');
   expect(currentPatientCase([data.cases[0]])).toBeUndefined();

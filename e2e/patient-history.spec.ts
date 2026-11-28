@@ -29,7 +29,7 @@ test('patient summary and history at mobile and desktop for coordinator, agent a
   const provider = pick(users, 'provider');
   // Only the disposable local database, after the local API identity check above.
   const sql = postgres({ host: '127.0.0.1', port: 54330, database: 'postgres', username: 'postgres', password: 'postgres', max: 1 });
-  const patient = randomUUID(), earlier = randomUUID(), current = randomUUID(), unrelated = randomUUID();
+  const patient = randomUUID(), earlier = randomUUID(), current = randomUUID(), unrelated = randomUUID(), callId = randomUUID();
   const marker = Date.now().toString();
   const earlierNo = 'PD-' + marker + '-1', currentNo = 'PD-' + marker + '-2';
   const mobile = '900' + marker.slice(-7);
@@ -60,10 +60,11 @@ test('patient summary and history at mobile and desktop for coordinator, agent a
         values (${staff.workspace_id}, ${patient}, ${earlier}, ${tx.json({ primary: 'Earlier sample diagnosis' })}, ${coordinator.id}, now() - interval '5 days'),
           (${staff.workspace_id}, ${patient}, ${current}, ${tx.json({ primary: 'Latest sample diagnosis', secondary: ['Sample finding'] })}, ${coordinator.id}, now() - interval '1 day')`;
       await tx`insert into calls(id, workspace_id, patient_id, case_id, agent_id, direction, status, talk_seconds, ai_summary, started_at)
-        values (${randomUUID()}, ${staff.workspace_id}, ${patient}, ${earlier}, ${agent.id}, 'inbound', 'completed', 95, 'Sample AI call summary', now() - interval '3 days')`;
-      await tx`insert into interactions(workspace_id, patient_id, case_id, channel, direction, summary, occurred_at)
-        values (${staff.workspace_id}, ${patient}, ${earlier}, 'phone', 'inbound', 'Sample phone interaction', now() - interval '3 days'),
-          (${staff.workspace_id}, null, ${current}, 'note', 'internal', 'Sample case-only note', now() - interval '2 days')`;
+        values (${callId}, ${staff.workspace_id}, ${patient}, ${earlier}, ${agent.id}, 'inbound', 'completed', 95, 'Sample AI call summary', now() - interval '3 days')`;
+      await tx`insert into interactions(workspace_id, patient_id, case_id, channel, direction, summary, occurred_at, call_id)
+        values (${staff.workspace_id}, ${patient}, ${earlier}, 'phone', 'inbound', 'Sample phone interaction', now() - interval '3 days', null),
+          (${staff.workspace_id}, null, ${current}, 'note', 'internal', 'Sample case-only note', now() - interval '2 days', null),
+          (${staff.workspace_id}, ${patient}, ${earlier}, 'note', 'internal', 'Sample callback outcome note', now() - interval '3 days', ${callId})`;
       await tx`insert into payments(workspace_id, case_id, amount, mode, collected_by, collected_at)
         values (${staff.workspace_id}, ${earlier}, 250, 'cash', ${agent.id}, now() - interval '2 days')`;
       await tx`insert into complaints(workspace_id, patient_id, case_id, category, description, opened_at)
@@ -91,6 +92,8 @@ test('patient summary and history at mobile and desktop for coordinator, agent a
       await expect(summary.locator('.panel', { has: page.getByRole('heading', { name: 'Current case', exact: true }) }).getByText(currentNo, { exact: true })).toBeVisible();
       await expect(history.locator('[data-history-type="cases"]')).toHaveCount(2, { timeout: 120_000 });
       await expect(history.getByText('Sample case-only note', { exact: true })).toBeVisible();
+      if (user.role === 'provider') await expect(history.getByText('Sample callback outcome note', { exact: true })).toHaveCount(0);
+      else await expect(history.getByText('Sample callback outcome note', { exact: true })).toBeVisible();
       await expect(summary.getByText('Sample active nursing service', { exact: true })).toBeVisible();
       await expect(summary.getByText('₹1,000', { exact: true })).toBeVisible();
       await expect(summary.getByText('Latest sample clinical note', { exact: true })).toBeVisible();

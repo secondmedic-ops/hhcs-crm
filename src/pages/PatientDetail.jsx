@@ -5,7 +5,7 @@ import { db, q, rpc } from '../lib/db.js';
 import { dial, aiCall as summariseCall, aiStatus } from '../lib/api.js';
 import { useLoad } from '../lib/hooks.js';
 import { useAuth } from '../lib/auth.jsx';
-import { inr, num, dateLong, dateTime, time, dayLong, dur, STAGE_LABEL, CHANNEL_LABEL, outcomeLabel } from '../lib/fmt.js';
+import { inr, num, dateLong, time, dayLong, dur, STAGE_LABEL, CHANNEL_LABEL, outcomeLabel } from '../lib/fmt.js';
 import { currentPatientCase, diagnosisSummary, activePatientServices, renewalDay, patientHistory } from '../lib/patient-history.js';
 import { PageHead, Panel, Badge, Button, StageBadge, SlaBadge, Modal, Field, Input, Select, Skeleton, TableSkeleton, Empty, ErrorNote, AiTag, useAction, useToast } from '../components/ui.jsx';
 import Icon from '../components/icons.jsx';
