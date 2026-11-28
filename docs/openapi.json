@@ -1663,7 +1663,6 @@
     ],
     "patient_assessments": [
       "agent",
-<<<<<<< HEAD
       "telecaller",
       "coordinator",
       "supervisor",
@@ -1682,11 +1681,6 @@
       "delivery_executive",
       "doctor",
       "provider"
-=======
-      "coordinator",
-      "supervisor",
-      "medical_desk"
->>>>>>> origin/main
     ],
     "payment_schedule": [
       "agent",
