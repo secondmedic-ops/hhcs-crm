@@ -8,6 +8,8 @@ test.use({ channel: 'chrome' });
 test('patient summary and history at mobile and desktop for coordinator, agent and provider', async ({ page, request }) => {
   test.setTimeout(900_000);
   await assertLocalTest(request);
+  await page.route('**/*', (route) => ['localhost', '127.0.0.1'].includes(new URL(route.request().url()).hostname)
+    ? route.continue() : route.abort('blockedbyclient'));
   const liveHits = await blockLive(page);
   // PGlite has one backend; serialize HTTP bootstrap requests on slow local hosts.
   let pending = Promise.resolve();
@@ -53,8 +55,8 @@ test('patient summary and history at mobile and desktop for coordinator, agent a
       await tx`insert into patient_assessments(workspace_id, patient_id, case_id, diagnosis, created_by, created_at)
         values (${staff.workspace_id}, ${patient}, ${earlier}, ${tx.json({ primary: 'Earlier sample diagnosis' })}, ${coordinator.id}, now() - interval '5 days'),
           (${staff.workspace_id}, ${patient}, ${current}, ${tx.json({ primary: 'Latest sample diagnosis', secondary: ['Sample finding'] })}, ${coordinator.id}, now() - interval '1 day')`;
-      await tx`insert into calls(id, workspace_id, patient_id, case_id, direction, status, talk_seconds, ai_summary, started_at)
-        values (${randomUUID()}, ${staff.workspace_id}, ${patient}, ${earlier}, 'inbound', 'completed', 95, 'Sample AI call summary', now() - interval '3 days')`;
+      await tx`insert into calls(id, workspace_id, patient_id, case_id, agent_id, direction, status, talk_seconds, ai_summary, started_at)
+        values (${randomUUID()}, ${staff.workspace_id}, ${patient}, ${earlier}, ${agent.id}, 'inbound', 'completed', 95, 'Sample AI call summary', now() - interval '3 days')`;
       await tx`insert into interactions(workspace_id, patient_id, case_id, channel, direction, summary, occurred_at)
         values (${staff.workspace_id}, ${patient}, ${earlier}, 'phone', 'inbound', 'Sample phone interaction', now() - interval '3 days'),
           (${staff.workspace_id}, null, ${current}, 'note', 'internal', 'Sample case-only note', now() - interval '2 days')`;
@@ -80,7 +82,7 @@ test('patient summary and history at mobile and desktop for coordinator, agent a
       await expect(page.getByRole('heading', { name: 'Patient history sample', exact: true })).toBeVisible({ timeout: 120_000 });
       const summary = page.locator('.pd-summary');
       const history = page.locator('.pd-history');
-      await expect(summary.getByText(currentNo, { exact: true })).toBeVisible();
+      await expect(summary.locator('.panel', { has: page.getByRole('heading', { name: 'Current case', exact: true }) }).getByText(currentNo, { exact: true })).toBeVisible();
       await expect(history.locator('[data-history-type="cases"]')).toHaveCount(2, { timeout: 120_000 });
       await expect(history.getByText('Sample case-only note', { exact: true })).toBeVisible();
       await expect(summary.getByText('Sample active nursing service', { exact: true })).toBeVisible();
