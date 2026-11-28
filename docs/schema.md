@@ -678,6 +678,17 @@
 | created_by | uuid | NO |
 | created_at | timestamp with time zone | NO |
 
+## patient_observations
+| column | type | nullable |
+|---|---|---|
+| id | uuid | NO |
+| workspace_id | uuid | NO |
+| patient_id | uuid | NO |
+| case_id | uuid | NO |
+| note | text | NO |
+| created_by | uuid | NO |
+| created_at | timestamp with time zone | NO |
+
 ## patients
 | column | type | nullable |
 |---|---|---|

@@ -1663,10 +1663,7 @@
     ],
     "patient_assessments": [
       "agent",
-<<<<<<< Updated upstream
       "telecaller",
-=======
->>>>>>> Stashed changes
       "coordinator",
       "supervisor",
       "medical_desk",
@@ -1684,15 +1681,26 @@
       "delivery_executive",
       "doctor",
       "provider"
-<<<<<<< Updated upstream
-=======
     ],
     "patient_observations": [
       "agent",
+      "telecaller",
       "coordinator",
       "supervisor",
-      "medical_desk"
->>>>>>> Stashed changes
+      "medical_desk",
+      "client_manager",
+      "client_clinical",
+      "admin",
+      "accounts",
+      "lab_staff",
+      "field_staff",
+      "phlebotomist",
+      "nurse",
+      "physiotherapist",
+      "icu_nurse",
+      "eldercare_attendant",
+      "delivery_executive",
+      "doctor"
     ],
     "payment_schedule": [
       "agent",
