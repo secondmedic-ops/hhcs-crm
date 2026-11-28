@@ -1661,6 +1661,12 @@
       "delivery_executive",
       "doctor"
     ],
+    "patient_assessments": [
+      "agent",
+      "coordinator",
+      "supervisor",
+      "medical_desk"
+    ],
     "payment_schedule": [
       "agent",
       "telecaller",

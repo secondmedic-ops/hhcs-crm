@@ -1009,3 +1009,17 @@ textarea.input { height: auto; padding: 8px 9px; resize: vertical; min-height: 6
 }
 
 
+
+/* ---------- Patient detail */
+.pd-layout { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.pd-layout > *, .pd-layout .panel, .pd-layout .kv dd { min-width: 0; overflow-wrap: anywhere; }
+.pd-filters { gap: 4px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.pd-events { list-style: none; padding: 0; margin: 0; }
+.pd-event, .pd-service { padding: 14px 0; border-bottom: 1px solid var(--line); }
+.pd-event:last-child, .pd-service:last-child { border-bottom: 0; padding-bottom: 0; }
+.pd-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.pd-feedback { padding: 14px; cursor: pointer; font-weight: 600; }
+@media (max-width: 767px) {
+  .pd-layout { grid-template-columns: minmax(0, 1fr); }
+  .pd-filters .pill-filter { min-height: 44px; }
+}

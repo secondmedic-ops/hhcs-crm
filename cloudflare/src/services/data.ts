@@ -46,6 +46,7 @@ export const READ: Record<string, readonly Role[]> = {
   hospital_locations: [...OPS, 'admin', 'supervisor', 'client_manager', 'client_clinical'],
   providers: WITH_PROVIDER, provider_zones: WITH_PROVIDER, case_referrals: WITH_PROVIDER, v_referrals: WITH_PROVIDER,
   discharge_assessments: ALL, v_assessments: ALL,
+  patient_assessments: ['agent', 'coordinator', 'supervisor', 'medical_desk'],
   payment_schedule: ALL, v_payment_schedule: ALL, partner_deployments: WITH_PROVIDER, v_deployments: WITH_PROVIDER, case_journey_history: WITH_PROVIDER,
   mis_snapshots: ['supervisor', 'coordinator', 'client_manager', 'client_clinical'],
   audit_log: MANAGERS, access_log: MANAGERS, v_audit: MANAGERS, v_access: MANAGERS,

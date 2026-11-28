@@ -11,6 +11,8 @@ Read `PROJECT.md` first (values, roles, how this project differs from the sb-spr
 
 ## Rules
 
+- Patient detail combines visible case records in one newest-first History. Provider loads must skip calls, AI settings and phone/call-linked interactions. Keep contact details from masked views and amount due from `v_cases.amount_due`; never calculate dues in the browser.
+
 - Agent console equipment / beds use `staff_count` for unit count (1-20) and `period_days` for rental days (1-365). Consumables and other non-timed products use `qty` (1-100), with no period. Keep rental quantities and totals in SQL; manpower count remains limited to 10.
 - Local UI checks must set `VITE_API_URL` explicitly to the local Worker or proxy; a blank value defaults to production. Blank the Supabase auth settings and block live hosts in browser tests.
 
