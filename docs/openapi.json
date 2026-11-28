@@ -1701,8 +1701,6 @@
       "eldercare_attendant",
       "delivery_executive",
       "doctor"
-<<<<<<< Updated upstream
-=======
     ],
     "case_handoffs": [
       "agent",
@@ -1743,7 +1741,6 @@
       "eldercare_attendant",
       "delivery_executive",
       "doctor"
->>>>>>> Stashed changes
     ],
     "payment_schedule": [
       "agent",
