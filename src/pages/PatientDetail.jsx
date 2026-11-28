@@ -24,6 +24,7 @@ export default function PatientDetail() {
   const toast = useToast();
   const { isOps, can, profile } = useAuth();
   const provider = can('provider');
+  const patientList = provider ? '/leads' : '/patients';
   const [filter, setFilter] = useState('all');
   const [edit, setEdit] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -51,8 +52,8 @@ export default function PatientDetail() {
     if (provider) query = query.neq('channel', 'phone').is('call_id', null);
     return q(query.order('occurred_at', { ascending: false }));
   }, [id, caseIds.join(','), !!cases.data, provider], ['interactions']);
-  const complaints = useLoad(() => cases.data ? q(db.from('complaints').select('id,case_id,ref_no,category,severity,description,status,opened_at,resolution').or(caseFilter).order('opened_at', { ascending: false })) : null,
-    [id, caseIds.join(','), !!cases.data], ['complaints']);
+  const complaints = useLoad(() => provider ? [] : cases.data ? q(db.from('complaints').select('id,case_id,ref_no,category,severity,description,status,opened_at,resolution').or(caseFilter).order('opened_at', { ascending: false })) : null,
+    [id, caseIds.join(','), !!cases.data, provider], ['complaints']);
   const items = useLoad(() => !cases.data ? null : caseIds.length ? q(db.from('case_items').select('id,case_id,service_name,service_start_on,service_end_on,excluded').in('case_id', caseIds)) : [],
     [id, caseIds.join(','), !!cases.data], ['case_items']);
   const stages = useLoad(() => !cases.data ? null : caseIds.length ? q(db.from('case_stage_history').select('id,case_id,from_stage,to_stage,changed_at,note').in('case_id', caseIds)) : [],
@@ -78,10 +79,10 @@ export default function PatientDetail() {
   const visible = history.filter((e) => filter === 'all' || e.type === filter || (filter === 'cases' && e.type === 'stages'));
 
   if (pat.loading) return <><Skeleton height={44} /><div className="pd-layout mt-16"><Panel><Skeleton lines={10} /></Panel><Panel><TableSkeleton rows={8} cols={2} /></Panel></div></>;
-  if (!p) return <><PageHead title="Patient" /><ErrorNote error={pat.error} /><Empty title="Patient not found">The record may be outside your access. <a href="/patients">Back to patients</a></Empty></>;
+  if (!p) return <><PageHead title="Patient" /><ErrorNote error={pat.error} /><Empty title="Patient not found">The record may be outside your access. <a href={patientList}>Back to {provider ? 'leads' : 'patients'}</a></Empty></>;
 
   return <>
-    <div className="row small muted mb-8 no-print"><a href="/patients" onClick={(e) => { e.preventDefault(); nav('/patients'); }}>Patients</a><Icon name="chevron" size={12} /><span className="mono">{p.mrn}</span></div>
+    <div className="row small muted mb-8 no-print"><a href={patientList} onClick={(e) => { e.preventDefault(); nav(patientList); }}>{provider ? 'Provider leads' : 'Patients'}</a><Icon name="chevron" size={12} /><span className="mono">{p.mrn}</span></div>
     <PageHead title={p.full_name} sub={<><span className="mono">{p.mrn || '–'}</span> · {p.age ?? '–'} y · {GENDER[p.gender] || '–'} · patient since {dateLong(p.created_at)}</>}>
       {isOps && <Button kind="call" icon="phone" onClick={() => run(async () => { await dial({ patient_id: id }); toast('Dialling through MyOperator · your phone rings first'); })} disabled={busy}>Call</Button>}
       {!provider && <Button icon="chat" onClick={() => nav('/whatsapp?patient=' + id)}>WhatsApp chat</Button>}

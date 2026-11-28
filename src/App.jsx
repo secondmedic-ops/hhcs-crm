@@ -148,7 +148,8 @@ function Guard({ path, children }) {
   const loc = useLocation();
   const item = NAV.find((n) => n.to === path);
   const home = homeOf(profile, workspace);
-  if (item && (!roleAllows(item.roles, profile.role) || (item.when && !item.when(profile)))) return <Navigate to={home} replace />;
+  const providerPatient = profile.role === 'provider' && path === '/patients' && loc.pathname.startsWith('/patients/');
+  if (item && ((!providerPatient && !roleAllows(item.roles, profile.role)) || (item.when && !item.when(profile)))) return <Navigate to={home} replace />;
   // a panel the admin hid: its list page goes home; detail pages opened from other screens still open
   if (item && loc.pathname === path && path !== home && hiddenPanels(profile, workspace).includes(path)) return <Navigate to={home} replace />;
   return children;

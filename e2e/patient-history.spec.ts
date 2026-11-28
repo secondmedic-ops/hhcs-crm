@@ -4,6 +4,7 @@ import postgres from '../cloudflare/node_modules/postgres/src/index.js';
 import { assertLocalTest, blockLive, localUsers, openAs, pick } from './local';
 
 test.use({ channel: 'chrome' });
+test.afterEach(async ({ page }) => { await page.unrouteAll({ behavior: 'ignoreErrors' }); });
 
 test('patient summary and history at mobile and desktop for coordinator, agent and provider', async ({ page, request }) => {
   test.setTimeout(900_000);
@@ -28,7 +29,7 @@ test('patient summary and history at mobile and desktop for coordinator, agent a
   const provider = pick(users, 'provider');
   // Only the disposable local database, after the local API identity check above.
   const sql = postgres({ host: '127.0.0.1', port: 54330, database: 'postgres', username: 'postgres', password: 'postgres', max: 1 });
-  const patient = randomUUID(), earlier = randomUUID(), current = randomUUID();
+  const patient = randomUUID(), earlier = randomUUID(), current = randomUUID(), unrelated = randomUUID();
   const marker = Date.now().toString();
   const earlierNo = 'PD-' + marker + '-1', currentNo = 'PD-' + marker + '-2';
   const mobile = '900' + marker.slice(-7);
@@ -41,6 +42,8 @@ test('patient summary and history at mobile and desktop for coordinator, agent a
       const [sm] = await tx`select id from providers where workspace_id = ${staff.workspace_id} and code = 'SM'`;
       await tx`insert into patients(id, workspace_id, mrn, full_name, mobile, age, gender, address, pincode)
         values (${patient}, ${staff.workspace_id}, ${'PDH-' + marker}, 'Patient history sample', ${mobile}, 60, 'F', 'Sample address', '400050')`;
+      await tx`insert into patients(id, workspace_id, mrn, full_name, mobile)
+        values (${unrelated}, ${staff.workspace_id}, ${'PDH-other-' + marker}, 'Unrelated sample', ${'901' + marker.slice(-7)})`;
       for (const [id, no, stage, days] of [[earlier, earlierNo, 'closed', 30], [current, currentNo, 'deployment', 10]]) {
         await tx`insert into cases(id, workspace_id, patient_id, case_no, stage, owner_id, coordinator_id, created_by, created_at, updated_at,
             clinical_notes, requested_service_start_on, requested_service_end_on, total, amount_collected, closed_at)
@@ -72,6 +75,7 @@ test('patient summary and history at mobile and desktop for coordinator, agent a
 
   for (const user of [coordinator, agent, provider]) {
     for (const width of [375, 1440]) {
+      console.log('Patient history:', user.role, width);
       await page.setViewportSize({ width, height: 900 });
       const queriedTables: string[] = [];
       const observe = (req) => {
@@ -108,7 +112,8 @@ test('patient summary and history at mobile and desktop for coordinator, agent a
         await expect(history.getByText('₹250', { exact: true })).toBeVisible();
       }
       await history.getByRole('button', { name: 'Complaints', exact: true }).click();
-      await expect(history.getByText('Sample case-only complaint', { exact: true })).toBeVisible();
+      if (user.role === 'provider') await expect(history.getByText('Sample case-only complaint', { exact: true })).toHaveCount(0);
+      else await expect(history.getByText('Sample case-only complaint', { exact: true })).toBeVisible();
       await history.getByRole('button', { name: 'Cases', exact: true }).click();
       await expect(history.locator('[data-history-type="stages"]')).toHaveCount(1);
       await history.getByRole('button', { name: 'All', exact: true }).click();
@@ -126,4 +131,8 @@ test('patient summary and history at mobile and desktop for coordinator, agent a
   expect(liveHits).toEqual([]);
   const denied = await request.post('/api/v1/data/v_calls', { headers: { 'X-Local-User': provider.id }, data: { op: 'select', cols: 'id' } });
   expect(denied.status()).toBe(403);
+  const hidden = await request.post('/api/v1/data/v_patients', { headers: { 'X-Local-User': provider.id }, data: { op: 'select', cols: 'id', filters: [{ col: 'id', op: 'eq', val: unrelated }] } });
+  expect((await hidden.json()).data).toEqual([]);
+  await openAs(page, provider, '/patients');
+  await expect(page.getByRole('heading', { name: 'Book My Medicare workspace', exact: true })).toBeVisible();
 });
