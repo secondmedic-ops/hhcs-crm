@@ -4,7 +4,6 @@ import postgres from '../cloudflare/node_modules/postgres/src/index.js';
 import { assertLocalTest, blockLive, localUsers, openAs, pick } from './local';
 
 test.use({ channel: 'chrome' });
-test.afterEach(async ({ page }) => { await page.unrouteAll({ behavior: 'ignoreErrors' }); });
 
 test('patient summary and history at mobile and desktop for coordinator, agent and provider', async ({ page, request }) => {
   test.setTimeout(900_000);
@@ -73,7 +72,6 @@ test('patient summary and history at mobile and desktop for coordinator, agent a
 
   for (const user of [coordinator, agent, provider]) {
     for (const width of [375, 1440]) {
-      console.log('Patient history:', user.role, width);
       await page.setViewportSize({ width, height: 900 });
       const queriedTables: string[] = [];
       const observe = (req) => {
