@@ -583,11 +583,14 @@ function GateCard({ c, gates, canAct, onRaiseException, fixes, onFix }) {
       {!g ? <Skeleton lines={3} /> : (
         <div className="cd-gate">
           <GateChecklist checks={g.checks} stage={c.stage} canAct={canAct} onRaiseException={onRaiseException} fixes={fixes} onFix={onFix} />
-          {canAct && next && (
+          {canAct && next && c.stage !== 'pricing' && (
             <div className="cd-advance mt-12">
               <Input className="sm" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note for the stage history (optional)" aria-label="Stage note" />
               <Button kind="primary" icon="chevron" disabled={!g.ready || busy} onClick={advance}>{label}</Button>
             </div>
+          )}
+          {canAct && c.stage === 'pricing' && (
+            <div className="small muted mt-12">Record 'Yes, accepted' under Customer response to move to Booking.</div>
           )}
           {err && <div className="cd-err mt-8"><Icon name="alert" size={13} />{err}</div>}
         </div>
@@ -683,17 +686,17 @@ function RequirementsPanel({ c, canEdit, branches, fix }) {
   };
   useEffect(() => { if (fix?.k === 'requirements' && canEdit) start(); }, [fix]); // eslint-disable-line react-hooks/exhaustive-deps
   const referral = c.source_channel === 'referral';
+  const isHosp = c.service_location === 'hospital';
   const badDate = (f.expected_discharge_on && !isDay(f.expected_discharge_on)) || (f.requested_service_start_on && !isDay(f.requested_service_start_on)) || (f.requested_service_end_on && !isDay(f.requested_service_end_on));
   const badOrder = f.requested_service_start_on && f.requested_service_end_on && f.requested_service_end_on < f.requested_service_start_on;
-  const badPin = home && f.pincode?.trim() && !/^\d{6}$/.test(f.pincode.trim());
-  const addrChanged = home && ((f.address || '').trim() !== (c.address || '') || (f.pincode || '').trim() !== (c.pincode || ''));
-  // one database action: only these fields change, so editing one date never touches the other
+  const badPin = f.pincode?.trim() && !/^\d{6}$/.test(f.pincode.trim());
   const save = () => run(async () => {
     await rpc('set_case_requirements', { p_case: c.id, p: {
       branch: f.branch || null, services_requested: f.services_requested.trim() || null, additional_info: f.additional_info.trim() || null,
       expected_discharge_on: f.expected_discharge_on || null, requested_service_start_on: f.requested_service_start_on || null, requested_service_end_on: f.requested_service_end_on || null,
       ...(referral ? { referral_subtype: f.referral_subtype || null } : {}),
-      ...(addrChanged ? { service_location: 'home', address: f.address.trim() || null, pincode: f.pincode.trim() || null } : {}),
+      address: f.address.trim() || null,
+      pincode: f.pincode.trim() || null,
     } });
     setEdit(false);
   }, 'Requirements saved');
@@ -712,10 +715,8 @@ function RequirementsPanel({ c, canEdit, branches, fix }) {
       {edit && (
         <Modal title={`Requirements · ${c.case_no}`} onClose={() => setEdit(false)} footer={<><Button onClick={() => setEdit(false)}>Cancel</Button><Button kind="primary" disabled={busy || badDate || badOrder || badPin} onClick={save}>Save</Button></>}>
           <div className="form-grid">
-            {home ? <>
-              <Field label="Visit address" hint="where the service is given" className="span2"><Input value={f.address} onChange={set('address')} placeholder="Flat, building, street, locality" /></Field>
-              <Field label="Pincode" hint={badPin ? '6 digits' : 'sets the zone'}><Input value={f.pincode} onChange={set('pincode')} className="mono" inputMode="numeric" maxLength={6} /></Field>
-            </> : <div className="span2 tiny muted">Hospital visit: the address comes from the branch.</div>}
+            <Field label="Visit address" hint={isHosp ? 'Hospital visit · defaults to branch address' : 'where the service is given'} className="span2"><Input value={f.address} onChange={set('address')} placeholder="Flat, building, street, locality or hospital address" /></Field>
+            <Field label="Pincode" hint={isHosp ? '6 digits · defaults to branch pincode' : badPin ? '6 digits' : 'sets the zone'}><Input value={f.pincode} onChange={set('pincode')} className="mono" inputMode="numeric" maxLength={6} /></Field>
             <Field label="Expected discharge date" hint="expected, not confirmed"><Input type="date" value={f.expected_discharge_on} onChange={set('expected_discharge_on')} /></Field>
             <Field label="Requested service start date" hint="optional, when care ends or should be renewed"><Input type="date" value={f.requested_service_start_on} onChange={set('requested_service_start_on')} /></Field>
             <Field label="Service end / renewal date" hint="optional, when care ends or should be renewed"><Input type="date" value={f.requested_service_end_on} onChange={set('requested_service_end_on')} /></Field>
@@ -1378,10 +1379,11 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
             <div className="row between wrap gap-8 items-center">
               <span className="tiny muted">{c.quote_sent_at ? `Last sent ${dateTime(c.quote_sent_at)}` : 'Approved template only. Delivery is logged on the timeline.'}</span>
               <div className="row gap-8 items-center">
-                {!allVendorsChosen && <span className="tiny warn-text">Choose a vendor for every service before sending the quote.</span>}
+                {!c.pincode && <span className="tiny warn-text">Add pincode first</span>}
+                {!allVendorsChosen && <span className="tiny warn-text">Pick a vendor for {unselectedVendors.length} service(s)</span>}
                 <Button size="sm" kind="ghost" icon="share" disabled={busy || !allVendorsChosen} onClick={handleShareQuote}>Share quotation</Button>
                 <Button size="sm" kind="ghost" icon="print" disabled={busy || !allVendorsChosen} onClick={handleDownloadPdf}>Download Quotation PDF</Button>
-                <Button kind="primary" icon="chat" disabled={busy || !tid || !['approved', 'sent'].includes(c.quote_status) || Number(c.subtotal) <= 0 || !allVendorsChosen} onClick={send}>{c.quote_status === 'sent' ? 'Resend quote' : 'Send quote'}</Button>
+                <Button kind="primary" icon="chat" disabled={busy || !tid || !['approved', 'sent'].includes(c.quote_status) || Number(c.subtotal) <= 0 || !allVendorsChosen || !c.pincode} onClick={send}>{c.quote_status === 'sent' ? 'Resend quote' : 'Send quote'}</Button>
               </div>
             </div>
           </div>
@@ -1402,8 +1404,10 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
                 {!c.quote_response && <Badge kind="">Awaiting customer Yes / No</Badge>}
               </div>
               {canRecordResp && c.quote_response !== 'accepted' && (
-                <div className="row gap-8">
-                  <Button size="sm" kind="primary" icon="check" disabled={busy || !['approved', 'sent'].includes(c.quote_status) || Number(c.total) <= 0 || !allVendorsChosen}
+                <div className="row gap-8 items-center">
+                  {!c.pincode && <span className="tiny warn-text">Add pincode first</span>}
+                  {!allVendorsChosen && <span className="tiny warn-text">Pick a vendor for {unselectedVendors.length} service(s)</span>}
+                  <Button size="sm" kind="primary" icon="check" disabled={busy || !['approved', 'sent'].includes(c.quote_status) || Number(c.total) <= 0 || !allVendorsChosen || !c.pincode}
                     onClick={() => run(() => rpc('record_quote_response', { p_case: c.id, p_response: 'accepted', p_reason: null, p_note: null }), 'Customer accepted quotation · moved to Booking')}>
                     Yes, accepted
                   </Button>

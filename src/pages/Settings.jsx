@@ -215,6 +215,7 @@ function WorkspaceTab() {
     feedback_reply_to: s.feedback_reply_to || '',
     default_coordinator_id: s.default_coordinator_id || '',
     branch_coordinators: s.branch_coordinators || {},
+    branch_addresses: s.branch_addresses || {},
     did_lines: (s.did_numbers || []).map((n) => (s.did_labels?.[n] ? `${n} = ${s.did_labels[n]}` : n)).join('\n'),
   });
   const [run, busy] = useAction();
@@ -222,6 +223,13 @@ function WorkspaceTab() {
   const setBranchCoord = (b) => (e) => setF((x) => ({
     ...x,
     branch_coordinators: { ...x.branch_coordinators, [b]: e.target.value || null },
+  }));
+  const setBranchAddr = (b, field) => (e) => setF((x) => ({
+    ...x,
+    branch_addresses: {
+      ...x.branch_addresses,
+      [b]: { ...(x.branch_addresses[b] || { address: '', pincode: '' }), [field]: e.target.value },
+    },
   }));
   const band = Number(f.discount_band_pct);
   const save = () => run(async () => {
@@ -243,6 +251,7 @@ function WorkspaceTab() {
         coordinator_round_limit: Number.isFinite(Number(f.coordinator_round_limit)) && f.coordinator_round_limit !== '' ? Math.max(1, Math.min(10, Math.trunc(Number(f.coordinator_round_limit)))) : 3,
         default_coordinator_id: f.default_coordinator_id || null,
         branch_coordinators: cleanBranchCoords,
+        branch_addresses: f.branch_addresses,
         ...parseLines(f.did_lines) },
     };
     if (cm) patch.discount_band_pct = band;
@@ -301,6 +310,17 @@ function WorkspaceTab() {
             <Field key={b} label={`${b} branch coordinator`} hint="Overrides default coordinator for this hospital branch">
               <Select value={f.branch_coordinators?.[b] || ''} onChange={setBranchCoord(b)} placeholder="Use default coordinator" options={coordOpts} />
             </Field>
+          ))}
+          <div className="span2 upper mt-12 mb-4">Branch addresses & pincodes</div>
+          {branches.map((b) => (
+            <Fragment key={`branch-addr-${b}`}>
+              <Field label={`${b} branch address`} hint="Default address for hospital cases">
+                <Input value={f.branch_addresses?.[b]?.address || ''} onChange={setBranchAddr(b, 'address')} placeholder="Hospital address" />
+              </Field>
+              <Field label={`${b} branch pincode`} hint="6-digit pincode">
+                <Input className="mono" maxLength={6} value={f.branch_addresses?.[b]?.pincode || ''} onChange={setBranchAddr(b, 'pincode')} placeholder="400016" />
+              </Field>
+            </Fragment>
           ))}
           <div className="span2"><Check label="Automatically dispatch post-service message (WhatsApp/Email) when 3-day follow-up triggers" checked={f.patient_followup_auto_message} onChange={set('patient_followup_auto_message')} /></div>
         </div>

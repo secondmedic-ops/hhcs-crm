@@ -107,7 +107,8 @@ test('case lifecycle: enquiry to closed through every stage gate', async ({ page
     await expect(page.locator('.cd-banner', { hasText: 'Waiting for Hinduja approver' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Send quote', exact: true }).click();
     await expect(gate(page).locator('li', { hasText: 'Quote sent on approved template' }).getByText('Met')).toBeVisible();
-    await advance(page, 'Pricing', 'Booking');
+    await page.getByRole('button', { name: 'Yes, accepted', exact: true }).click();
+    await expectStage(page, 'Booking');
   });
 
   await test.step('Booking: coordinator confirms slot and sends confirmation', async () => {
