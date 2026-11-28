@@ -1047,3 +1047,40 @@ textarea.input { height: auto; padding: 8px 9px; resize: vertical; min-height: 6
   .pd-layout { grid-template-columns: minmax(0, 1fr); }
   .pd-filters .pill-filter { min-height: 44px; }
 }
+
+/* ---------- PatientAssessment component */
+.pa-root { display: flex; flex-direction: column; gap: 0; }
+.pa-section-head { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); padding: 14px 0 6px; border-top: 1px solid var(--line); margin-top: 12px; }
+.pa-section-head:first-child { margin-top: 0; border-top: none; }
+.pa-section-toggle { width: 100%; display: flex; align-items: center; gap: 8px; padding: 14px 0; background: none; border: none; border-top: 1px solid var(--line); font: inherit; cursor: pointer; text-align: left; min-height: 44px; color: var(--ink); }
+.pa-section-toggle:first-child { border-top: none; }
+.pa-section-toggle-title { flex: 1; font-weight: 600; font-size: 13.5px; }
+.pa-chevron { font-size: 10px; color: var(--muted); }
+.pa-section-body { padding-bottom: 16px; }
+.pa-hidden { display: none; }
+.pa-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pa-span2 { grid-column: span 2; }
+.pa-chips-wrap { display: flex; flex-direction: column; gap: 4px; }
+.pa-chip-label { font-size: 12px; color: var(--muted); }
+.pa-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.pa-chip { min-height: 44px; padding: 6px 14px; border: 1px solid var(--line); background: var(--panel); border-radius: var(--r); font: inherit; font-size: 13px; cursor: pointer; color: var(--ink-2); }
+.pa-chip:hover { background: var(--panel-2); }
+.pa-chip.on { background: var(--ink); color: var(--paper); border-color: var(--ink); font-weight: 600; }
+.pa-obs-list { border-top: 1px solid var(--line); margin-top: 8px; }
+.pa-obs-item { padding: 10px 0; border-bottom: 1px solid var(--line-2); }
+.pa-obs-item:last-child { border-bottom: none; }
+.pa-obs-meta { }
+.pa-save-bar { position: fixed; bottom: 0; left: 0; right: 0; background: var(--panel); border-top: 1px solid var(--line); padding: 10px 16px; display: flex; flex-direction: column; gap: 6px; z-index: 50; }
+.pa-save-btn { width: 100%; min-height: 44px; }
+.pa-save-err { order: -1; }
+@media (min-width: 768px) {
+  .pa-section-head { margin-top: 16px; }
+  .pa-section-body { padding-bottom: 4px; }
+  .pa-chip { min-height: 36px; }
+}
+@media (max-width: 767px) {
+  .pa-grid2 { grid-template-columns: 1fr; }
+  .pa-span2 { grid-column: span 1; }
+  .pa-root { padding-bottom: 80px; }
+}
+

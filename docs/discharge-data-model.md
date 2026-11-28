@@ -299,6 +299,8 @@ The first dispatch moves the lead to `dispatched`; the first install or on-duty 
 |---|---|---|
 | `case_journey_history` | id bigserial PK, case_id → cases, from_state, to_state (case_journey), changed_by → profiles, changed_at | One row per journey change |
 | `case_stage_history` | case_id → cases, from_stage, to_stage, changed_by, changed_at, note | Operational stage changes |
+| `patient_assessments` | id, workspace_id, patient_id, case_id, diagnosis (jsonb), exam (jsonb), created_by, created_at | Clinical assessment & vitals records |
+| `patient_observations` | id, workspace_id, patient_id, case_id, note (1-2000 chars), created_by, created_at | Append-only clinical observation notes |
 | `interactions` | case_id → cases, channel, summary, body, actor | Patient timeline: calls, messages, notes, every status change above |
 | `audit_log` | table_name, record_id, action, changes (old → new) | Field-level audit; personal data recorded as "(personal data)" |
 

@@ -12,6 +12,7 @@ import Icon from '../components/icons.jsx';
 import { AiCallState, SUMMARY_ROLES } from '../components/AiCallState.jsx';
 import { FeedbackHistory } from './Feedback.jsx';
 import FeedbackRequests from '../components/FeedbackRequests.jsx';
+import PatientAssessment from '../components/PatientAssessment.jsx';
 
 const dash = (v) => (v == null || v === '' ? '–' : v);
 const GENDER = { M: 'Male', F: 'Female', O: 'Other' };
@@ -121,6 +122,19 @@ export default function PatientDetail() {
             <div className="row wrap mb-8">{caseLink(current.id)}<StageBadge stage={current.stage} /><SlaBadge state={current.sla_state} /></div>
             <dl className="kv"><dt>Coordinator</dt><dd>{current.coordinator_name || 'Unassigned'}</dd><dt>Owner</dt><dd>{current.owner_name || current.owner_code || 'Unassigned'}</dd><dt>Opened</dt><dd>{stamp(current.created_at)}</dd><dt>Amount due</dt><dd className="mono strong">{inr(current.amount_due)}</dd></dl>
             {(cases.data || []).filter((c) => c.id !== current.id && !['closed', 'cancelled'].includes(c.stage)).map((c) => <div key={c.id} className="small mt-8">Also open: {caseLink(c.id)} · <StageBadge stage={c.stage} /> · Due {inr(c.amount_due)}</div>)}
+            
+            {can('coordinator', 'supervisor', 'medical_desk') && (
+              <div className="mt-16">
+                <div className="upper mb-8">Patient clinical assessment</div>
+                <PatientAssessment
+                  caseId={current.id}
+                  patientId={id}
+                  caseData={current}
+                  assessmentsData={assessments.data}
+                  onSaved={() => { assessments.reload(); pat.reload(); }}
+                />
+              </div>
+            )}
           </> : <Empty title="No open case" />}
         </Panel>
         <Panel title="Active services">

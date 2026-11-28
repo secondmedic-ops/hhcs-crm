@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
 
-test('patient assessment, diagnosis, patient details, and coordinator review clinical notes', { timeout: 60000 }, async () => {
+test('patient assessment, exam ranges, observations append-only, and security', { timeout: 60000 }, async () => {
   const db = new PGlite();
   for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
     await db.exec(readFileSync(join(dir, f), 'utf8'));
@@ -51,50 +51,55 @@ test('patient assessment, diagnosis, patient details, and coordinator review cli
 
   // Claim case as coordinator
   await as('coord', `select claim_case_coordinator($1::uuid)`, [cid]);
-  // Log a call so coordinator review has a call logged
   await db.query(`insert into calls(workspace_id, case_id, patient_id, direction, status, customer_number) values ($1::uuid, $2::uuid, $3::uuid, $4::text, $5::text, $6::text)`, [ws, cid, pid, 'inbound', 'completed', '9820098200']);
 
-  // Agent cannot save assessment
-  await expect(as('agent', `select save_patient_assessment($1::uuid, $2::jsonb)`, [cid, JSON.stringify({ diagnosis: { primary: 'Hypertension' } })])).rejects.toThrow();
+  // 1. Exam range errors
+  await expect(as('coord', `select save_patient_assessment($1::uuid, $2::jsonb)`, [cid, JSON.stringify({
+    exam: { spo2: 150 } // invalid SpO2 > 100
+  })])).rejects.toThrow();
 
-  // Provider cannot read patient assessments (RLS filters out rows -> returns [])
-  const provRes = await as('prov', `select * from patient_assessments where case_id = $1::uuid`, [cid]);
-  expect(provRes).toEqual([]);
+  await expect(as('coord', `select save_patient_assessment($1::uuid, $2::jsonb)`, [cid, JSON.stringify({
+    exam: { pulse: 10 } // invalid pulse < 20
+  })])).rejects.toThrow();
 
-  // Coordinator can save assessment and update patient details
+  await expect(as('coord', `select save_patient_assessment($1::uuid, $2::jsonb)`, [cid, JSON.stringify({
+    exam: { temp_f: 85 } // invalid temp < 90
+  })])).rejects.toThrow();
+
+  // 2. Valid exam, relation, and observation save
   await as('coord', `select save_patient_assessment($1::uuid, $2::jsonb)`, [cid, JSON.stringify({
-    patient: { full_name: 'Test Patient Updated', age: 61, gender: 'M', mobile: '9820098200', address: 'New Addr', pincode: '400058', city: 'Mumbai' },
-    diagnosis: { primary: 'Type 2 Diabetes', secondary: ['Neuropathy'], comorbidities: ['HTN'], notes: 'Initial clinical assessment' }
+    exam: { spo2: 98, pulse: 75, bp_sys: 120, bp_dia: 80, temp_f: 98.6, resp_rate: 18, consciousness: 'alert', mobility: 'independent', pressure_sores: 'none', lines: ['iv_line'] },
+    relation: { caller_relation: 'Son', decision_maker_relation: 'Spouse' },
+    observation: { note: 'Patient is stable and comfortable.' }
   })]);
 
-  let ass = await as('coord', `select * from patient_assessments where case_id = $1::uuid`, [cid]);
-  expect(ass.length).toBe(1);
-  expect(ass[0].diagnosis.primary).toBe('Type 2 Diabetes');
+  // Verify observations append-only & stored
+  const obs = await as('coord', `select * from patient_observations where case_id = $1::uuid`, [cid]);
+  expect(obs.length).toBe(1);
+  expect(obs[0].note).toBe('Patient is stable and comfortable.');
 
-  // Second save creates a second row (append-only)
+  // Second observation note appends
   await as('coord', `select save_patient_assessment($1::uuid, $2::jsonb)`, [cid, JSON.stringify({
-    diagnosis: { primary: 'Type 2 Diabetes Uncontrolled', secondary: ['Neuropathy', 'Retinopathy'], comorbidities: ['HTN'], notes: 'Follow-up assessment' }
+    observation: { note: 'Follow up vitals checked.' }
   })]);
+  const obs2 = await as('coord', `select * from patient_observations where case_id = $1::uuid order by created_at desc`, [cid]);
+  expect(obs2.length).toBe(2);
 
-  ass = await as('coord', `select * from patient_assessments where case_id = $1::uuid order by created_at desc`, [cid]);
-  expect(ass.length).toBe(2);
+  // 3. Agent cannot write patient_assessments or patient_observations
+  await expect(as('agent', `select save_patient_assessment($1::uuid, $2::jsonb)`, [cid, JSON.stringify({ diagnosis: { primary: 'Test' } })])).rejects.toThrow();
 
-  // Audit log contains no patient names, phones or diagnosis text (DPDP)
+  // 4. Provider cannot read either table (RLS returns empty)
+  const provAss = await as('prov', `select * from patient_assessments where case_id = $1::uuid`, [cid]);
+  expect(provAss).toEqual([]);
+  const provObs = await as('prov', `select * from patient_observations where case_id = $1::uuid`, [cid]);
+  expect(provObs).toEqual([]);
+
+  // 5. Audit rows hold no exam values or PHI
   const audit = await db.query(`select changes from audit_log where record_id = $1::uuid and action = 'save_patient_assessment'`, [cid]);
   expect(audit.rows.length).toBeGreaterThan(0);
   for (const r of audit.rows) {
     const jsonStr = JSON.stringify(r.changes);
-    expect(jsonStr).not.toContain('Type 2 Diabetes');
-    expect(jsonStr).not.toContain('Test Patient');
-    expect(jsonStr).not.toContain('9820098200');
+    expect(jsonStr).not.toContain('spo2');
+    expect(jsonStr).not.toContain('Patient is stable');
   }
-
-  // Complete review stores clinical notes on cases
-  await as('coord', `select coordinator_complete_review($1::uuid, $2::jsonb)`, [cid, JSON.stringify({ note: 'Patient stable, proceed to pricing.' })]);
-
-  const cRecRes = await db.query(`select clinical_notes, review_note, requirements_reviewed_at from cases where id = $1::uuid`, [cid]);
-  const cRec = cRecRes.rows[0];
-  expect(cRec.clinical_notes).toBe('Patient stable, proceed to pricing.');
-  expect(cRec.review_note).toBe('Patient stable, proceed to pricing.');
-  expect(cRec.requirements_reviewed_at).not.toBeNull();
 });

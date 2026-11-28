@@ -21,6 +21,7 @@ import FinalInvoiceModal from '../components/FinalInvoiceModal.jsx';
 import { downloadQuotationPdf, generateQuotationPdfBytes } from '../lib/pdf.js';
 import VendorSelection from '../components/VendorSelection.jsx';
 import ServiceSelect from '../components/ServiceSelect.jsx';
+import PatientAssessment from '../components/PatientAssessment.jsx';
 import {
   Panel, Button, Badge, StageBadge, SlaBadge, PriorityBadge, Countdown, AiTag, Tabs, Modal, Field, Input, Select, Textarea,
   Segmented, Confirm, Empty, TableSkeleton, Skeleton, ErrorNote, useToast, useAction,
@@ -414,76 +415,23 @@ function RenewServiceModal({ c, timedItems, busy, onClose, onSave }) {
 }
 
 function CoordinatorReviewPanel({ c, calls, profile, open, fix, onDone, assessmentsData }) {
-  const [fullName, setFullName] = useState(c.patient_name || '');
-  const [age, setAge] = useState(c.patient_age != null ? String(c.patient_age) : '');
-  const [gender, setGender] = useState(c.patient_gender || '');
-  const [mobile, setMobile] = useState(c.patient_mobile || '');
-  const [address, setAddress] = useState(c.address || '');
-  const [pincode, setPincode] = useState(c.pincode || '');
-  const [city, setCity] = useState(c.city || 'Mumbai');
-
-  const [primaryDiag, setPrimaryDiag] = useState('');
-  const [secondaryDiags, setSecondaryDiags] = useState(['']);
-  const [comorbidities, setComorbidities] = useState('');
-
   const [clinicalNotes, setClinicalNotes] = useState(c.review_note || c.clinical_notes || '');
   const [run, busy] = useAction();
   const [err, setErr] = useState(null);
   const box = useRef(null);
   const isCoord = profile?.role === 'coordinator' && c.coordinator_id === profile?.id;
 
-  const latestAssessment = (assessmentsData || [])[0];
-  useEffect(() => {
-    if (latestAssessment?.diagnosis) {
-      const d = latestAssessment.diagnosis;
-      if (d.primary) setPrimaryDiag(d.primary);
-      if (Array.isArray(d.secondary) && d.secondary.length > 0) setSecondaryDiags(d.secondary);
-      if (d.comorbidities) setComorbidities(d.comorbidities);
-      if (d.notes && !clinicalNotes) setClinicalNotes(d.notes);
-    }
-  }, [latestAssessment]);
-
   useEffect(() => {
     if (fix?.k === 'review') box.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [fix]);
 
-  const addSecondary = () => setSecondaryDiags([...secondaryDiags, '']);
-  const removeSecondary = (idx) => setSecondaryDiags(secondaryDiags.filter((_, i) => i !== idx));
-  const updateSecondary = (idx, val) => {
-    const next = [...secondaryDiags];
-    next[idx] = val;
-    setSecondaryDiags(next);
-  };
-
   const complete = () => run(async () => {
     setErr(null);
     try {
-      await rpc('save_patient_assessment', {
-        p_case: c.id,
-        p: {
-          patient: {
-            full_name: fullName.trim(),
-            age: age ? parseInt(age, 10) : null,
-            gender: gender || null,
-            mobile: mobile.trim() || null,
-            address: address.trim() || null,
-            pincode: pincode.trim() || null,
-            city: city.trim() || null,
-          },
-          diagnosis: {
-            primary: primaryDiag.trim() || null,
-            secondary: secondaryDiags.map(s => s.trim()).filter(Boolean),
-            comorbidities: comorbidities.trim() || null,
-            notes: clinicalNotes.trim() || null,
-          }
-        }
-      });
-
       await rpc('coordinator_complete_review', {
         p_case: c.id,
         p: { note: clinicalNotes.trim() || null }
       });
-
       onDone?.();
     } catch (e) {
       setErr(e.message || String(e));
@@ -503,80 +451,33 @@ function CoordinatorReviewPanel({ c, calls, profile, open, fix, onDone, assessme
             <dt>Reviewed by</dt><dd>{c.requirements_reviewed_by_name || c.coordinator_name || DASH}</dd>
             <dt>Reviewed at</dt><dd>{dateTime(c.requirements_reviewed_at)}</dd>
             <dt>Intake agent</dt><dd>{c.intake_agent_name || DASH}</dd>
-            {latestAssessment?.diagnosis && (
-              <>
-                {latestAssessment.diagnosis.primary && <><dt>Primary diagnosis</dt><dd><strong>{latestAssessment.diagnosis.primary}</strong></dd></>}
-                {latestAssessment.diagnosis.secondary?.length > 0 && <><dt>Secondary diagnosis</dt><dd>{latestAssessment.diagnosis.secondary.join(', ')}</dd></>}
-                {latestAssessment.diagnosis.comorbidities && <><dt>Co-morbidities</dt><dd>{latestAssessment.diagnosis.comorbidities}</dd></>}
-              </>
-            )}
             {c.review_note && <><dt>Clinical notes</dt><dd className="small">{c.review_note}</dd></>}
           </dl>
         ) : (
           <div className="col gap-12">
             <div className="small muted">
               {calls.length > 0
-                ? `${calls.length} call${calls.length === 1 ? '' : 's'} logged on this case. Update patient details, diagnosis, and clinical notes, then complete the review.`
+                ? `${calls.length} call${calls.length === 1 ? '' : 's'} logged on this case. Fill the patient assessment below, then complete the review.`
                 : 'Log a call or an on-site assessment visit before completing the review.'}
             </div>
             {isCoord && open && (
               <>
-                <div className="upper mb-4">Patient details</div>
-                <div className="grid g2 gap-8">
-                  <Field label="Full name">
-                    <Input value={fullName} onChange={(e) => setFullName(e.target.value)} />
-                  </Field>
-                  <Field label="Mobile">
-                    <Input value={mobile} onChange={(e) => setMobile(e.target.value)} />
-                  </Field>
-                  <Field label="Age">
-                    <Input type="number" min="0" max="130" value={age} onChange={(e) => setAge(e.target.value)} />
-                  </Field>
-                  <Field label="Gender">
-                    <Select value={gender} onChange={(e) => setGender(e.target.value)} options={[['', 'Select gender'], ['M', 'Male'], ['F', 'Female'], ['O', 'Other']]} />
-                  </Field>
-                  <Field label="Address" className="span2">
-                    <Input value={address} onChange={(e) => setAddress(e.target.value)} />
-                  </Field>
-                  <Field label="Pincode">
-                    <Input value={pincode} onChange={(e) => setPincode(e.target.value)} />
-                  </Field>
-                  <Field label="City">
-                    <Input value={city} onChange={(e) => setCity(e.target.value)} />
-                  </Field>
-                </div>
+                <PatientAssessment
+                  caseId={c.id}
+                  patientId={c.patient_id}
+                  caseData={c}
+                  assessmentsData={assessmentsData}
+                  onSaved={() => onDone?.()}
+                />
 
-                <div className="upper mt-8 mb-4">Diagnosis</div>
-                <div className="col gap-8">
-                  <Field label="Primary diagnosis">
-                    <Input value={primaryDiag} onChange={(e) => setPrimaryDiag(e.target.value)} placeholder="Primary condition" />
-                  </Field>
-                  <Field label="Secondary diagnosis">
-                    <div className="col gap-6">
-                      {secondaryDiags.map((sec, idx) => (
-                        <div key={idx} className="row gap-8 items-center">
-                          <Input className="grow" value={sec} onChange={(e) => updateSecondary(idx, e.target.value)} placeholder={`Secondary condition ${idx + 1}`} />
-                          <Button size="xs" kind="ghost" onClick={() => removeSecondary(idx)} disabled={secondaryDiags.length <= 1}>Remove</Button>
-                        </div>
-                      ))}
-                      <div>
-                        <Button size="xs" kind="ghost" onClick={addSecondary}>Add secondary diagnosis</Button>
-                      </div>
-                    </div>
-                  </Field>
-                  <Field label="Co-morbidities">
-                    <Input value={comorbidities} onChange={(e) => setComorbidities(e.target.value)} placeholder="Diabetes, Hypertension, etc." />
-                  </Field>
-                </div>
-
-                <div className="upper mt-8 mb-4">Clinical notes</div>
-                <Field label="Clinical notes (max 2000 chars)" hint="Assessment findings, care instructions for the agent / quotation">
-                  <Textarea rows={4} maxLength={2000} value={clinicalNotes} onChange={(e) => setClinicalNotes(e.target.value)} placeholder="Clinical assessment summary..." />
+                <div className="upper mt-16 mb-4">Review completion</div>
+                <Field label="Clinical review note (max 2000 chars)" hint="Summary for the agent / quotation">
+                  <Textarea rows={3} maxLength={2000} value={clinicalNotes} onChange={(e) => setClinicalNotes(e.target.value)} placeholder="Review note..." />
                 </Field>
 
-                {err && <div className="danger-text small">{err}</div>}
+                {err && <div className="danger-text small mt-8">{err}</div>}
 
-                <div className="row mt-4">
+                <div className="row mt-12">
                   <Button kind="primary" icon="check" disabled={busy} onClick={complete}>Complete review and send back to agent</Button>
                 </div>
               </>
