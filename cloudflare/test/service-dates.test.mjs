@@ -175,5 +175,11 @@ test('expected discharge and requested service start: persistence and independen
   await as('agent', `select cancel_case($1, 'Synthetic test')`, [half.case_id]);
   await refused('agent', `select set_case_requirements($1, $2::jsonb)`, [half.case_id, JSON.stringify({ requested_service_start_on: '2026-10-20' })], 'reopen it first');
 
+  // J. create_enquiry with no dates saves and passes the enquiry gate; end before start is refused
+  const noDatesEnquiry = await enquiry({ expected_discharge_on: null, requested_service_start_on: null, requested_service_end_on: null });
+  const ndr = await dates(noDatesEnquiry.case_id);
+  check(ndr.stage === 'enquiry' && ndr.s === null && ndr.e === null, 'J: enquiry with no dates saved successfully and passed enquiry gate');
+  await refused('agent', `select create_enquiry($1::jsonb)`, [JSON.stringify({ patient: { full_name: 'Y', mobile: '9811122239', address: 'a' }, consent: true, requested_service_start_on: '2026-10-25', requested_service_end_on: '2026-10-20' })], 'cannot be before start date');
+
   expect(problems).toEqual([]);
 }, 120000);

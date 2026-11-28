@@ -204,7 +204,7 @@ function LeadDrawer({ lead: r, onClose, onOpenCase, reload }) {
             {dl('Hospital', r.care_type === 'post_discharge' && [r.hospital_name, r.hospital_ward].filter(Boolean).join(', '))}
             {dl('Discharge', r.expected_discharge_on && `${date(r.expected_discharge_on)}${r.plan_days ? ` · ${r.plan_days}-day plan` : ''}`)}
             {dl('Service start requested', r.requested_service_start_on && dayLong(r.requested_service_start_on))}
-            {dl('Service end requested', r.requested_service_end_on && dayLong(r.requested_service_end_on))}
+            {dl('Service end / renewal date', r.requested_service_end_on && dayLong(r.requested_service_end_on))}
             {activeItems.length > 0 ? (
               <><dt>Services</dt><dd className="small">
                 {activeItems.map((i) => (

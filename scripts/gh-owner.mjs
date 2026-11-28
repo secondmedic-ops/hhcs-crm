@@ -84,7 +84,7 @@ export function ensureRepo() {
   } else if (!current) {
     execSync(`git remote add origin ${url}`);
   }
-  if (!quiet(`gh repo view ${REPO} --json name --jq .name`)) {
+  if (!quiet(`gh repo view ${REPO} --json name --jq .name`) && !quiet(`gh api repos/${REPO} --jq .name`)) {
     if (!interactive(`gh repo create ${REPO} --private`)) {
       console.error(`Could not create ${REPO}. Make sure you are signed in as ${OWNER}.`);
       process.exit(1);

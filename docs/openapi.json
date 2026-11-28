@@ -1661,6 +1661,27 @@
       "delivery_executive",
       "doctor"
     ],
+    "patient_assessments": [
+      "agent",
+      "telecaller",
+      "coordinator",
+      "supervisor",
+      "medical_desk",
+      "client_manager",
+      "client_clinical",
+      "admin",
+      "accounts",
+      "lab_staff",
+      "field_staff",
+      "phlebotomist",
+      "nurse",
+      "physiotherapist",
+      "icu_nurse",
+      "eldercare_attendant",
+      "delivery_executive",
+      "doctor",
+      "provider"
+    ],
     "payment_schedule": [
       "agent",
       "telecaller",
@@ -3052,6 +3073,11 @@
     "confirm_reached_patient": [
       "agent",
       "coordinator"
+    ],
+    "save_patient_assessment": [
+      "coordinator",
+      "supervisor",
+      "medical_desk"
     ]
   }
 }

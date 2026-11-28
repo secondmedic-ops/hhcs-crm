@@ -1175,7 +1175,7 @@ export default function Console() {
                                 <Field label="Service start date" hint="when care should begin">
                                   <Input type="date" value={f.requested_service_start_on} onChange={handleStartChange} />
                                 </Field>
-                                <Field label="Service end date" hint="when care should end">
+                                <Field label="Service end / renewal date" hint="optional, when care ends or should be renewed">
                                   <Input type="date" value={f.requested_service_end_on} onChange={handleEndChange} />
                                 </Field>
                                 <div className="tiny faint" style={{ gridColumn: '1 / -1' }}>

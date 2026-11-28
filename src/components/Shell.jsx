@@ -97,6 +97,18 @@ export default function Shell() {
         </header>
         <main className="page"><Outlet /></main>
       </div>
+      <nav className="mobile-bottom-nav" aria-label="Mobile Navigation">
+        {items.slice(0, 4).map((n) => (
+          <NavLink key={n.to} to={n.to} end={n.to === '/'}>
+            <Icon name={n.icon} size={18} />
+            <span className="truncate">{n.label.split(' ')[0]}</span>
+          </NavLink>
+        ))}
+        <button type="button" onClick={() => setMenu(true)}>
+          <Icon name="menu" size={18} />
+          <span>More</span>
+        </button>
+      </nav>
       {cmd && <CommandBar onClose={() => setCmd(false)} />}
     </div>
   );

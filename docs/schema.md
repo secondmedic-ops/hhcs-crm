@@ -666,6 +666,18 @@
 | reached_confirmed_by | uuid | YES |
 | pickup_requested_at | timestamp with time zone | YES |
 
+## patient_assessments
+| column | type | nullable |
+|---|---|---|
+| id | uuid | NO |
+| workspace_id | uuid | NO |
+| patient_id | uuid | NO |
+| case_id | uuid | NO |
+| diagnosis | jsonb | NO |
+| exam | jsonb | NO |
+| created_by | uuid | NO |
+| created_at | timestamp with time zone | NO |
+
 ## patients
 | column | type | nullable |
 |---|---|---|

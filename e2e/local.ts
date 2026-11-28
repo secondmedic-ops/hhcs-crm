@@ -52,13 +52,13 @@ export async function blockLive(page: Page): Promise<string[]> {
 /** Opens the app as this login, the way the start screen remembers the pick (sessionStorage), and checks LOCAL TEST.
  *  If the app missed the local API and started the in-browser demo instead, it waits for the API and loads again. */
 export async function openAs(page: Page, user: LocalUser, path: string) {
-  if (!page.url().startsWith('http')) await page.goto('/');
+  if (!page.url().startsWith('http')) await page.goto('/', { waitUntil: 'domcontentloaded' });
   await page.evaluate((id) => sessionStorage.setItem('caredesk-session-user', id), user.id);
   const local = page.getByText('LOCAL TEST', { exact: true });
   // start-up steps of the in-browser demo (src/lib/db.js, src/demo/boot.js), its banner, or its start-up error
   const demo = page.getByText(/Starting demo database|Creating schema|Loading a week of sample|^DEMO$|FS bundle/);
   for (let attempt = 1; ; attempt++) {
-    await page.goto(path);
+    await page.goto(path, { waitUntil: 'domcontentloaded' });
     // generous: on a cold dev server Vite compiles each screen on first load
     await expect(local.or(demo).first()).toBeVisible({ timeout: 60_000 });
     if (await local.isVisible()) return;
