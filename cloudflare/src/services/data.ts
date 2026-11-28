@@ -46,6 +46,7 @@ export const READ: Record<string, readonly Role[]> = {
   hospital_locations: [...OPS, 'admin', 'supervisor', 'client_manager', 'client_clinical'],
   providers: WITH_PROVIDER, provider_zones: WITH_PROVIDER, case_referrals: WITH_PROVIDER, v_referrals: WITH_PROVIDER,
   discharge_assessments: ALL, v_assessments: ALL,
+  patient_assessments: WITH_PROVIDER,
   payment_schedule: ALL, v_payment_schedule: ALL, partner_deployments: WITH_PROVIDER, v_deployments: WITH_PROVIDER, case_journey_history: WITH_PROVIDER,
   mis_snapshots: ['supervisor', 'coordinator', 'client_manager', 'client_clinical'],
   audit_log: MANAGERS, access_log: MANAGERS, v_audit: MANAGERS, v_access: MANAGERS,
@@ -152,6 +153,7 @@ export const RPC: Record<string, readonly Role[]> = {
   confirm_assigned_person: ['agent', 'coordinator'],
   provider_mark_reached: ['provider', 'coordinator', 'supervisor'],
   confirm_reached_patient: ['agent', 'coordinator'],
+  save_patient_assessment: ['coordinator', 'supervisor', 'medical_desk'],
 };
 /** Read-only actions that may ride in a batch. */
 export const READ_RPC = new Set(['my_live_calls', 'customer_feedback_summary', 'provider_portal','case_gates', 'render_template', 'dashboard_kpis', 'mis_report', 'autodial_settings', 'transition_metrics', 'care_plan_sheet',

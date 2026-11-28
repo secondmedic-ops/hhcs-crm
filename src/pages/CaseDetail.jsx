@@ -26,7 +26,7 @@ import {
   Segmented, Confirm, Empty, TableSkeleton, Skeleton, ErrorNote, useToast, useAction,
 } from '../components/ui.jsx';
 
-const LIVE = ['cases', 'interactions', 'case_items', 'assignments', 'samples', 'payments', 'approvals', 'escalations', 'complaints', 'calls', 'case_referrals', 'discharge_assessments', 'partner_deployments'];
+const LIVE = ['cases', 'interactions', 'case_items', 'assignments', 'samples', 'payments', 'approvals', 'escalations', 'complaints', 'calls', 'case_referrals', 'discharge_assessments', 'partner_deployments', 'patient_assessments'];
 const DASH = '–';
 const QUOTE_KIND = { draft: ['', 'Draft'], pending_approval: ['warn', 'Awaiting approval'], approved: ['ok', 'Approved'], rejected: ['danger', 'Rejected'], sent: ['accent', 'Sent'] };
 const PAY_KIND = { unpaid: ['', 'Unpaid'], partial: ['warn', 'Part paid'], paid: ['accent', 'Paid, not reconciled'], reconciled: ['ok', 'Reconciled'], refund: ['danger', 'Refund'], waived: ['info', 'Waived'] };
@@ -115,6 +115,7 @@ export default function CaseDetail() {
   const cmps = L(() => q(db.from('v_complaints').select('*').eq('case_id', id).order('opened_at', { ascending: false })));
   const refs = L(() => q(db.from('v_referrals').select('id,case_id,case_no,provider_id,provider_code,provider_name,status,categories,service_names,services_requested,patient_name,scheduled_at,accepted_at,completed_at,decline_reason,last_note,assigned_name,preferred_slot,created_at,fulfilment_managed').eq('case_id', id).order('created_at')));
   const deps = L(() => q(db.from('v_deployments').select('*').eq('case_id', id).order('created_at')));
+  const assessments = L(() => q(db.from('patient_assessments').select('*').eq('case_id', id).order('created_at', { ascending: false })));
   const services = useLoad(() => q(db.from('services').select('id,code,name,category,price,tat_hours,unit,version').is('active', true).order('category').order('price')), []);
   const templates = useLoad(() => q(db.from('templates').select('id,kind,code,title,body,status,version').eq('status', 'approved').order('code')), []);
   const people = useLoad(() => q(db.from('profiles').select('id,full_name,role,skills,on_duty,agent_code,zone_id').in('role', ['coordinator', 'supervisor', 'field_staff', 'phlebotomist', 'nurse', 'physiotherapist', 'icu_nurse', 'eldercare_attendant', 'delivery_executive', 'doctor']).is('active', true).order('full_name')), []);
@@ -200,7 +201,7 @@ export default function CaseDetail() {
             {c.branch && <span><span className="muted">Branch</span> {c.branch}</span>}
             {c.expected_discharge_on && <span><span className="muted">Discharge expected</span> {dayLong(c.expected_discharge_on)}</span>}
             {c.requested_service_start_on && <span><span className="muted">Service start requested</span> {dayLong(c.requested_service_start_on)}</span>}
-            {c.requested_service_end_on && <span><span className="muted">Service end requested</span> {dayLong(c.requested_service_end_on)}</span>}
+            {c.requested_service_end_on && <span><span className="muted">Service end / renewal date</span> {dayLong(c.requested_service_end_on)}</span>}
             <span className="muted">{c.zone_name || 'Zone not mapped'}</span>
             <span><span className="muted">Owner</span> {c.owner_name || DASH}{c.owner_code ? <span className="mono muted"> {c.owner_code}</span> : null}</span>
             <span><span className="muted">Coordinator</span> {c.coordinator_name || DASH}{can('supervisor', 'coordinator') && open && <Button size="xs" kind="ghost" icon="edit" onClick={() => setModal({ k: 'coordinator' })} style={{ marginLeft: 4 }} title="Assign Care Coordinator SPOC" />}</span>
@@ -285,7 +286,7 @@ export default function CaseDetail() {
         <div className="col gap-12 cd-main">
           {!can('provider') && <GateCard c={c} gates={gates} canAct={canAct} fixes={gateFixes} onFix={onGateFix} onRaiseException={() => setModal({ k: 'esc', type: 'operational', text: 'Closure exception: Pending service or payment justification for supervisor approval.' })} />}
           {!can('provider') && (c.stage === 'enquiry' || c.requirements_reviewed_at) && (
-            <CoordinatorReviewPanel c={c} calls={calls.data || []} profile={profile} open={open} fix={gateFix} onDone={() => { cs.reload(); gates.reload(); }} />
+            <CoordinatorReviewPanel c={c} calls={calls.data || []} profile={profile} open={open} fix={gateFix} onDone={() => { cs.reload(); gates.reload(); assessments.reload(); }} assessmentsData={assessments.data} />
           )}
           {!can('provider') && <TransitionPanel c={c} services={services.data || []} people={people.data || []} items={items.data || []} canAct={canAct && open} can={can} profile={profile} templates={tpl} fix={gateFix} />}
           <ServicesQuote c={c} items={items} services={services.data || []} templates={tpl} approvals={appr.data || []} canAct={canAct} band={workspace?.discount_band_pct} workspace={workspace} />
@@ -412,19 +413,82 @@ function RenewServiceModal({ c, timedItems, busy, onClose, onSave }) {
   );
 }
 
-function CoordinatorReviewPanel({ c, calls, profile, open, fix, onDone }) {
-  const [note, setNote] = useState('');
+function CoordinatorReviewPanel({ c, calls, profile, open, fix, onDone, assessmentsData }) {
+  const [fullName, setFullName] = useState(c.patient_name || '');
+  const [age, setAge] = useState(c.patient_age != null ? String(c.patient_age) : '');
+  const [gender, setGender] = useState(c.patient_gender || '');
+  const [mobile, setMobile] = useState(c.patient_mobile || '');
+  const [address, setAddress] = useState(c.address || '');
+  const [pincode, setPincode] = useState(c.pincode || '');
+  const [city, setCity] = useState(c.city || 'Mumbai');
+
+  const [primaryDiag, setPrimaryDiag] = useState('');
+  const [secondaryDiags, setSecondaryDiags] = useState(['']);
+  const [comorbidities, setComorbidities] = useState('');
+
+  const [clinicalNotes, setClinicalNotes] = useState(c.review_note || c.clinical_notes || '');
   const [run, busy] = useAction();
+  const [err, setErr] = useState(null);
   const box = useRef(null);
   const isCoord = profile?.role === 'coordinator' && c.coordinator_id === profile?.id;
+
+  const latestAssessment = (assessmentsData || [])[0];
+  useEffect(() => {
+    if (latestAssessment?.diagnosis) {
+      const d = latestAssessment.diagnosis;
+      if (d.primary) setPrimaryDiag(d.primary);
+      if (Array.isArray(d.secondary) && d.secondary.length > 0) setSecondaryDiags(d.secondary);
+      if (d.comorbidities) setComorbidities(d.comorbidities);
+      if (d.notes && !clinicalNotes) setClinicalNotes(d.notes);
+    }
+  }, [latestAssessment]);
+
   useEffect(() => {
     if (fix?.k === 'review') box.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [fix]);
 
+  const addSecondary = () => setSecondaryDiags([...secondaryDiags, '']);
+  const removeSecondary = (idx) => setSecondaryDiags(secondaryDiags.filter((_, i) => i !== idx));
+  const updateSecondary = (idx, val) => {
+    const next = [...secondaryDiags];
+    next[idx] = val;
+    setSecondaryDiags(next);
+  };
+
   const complete = () => run(async () => {
-    await rpc('coordinator_complete_review', { p_case: c.id, p: { note: note.trim() || null } });
-    setNote('');
-    onDone?.();
+    setErr(null);
+    try {
+      await rpc('save_patient_assessment', {
+        p_case: c.id,
+        p: {
+          patient: {
+            full_name: fullName.trim(),
+            age: age ? parseInt(age, 10) : null,
+            gender: gender || null,
+            mobile: mobile.trim() || null,
+            address: address.trim() || null,
+            pincode: pincode.trim() || null,
+            city: city.trim() || null,
+          },
+          diagnosis: {
+            primary: primaryDiag.trim() || null,
+            secondary: secondaryDiags.map(s => s.trim()).filter(Boolean),
+            comorbidities: comorbidities.trim() || null,
+            notes: clinicalNotes.trim() || null,
+          }
+        }
+      });
+
+      await rpc('coordinator_complete_review', {
+        p_case: c.id,
+        p: { note: clinicalNotes.trim() || null }
+      });
+
+      onDone?.();
+    } catch (e) {
+      setErr(e.message || String(e));
+      throw e;
+    }
   }, 'Review completed · handed back to agent');
 
   return (
@@ -439,21 +503,80 @@ function CoordinatorReviewPanel({ c, calls, profile, open, fix, onDone }) {
             <dt>Reviewed by</dt><dd>{c.requirements_reviewed_by_name || c.coordinator_name || DASH}</dd>
             <dt>Reviewed at</dt><dd>{dateTime(c.requirements_reviewed_at)}</dd>
             <dt>Intake agent</dt><dd>{c.intake_agent_name || DASH}</dd>
-            {c.review_note && <><dt>Review note</dt><dd className="small">{c.review_note}</dd></>}
+            {latestAssessment?.diagnosis && (
+              <>
+                {latestAssessment.diagnosis.primary && <><dt>Primary diagnosis</dt><dd><strong>{latestAssessment.diagnosis.primary}</strong></dd></>}
+                {latestAssessment.diagnosis.secondary?.length > 0 && <><dt>Secondary diagnosis</dt><dd>{latestAssessment.diagnosis.secondary.join(', ')}</dd></>}
+                {latestAssessment.diagnosis.comorbidities && <><dt>Co-morbidities</dt><dd>{latestAssessment.diagnosis.comorbidities}</dd></>}
+              </>
+            )}
+            {c.review_note && <><dt>Clinical notes</dt><dd className="small">{c.review_note}</dd></>}
           </dl>
         ) : (
           <div className="col gap-12">
             <div className="small muted">
               {calls.length > 0
-                ? `${calls.length} call${calls.length === 1 ? '' : 's'} logged on this case. Adjust services or dates in Requirements / Services if needed, then complete the review.`
+                ? `${calls.length} call${calls.length === 1 ? '' : 's'} logged on this case. Update patient details, diagnosis, and clinical notes, then complete the review.`
                 : 'Log a call or an on-site assessment visit before completing the review.'}
             </div>
             {isCoord && open && (
               <>
-                <Field label="Review note (optional)" hint="Clinical or coordination notes for the agent before quoting">
-                  <Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Condition verified, services confirmed" />
+                <div className="upper mb-4">Patient details</div>
+                <div className="grid g2 gap-8">
+                  <Field label="Full name">
+                    <Input value={fullName} onChange={(e) => setFullName(e.target.value)} />
+                  </Field>
+                  <Field label="Mobile">
+                    <Input value={mobile} onChange={(e) => setMobile(e.target.value)} />
+                  </Field>
+                  <Field label="Age">
+                    <Input type="number" min="0" max="130" value={age} onChange={(e) => setAge(e.target.value)} />
+                  </Field>
+                  <Field label="Gender">
+                    <Select value={gender} onChange={(e) => setGender(e.target.value)} options={[['', 'Select gender'], ['M', 'Male'], ['F', 'Female'], ['O', 'Other']]} />
+                  </Field>
+                  <Field label="Address" className="span2">
+                    <Input value={address} onChange={(e) => setAddress(e.target.value)} />
+                  </Field>
+                  <Field label="Pincode">
+                    <Input value={pincode} onChange={(e) => setPincode(e.target.value)} />
+                  </Field>
+                  <Field label="City">
+                    <Input value={city} onChange={(e) => setCity(e.target.value)} />
+                  </Field>
+                </div>
+
+                <div className="upper mt-8 mb-4">Diagnosis</div>
+                <div className="col gap-8">
+                  <Field label="Primary diagnosis">
+                    <Input value={primaryDiag} onChange={(e) => setPrimaryDiag(e.target.value)} placeholder="Primary condition" />
+                  </Field>
+                  <Field label="Secondary diagnosis">
+                    <div className="col gap-6">
+                      {secondaryDiags.map((sec, idx) => (
+                        <div key={idx} className="row gap-8 items-center">
+                          <Input className="grow" value={sec} onChange={(e) => updateSecondary(idx, e.target.value)} placeholder={`Secondary condition ${idx + 1}`} />
+                          <Button size="xs" kind="ghost" onClick={() => removeSecondary(idx)} disabled={secondaryDiags.length <= 1}>Remove</Button>
+                        </div>
+                      ))}
+                      <div>
+                        <Button size="xs" kind="ghost" onClick={addSecondary}>Add secondary diagnosis</Button>
+                      </div>
+                    </div>
+                  </Field>
+                  <Field label="Co-morbidities">
+                    <Input value={comorbidities} onChange={(e) => setComorbidities(e.target.value)} placeholder="Diabetes, Hypertension, etc." />
+                  </Field>
+                </div>
+
+                <div className="upper mt-8 mb-4">Clinical notes</div>
+                <Field label="Clinical notes (max 2000 chars)" hint="Assessment findings, care instructions for the agent / quotation">
+                  <Textarea rows={4} maxLength={2000} value={clinicalNotes} onChange={(e) => setClinicalNotes(e.target.value)} placeholder="Clinical assessment summary..." />
                 </Field>
-                <div className="row">
+
+                {err && <div className="danger-text small">{err}</div>}
+
+                <div className="row mt-4">
                   <Button kind="primary" icon="check" disabled={busy} onClick={complete}>Complete review and send back to agent</Button>
                 </div>
               </>
@@ -677,7 +800,7 @@ function RequirementsPanel({ c, canEdit, branches, fix }) {
       <dl className="kv">
         <dt>Expected discharge</dt><dd>{c.expected_discharge_on ? <strong>{dayLong(c.expected_discharge_on)}</strong> : DASH}</dd>
         <dt>Service start requested</dt><dd>{c.requested_service_start_on ? <strong>{dayLong(c.requested_service_start_on)}</strong> : DASH}</dd>
-        <dt>Service end requested</dt><dd>{c.requested_service_end_on ? <strong>{dayLong(c.requested_service_end_on)}</strong> : DASH}</dd>
+        <dt>Service end / renewal date</dt><dd>{c.requested_service_end_on ? <strong>{dayLong(c.requested_service_end_on)}</strong> : DASH}</dd>
         <dt>Branch</dt><dd>{c.branch || <span className="warn-text">Not set</span>}</dd>
         {referral && <><dt>Referral through</dt><dd>{c.referral_subtype || <span className="warn-text">Not set</span>}</dd></>}
         <dt>Request</dt><dd className="small">{c.services_requested || DASH}</dd>
@@ -692,15 +815,15 @@ function RequirementsPanel({ c, canEdit, branches, fix }) {
               <Field label="Pincode" hint={badPin ? '6 digits' : 'sets the zone'}><Input value={f.pincode} onChange={set('pincode')} className="mono" inputMode="numeric" maxLength={6} /></Field>
             </> : <div className="span2 tiny muted">Hospital visit: the address comes from the branch.</div>}
             <Field label="Expected discharge date" hint="expected, not confirmed"><Input type="date" value={f.expected_discharge_on} onChange={set('expected_discharge_on')} /></Field>
-            <Field label="Requested service start date" hint="requested, not booked"><Input type="date" value={f.requested_service_start_on} onChange={set('requested_service_start_on')} /></Field>
-            <Field label="Requested service end date" hint="requested, not booked"><Input type="date" value={f.requested_service_end_on} onChange={set('requested_service_end_on')} /></Field>
+            <Field label="Requested service start date" hint="optional, when care ends or should be renewed"><Input type="date" value={f.requested_service_start_on} onChange={set('requested_service_start_on')} /></Field>
+            <Field label="Service end / renewal date" hint="optional, when care ends or should be renewed"><Input type="date" value={f.requested_service_end_on} onChange={set('requested_service_end_on')} /></Field>
             <Field label="Branch"><Select value={f.branch} onChange={set('branch')} placeholder="Not set" options={branches} /></Field>
             {referral && <Field label="Referral through"><Select value={f.referral_subtype} onChange={set('referral_subtype')} placeholder="Select referral source" options={REFERRAL_SOURCES} /></Field>}
             <Field label="Request" hint="as the caller said it" className="span2"><Input value={f.services_requested} onChange={set('services_requested')} /></Field>
             <Field label="Additional information" hint="customer requirements, timings, preferences" className="span2"><Textarea rows={4} value={f.additional_info} onChange={set('additional_info')} /></Field>
           </div>
           {badDate && <div className="tiny danger-text mt-8">Enter real calendar dates.</div>}
-          {badOrder && <div className="tiny danger-text mt-8">Requested service end date cannot be before start date.</div>}
+          {badOrder && <div className="tiny danger-text mt-8">Service end / renewal date cannot be before start date.</div>}
         </Modal>
       )}
     </Panel>
