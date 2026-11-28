@@ -159,6 +159,8 @@ export const RPC: Record<string, readonly Role[]> = {
   save_patient_assessment: ['coordinator', 'supervisor', 'medical_desk'],
   coordinator_directory: ALL,
   agent_reassign_coordinator: ['agent', 'telecaller', 'coordinator', 'supervisor', 'admin', 'administrator', 'medical_desk'],
+  send_back_to_coordinator: ['agent', 'telecaller', 'coordinator', 'supervisor', 'admin', 'administrator', 'medical_desk'],
+  allow_extra_coordinator_round: ['supervisor', 'admin', 'administrator'],
 };
 /** Read-only actions that may ride in a batch. */
 export const READ_RPC = new Set(['my_live_calls', 'customer_feedback_summary', 'provider_portal','case_gates', 'render_template', 'dashboard_kpis', 'mis_report', 'autodial_settings', 'transition_metrics', 'care_plan_sheet',

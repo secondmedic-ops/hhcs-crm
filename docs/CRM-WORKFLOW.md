@@ -82,6 +82,16 @@ Priority order (first match wins):
 
 ---
 
+### Review Rounds and Send-Back Workflow
+
+- **Rounds & Limits:** After a coordinator review is complete, the intake agent or owner can send the case back to the coordinator using `send_back_to_coordinator(p_case, p_note)` (note required). Each send-back increments `coordinator_rounds` and resets `requirements_reviewed_at` to null.
+- **Round Limit:** Configured via `workspaces.settings.coordinator_round_limit` (default 3). When `coordinator_rounds >= limit + extra_rounds`, further send-backs are refused unless a supervisor or admin allows an extra round via `allow_extra_coordinator_round(p_case, p_reason)`.
+- **Service Start Block:** Once a case moves to booking/deployment or partner deployment reaches the patient, send-back is refused.
+- **Quote Gating:** While a case is sent back (`requirements_reviewed_at` is null after round 1), `send_quote` and `record_quote_response` refuse with `'Waiting for coordinator review'`, and `stage gates` show it.
+- **Audit & Handoffs:** Every send-back and extra round request is recorded in `case_handoffs` and visible on the case timeline.
+
+---
+
 ### Stage gate changes (Ship 1)
 
 | Stage | Removed | Added |

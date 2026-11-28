@@ -3167,6 +3167,20 @@
       "admin",
       "administrator",
       "medical_desk"
+    ],
+    "send_back_to_coordinator": [
+      "agent",
+      "telecaller",
+      "coordinator",
+      "supervisor",
+      "admin",
+      "administrator",
+      "medical_desk"
+    ],
+    "allow_extra_coordinator_round": [
+      "supervisor",
+      "admin",
+      "administrator"
     ]
   }
 }

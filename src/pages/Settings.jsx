@@ -211,6 +211,7 @@ function WorkspaceTab() {
     persuade_gap_hours: s.persuade_gap_hours ?? 24,
     persuade_attempts: s.persuade_attempts ?? 3,
     payment_due_alert_days: (Array.isArray(s.payment_due_alert_days) ? s.payment_due_alert_days : [2, 1, 0]).join(', '),
+    coordinator_round_limit: s.coordinator_round_limit ?? 3,
     feedback_reply_to: s.feedback_reply_to || '',
     default_coordinator_id: s.default_coordinator_id || '',
     branch_coordinators: s.branch_coordinators || {},
@@ -239,6 +240,7 @@ function WorkspaceTab() {
           const d = String(f.payment_due_alert_days ?? '').split(/[,\s]+/).map((x) => Number(x.trim())).filter((n) => Number.isInteger(n) && n >= 0 && n <= 30);
           return d.length ? [...new Set(d)].sort((a, b) => b - a) : [2, 1, 0];
         })(),
+        coordinator_round_limit: Number.isFinite(Number(f.coordinator_round_limit)) && f.coordinator_round_limit !== '' ? Math.max(1, Math.min(10, Math.trunc(Number(f.coordinator_round_limit)))) : 3,
         default_coordinator_id: f.default_coordinator_id || null,
         branch_coordinators: cleanBranchCoords,
         ...parseLines(f.did_lines) },
@@ -288,6 +290,9 @@ function WorkspaceTab() {
           </Field>
           <Field label="Payment alert days before end" hint="Comma-separated days before service end (default 2, 1, 0)">
             <Input className="mono" value={f.payment_due_alert_days} onChange={set('payment_due_alert_days')} placeholder="2, 1, 0" />
+          </Field>
+          <Field label="Coordinator review round limit" hint="1–10 rounds · maximum review send-backs before a supervisor override is required">
+            <Input type="number" min="1" max="10" step="1" value={f.coordinator_round_limit} onChange={set('coordinator_round_limit')} className="mono" />
           </Field>
           <Field label="Default coordinator" hint="Fallback coordinator when a location or branch has none">
             <Select value={f.default_coordinator_id} onChange={set('default_coordinator_id')} placeholder="Load-balanced (fewest open cases)" options={coordOpts} />

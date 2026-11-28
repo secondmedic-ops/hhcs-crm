@@ -5,7 +5,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { db, q, rpc } from '../lib/db.js';
 import { useLoad, useNow } from '../lib/hooks.js';
 import { useAuth } from '../lib/auth.jsx';
-import { dial, aiExtract } from '../lib/api.js';
+import { dial } from '../lib/api.js';
 import { inr, num, pct, dur, time, ago, istDayRange, istDateStr, toLocalInput, fromLocalInput, isDay, REFERRAL_SOURCES, isTimed, PRODUCT_CATEGORIES, unitKey, daySpan, PERIOD_PRESETS } from '../lib/fmt.js';
 import {
   PageHead, Panel, Kpi, Button, Badge, StageBadge, Countdown, TableSkeleton, Skeleton, Empty, AiTag,
@@ -14,7 +14,6 @@ import {
 import { LiveCallBar, useCalls } from '../components/CallCenter.jsx';
 import Icon from '../components/icons.jsx';
 import { KnowledgePanel } from '../components/ProductKnowledge.jsx';
-import CareAdvisor from '../components/CareAdvisor.jsx';
 import { searchProducts } from '../lib/care-search.js';
 import { RELATIONS } from '../lib/caller-relations.js';
 import { SERVICE_GROUPS, serviceGroup } from '../lib/service-groups.js';

@@ -412,6 +412,8 @@
 | quote_response_by | uuid | YES |
 | quote_decline_reason | text | YES |
 | persuade_count | integer | NO |
+| coordinator_rounds | integer | NO |
+| extra_rounds | integer | NO |
 
 ## complaints
 | column | type | nullable |
