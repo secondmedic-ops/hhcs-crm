@@ -110,33 +110,6 @@ function parsePreferred(s) {
   return `${day}T${m[2].padStart(2, '0')}:${m[3]}`;
 }
 
-// Both AI shapes (call ai_extracted is flat; /ai/extract-enquiry nests patient{}) → form fields
-function normaliseAi(x, services) {
-  if (!x) return null;
-  const p = x.patient || {};
-  const pick = (...v) => v.find((y) => !empty(y)) ?? null;
-  const relation = pick(x.caller_relation);
-  const knownRelation = RELATIONS.find(([value]) => value === String(relation || '').toLowerCase())?.[0];
-  const ids = (x.service_ids || []).filter(Boolean);
-  const fromCodes = (x.service_codes || []).map((c) => services.find((s) => s.code === c)?.id).filter(Boolean);
-  const slot = x.preferred_slot_iso ? toLocalInput(x.preferred_slot_iso) : parsePreferred(x.preferred);
-  const freeTextService = pick(x.services_requested, x.service_requested, x.services_text, x.service_request, x.request, x.requirements);
-  return {
-    caller_name: pick(x.caller_name), caller_relation: knownRelation || (relation ? 'other' : ''),
-    caller_relation_other: knownRelation || !relation ? '' : String(relation),
-    full_name: pick(p.full_name, x.patient_name), age: pick(p.age, x.age) != null ? String(pick(p.age, x.age)) : null,
-    gender: pick(p.gender, x.gender), mobile: pick(p.mobile, x.mobile),
-    address: pick(p.address, x.address), landmark: pick(p.landmark, x.landmark), locality: pick(p.locality, x.locality), pincode: pick(p.pincode, x.pincode),
-    preferred_slot: slot || null,
-    service_ids: ids.length ? ids : fromCodes,
-    services_requested: freeTextService ? String(freeTextService).trim() : null,
-  };
-}
-
-const LABEL = {
-  caller_name: 'caller name', caller_relation: 'relation', full_name: 'patient name', age: 'age', gender: 'gender', mobile: 'mobile',
-  address: 'address', landmark: 'landmark', locality: 'locality', pincode: 'pincode', preferred_slot: 'preferred slot', service_ids: 'services',
-};
 
 export default function Console() {
   const nav = useNavigate();
@@ -210,11 +183,8 @@ export default function Console() {
   const [pickStaffCount, setPickStaffCount] = useState(1);
   const [pickDays, setPickDays] = useState(null); // service days for the product being picked; null = the default below // known patient on file vs a different patient for this caller
   const [quick, setQuick] = useState(''); // quick search: condition ("accident") or product word ("oxygen")
-  const [paste, setPaste] = useState('');
-  const [extracted, setExtracted] = useState(null);
   const [scriptTab, setScriptTab] = useState(null);
   const [run, busy] = useAction();
-  const [extracting, setExtracting] = useState(false);
   const firstRef = useRef(null);
   const quickRef = useRef(null);
   const formRef = useRef(null);
@@ -321,7 +291,7 @@ export default function Console() {
   const cls = (k) => (aiKeys[k] ? 'ai-filled' : '');
 
   // fresh form per call
-  useEffect(() => { setF(BLANK); setAiKeys({}); setExtracted(null); setPaste(''); setMode('known'); setServiceCategory(''); setServicePick(''); setPickStaffCount(1); setPickDays(null); setQuick(''); }, [linkedId]);
+  useEffect(() => { setF(BLANK); setAiKeys({}); setMode('known'); setServiceCategory(''); setServicePick(''); setPickStaffCount(1); setPickDays(null); setQuick(''); }, [linkedId]);
   // visit address defaults to the address on file
   useEffect(() => {
     const p = known.data;
@@ -332,40 +302,6 @@ export default function Console() {
     if (sp.get('new') === '1') { formRef.current?.scrollIntoView({ block: 'start' }); setTimeout(() => firstRef.current?.focus(), 50); }
   }, [sp]);
   useEffect(() => { if (!scriptTab && scripts.data?.length) setScriptTab(scripts.data[0].code); }, [scripts.data, scriptTab]);
-
-  const applyAi = (raw) => {
-    const n = normaliseAi(raw, services.data || []);
-    if (!n) return 0;
-    const next = { ...f }; const marks = {};
-    Object.entries(n).forEach(([k, v]) => {
-      if (empty(v)) return;
-      if (useKnown && PATIENT_KEYS.includes(k)) return;
-      if (k === 'service_ids') { if (!f.service_ids.length) { next.service_ids = v; marks.service_ids = true; } return; }
-      if (k === 'services_requested') {
-        const text = String(v).trim();
-        if (text) {
-          const current = (next.additional_info || '').trim();
-          if (!current.includes(text)) {
-            next.additional_info = current ? `${current}\nRequested: ${text}` : `Requested: ${text}`;
-            marks.additional_info = true;
-          }
-        }
-        return;
-      }
-      if (empty(f[k])) { next[k] = v; marks[k] = true; }
-    });
-    setF(next); setAiKeys((a) => ({ ...a, ...marks }));
-    return Object.keys(marks).length;
-  };
-  const doApply = (raw) => {
-    const n = applyAi(raw);
-    toast(n ? `${n} field${n > 1 ? 's' : ''} filled from AI. Check each before saving.` : 'Nothing new to fill: the form already has these details');
-  };
-  const doExtract = async () => {
-    if (!paste.trim()) return;
-    setExtracting(true);
-    try { setExtracted(await aiExtract(paste)); } catch (e) { toast.error(e.message); } finally { setExtracting(false); }
-  };
 
   const svcById = useMemo(() => Object.fromEntries((services.data || []).map((s) => [s.id, s])), [services.data]);
   const todayStr = istDateStr(0);
@@ -685,12 +621,6 @@ export default function Console() {
     }
   };
 
-  const raiseEmergency = (text) => run(async () => {
-    await q(db.from('escalations').insert({
-      workspace_id: profile.workspace_id, type: 'emergency', level: 1, raised_by: profile.id, case_id: c?.case_id || null,
-      trigger_text: `Emergency on call${c ? ` ${c.customer_number}` : ''}: ${text || 'caller reports an emergency at home'}. Script S-09 followed.`,
-    }));
-  }, 'Emergency escalation raised. Hinduja clinical notified.');
 
   const validMobile = normMobile(f.mobile);
   const validCallerMobile = normMobile(f.caller_mobile);
@@ -703,8 +633,6 @@ export default function Console() {
     }, `Dialling ${label} through MyOperator — your phone rings first`);
   };
 
-  const callAi = c?.ai_processed_at && c?.ai_extracted && Object.keys(c.ai_extracted).some((k) => !['consent_given', 'language'].includes(k)) ? c.ai_extracted : null;
-  const callMissing = callAi ? Object.entries(normaliseAi(callAi, services.data || [])).filter(([k, v]) => empty(v) && k !== 'mobile' && !(useKnown && PATIENT_KEYS.includes(k))).map(([k]) => LABEL[k]) : [];
   const liveIsLinked = active && active.id === c?.id;
 
   return (
@@ -947,60 +875,6 @@ export default function Console() {
               </div>
             </Panel>
 
-            {/* AI assist */}
-            <Panel title={<span className="row">AI assist <AiTag /></span>} sub="Suggestions only: nothing is saved until you submit the enquiry">
-              <div className="col gap-12">
-                <CareAdvisor key={linkedId || 'no-call'} call={c} services={services.data || []} selectedIds={f.service_ids}
-                  patient={useKnown ? { age: known.data.age, gender: known.data.gender } : { age: f.age, gender: f.gender }}
-                  patientId={useKnown ? known.data.id : null} pincode={f.pincode} scriptCodes={(scripts.data || []).map((s) => s.code)}
-                  categoryLabel={(cat) => CATEGORY[cat] || cat} providerFor={providerFor}
-                  onAdd={addFromAdvisor} onEmergency={raiseEmergency} onScript={setScriptTab} onOpenCase={(id) => nav(`/cases/${id}`)} busy={busy} />
-                {c && c.status === 'completed' && !c.ai_processed_at && (
-                  <div className="ai-box"><div className="row small"><span className="live-dot" style={{ background: 'var(--accent)' }} /> Analysing the call recording. Fields will be offered here in a few seconds.</div></div>
-                )}
-                {callAi && (
-                  <div className="ai-box">
-                    <div className="ai-head">
-                      <span className="row strong">AI filled from call <AiTag /></span>
-                      <Button size="sm" kind="primary" icon="check" onClick={() => doApply(callAi)}>Apply</Button>
-                    </div>
-                    {c.ai_summary && <div className="small">{c.ai_summary}</div>}
-                    <AiFields n={normaliseAi(callAi, services.data || [])} svcById={svcById} />
-                    {callMissing.length > 0 && <div className="tiny mt-8"><span className="warn-text strong">Still to ask:</span> {callMissing.join(', ')}</div>}
-                  </div>
-                )}
-                <div>
-                  <Field label="Paste WhatsApp / email text" hint="patient details are extracted, you review them">
-                    <Textarea rows={3} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder="e.g. My mother is 68, needs blood tests and a chest X-ray at home in Bandra tomorrow morning. Pincode 400050." />
-                  </Field>
-                  <div className="row mt-8">
-                    <Button size="sm" icon="ai" onClick={doExtract} disabled={!paste.trim() || extracting}>{extracting ? 'Extracting…' : 'Extract'}</Button>
-                    {extracted && <Button size="sm" kind="ghost" onClick={() => { setExtracted(null); setPaste(''); }}>Discard</Button>}
-                  </div>
-                </div>
-                {extracting && <Skeleton lines={3} />}
-                {extracted && !extracting && (
-                  <div className="ai-box">
-                    <div className="ai-head">
-                      <span className="row strong">Extracted from text <AiTag /></span>
-                      <Button size="sm" kind="primary" icon="check" onClick={() => doApply(extracted)}>Apply</Button>
-                    </div>
-                    {extracted.clinical_red_flag && (
-                      <div className="redflag mb-8">
-                        <div className="row strong"><Icon name="alert" /> {extracted.clinical_red_flag}</div>
-                        <div className="small mt-4">Do not give clinical advice. Ask the caller to dial 108 now.</div>
-                        <div className="row wrap mt-8">
-                          <Button size="sm" kind="danger" icon="flag" disabled={busy} onClick={() => raiseEmergency(extracted.clinical_red_flag)}>Raise emergency escalation</Button>
-                          <Button size="sm" onClick={() => setScriptTab('S-09')}>Open script S-09</Button>
-                        </div>
-                      </div>
-                    )}
-                    <AiFields n={normaliseAi(extracted, services.data || [])} svcById={svcById} />
-                    {extracted.missing?.length > 0 && <div className="tiny mt-8"><span className="warn-text strong">Missing:</span> {extracted.missing.join(', ')}</div>}
-                  </div>
-                )}
-              </div>
-            </Panel>
 
             {/* Services · rate card */}
             <Panel
