@@ -26,6 +26,7 @@ export default function PatientDetail() {
   const provider = can('provider');
   const [filter, setFilter] = useState('all');
   const [edit, setEdit] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [run, busy] = useAction();
   const [summarising, setSummarising] = useState(null);
 
@@ -143,7 +144,7 @@ export default function PatientDetail() {
             <HistoryEntry event={e} authorName={authorName} ai={ai.data} canRun={can(...SUMMARY_ROLES)} summarising={summarising} onSummarise={summarise} />
           </li>)}</ol>}
         </Panel>
-        {!provider && <details className="panel"><summary className="pd-feedback">Customer feedback</summary><FeedbackHistory patientId={id} /><FeedbackRequests patientId={id} /></details>}
+        {!provider && <details className="panel" onToggle={(e) => setFeedbackOpen(e.currentTarget.open)}><summary className="pd-feedback">Customer feedback</summary>{feedbackOpen && <><FeedbackHistory patientId={id} /><FeedbackRequests patientId={id} /></>}</details>}
       </div>
     </div>
     {edit && <EditPatient p={p} onClose={() => setEdit(false)} onSaved={() => { setEdit(false); pat.reload(); }} />}

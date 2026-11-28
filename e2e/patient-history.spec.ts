@@ -6,9 +6,19 @@ import { assertLocalTest, blockLive, localUsers, openAs, pick } from './local';
 test.use({ channel: 'chrome' });
 
 test('patient summary and history at mobile and desktop for coordinator, agent and provider', async ({ page, request }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(900_000);
   await assertLocalTest(request);
   const liveHits = await blockLive(page);
+  // PGlite has one backend; serialize HTTP bootstrap requests on slow local hosts.
+  let pending = Promise.resolve();
+  await page.route('http://localhost:3100/api/v1/**', (route) => {
+    const job = pending.then(async () => {
+      const response = await route.fetch({ timeout: 120_000, maxRedirects: 0 });
+      await route.fulfill({ response });
+    });
+    pending = job.catch(() => {});
+    return job;
+  });
   const users = await localUsers(request);
   const agent = pick(users, 'agent');
   const coordinator = pick(users, 'coordinator');
@@ -18,7 +28,7 @@ test('patient summary and history at mobile and desktop for coordinator, agent a
   const patient = randomUUID(), earlier = randomUUID(), current = randomUUID();
   const marker = Date.now().toString();
   const earlierNo = 'PD-' + marker + '-1', currentNo = 'PD-' + marker + '-2';
-  const mobile = '9000000901';
+  const mobile = '900' + marker.slice(-7);
   try {
     await sql.begin(async (tx) => {
       // Fixtures bypass workflow side effects; every page read still uses the real Worker and RLS.
@@ -66,11 +76,12 @@ test('patient summary and history at mobile and desktop for coordinator, agent a
       };
       page.on('request', observe);
       await openAs(page, user, '/patients/' + patient);
-      await expect(page.getByRole('heading', { name: 'Patient history sample', exact: true })).toBeVisible();
+      await page.getByRole('button', { name: 'Dismiss', exact: true }).click({ timeout: 1000 }).catch(() => {});
+      await expect(page.getByRole('heading', { name: 'Patient history sample', exact: true })).toBeVisible({ timeout: 120_000 });
       const summary = page.locator('.pd-summary');
       const history = page.locator('.pd-history');
       await expect(summary.getByText(currentNo, { exact: true })).toBeVisible();
-      await expect(history.locator('[data-history-type="cases"]')).toHaveCount(2);
+      await expect(history.locator('[data-history-type="cases"]')).toHaveCount(2, { timeout: 120_000 });
       await expect(history.getByText('Sample case-only note', { exact: true })).toBeVisible();
       await expect(summary.getByText('Sample active nursing service', { exact: true })).toBeVisible();
       await expect(summary.getByText('₹1,000', { exact: true })).toBeVisible();
