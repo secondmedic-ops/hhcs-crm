@@ -17,7 +17,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const url = process.env.SUPABASE_DB_URL;
   if (!url) { console.error('SUPABASE_DB_URL is required.'); process.exit(1); }
   const push = () => {
-    const r = spawnSync('supabase', ['db', 'push', '--db-url', url], { encoding: 'utf8' });
+    const r = spawnSync('supabase', ['db', 'push', '--db-url', url, '--include-all'], { encoding: 'utf8' });
     for (const output of [r.stdout, r.stderr]) if (output) process.stdout.write(output.split(url).join('[database connection]'));
     if (r.error) console.error('Could not run the Supabase migration command.');
     return r;
