@@ -48,6 +48,8 @@ export const READ: Record<string, readonly Role[]> = {
   discharge_assessments: ALL, v_assessments: ALL,
   patient_assessments: WITH_PROVIDER,
   patient_observations: ALL,
+  case_handoffs: ALL,
+  v_case_handoffs: ALL,
   payment_schedule: ALL, v_payment_schedule: ALL, partner_deployments: WITH_PROVIDER, v_deployments: WITH_PROVIDER, case_journey_history: WITH_PROVIDER,
   mis_snapshots: ['supervisor', 'coordinator', 'client_manager', 'client_clinical'],
   audit_log: MANAGERS, access_log: MANAGERS, v_audit: MANAGERS, v_access: MANAGERS,
@@ -155,10 +157,12 @@ export const RPC: Record<string, readonly Role[]> = {
   provider_mark_reached: ['provider', 'coordinator', 'supervisor'],
   confirm_reached_patient: ['agent', 'coordinator'],
   save_patient_assessment: ['coordinator', 'supervisor', 'medical_desk'],
+  coordinator_directory: ALL,
+  agent_reassign_coordinator: ['agent', 'telecaller', 'coordinator', 'supervisor', 'admin', 'administrator', 'medical_desk'],
 };
 /** Read-only actions that may ride in a batch. */
 export const READ_RPC = new Set(['my_live_calls', 'customer_feedback_summary', 'provider_portal','case_gates', 'render_template', 'dashboard_kpis', 'mis_report', 'autodial_settings', 'transition_metrics', 'care_plan_sheet',
-  'rate_import_check', 'case_margins', 'margin_report', 'my_pending_wrapup', 'case_amount_due', 'my_team', 'doctor_form_options', 'my_ward_requests', 'email_intake_settings_get', 'activated_cases_dashboard', 'vendor_offers_for', 'case_vendor_matrix']);
+  'rate_import_check', 'case_margins', 'margin_report', 'my_pending_wrapup', 'case_amount_due', 'my_team', 'doctor_form_options', 'my_ward_requests', 'email_intake_settings_get', 'activated_cases_dashboard', 'vendor_offers_for', 'case_vendor_matrix', 'coordinator_directory']);
 
 const allowed = (roles: readonly Role[] | undefined, role: Role | null) => allows(roles, role);
 const deny = (what: string) => new ApiError(403, `Your role does not allow ${what}. Ask a supervisor.`);

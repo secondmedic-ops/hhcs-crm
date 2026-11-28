@@ -189,6 +189,18 @@
 | day | date | NO |
 | last_value | integer | NO |
 
+## case_handoffs
+| column | type | nullable |
+|---|---|---|
+| id | uuid | NO |
+| workspace_id | uuid | NO |
+| case_id | uuid | NO |
+| kind | text | NO |
+| from_user | uuid | YES |
+| to_user | uuid | YES |
+| note | text | YES |
+| at | timestamp with time zone | NO |
+
 ## case_item_cost_history
 | column | type | nullable |
 |---|---|---|
@@ -1317,6 +1329,20 @@
 | callback_note | text | YES |
 | needs_outcome | boolean | YES |
 | rang_first | jsonb | YES |
+
+## v_case_handoffs
+| column | type | nullable |
+|---|---|---|
+| id | uuid | YES |
+| workspace_id | uuid | YES |
+| case_id | uuid | YES |
+| kind | text | YES |
+| from_user | uuid | YES |
+| to_user | uuid | YES |
+| note | text | YES |
+| at | timestamp with time zone | YES |
+| from_name | text | YES |
+| to_name | text | YES |
 
 ## v_cases
 | column | type | nullable |

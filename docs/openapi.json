@@ -1701,6 +1701,49 @@
       "eldercare_attendant",
       "delivery_executive",
       "doctor"
+<<<<<<< Updated upstream
+=======
+    ],
+    "case_handoffs": [
+      "agent",
+      "telecaller",
+      "coordinator",
+      "supervisor",
+      "medical_desk",
+      "client_manager",
+      "client_clinical",
+      "admin",
+      "accounts",
+      "lab_staff",
+      "field_staff",
+      "phlebotomist",
+      "nurse",
+      "physiotherapist",
+      "icu_nurse",
+      "eldercare_attendant",
+      "delivery_executive",
+      "doctor"
+    ],
+    "v_case_handoffs": [
+      "agent",
+      "telecaller",
+      "coordinator",
+      "supervisor",
+      "medical_desk",
+      "client_manager",
+      "client_clinical",
+      "admin",
+      "accounts",
+      "lab_staff",
+      "field_staff",
+      "phlebotomist",
+      "nurse",
+      "physiotherapist",
+      "icu_nurse",
+      "eldercare_attendant",
+      "delivery_executive",
+      "doctor"
+>>>>>>> Stashed changes
     ],
     "payment_schedule": [
       "agent",
@@ -3097,6 +3140,35 @@
     "save_patient_assessment": [
       "coordinator",
       "supervisor",
+      "medical_desk"
+    ],
+    "coordinator_directory": [
+      "agent",
+      "telecaller",
+      "coordinator",
+      "supervisor",
+      "medical_desk",
+      "client_manager",
+      "client_clinical",
+      "admin",
+      "accounts",
+      "lab_staff",
+      "field_staff",
+      "phlebotomist",
+      "nurse",
+      "physiotherapist",
+      "icu_nurse",
+      "eldercare_attendant",
+      "delivery_executive",
+      "doctor"
+    ],
+    "agent_reassign_coordinator": [
+      "agent",
+      "telecaller",
+      "coordinator",
+      "supervisor",
+      "admin",
+      "administrator",
       "medical_desk"
     ]
   }

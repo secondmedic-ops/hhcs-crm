@@ -27,7 +27,7 @@ import {
   Segmented, Confirm, Empty, TableSkeleton, Skeleton, ErrorNote, useToast, useAction,
 } from '../components/ui.jsx';
 
-const LIVE = ['cases', 'interactions', 'case_items', 'assignments', 'samples', 'payments', 'approvals', 'escalations', 'complaints', 'calls', 'case_referrals', 'discharge_assessments', 'partner_deployments', 'patient_assessments'];
+const LIVE = ['cases', 'interactions', 'case_items', 'assignments', 'samples', 'payments', 'approvals', 'escalations', 'complaints', 'calls', 'case_referrals', 'discharge_assessments', 'partner_deployments', 'patient_assessments', 'case_handoffs'];
 const DASH = '–';
 const QUOTE_KIND = { draft: ['', 'Draft'], pending_approval: ['warn', 'Awaiting approval'], approved: ['ok', 'Approved'], rejected: ['danger', 'Rejected'], sent: ['accent', 'Sent'] };
 const PAY_KIND = { unpaid: ['', 'Unpaid'], partial: ['warn', 'Part paid'], paid: ['accent', 'Paid, not reconciled'], reconciled: ['ok', 'Reconciled'], refund: ['danger', 'Refund'], waived: ['info', 'Waived'] };
@@ -108,6 +108,7 @@ export default function CaseDetail() {
   const asg = L(() => q(db.from('v_assignments').select('id,staff_id,staff_name,staff_phone,staff_role,task,role,status,assigned_at,eta,checkin_at,checkin_distance_m,checkout_at,checklist,patient_signoff,backup_for,backup_staff_name,delay_reason,reassign_reason,reassign_note').eq('case_id', id).order('assigned_at')));
   const samples = L(() => q(db.from('samples').select('*').eq('case_id', id).order('collected_at')));
   const pays = L(() => q(db.from('payments').select('*').eq('case_id', id).order('collected_at')));
+  const handoffs = L(() => q(db.from('v_case_handoffs').select('*').eq('case_id', id).order('at', { ascending: false })));
   const appr = L(() => q(db.from('v_approvals').select('*').eq('case_id', id).order('requested_at', { ascending: false })));
   const timers = L(() => q(db.from('sla_timers').select('id,policy_key,started_at,due_at,met_at,breached_at,status,complaint_id').eq('case_id', id).order('due_at')));
   const inter = L(() => q(db.from('interactions').select('id,channel,direction,actor_label,summary,body,evidence,occurred_at,call_id,template_id').eq('case_id', id).order('occurred_at', { ascending: false }).limit(300)));
@@ -205,7 +206,7 @@ export default function CaseDetail() {
             {c.requested_service_end_on && <span><span className="muted">Service end / renewal date</span> {dayLong(c.requested_service_end_on)}</span>}
             <span className="muted">{c.zone_name || 'Zone not mapped'}</span>
             <span><span className="muted">Owner</span> {c.owner_name || DASH}{c.owner_code ? <span className="mono muted"> {c.owner_code}</span> : null}</span>
-            <span><span className="muted">Coordinator</span> {c.coordinator_name || DASH}{can('supervisor', 'coordinator') && open && <Button size="xs" kind="ghost" icon="edit" onClick={() => setModal({ k: 'coordinator' })} style={{ marginLeft: 4 }} title="Assign Care Coordinator SPOC" />}</span>
+            <span><span className="muted">Coordinator</span> {c.coordinator_name || DASH}{can('supervisor', 'coordinator') && open && <Button size="xs" kind="ghost" icon="edit" onClick={() => setModal({ k: 'coordinator' })} style={{ marginLeft: 4 }} title="Assign Care Coordinator SPOC" />}{['enquiry', 'pricing'].includes(c.stage) && open && (c.intake_agent_id === profile?.id || c.owner_id === profile?.id || c.coordinator_id === profile?.id || can('supervisor', 'admin', 'administrator')) && <Button size="xs" kind="ghost" icon="edit" onClick={() => setModal({ k: 'change_coordinator' })} style={{ marginLeft: 4 }} title="Change Care Coordinator" />}</span>
             <span className="muted" title={dateTime(c.created_at)}>Created {dateTime(c.created_at)} · {ago(c.created_at, now)} · via {CHANNEL_LABEL[c.source_channel] || c.source_channel}{c.source_channel === 'referral' && c.referral_subtype ? ` (${c.referral_subtype})` : ''}</span>
           </div>
         </div>
