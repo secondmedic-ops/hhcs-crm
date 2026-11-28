@@ -252,7 +252,8 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   await wrapAll('agent');
   const wrapped = await one(`select disposition, disposition_by::text b from calls where id = $1`, firstWrap?.id ?? null);
   check(wrapped?.disposition === 'info_only' && wrapped.b === U.agent, 'wrap_up_call saves the outcome to calls.disposition', JSON.stringify(wrapped));
-  check((await call('agent', 'POST', '/api/v1/calls/dial', { number: '9999999999' })).status === 400, 'agent cannot dial a typed number');
+  const agentTyped = await call('agent', 'POST', '/api/v1/calls/dial', { number: '9999999999' });
+  check(agentTyped.status === 503 && /Telephony/.test(agentTyped.body?.message || ''), 'contact centre agent may dial a typed number (refused here only because calling is not configured yet)', JSON.stringify(agentTyped.body));
   const beforeMissing = await one(`select count(*)::int n from calls`);
   check((await rpc('agent','autodial_settings',{})).body?.data?.calling_configured === false,
     'queue settings report missing calling configuration without exposing credentials');

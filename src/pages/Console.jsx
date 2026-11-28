@@ -693,7 +693,6 @@ export default function Console() {
     }));
   }, 'Emergency escalation raised. Hinduja clinical notified.');
 
-  const canDialNumber = profile?.role !== 'agent';
   const validMobile = normMobile(f.mobile);
   const validCallerMobile = normMobile(f.caller_mobile);
 
@@ -771,15 +770,13 @@ export default function Console() {
                             type="button"
                             kind="call"
                             icon="phone"
-                            disabled={!validCallerMobile || busy || !!active || !canDialNumber}
+                            disabled={!validCallerMobile || busy || !!active}
                             onClick={() => dialMobile(validCallerMobile, 'caller')}
                             title={
                               !validCallerMobile
                                 ? 'Enter a valid 10-digit mobile number to call'
                                 : active
                                 ? 'Already on an active call'
-                                : !canDialNumber
-                                ? 'Agents dial from cases, patients or callback queue'
                                 : 'Call caller via MyOperator'
                             }
                             style={{ height: 32, flexShrink: 0 }}
@@ -832,15 +829,13 @@ export default function Console() {
                             type="button"
                             kind="call"
                             icon="phone"
-                            disabled={!validMobile || busy || !!active || !canDialNumber}
+                            disabled={!validMobile || busy || !!active}
                             onClick={() => dialMobile(validMobile, 'patient')}
                             title={
                               !validMobile
                                 ? 'Enter a valid 10-digit mobile number to call'
                                 : active
                                 ? 'Already on an active call'
-                                : !canDialNumber
-                                ? 'Agents dial from cases, patients or callback queue'
                                 : 'Call patient via MyOperator'
                             }
                             style={{ height: 32, flexShrink: 0 }}

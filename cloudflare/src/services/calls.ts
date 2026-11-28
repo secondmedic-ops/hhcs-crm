@@ -1,5 +1,6 @@
 // Telephony and patient messaging actions that need server secrets.
-//   dial       click-to-call: the number is looked up here and never reaches the agent's browser (agents see masked numbers)
+//   dial       click-to-call: a case / patient / callback number is looked up here and never reaches the agent's browser
+//              (agents see masked numbers); a number typed in the Agent console (new enquiry) is dialled as typed, by any calling role
 //   recording  proxied audio, every play written to the access log
 //   quote / message  approved templates only, delivered on WhatsApp through MyOperator
 import type { Ctx } from '../api/context';
@@ -36,7 +37,6 @@ export async function dial(c: Ctx, body: J) {
   if (['case_id', 'patient_id', 'callback_id', 'number'].filter((k) => body[k]).length !== 1) {
     throw new ApiError(400, 'Choose one patient, case or callback to call');
   }
-  if (body.number && c.user.role === 'agent') throw new ApiError(400, 'Choose a patient, case or callback to call');
   // what the agent may dial is decided with their own visibility (RLS): a case or patient they can see, or a callback
   const target = await readAsUser(c.sql, c.user.id, async (tx) => {
     if (body.case_id) {
@@ -99,7 +99,7 @@ export async function dial(c: Ctx, body: J) {
     } else if (patientId) {
       const [p] = await tx`select mobile from patients where id = ${patientId} and workspace_id = ${ws}`;
       number = p?.mobile ?? null;
-    } else if (body.number && c.user.role !== 'agent') {
+    } else if (body.number) {
       number = normMobile(body.number);
     }
     if (!number) return null;
