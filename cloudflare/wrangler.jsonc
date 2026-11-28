@@ -8,7 +8,6 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "hhcs-caredesk",
   "main": "src/index.ts",
-  "account_id": "e678fdfd08a952fab8d7026b99ea1453",
   "compatibility_date": "2026-09-01",
   // postgres.js talks to Supabase over TCP (cloudflare:sockets) and needs the Node.js compatibility layer.
   "compatibility_flags": ["nodejs_compat"],
