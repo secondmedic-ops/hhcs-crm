@@ -16,8 +16,8 @@ begin
       update profiles set provider_id = v_prov, role = 'provider', active = true
       where workspace_id = v_ws and email = 'Arvind.paul@secondmedic.com';
     else
-      insert into profiles (workspace_id, full_name, email, role, provider_id, active, on_duty)
-      values (v_ws, 'Arvind Paul', 'Arvind.paul@secondmedic.com', 'provider', v_prov, true, true);
+      insert into profiles (id, workspace_id, full_name, email, role, provider_id, active, on_duty)
+      values (gen_random_uuid(), v_ws, 'Arvind Paul', 'Arvind.paul@secondmedic.com', 'provider', v_prov, true, true);
     end if;
   end if;
 end $$;
