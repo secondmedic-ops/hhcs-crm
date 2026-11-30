@@ -6,7 +6,7 @@ import { useNavigate } from 'react-router-dom';
 import { db, q, rpc } from '../lib/db.js';
 import { useLoad, useNow } from '../lib/hooks.js';
 import { useAuth } from '../lib/auth.jsx';
-import { dial } from '../lib/api.js';
+import { useDial } from '../lib/useDial.js';
 import { num, pct, ago, time, istDayRange } from '../lib/fmt.js';
 import { PageHead, Panel, Kpi, Tabs, Button, Badge, Countdown, TableSkeleton, Empty, ErrorNote, Confirm, Modal, Field, Select, Textarea, useAction, useToast } from '../components/ui.jsx';
 
@@ -23,6 +23,7 @@ export default function Callbacks() {
   const nav = useNavigate();
   const now = useNow(15000);
   const { profile, can } = useAuth();
+  const doDial = useDial();
   const canAct = can('agent', 'investigator', 'supervisor');
   const [tab, setTab] = useState('pending');
   const [unreach, setUnreach] = useState(null);
@@ -53,7 +54,7 @@ export default function Callbacks() {
   const rows = data ? data[tab] : null;
   const onTime = (cb) => new Date(cb.reached_at) <= new Date(cb.due_at);
 
-  const callBack = (cb) => run(async () => { await dial({ callback_id: cb.id }); toast.ok('Dialling via MyOperator. Pick up on your phone.'); });
+  const callBack = (cb) => run(async () => { const r = await doDial({ callback_id: cb.id, case_id: cb.case_id, patient_id: cb.patient_id }, cb.number); toast.ok(r?.mobile ? 'Opening your phone dialer' : 'Dialling via MyOperator. Pick up on your phone.'); });
   // Pending and Needs outcome rows carry right-hand actions; unreachable rows have the call option right in the outcome column
   const actions = canAct && (tab === 'pending' || tab === 'outcome');
   const closeWith = ({ outcome, note }) => run(async () => {

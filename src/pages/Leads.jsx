@@ -180,7 +180,7 @@ function LeadDrawer({ lead: r, onClose, onOpenCase, reload }) {
   const { profile } = useAuth();
   const [note, setNote] = useState('');
   const [run, busy] = useAction();
-  const items = useLoad(() => q(db.from('case_items').select('id,service_name,category,qty,excluded,period_days,service_start_on,service_end_on,cover_per_day').eq('case_id', r.case_id).order('created_at')), [r.case_id], ['case_items']);
+  const items = useLoad(() => q(db.from('case_items').select('id,service_name,category,qty,excluded,period_days,service_start_on,service_end_on,cover_per_day,scheduled_at').eq('case_id', r.case_id).order('created_at')), [r.case_id], ['case_items']);
   const activeItems = (items.data || []).filter((i) => !i.excluded);
   const tl = useLoad(() => q(db.from('interactions').select('id,channel,summary,body,actor_label,occurred_at').eq('case_id', r.case_id).order('occurred_at', { ascending: false }).limit(50)), [r.case_id], ['interactions']);
   const addNote = () => run(async () => {
@@ -211,6 +211,7 @@ function LeadDrawer({ lead: r, onClose, onOpenCase, reload }) {
                   <div key={i.id}>
                     {i.service_name} × {i.qty}
                     {i.period_days ? ` (${i.period_days} days, ${dayLong(i.service_start_on)} to ${dayLong(i.service_end_on)}${i.cover_per_day === 2 ? ', 24-hour cover' : ''})` : ''}
+                    {i.scheduled_at ? ` · ${dateTime(i.scheduled_at)}` : ''}
                   </div>
                 ))}
               </dd></>

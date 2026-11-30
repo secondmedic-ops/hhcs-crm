@@ -99,7 +99,7 @@ export async function runScheduled(cron: string, env: Env, exec: ExecutionContex
         `);
         for (const rem of waReminders.result) {
           const [tpl] = await sql`
-            select id, provider_template_name from templates
+            select id, provider_template_name, body from templates
             where workspace_id = ${rem.workspace_id}::uuid and code = 'service_extension' and status = 'approved'
             limit 1
           `;
@@ -119,6 +119,7 @@ export async function runScheduled(cron: string, env: Env, exec: ExecutionContex
               to: rem.number,
               text: waText,
               templateName: tpl.provider_template_name,
+              templateBody: tpl.body ?? null,
             }, sql);
             await asSystem(sql, (tx) => tx`
               update service_extension_reminders set status = 'sent'

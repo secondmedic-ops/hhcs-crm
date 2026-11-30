@@ -151,20 +151,20 @@ export default function Dashboard() {
       {error && <div className="badge danger mb-12">{error}</div>}
 
       <div className="kpis">
-        <Kpi label="Customer Feedback · Calls" value={feedback.data && (feedback.data.responses ? `${Number(feedback.data.average).toFixed(2)} / 5` : 'No ratings yet')} detail={feedback.error || (feedback.data && `${feedback.data.responses} submitted responses · all time`)} to="/feedback-list?experience=call" />
-        <Kpi label="Customer Feedback · Services" value={feedback.data && (feedback.data.service?.responses ? `${Number(feedback.data.service.average).toFixed(2)} / 5` : 'No ratings yet')} detail={feedback.error || (feedback.data && `${feedback.data.service?.responses || 0} submitted responses · all time`)} to="/feedback-list?experience=service" />
-        <Kpi label="Calls" value={k && num(c.total)} detail={k && `${c.inbound} in · ${c.outbound} out`} to="/calls" />
-        <Kpi label="Answered" value={k && pct(answeredPct)} detail={k && `${c.answered_30s} within 30 s`} tone={answeredPct != null && answeredPct < 90 ? 'warn' : 'ok'} to="/calls" />
-        <Kpi label="Missed / abandoned" value={k && `${c.missed}/${c.abandoned}`} detail="auto-queued for callback" tone={c.missed + c.abandoned > 0 ? 'warn' : ''} to="/callbacks" />
-        <Kpi label="Callbacks pending" value={k && num(k.callbacks_pending)} detail={k && `${k.callbacks_overdue} overdue`} tone={k?.callbacks_overdue ? 'danger' : ''} to="/callbacks" />
-        <Kpi label="Bookings" value={k && num(k.bookings)} detail={k && inr(k.commercial.booking_value)} to={caseLink({ stage: 'booking,deployment,completion,payment,closure,closed' })} />
-        <Kpi label="In progress" value={k && num(k.in_progress)} detail="deployed or on site" to={caseLink({ stage: 'deployment,completion' })} />
-        <Kpi label="Within SLA" value={k && pct(k.sla.pct, 0)} detail={k && `${k.sla.breached} breached · ${k.at_risk} at risk`} tone={k?.sla.pct != null && k.sla.pct < 90 ? 'warn' : 'ok'} to={caseLink({ stage: 'deployment,completion' })} />
-        <Kpi label="Open complaints" value={k && num(k.complaints_open)} detail={k && `${k.complaints_new} new in period`} tone={k?.complaints_open ? 'warn' : ''} to="/complaints" />
-        <Kpi label="Clinical escalations" value={k && num(k.escalations_open.clinical)} detail={k && `${k.escalations_open.operational} operational open`} tone={k?.escalations_open.clinical ? 'danger' : 'ok'} to="/escalations" />
-        <Kpi label="Collections" value={k && inr(k.collections)} detail={k && `${k.unreconciled} unreconciled`} to={caseLink({ stage: 'payment' })} />
-        <Kpi label="Outstanding" value={k && inr(k.commercial.outstanding)} detail="completed, not collected" tone={k?.commercial.outstanding > 0 ? 'warn' : ''} to={caseLink({ stage: 'payment' })} />
-        <Kpi label="Approvals waiting" value={k && num(k.approvals_pending)} detail={isClient ? 'needs your decision' : 'with Hinduja approver'} tone={k?.approvals_pending ? 'warn' : ''} to="/approvals" />
+        <Kpi family="feedback" label="Customer Feedback · Calls" value={feedback.data && (feedback.data.responses ? `${Number(feedback.data.average).toFixed(2)} / 5` : 'No ratings yet')} detail={feedback.error || (feedback.data && `${feedback.data.responses} submitted responses · all time`)} to="/feedback-list?experience=call" />
+        <Kpi family="feedback" label="Customer Feedback · Services" value={feedback.data && (feedback.data.service?.responses ? `${Number(feedback.data.service.average).toFixed(2)} / 5` : 'No ratings yet')} detail={feedback.error || (feedback.data && `${feedback.data.service?.responses || 0} submitted responses · all time`)} to="/feedback-list?experience=service" />
+        <Kpi family="calls" label="Calls" value={k && num(c.total)} detail={k && `${c.inbound} in · ${c.outbound} out`} to="/calls" />
+        <Kpi family="calls" label="Answered" value={k && pct(answeredPct)} detail={k && `${c.answered_30s} within 30 s`} tone={answeredPct != null && answeredPct < 90 ? 'warn' : 'ok'} to="/calls" />
+        <Kpi family="calls" label="Missed / abandoned" value={k && `${c.missed}/${c.abandoned}`} detail="auto-queued for callback" tone={c.missed + c.abandoned > 0 ? 'warn' : ''} to="/callbacks" />
+        <Kpi family="callbacks" label="Callbacks pending" value={k && num(k.callbacks_pending)} detail={k && `${k.callbacks_overdue} overdue`} tone={k?.callbacks_overdue ? 'danger' : ''} to="/callbacks" />
+        <Kpi family="booking" label="Bookings" value={k && num(k.bookings)} detail={k && inr(k.commercial.booking_value)} to={caseLink({ stage: 'booking,deployment,completion,payment,closure,closed' })} />
+        <Kpi family="booking" label="In progress" value={k && num(k.in_progress)} detail="deployed or on site" to={caseLink({ stage: 'deployment,completion' })} />
+        <Kpi family="sla" label="Within SLA" value={k && pct(k.sla.pct, 0)} detail={k && `${k.sla.breached} breached · ${k.at_risk} at risk`} tone={k?.sla.pct != null && k.sla.pct < 90 ? 'warn' : 'ok'} to={caseLink({ stage: 'deployment,completion' })} />
+        <Kpi family="risk" label="Open complaints" value={k && num(k.complaints_open)} detail={k && `${k.complaints_new} new in period`} tone={k?.complaints_open ? 'warn' : ''} to="/complaints" />
+        <Kpi family="risk" label="Clinical escalations" value={k && num(k.escalations_open.clinical)} detail={k && `${k.escalations_open.operational} operational open`} tone={k?.escalations_open.clinical ? 'danger' : 'ok'} to="/escalations" />
+        <Kpi family="revenue" label="Collections" value={k && inr(k.collections)} detail={k && `${k.unreconciled} unreconciled`} to={caseLink({ stage: 'payment' })} />
+        <Kpi family="revenue" label="Outstanding" value={k && inr(k.commercial.outstanding)} detail="completed, not collected" tone={k?.commercial.outstanding > 0 ? 'warn' : ''} to={caseLink({ stage: 'payment' })} />
+        <Kpi family="approval" label="Approvals waiting" value={k && num(k.approvals_pending)} detail={isClient ? 'needs your decision' : 'with Hinduja approver'} tone={k?.approvals_pending ? 'warn' : ''} to="/approvals" />
       </div>
 
       <div className="grid g-main-side mt-16">

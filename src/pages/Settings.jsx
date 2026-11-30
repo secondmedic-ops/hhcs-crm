@@ -207,7 +207,8 @@ function WorkspaceTab() {
     quote_show_vendor: !!s.quote_show_vendor,
     feedback_expiry_hours: s.feedback_expiry_hours ?? 168, feedback_auto_email: s.feedback_auto_email !== false,
     patient_followup_days: s.patient_followup_days ?? 3, patient_followup_auto_message: s.patient_followup_auto_message !== false,
-    renewal_call_days_before: s.renewal_call_days_before ?? 2,
+    renewal_whatsapp_days_before: s.renewal_whatsapp_days_before ?? 2,
+    renewal_call_days_before: s.renewal_call_days_before ?? 1,
     persuade_gap_hours: s.persuade_gap_hours ?? 24,
     persuade_attempts: s.persuade_attempts ?? 3,
     payment_due_alert_days: (Array.isArray(s.payment_due_alert_days) ? s.payment_due_alert_days : [2, 1, 0]).join(', '),
@@ -241,7 +242,8 @@ function WorkspaceTab() {
       brand_name: f.brand_name.trim(), support_number: f.support_number.trim() || null, support_email: f.support_email.trim() || null,
       settings: { ...s, allow_cash: f.allow_cash, collection_model: f.collection_model, idle_logout_minutes: Math.max(0, Number(f.idle_logout_minutes) || 0), quote_show_vendor: f.quote_show_vendor, feedback_expiry_hours: Math.max(1, Math.min(720, Math.trunc(Number(f.feedback_expiry_hours) || 168))), feedback_auto_email: f.feedback_auto_email, feedback_reply_to: f.feedback_reply_to.trim() || null,
         patient_followup_days: Math.max(1, Math.min(30, Math.trunc(Number(f.patient_followup_days) || 3))), patient_followup_auto_message: f.patient_followup_auto_message,
-        renewal_call_days_before: Number.isFinite(Number(f.renewal_call_days_before)) && f.renewal_call_days_before !== '' ? Math.max(0, Math.min(30, Math.trunc(Number(f.renewal_call_days_before)))) : 2,
+        renewal_whatsapp_days_before: Number.isFinite(Number(f.renewal_whatsapp_days_before)) && f.renewal_whatsapp_days_before !== '' ? Math.max(0, Math.min(30, Math.trunc(Number(f.renewal_whatsapp_days_before)))) : 2,
+        renewal_call_days_before: Number.isFinite(Number(f.renewal_call_days_before)) && f.renewal_call_days_before !== '' ? Math.max(0, Math.min(30, Math.trunc(Number(f.renewal_call_days_before)))) : 1,
         persuade_gap_hours: Number.isFinite(Number(f.persuade_gap_hours)) && f.persuade_gap_hours !== '' ? Math.max(1, Math.min(168, Math.trunc(Number(f.persuade_gap_hours)))) : 24,
         persuade_attempts: Number.isFinite(Number(f.persuade_attempts)) && f.persuade_attempts !== '' ? Math.max(1, Math.min(10, Math.trunc(Number(f.persuade_attempts)))) : 3,
         payment_due_alert_days: (() => {
@@ -288,7 +290,10 @@ function WorkspaceTab() {
           <Field label="Post-service patient follow-up delay (days)" hint="1–30 days · triggers investigator callback & recovery check-in message after service completion">
             <Input type="number" min="1" max="30" step="1" value={f.patient_followup_days} onChange={set('patient_followup_days')} />
           </Field>
-          <Field label="Renewal call before service end (days)" hint="0–30 days · a renewal callback for the family goes to the callback queue this many days before a service ends · 2 days: an 8-day service is called on day 6">
+          <Field label="Renewal WhatsApp before service end (days)" hint="0–30 days · an approved 'service_extension' WhatsApp template is sent this many days before a service ends · register the template in AuthKey, then approve it">
+            <Input type="number" min="0" max="30" step="1" value={f.renewal_whatsapp_days_before} onChange={set('renewal_whatsapp_days_before')} />
+          </Field>
+          <Field label="Renewal call before service end (days)" hint="0–30 days · a renewal callback for the family goes to the callback queue this many days before a service ends · 1 day: an 8-day service is called on day 7">
             <Input type="number" min="0" max="30" step="1" value={f.renewal_call_days_before} onChange={set('renewal_call_days_before')} />
           </Field>
           <Field label="Persuade callback wait (hours)" hint="1–168 hours · delay before a persuade callback runs after a quote decline">

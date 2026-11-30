@@ -2791,6 +2791,13 @@
       "supervisor",
       "medical_desk"
     ],
+    "set_item_schedule": [
+      "agent",
+      "telecaller",
+      "investigator",
+      "supervisor",
+      "medical_desk"
+    ],
     "record_signoff": [
       "agent",
       "telecaller",

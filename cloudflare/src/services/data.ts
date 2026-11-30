@@ -117,7 +117,7 @@ export const RPC: Record<string, readonly Role[]> = {
   update_referral: ['provider', 'supervisor', 'client_manager', 'investigator'],
   refer_case: [...OPS, 'client_manager'],
   import_cases: ['supervisor', 'client_manager'],
-  set_intake: OPS, set_item_scope: OPS, set_item_period: OPS, record_signoff: OPS, set_case_requirements: OPS, wrap_up_call: OPS, my_pending_wrapup: OPS, assign_investigator: ['investigator', 'supervisor'],
+  set_intake: OPS, set_item_scope: OPS, set_item_period: OPS, set_item_schedule: OPS, record_signoff: OPS, set_case_requirements: OPS, wrap_up_call: OPS, my_pending_wrapup: OPS, assign_investigator: ['investigator', 'supervisor'],
   schedule_validation: ['investigator', 'supervisor', 'medical_desk'],
   record_validation: ['investigator', 'supervisor', 'medical_desk', ...FIELD_ROLES],
   import_referral_updates: ['provider', 'supervisor', 'client_manager'],

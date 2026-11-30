@@ -6,7 +6,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { db, q, rpc } from '../lib/db.js';
 import { useLoad, useNow } from '../lib/hooks.js';
 import { useAuth } from '../lib/auth.jsx';
-import { dial, sendQuote, sendMessage, sendWhatsAppChat, aiBrief, aiRephrase, recordingUrl, confirmAssignedPerson } from '../lib/api.js';
+import { sendQuote, sendMessage, sendWhatsAppChat, aiBrief, aiRephrase, recordingUrl, confirmAssignedPerson } from '../lib/api.js';
+import { useDial } from '../lib/useDial.js';
 import {
   inr, ago, time, date, dateTime, dur, STAGES, STAGE_LABEL, SLA_LABEL, CHANNEL_LABEL, toLocalInput, fromLocalInput, dayStr, dayLong, isDay, REFERRAL_SOURCES,
   daysToServiceEnd, endsInLabel, isTimed, unitKey, isProduct, quoteSplit, istDateStr,
@@ -21,6 +22,7 @@ import FinalInvoiceModal from '../components/FinalInvoiceModal.jsx';
 import { downloadQuotationPdf, generateQuotationPdfBytes } from '../lib/pdf.js';
 import VendorSelection from '../components/VendorSelection.jsx';
 import ServiceSelect from '../components/ServiceSelect.jsx';
+import { serviceGroup } from '../lib/service-groups.js';
 import PatientAssessment from '../components/PatientAssessment.jsx';
 import {
   Panel, Button, Badge, StageBadge, SlaBadge, PriorityBadge, Countdown, AiTag, Tabs, Modal, Field, Input, Select, Textarea,
@@ -94,6 +96,7 @@ export default function CaseDetail() {
   const toast = useToast();
   const { profile, workspace, can, isOps } = useAuth();
   const { active } = useCalls();
+  const doDial = useDial();
   const now = useNow(30000);
   const [run, busy] = useAction();
   const [modal, setModal] = useState(null);
@@ -110,6 +113,7 @@ export default function CaseDetail() {
   const samples = L(() => q(db.from('samples').select('*').eq('case_id', id).order('collected_at')));
   const pays = L(() => q(db.from('payments').select('*').eq('case_id', id).order('collected_at')));
   const handoffs = L(() => q(db.from('v_case_handoffs').select('*').eq('case_id', id).order('at', { ascending: false })));
+  const extra = L(() => q(db.from('cases').select('send_back_reason,investigator_rounds,extra_rounds,review_outcome').eq('id', id).maybeSingle()));
   const appr = L(() => q(db.from('v_approvals').select('*').eq('case_id', id).order('requested_at', { ascending: false })));
   const timers = L(() => q(db.from('sla_timers').select('id,policy_key,started_at,due_at,met_at,breached_at,status,complaint_id').eq('case_id', id).order('due_at')));
   const inter = L(() => q(db.from('interactions').select('id,channel,direction,actor_label,summary,body,evidence,occurred_at,call_id,template_id').eq('case_id', id).order('occurred_at', { ascending: false }).limit(300)));
@@ -146,6 +150,12 @@ export default function CaseDetail() {
   const canDispatch = can('investigator', 'supervisor');
   const canReopen = can('investigator', 'supervisor');
   const canDial = can('agent', 'investigator', 'supervisor', 'medical_desk');
+  const roundLimit = (Number(workspace?.settings?.investigator_round_limit) || 3) + (Number(extra.data?.extra_rounds) || 0);
+  const roundsUsed = Number(extra.data?.investigator_rounds) || 0;
+  const sendBackReason = extra.data?.send_back_reason || null;
+  const SEND_BACK_LABEL = { assessment_unclear: 'Did not understand the assessment', assessment_incomplete: 'Assessment needs to be completed' };
+  const canSendBack = can('agent', 'telecaller') && !!c.requirements_reviewed_at && ['enquiry', 'pricing'].includes(c.stage) && roundsUsed < roundLimit;
+  const lastSentBack = (handoffs.data || []).find((h) => h.kind === 'sent_back');
   const open = isOpenStage(c.stage);
   const hrows = hist.data || [];
   const cancelledFrom = c.stage === 'cancelled' ? [...hrows].reverse().find((h) => h.to_stage === 'cancelled')?.from_stage : null;
@@ -212,7 +222,8 @@ export default function CaseDetail() {
           </div>
         </div>
         <div className="row wrap cd-actions">
-          {canDial && open && <Button kind="call" icon="phone" disabled={busy || onCall} onClick={() => run(async () => { await dial({ case_id: id }); toast.ok('Dialling through MyOperator · your phone rings first'); })}>Call patient</Button>}
+          {canDial && open && <Button kind="call" icon="phone" disabled={busy || onCall} onClick={() => run(async () => { const r = await doDial({ case_id: id }, c.patient_mobile || c.caller_mobile_display); toast.ok(r?.mobile ? 'Opening your phone dialer' : 'Dialling through MyOperator · your phone rings first'); })}>Call patient</Button>}
+          {canSendBack && <Button icon="return" onClick={() => setModal({ k: 'sendback' })}>Send back to investigator · Round {Math.min(roundsUsed + 1, roundLimit)} of {roundLimit}</Button>}
           {!can('provider') && <Link to={`/whatsapp?patient=${c.patient_id}`} className="btn"><Icon name="chat" />WhatsApp chat</Link>}
           {canAct && open && updateTemplates.length > 0 && (
             <div className="cd-menu-wrap">
@@ -248,6 +259,18 @@ export default function CaseDetail() {
           {can('investigator') && (
             <Button size="sm" kind="primary" disabled={busy} onClick={() => run(() => rpc('claim_case_investigator', { p_case: id }), 'Claimed as investigator')}>Claim as investigator</Button>
           )}
+        </div>
+      )}
+      {sendBackReason && !c.requirements_reviewed_at && open && (
+        <div className="cd-banner warn mt-8">
+          <Icon name="alert" size={14} />
+          <div className="grow small"><strong>Sent back by agent · Round {Math.min(roundsUsed + 1, roundLimit)} of {roundLimit}</strong> · {SEND_BACK_LABEL[sendBackReason] || sendBackReason}{lastSentBack?.note ? ` · ${lastSentBack.note}` : ''}</div>
+        </div>
+      )}
+      {c.has_equipment && c.deliver_by && open && (new Date(c.deliver_by) < new Date(Date.now() + 2 * 3600e3)) && (
+        <div className="cd-banner danger mt-8">
+          <Icon name="alert" size={14} />
+          <div className="grow small"><strong>Equipment delivery {new Date(c.deliver_by) < new Date() ? 'overdue' : 'due soon'}</strong> · Deliver by {dateTime(c.deliver_by)} IST (10 hours before discharge). Equipment must reach the patient before discharge.</div>
         </div>
       )}
       {(() => {
@@ -333,6 +356,13 @@ export default function CaseDetail() {
           <p className="small">The case returns to the stage it was in before it was {c.stage}. The reason is kept in the audit trail.</p>
         </Confirm>
       )}
+      {modal?.k === 'sendback' && (
+        <SendBackModal c={c} round={Math.min(roundsUsed + 1, roundLimit)} limit={roundLimit} busy={busy} onClose={() => setModal(null)}
+          onSave={async (reason, note) => {
+            const r = await run(() => rpc('send_back_to_investigator', { p_case: id, p_reason: reason, p_note: note.trim() || null }), 'Sent back to investigator');
+            if (r !== undefined) { setModal(null); cs.reload(); extra.reload(); handoffs.reload(); }
+          }} />
+      )}
       {modal?.k === 'consent' && (
         <Confirm title={`Record verbal consent · ${c.case_no}`} confirmLabel="Record consent" busy={busy} onClose={() => setModal(null)}
           onConfirm={async () => { const ok = await run(async () => { await rpc('record_consent', { p_patient: c.patient_id, p_kind: 'verbal', p_call: null }); return true; }, 'Verbal consent recorded'); if (ok) setModal(null); }}>
@@ -369,6 +399,23 @@ function AssigninvestigatorModal({ c, people, onClose, onSave, busy }) {
       <Field label="Care investigator" hint="Designated SecondMedic SPOC who monitors the service journey end to end">
         <Select value={picked} onChange={(e) => setPicked(e.target.value)} placeholder="Choose investigator"
           options={investigators.map((p) => [p.id, p.full_name])} />
+      </Field>
+    </Modal>
+  );
+}
+
+function SendBackModal({ c, round, limit, busy, onClose, onSave }) {
+  const [reason, setReason] = useState('');
+  const [note, setNote] = useState('');
+  return (
+    <Modal title={`Send back to investigator · ${c.case_no}`} onClose={onClose}
+      footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={!reason || busy} onClick={() => onSave(reason, note)}>Send back · Round {round} of {limit}</Button></>}>
+      <Field label="Reason" hint="Required">
+        <Select value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Choose a reason"
+          options={[['assessment_unclear', 'Did not understand the assessment'], ['assessment_incomplete', 'Assessment needs to be completed']]} />
+      </Field>
+      <Field label="Note for the investigator" hint="optional" className="mt-12">
+        <Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="What needs to change" maxLength={2000} />
       </Field>
     </Modal>
   );
@@ -701,6 +748,7 @@ function RequirementsPanel({ c, canEdit, branches, fix }) {
   const [edit, setEdit] = useState(false);
   const [f, setF] = useState({});
   const [run, busy] = useAction();
+  const toast = useToast();
   const [additionalInfoOpen, setAdditionalInfoOpen] = useState(false);
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
   // Building / floor / ward / room / bed are typed by the investigator, so editing one unlinks the case from hospital_locations.
@@ -725,7 +773,7 @@ function RequirementsPanel({ c, canEdit, branches, fix }) {
   const badPin = !isInvestigatorStage && f.pincode?.trim() && !/^\d{6}$/.test(f.pincode.trim());
   const badAddress = !isInvestigatorStage && home && !f.address?.trim();
   const save = () => run(async () => {
-    await rpc('set_case_requirements', { p_case: c.id, p: {
+    const res = await rpc('set_case_requirements', { p_case: c.id, p: {
       branch: f.branch || null, services_requested: f.services_requested.trim() || null, additional_info: f.additional_info.trim() || null,
       expected_discharge_on: f.expected_discharge_on || null, requested_service_start_on: f.requested_service_start_on || null, requested_service_end_on: f.requested_service_end_on || null,
       ...(referral ? { referral_subtype: f.referral_subtype || null } : {}),
@@ -740,6 +788,7 @@ function RequirementsPanel({ c, canEdit, branches, fix }) {
       address: f.address.trim() || null,
       pincode: f.pincode.trim() || null,
     } });
+    if (res?.equipment_warning) toast(res.equipment_warning);
     setEdit(false);
   }, 'Requirements saved');
   return (
@@ -1209,6 +1258,14 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
                 <tr className={r.excluded ? 'muted' : ''}>
                   <td><div style={r.excluded ? { textDecoration: 'line-through' } : null}>{r.service_name}{r.recommended && <> <Badge kind="outline">Recommended</Badge></>}{endsIn != null && endsIn <= 3 && <> <Badge kind={endsIn === 0 ? 'danger' : 'warn'}>{endsInLabel(endsIn)}</Badge></>}</div>
                     <div className="tiny muted mono">{r.service_code}<span className="cd-show-sm"> · {CAT_LABEL[r.category] || r.category}</span>{r.shift ? <span className="cd-show-sm"> · {r.shift === 'day' ? 'Day Shift' : r.shift === 'night' ? 'Night Shift' : r.shift}</span> : null}{r.period_days ? <span className="cd-show-sm"> · {r.period_days} days{r.service_start_on && r.service_end_on ? ` (${dayLong(r.service_start_on)} to ${dayLong(r.service_end_on)})` : ''}{r.cover_per_day === 2 ? ' · 24-hour cover' : ''}</span> : null}</div>
+                    {['doctor_visit', 'diagnostics'].includes(serviceGroup(r)) && !r.excluded && (editable ? (
+                      <div className="row gap-4 items-center mt-4">
+                        <span className="tiny muted">{serviceGroup(r) === 'doctor_visit' ? 'Visit' : 'Sample / test'}</span>
+                        <Input className="sm" type="datetime-local" value={toLocalInput(r.scheduled_at)} onChange={(e) => run(() => rpc('set_item_schedule', { p_item: r.id, p_at: fromLocalInput(e.target.value) }), 'Visit / sample date & time saved')} />
+                      </div>
+                    ) : r.scheduled_at ? (
+                      <div className="tiny">{serviceGroup(r) === 'doctor_visit' ? 'Visit' : 'Sample / test'} {dateTime(r.scheduled_at)}</div>
+                    ) : null)}
                     {r.excluded && <div className="tiny">Dropped{r.exclude_category ? ` (${(DROP_CATS.find((x) => x[0] === r.exclude_category) || [])[1] || r.exclude_category})` : ''}: {r.exclude_reason}</div>}</td>
                   <td className="small cd-hide-sm">{CAT_LABEL[r.category] || r.category}</td>
                   <td className="small cd-hide-sm">

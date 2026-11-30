@@ -46,7 +46,7 @@ test('create_enquiry stores service days as the line period', async () => {
   check(Object.keys(svc).length === 6, 'rate-card codes present ' + JSON.stringify(svc));
   const enquiry = (extra) => as(`select create_enquiry($1::jsonb) r`, [JSON.stringify({
     patient: { full_name: 'Synthetic Patient', mobile: '98111' + String(Math.floor(Math.random() * 1e5)).padStart(5, '0'), address: '1 Test Rd', pincode: '400050' },
-    services_requested: 'Home care', branch: 'Mahim', consent: true, ...extra,
+    services_requested: 'Home care', branch: 'Mahim', consent: true, expected_discharge_on: '2026-12-31', ...extra,
   })]);
   const lines = async (caseId) => Object.fromEntries((await as(`select service_code, staff_count, shift, qty, unit_price, line_total, surcharge, period_days,
     service_start_on::text s, service_end_on::text e from case_items where case_id = $1`, [caseId])).map((r) => [r.service_code, r]));
@@ -77,13 +77,13 @@ test('create_enquiry stores service days as the line period', async () => {
 
   // C. bad days are refused and nothing is created
   const [{ n: before }] = await as(`select count(*)::int n from cases`);
-  await refused(`select create_enquiry($1::jsonb)`, [JSON.stringify({ patient: { full_name: 'X', mobile: '9811100001', address: 'a' }, consent: true,
+  await refused(`select create_enquiry($1::jsonb)`, [JSON.stringify({ patient: { full_name: 'X', mobile: '9811100001', address: 'a' }, consent: true, expected_discharge_on: '2026-12-31',
     service_ids: [svc['OXY-CONC']], service_days: { [svc['OXY-CONC']]: 0 } })], 'Service period must be 1 to 365 days');
-  await refused(`select create_enquiry($1::jsonb)`, [JSON.stringify({ patient: { full_name: 'X', mobile: '9811100001', address: 'a' }, consent: true,
+  await refused(`select create_enquiry($1::jsonb)`, [JSON.stringify({ patient: { full_name: 'X', mobile: '9811100001', address: 'a' }, consent: true, expected_discharge_on: '2026-12-31',
     service_ids: [svc['OXY-CONC']], service_days: { [svc['OXY-CONC']]: 366 } })], 'Service period must be 1 to 365 days');
-  await refused(`select create_enquiry($1::jsonb)`, [JSON.stringify({ patient: { full_name: 'X', mobile: '9811100001', address: 'a' }, consent: true,
+  await refused(`select create_enquiry($1::jsonb)`, [JSON.stringify({ patient: { full_name: 'X', mobile: '9811100001', address: 'a' }, consent: true, expected_discharge_on: '2026-12-31',
     service_ids: [svc['OXY-CONC']], service_days: { [svc['OXY-CONC']]: 7.5 } })], 'Service period must be 1 to 365 days');
-  await refused(`select create_enquiry($1::jsonb)`, [JSON.stringify({ patient: { full_name: 'X', mobile: '9811100001', address: 'a' }, consent: true,
+  await refused(`select create_enquiry($1::jsonb)`, [JSON.stringify({ patient: { full_name: 'X', mobile: '9811100001', address: 'a' }, consent: true, expected_discharge_on: '2026-12-31',
     service_ids: [svc['OXY-CONC']], service_days: [7] })], 'Service days must be given per service');
   const [{ n: after }] = await as(`select count(*)::int n from cases`);
   check(after === before, 'C: no case created on refused days');
@@ -108,11 +108,11 @@ test('create_enquiry stores service days as the line period', async () => {
 
   const [{ n: beforeStaff }] = await as(`select count(*)::int n from cases`);
   await refused(`select create_enquiry($1::jsonb)`, [JSON.stringify({
-    patient: { full_name: 'X', mobile: '9811100002', address: 'a' }, consent: true,
+    patient: { full_name: 'X', mobile: '9811100002', address: 'a' }, consent: true, expected_discharge_on: '2026-12-31',
     items: [{ service_id: svc['NURSING-GENERAL-12H'], shift: 'day', staff_count: 0, period_days: 15, qty: 1 }],
   })], 'Staff count must be 1 to 10');
   await refused(`select create_enquiry($1::jsonb)`, [JSON.stringify({
-    patient: { full_name: 'X', mobile: '9811100003', address: 'a' }, consent: true,
+    patient: { full_name: 'X', mobile: '9811100003', address: 'a' }, consent: true, expected_discharge_on: '2026-12-31',
     items: [{ service_id: svc['NURSING-GENERAL-12H'], shift: 'day', staff_count: 11, period_days: 15, qty: 1 }],
   })], 'Staff count must be 1 to 10');
   const [{ n: afterStaff }] = await as(`select count(*)::int n from cases`);

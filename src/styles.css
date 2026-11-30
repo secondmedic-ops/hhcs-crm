@@ -3,7 +3,7 @@
    hairline borders instead of shadows, IBM Plex Sans for text and Plex Mono for numbers & IDs. */
 
 :root {
-  color-scheme: light; /* native pickers and dropdown lists stay light, even in a dark-mode browser */
+  color-scheme: light dark; /* native pickers and dropdown lists follow the OS theme */
   --paper: #f3f1ea;
   --paper-2: #ebe8de;
   --panel: #faf8f2;
@@ -1127,3 +1127,40 @@ textarea.input { height: auto; padding: 8px 9px; resize: vertical; min-height: 6
 .bd-tile-v.bd-tile-text { font-family: var(--font); font-size: 15px; font-weight: 600; letter-spacing: 0; line-height: 1.3; }
 .bd-tiles .bd-tile .bd-tile-v { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bd-tiles .bd-tile .bd-tile-v.bd-tile-text { white-space: normal; }
+
+/* Colourful dashboard: KPI metric families get a token accent (no hard-coded hex in components).
+   Status colours (warn/danger/ok) still colour the value; the family accent is a top strip. */
+:root {
+  --fam-feedback: #0f766e;
+  --fam-calls: #1d4ed8;
+  --fam-callbacks: #b45309;
+  --fam-booking: #15803d;
+  --fam-sla: #0e7490;
+  --fam-risk: #b91c1c;
+  --fam-revenue: #047857;
+  --fam-approval: #a16207;
+}
+.kpi[class*="fam-"] { border-top: 3px solid var(--fam); }
+.kpi.fam-feedback { --fam: var(--fam-feedback); }
+.kpi.fam-calls { --fam: var(--fam-calls); }
+.kpi.fam-callbacks { --fam: var(--fam-callbacks); }
+.kpi.fam-booking { --fam: var(--fam-booking); }
+.kpi.fam-sla { --fam: var(--fam-sla); }
+.kpi.fam-risk { --fam: var(--fam-risk); }
+.kpi.fam-revenue { --fam: var(--fam-revenue); }
+.kpi.fam-approval { --fam: var(--fam-approval); }
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #0f1412; --paper-2: #161c19; --panel: #151b18; --panel-2: #1b2320;
+    --ink: #e7ece8; --ink-2: #c2cbc5; --muted: #9aa69e; --faint: #6f7b73;
+    --line: #2a3430; --line-2: #222b27; --side: #0c100e; --side-2: #161d1a;
+    --accent: #3fb8a8; --accent-2: #2f9a8c; --accent-soft: #133a34; --accent-ink: #0f1412;
+    --ok: #5bb86e; --ok-soft: #16321b; --warn: #d9a441; --warn-soft: #3a2c12;
+    --danger: #e2695f; --danger-soft: #3a1714; --info: #5b9bd5; --info-soft: #14283a;
+    --plum: #c99a6a; --plum-soft: #33261a;
+    --fam-feedback: #2dd4bf; --fam-calls: #60a5fa; --fam-callbacks: #fbbf24;
+    --fam-booking: #4ade80; --fam-sla: #38bdf8; --fam-risk: #f87171;
+    --fam-revenue: #34d399; --fam-approval: #facc15;
+  }
+}

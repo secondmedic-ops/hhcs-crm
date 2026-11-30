@@ -673,7 +673,7 @@ select c.id, c.workspace_id, c.case_no, c.patient_id, c.caller_name,
   c.caller_relation_other,
   c.caller_mobile, c.source_channel, c.stage, c.priority,
   c.services_requested, c.clinical_notes, c.preferred_slot, c.booked_slot,
-  c.address, c.pincode, c.zone_id, c.owner_id, c.investigator_id,
+  c.address, c.pincode, c.zone_id, c.owner_id, c.investigator_id, c.intake_agent_id,
   c.subtotal, c.discount_pct, c.discount_amount, c.tax_amount, c.total,
   c.quote_status, c.quote_template_id, c.quote_sent_at, c.booking_confirmed_at,
   c.service_completed_at, c.amount_collected, c.payment_status, c.report_status,
@@ -689,6 +689,13 @@ select c.id, c.workspace_id, c.case_no, c.patient_id, c.caller_name,
   c.hospital_name, c.hospital_building, c.hospital_floor, c.hospital_block, c.hospital_ward, c.hospital_room, c.hospital_bed, c.hospital_location_id,
   c.treating_doctor, c.referring_doctor_id,
   c.deliver_by, c.has_equipment,
+  c.service_location,
+  ia.full_name as intake_agent_name,
+  c.requirements_reviewed_at,
+  c.requirements_reviewed_by,
+  rb.full_name as requirements_reviewed_by_name,
+  c.review_note,
+  (c.investigator_id is null and c.stage not in ('closed','cancelled')) as needs_investigator,
   p.full_name   as patient_name,
   p.age         as patient_age,
   p.gender      as patient_gender,
@@ -729,7 +736,9 @@ join patients p on p.id = c.patient_id
 left join zones z on z.id = c.zone_id
 left join profiles o on o.id = c.owner_id
 left join profiles co on co.id = c.investigator_id
-left join profiles doc on doc.id = c.referring_doctor_id;
+left join profiles doc on doc.id = c.referring_doctor_id
+left join profiles ia on ia.id = c.intake_agent_id
+left join profiles rb on rb.id = c.requirements_reviewed_by;
 
 grant select on v_cases to caredesk_app;
 

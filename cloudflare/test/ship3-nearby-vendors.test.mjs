@@ -83,6 +83,7 @@ test('ship3: provider_zones, pincode zone_id mapping, nearby-first vendor matrix
     caller_mobile: '9820200001',
     service_location: 'home',
     consent: true,
+    expected_discharge_on: '2026-12-31',
     service_ids: [svc.id],
     service_days: { [svc.id]: 3 },
   })]);

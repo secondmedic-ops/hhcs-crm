@@ -286,6 +286,7 @@ test('multi-vendor quotation flow: Phase 3 vendor selection & quote gate', { tim
   const caseRes = (await as('agent', `
     select create_enquiry(jsonb_build_object(
       'patient', jsonb_build_object('full_name', 'Ramesh Patel', 'mobile', '9876543210', 'gender', 'male', 'age', 65, 'address', 'Test Address', 'pincode', '400058'),
+      'expected_discharge_on', '2026-12-31',
       'items', jsonb_build_array(
         jsonb_build_object('service_id', $1::uuid, 'qty', 10),
         jsonb_build_object('service_id', $2::uuid, 'qty', 10)
@@ -472,6 +473,7 @@ test('multi-vendor quotation flow: Phase 4 raise to chosen vendors and provider 
   const caseRes = (await as('agent', `
     select create_enquiry(jsonb_build_object(
       'patient', jsonb_build_object('full_name', 'Sunil Sharma', 'mobile', '9811122233', 'gender', 'male', 'age', 55),
+      'expected_discharge_on', '2026-12-31',
       'items', jsonb_build_array(
         jsonb_build_object('service_id', $1::uuid, 'qty', 7),
         jsonb_build_object('service_id', $2::uuid, 'qty', 7)

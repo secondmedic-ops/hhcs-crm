@@ -110,11 +110,11 @@ export function PageHead({ title, sub, children }) {
   );
 }
 
-export function Kpi({ label, value, detail, tone, to, onClick }) {
+export function Kpi({ label, value, detail, tone, family, to, onClick }) {
   const nav = useNavigate();
   const go = to ? () => nav(to) : onClick;
   return (
-    <button type="button" className={`kpi ${tone || ''}`} data-link={go ? '1' : undefined} onClick={go} disabled={!go && undefined}>
+    <button type="button" className={`kpi ${tone || ''} ${family ? 'fam-' + family : ''}`} data-link={go ? '1' : undefined} onClick={go} disabled={!go && undefined}>
       <div className="l">{label}</div>
       <div className="v">{value ?? <span className="sk" style={{ display: 'inline-block', width: 48, height: 22 }} />}</div>
       {detail && <div className="d">{detail}</div>}

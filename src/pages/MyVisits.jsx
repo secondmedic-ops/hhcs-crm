@@ -189,6 +189,8 @@ export default function MyVisits() {
 function VisitCard({ a, now, onOpen }) {
   const [l, k] = STATUS[a.status] || [a.status, ''];
   const late = a.booked_slot && !a.checkin_at && ['assigned', 'en_route', 'started'].includes(a.status) && now > new Date(a.booked_slot).getTime() + 15 * 60000;
+  const sched = useLoad(() => q(db.from('case_items').select('service_name,scheduled_at').eq('case_id', a.case_id).not('scheduled_at', 'is', null).order('scheduled_at').limit(1)), [a.case_id], ['case_items']);
+  const s0 = sched.data?.[0];
   return (
     <button type="button" className="mv-card click" onClick={onOpen}>
       <div className="row between">
@@ -205,6 +207,7 @@ function VisitCard({ a, now, onOpen }) {
         <span>{TASK_LABEL[a.task]}<span className="muted"> · {a.service_names || '–'}</span></span>
         <span className="mono faint nowrap">{a.case_no}</span>
       </div>
+      {s0?.scheduled_at && <div className="tiny mt-4"><strong>{s0.service_name}</strong> · {date(s0.scheduled_at)} {time(s0.scheduled_at)}</div>}
       {['completed', 'handed_to_lab'].includes(a.status) && (
         <div className="tiny muted mt-4">
           {a.status === 'handed_to_lab' ? `Handed to lab ${ago(a.lab_handover_at || a.checkout_at, now)}` : `Completed ${ago(a.checkout_at, now)}`}

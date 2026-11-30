@@ -83,9 +83,13 @@ const cid = enq.case_id;
     // Round 1 -> Agent sends back to investigator
     await as('agent', `select send_back_to_investigator($1, $2, $3)`, [cid, 'assessment_unclear', 'Need clarification on equipment']);
     
-    let cRow = (await as('agent', `select investigator_rounds, requirements_reviewed_at from cases where id = $1`, [cid]))[0];
+    let cRow = (await as('agent', `select investigator_rounds, requirements_reviewed_at, send_back_reason from cases where id = $1`, [cid]))[0];
     expect(cRow.investigator_rounds).toBe(2);
     expect(cRow.requirements_reviewed_at).toBeNull();
+    expect(cRow.send_back_reason).toBe('assessment_unclear');
+
+    // reason is required: an empty reason is refused
+    await expectError('agent', `select send_back_to_investigator($1, $2, $3)`, [cid, '', 'no reason'], /Reason is required/);
 
     // Verify quote response / quote actions are blocked waiting for review
     await expectError('agent', `select record_quote_response($1, 'accepted', null, 'yes')`, [cid], /Waiting for investigator review/);

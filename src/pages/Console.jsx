@@ -5,7 +5,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { db, q, rpc } from '../lib/db.js';
 import { useLoad, useNow } from '../lib/hooks.js';
 import { useAuth } from '../lib/auth.jsx';
-import { dial } from '../lib/api.js';
+import { useDial } from '../lib/useDial.js';
 import { inr, num, pct, dur, time, ago, istDayRange, istDateStr, toLocalInput, fromLocalInput, isDay, REFERRAL_SOURCES, isTimed, PRODUCT_CATEGORIES, unitKey, daySpan, PERIOD_PRESETS } from '../lib/fmt.js';
 import {
   PageHead, Panel, Kpi, Button, Badge, StageBadge, Countdown, TableSkeleton, Skeleton, Empty, AiTag,
@@ -119,6 +119,7 @@ export default function Console() {
   const toast = useToast();
   const now = useNow(30000);
   const { profile, workspace, can } = useAuth();
+  const doDial = useDial();
   const { active, calls: liveCalls } = useCalls();
   const [sp, setSp] = useSearchParams();
   const callParam = sp.get('call');
@@ -590,8 +591,9 @@ export default function Console() {
     const num = targetNumber;
     if (!num) return;
     run(async () => {
-      await dial({ number: num });
-    }, `Dialling ${label} through MyOperator — your phone rings first`);
+      const r = await doDial({ number: num }, num);
+      if (r?.mobile) toast('Opening your phone dialer');
+    }, `Dialling ${label} · your phone rings first`);
   };
 
   const liveIsLinked = active && active.id === c?.id;

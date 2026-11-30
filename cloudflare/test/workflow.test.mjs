@@ -45,6 +45,10 @@ async function expectError(user, sql, params, match) {
   try { await as(user, sql, params); fail('expected error: ' + match); }
   catch (e) { (e.message.includes(match) ? ok : fail)('blocked → ' + e.message.slice(0, 90)); }
 }
+// The pricing gate requires a visit / sample date & time on doctor / diagnostic items; set it so cases can advance.
+async function setSched(caseId) {
+  await db.query(`update case_items set scheduled_at = now() where case_id = $1 and scheduled_at is null`, [caseId]);
+}
 
 console.log('\nScenario: one patient end to end');
 const svc = Object.fromEntries((await db.query(`select code, id from services`)).rows.map(r => [r.code, r.id]));
@@ -66,6 +70,7 @@ await expectError('agent', `update cases set stage = 'booking' where id=$1`, [ci
 await as('agent', `insert into case_items(case_id, service_id, unit_price) values ($1,$2,1)`, [cid, svc['VISIT-STD']]);
 const [it] = await as('agent', `select unit_price from case_items where case_id=$1 and service_code='VISIT-STD'`, [cid]);
 Number(it.unit_price) === 150 ? ok('client-supplied price ignored (₹150 from rate card)') : fail('price ' + it.unit_price);
+await setSched(cid);
 
 await db.query(`insert into calls(workspace_id, direction, customer_number, status, case_id) values ($1,'inbound','+919820012012','completed',$2)`, [ws, cid]);
 await as('coord', `select investigator_complete_review($1, $2::jsonb)`, [cid, JSON.stringify({ outcome: 'confirm_service' })]);
@@ -116,6 +121,7 @@ const [{ create_enquiry: enqOvr }] = await as('agent', `select create_enquiry($1
   consent: true, service_ids: [svc['VISIT-STD']],
 })]);
 const cidOvr = enqOvr.case_id;
+await setSched(cidOvr);
 await db.query(`insert into calls(workspace_id, direction, customer_number, status, case_id) values ($1,'inbound','+919820011122','completed',$2)`, [ws, cidOvr]);
 await as('coord', `select investigator_complete_review($1, $2::jsonb)`, [cidOvr, JSON.stringify({ outcome: 'confirm_service' })]);
 await as('agent', `select advance_case($1, null)`, [cidOvr]); // enquiry -> pricing
@@ -545,6 +551,7 @@ await db.exec('set role caredesk_app');
 await db.query(`select investigator_complete_review($1, $2::jsonb)`, [pd.case_id, JSON.stringify({ outcome: 'confirm_service' })]);
 await db.exec('reset role');
 await as('coord', `select advance_case($1, null)`, [pd.case_id]); ok('enquiry → pricing after validation');
+await setSched(pd.case_id);
 const itemId = async (code) => (await db.query(`select id from case_items where case_id = $1 and service_code = $2`, [pd.case_id, code])).rows[0].id;
 await expectError('coord', `select set_item_scope($1, false, null)`, [await itemId('OXY-CONC')], 'reason');
 await as('coord', `select set_item_scope($1, false, 'Space: HF machine covers oxygen')`, [await itemId('OXY-CONC')]);

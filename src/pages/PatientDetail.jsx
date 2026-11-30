@@ -2,7 +2,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { db, q, rpc } from '../lib/db.js';
-import { dial, aiCall as summariseCall, aiStatus } from '../lib/api.js';
+import { aiCall as summariseCall, aiStatus } from '../lib/api.js';
+import { useDial } from '../lib/useDial.js';
 import { useLoad } from '../lib/hooks.js';
 import { useAuth } from '../lib/auth.jsx';
 import { inr, num, dateLong, time, dayLong, dur, STAGE_LABEL, CHANNEL_LABEL, outcomeLabel } from '../lib/fmt.js';
@@ -24,6 +25,7 @@ export default function PatientDetail() {
   const nav = useNavigate();
   const toast = useToast();
   const { isOps, can, profile } = useAuth();
+  const doDial = useDial();
   const provider = can('provider');
   const patientList = provider ? '/leads' : '/patients';
   const [filter, setFilter] = useState('all');
@@ -85,7 +87,7 @@ export default function PatientDetail() {
   return <>
     <div className="row small muted mb-8 no-print"><a href={patientList} onClick={(e) => { e.preventDefault(); nav(patientList); }}>{provider ? 'Provider leads' : 'Patients'}</a><Icon name="chevron" size={12} /><span className="mono">{p.mrn}</span></div>
     <PageHead title={p.full_name} sub={<><span className="mono">{p.mrn || '–'}</span> · {p.age ?? '–'} y · {GENDER[p.gender] || '–'} · patient since {dateLong(p.created_at)}</>}>
-      {isOps && <Button kind="call" icon="phone" onClick={() => run(async () => { await dial({ patient_id: id }); toast('Dialling through MyOperator · your phone rings first'); })} disabled={busy}>Call</Button>}
+      {isOps && <Button kind="call" icon="phone" onClick={() => run(async () => { const r = await doDial({ patient_id: id }, p.mobile || p.alt_mobile); toast(r?.mobile ? 'Opening your phone dialer' : 'Dialling through MyOperator · your phone rings first'); })} disabled={busy}>Call</Button>}
       {!provider && <Button icon="chat" onClick={() => nav('/whatsapp?patient=' + id)}>WhatsApp chat</Button>}
       {isOps && <Button icon="plus" onClick={() => nav('/console?new=1')}>New enquiry</Button>}
       {isOps && <Button icon="edit" onClick={() => setEdit(true)}>Edit details</Button>}

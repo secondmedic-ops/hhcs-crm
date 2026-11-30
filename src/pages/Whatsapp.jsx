@@ -5,7 +5,8 @@ import { useAuth } from '../lib/auth.jsx';
 import { useLoad } from '../lib/hooks.js';
 import { ago, dateTime as dt } from '../lib/fmt.js';
 import { RELATIONS } from '../lib/caller-relations.js';
-import { aiExtract, dial, sendWhatsAppChat, whatsappSession } from '../lib/api.js';
+import { aiExtract, sendWhatsAppChat, whatsappSession } from '../lib/api.js';
+import { useDial } from '../lib/useDial.js';
 import Icon from '../components/icons.jsx';
 import { Badge, Button, Countdown, Empty, Field, Input, Modal, PageHead, PriorityBadge, Segmented, TableSkeleton, SlaBadge, StageBadge, useToast } from '../components/ui.jsx';
 
@@ -18,6 +19,7 @@ const QUICK_REPLIES = [
 
 export default function Whatsapp() {
   const { profile, can } = useAuth();
+  const doDial = useDial();
   const isOps = can('agent', 'investigator', 'supervisor', 'medical_desk', 'client_manager', 'admin');
   const toast = useToast();
   const nav = useNavigate();
@@ -150,8 +152,8 @@ export default function Whatsapp() {
     if (!activeChat || dialing) return;
     setDialing(true);
     try {
-      await dial(activeChat.case_id ? { case_id: activeChat.case_id } : { patient_id: activeChat.patient_id });
-      toast('Ringing your phone via MyOperator. Answer to connect to the patient.');
+      const r = await doDial(activeChat.case_id ? { case_id: activeChat.case_id } : { patient_id: activeChat.patient_id }, activeChat.number || activeChat.patient_mobile || activeChat.customer_number);
+      toast(r?.mobile ? 'Opening your phone dialer.' : 'Ringing your phone via MyOperator. Answer to connect to the patient.');
     } catch (err) {
       toast.error(err.message);
     } finally {

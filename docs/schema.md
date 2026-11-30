@@ -265,6 +265,7 @@
 | vendor_variant | text | YES |
 | vendor_chosen_at | timestamp with time zone | YES |
 | vendor_chosen_by | uuid | YES |
+| scheduled_at | timestamp with time zone | YES |
 
 ## case_journey_history
 | column | type | nullable |
@@ -1387,6 +1388,7 @@
 | zone_id | uuid | YES |
 | owner_id | uuid | YES |
 | investigator_id | uuid | YES |
+| intake_agent_id | uuid | YES |
 | subtotal | numeric | YES |
 | discount_pct | numeric | YES |
 | discount_amount | numeric | YES |
@@ -1453,6 +1455,13 @@
 | referring_doctor_id | uuid | YES |
 | deliver_by | timestamp with time zone | YES |
 | has_equipment | boolean | YES |
+| service_location | text | YES |
+| intake_agent_name | text | YES |
+| requirements_reviewed_at | timestamp with time zone | YES |
+| requirements_reviewed_by | uuid | YES |
+| requirements_reviewed_by_name | text | YES |
+| review_note | text | YES |
+| needs_investigator | boolean | YES |
 | patient_name | text | YES |
 | patient_age | integer | YES |
 | patient_gender | text | YES |
