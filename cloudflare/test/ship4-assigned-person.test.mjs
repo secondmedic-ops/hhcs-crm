@@ -84,6 +84,8 @@ test('ship4: typed provider person, confirm_assigned_person, Booking manpower ga
   await db.query(`insert into calls(workspace_id, direction, customer_number, status, case_id) values ($1,'inbound','+919820400001','completed',$2)`, [ws, cid]);
   await as('coord1', `select investigator_complete_review($1, $2::jsonb)`, [cid, JSON.stringify({ outcome: 'confirm_service' })]);
   await as('agent1', `select advance_case($1, null)`, [cid]);
+  // route_case skips enquiry/pricing stages; add manual referral so BMM visibility works
+  await db.query(`insert into case_referrals(workspace_id, case_id, provider_id, categories, status, auto, created_by) values ($1, $2, $3, '{"nursing"}', 'new', true, $4) on conflict (case_id, provider_id) do nothing`, [ws, cid, prov.BMM, users.agent1]);
   const nurseItem = (await db.query(`select id from case_items where case_id = $1`, [cid])).rows[0];
   await db.query(`update case_items set vendor_id = $1 where id = $2`, [prov.BMM, nurseItem.id]);
   await as('agent1', `select send_quote($1, $2)`, [cid, tpl]);

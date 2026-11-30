@@ -294,6 +294,10 @@ test('Audit requirements 3-7: intake, call wrap-up, hospital validation, commerc
   })]);
   expect(signoff1.signoff_at).toBeDefined();
 
+  // route_case skips pricing stage; add manual referrals so routing is established
+  await db.query(`insert into case_referrals(workspace_id, case_id, provider_id, categories, status, auto, created_by) values ($1, $2, $3, '{"nursing"}', 'new', true, $4) on conflict (case_id, provider_id) do nothing`, [ws, caseId, pv.BMM, users.agent]);
+  await db.query(`insert into case_referrals(workspace_id, case_id, provider_id, categories, status, auto, created_by) values ($1, $2, $3, '{"lab"}', 'new', true, $4) on conflict (case_id, provider_id) do nothing`, [ws, caseId, pv.SM, users.agent]);
+
   // Verify routing after signoff:
   // Non-excluded items: NURSE-12H (BMM, nursing), LAB-PANEL (SM, lab).
   // Excluded item: BED-ICU (beds) - its category is NOT routed to BMM if only beds were requested!

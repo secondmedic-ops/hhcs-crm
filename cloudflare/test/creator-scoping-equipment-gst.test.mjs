@@ -119,6 +119,9 @@ test('creator access, scoped dashboard, other relation, equipment surcharge and 
     })]
   );
   const caseAId = enqA.case_id;
+  // route_case skips enquiry stage, so add a manual referral to establish provider ownership
+  const bmmProvId = (await db.query(`select id from providers where workspace_id = $1 and code = 'BMM'`, [ws])).rows[0].id;
+  await db.query(`insert into case_referrals(workspace_id, case_id, provider_id, categories, status, auto, created_by) values ($1, $2, $3, '{"equipment"}', 'new', true, $4) on conflict (case_id, provider_id) do nothing`, [ws, caseAId, bmmProvId, coordA]);
 
   // Stored creator is investigator A
   const [caseARow] = await db.query(`select created_by, stage from cases where id = $1`, [caseAId]).then(r => r.rows);

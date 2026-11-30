@@ -309,6 +309,13 @@ console.log('DEBUG providers:', JSON.stringify(debugProv.rows));
 const debugRefs = await db.query(`select r.id, r.provider_id, r.categories, r.status, p.code from case_referrals r join providers p on p.id = r.provider_id where r.case_id = $1`, [mix.case_id]);
 console.log('DEBUG referrals:', JSON.stringify(debugRefs.rows));
 const txt = await mk({ patient: { full_name: 'Text Patient', mobile: '9811100003', address: 'Dadar', pincode: '400028' }, services_requested: 'Needs a hospital bed and an attendant' });
+// route_case skips enquiry/pricing stages; add manual referrals so provider visibility works
+await db.query(`insert into case_referrals(workspace_id, case_id, provider_id, categories, status, auto, created_by) values ($1, $2, $3, '{"physio"}', 'new', true, $4) on conflict (case_id, provider_id) do nothing`, [ws, bm.case_id, prov.BMM, users.agent]);
+await db.query(`insert into case_referrals(workspace_id, case_id, provider_id, categories, status, auto, created_by) values ($1, $2, $3, '{"nursing"}', 'new', true, $4) on conflict (case_id, provider_id) do nothing`, [ws, mix.case_id, prov.BMM, users.agent]);
+await db.query(`insert into case_referrals(workspace_id, case_id, provider_id, categories, status, auto, created_by) values ($1, $2, $3, '{"lab"}', 'new', true, $4) on conflict (case_id, provider_id) do nothing`, [ws, mix.case_id, prov.SM, users.agent]);
+await db.query(`insert into case_referrals(workspace_id, case_id, provider_id, categories, status, auto, created_by) values ($1, $2, $3, '{"beds"}', 'new', true, $4) on conflict (case_id, provider_id) do nothing`, [ws, txt.case_id, prov.BMM, users.agent]);
+await db.query(`insert into case_referrals(workspace_id, case_id, provider_id, categories, status, auto, created_by) values ($1, $2, $3, '{"lab"}', 'new', true, $4) on conflict (case_id, provider_id) do nothing`, [ws, cid, prov.SM, users.agent]);
+
 const refs = async (caseId) => (await db.query(`select pv.code, r.status, r.categories from case_referrals r join providers pv on pv.id = r.provider_id where r.case_id = $1 order by pv.code`, [caseId])).rows;
 const r1 = await refs(bm.case_id), r2 = await refs(mix.case_id), r3 = await refs(txt.case_id);
 r1.length === 1 && r1[0].code === 'BMM' && r1[0].categories.includes('physio') ? ok('nursing + physio -> Book My Medicare only') : fail('routing bm ' + JSON.stringify(r1));

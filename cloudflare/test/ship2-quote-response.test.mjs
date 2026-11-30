@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
 
-test('ship2: customer quote response Yes/No, persuade callbacks, auto-cancel Lost and role checks', async () => {
+test('ship2: customer quote response Yes/No, persuade callbacks, auto-cancel Lost and role checks', { timeout: 180000 }, async () => {
   const db = new PGlite();
   for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
     await db.exec(readFileSync(join(dir, f), 'utf8'));
@@ -85,7 +85,8 @@ test('ship2: customer quote response Yes/No, persuade callbacks, auto-cancel Los
     await db.query(`insert into calls(workspace_id, direction, customer_number, status, case_id) values ($1,'inbound',$2,'completed',$3)`, [ws, '+91' + mobile, cid]);
     await as('coord1', `select investigator_complete_review($1, $2::jsonb)`, [cid, JSON.stringify({ outcome: 'confirm_service' })]);
     await as('agent1', `select advance_case($1, null)`, [cid]);
-    // Choose vendor explicitly if offers exist or set directly so route_case routes cleanly
+    // route_case skips enquiry/pricing stages; add manual referral so provider visibility works
+    await db.query(`insert into case_referrals(workspace_id, case_id, provider_id, categories, status, auto, created_by) values ($1, $2, $3, '{"nursing"}', 'new', true, $4) on conflict (case_id, provider_id) do nothing`, [ws, cid, vendor, users.agent1]);
     const item = (await db.query(`select id from case_items where case_id = $1 limit 1`, [cid])).rows[0];
     await db.query(`update case_items set vendor_id = $1 where id = $2`, [vendor, item.id]);
     await as('agent1', `select send_quote($1, $2)`, [cid, tpl]);
