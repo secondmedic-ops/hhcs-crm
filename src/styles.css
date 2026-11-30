@@ -3,7 +3,7 @@
    hairline borders instead of shadows, IBM Plex Sans for text and Plex Mono for numbers & IDs. */
 
 :root {
-  color-scheme: light dark; /* native pickers and dropdown lists follow the OS theme */
+  color-scheme: light; /* native pickers and dropdown lists follow the light theme */
   --paper: #f3f1ea;
   --paper-2: #ebe8de;
   --panel: #faf8f2;
@@ -1148,19 +1148,33 @@ textarea.input { height: auto; padding: 8px 9px; resize: vertical; min-height: 6
 .kpi.fam-sla { --fam: var(--fam-sla); }
 .kpi.fam-risk { --fam: var(--fam-risk); }
 .kpi.fam-revenue { --fam: var(--fam-revenue); }
+
 .kpi.fam-approval { --fam: var(--fam-approval); }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #0f1412; --paper-2: #161c19; --panel: #151b18; --panel-2: #1b2320;
-    --ink: #e7ece8; --ink-2: #c2cbc5; --muted: #9aa69e; --faint: #6f7b73;
-    --line: #2a3430; --line-2: #222b27; --side: #0c100e; --side-2: #161d1a;
-    --accent: #3fb8a8; --accent-2: #2f9a8c; --accent-soft: #133a34; --accent-ink: #0f1412;
-    --ok: #5bb86e; --ok-soft: #16321b; --warn: #d9a441; --warn-soft: #3a2c12;
-    --danger: #e2695f; --danger-soft: #3a1714; --info: #5b9bd5; --info-soft: #14283a;
-    --plum: #c99a6a; --plum-soft: #33261a;
-    --fam-feedback: #2dd4bf; --fam-calls: #60a5fa; --fam-callbacks: #fbbf24;
-    --fam-booking: #4ade80; --fam-sla: #38bdf8; --fam-risk: #f87171;
-    --fam-revenue: #34d399; --fam-approval: #facc15;
-  }
+/* Motion effects, only active when <html class="fx"> is set by Effects.jsx */
+.fx .fx-cursor {
+  position: fixed; top: 0; left: 0; width: 26px; height: 26px; border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 70%);
+  mix-blend-mode: soft-light; pointer-events: none; z-index: 9999; opacity: 0;
+  transform: translate3d(-100px, -100px, 0); will-change: transform;
+  transition: width 0.18s ease, height 0.18s ease, opacity 0.2s ease;
+}
+.fx .fx-cursor.on { opacity: 1; }
+.fx .fx-cursor.grow { width: 54px; height: 54px; }
+.fx .fx-cursor.down { width: 16px; height: 16px; }
+
+.fx .fx-genie {
+  transform: translateY(40px);
+  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.fx .fx-genie.in { transform: none; }
+
+.fx .fx-tilt { will-change: transform; }
+
+@media (prefers-reduced-motion: reduce) {
+  .fx .fx-genie { transform: none; transition: none; }
+  .fx .fx-cursor { display: none; }
+}
+@media (hover: none) {
+  .fx .fx-cursor { display: none; }
 }

@@ -5,6 +5,7 @@ import { AuthProvider, hiddenPanels, homeOf, NAV, roleAllows, useAuth } from './
 import { ToastProvider, Skeleton } from './components/ui.jsx';
 import { CallProvider } from './components/CallCenter.jsx';
 import Shell from './components/Shell.jsx';
+import Effects from './components/Effects.jsx';
 import Login from './pages/Login.jsx';
 import { Terms, Privacy } from './pages/Legal.jsx';
 
@@ -233,6 +234,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <ToastProvider>
+        <Effects />
         <Routes>
           <Route path="/terms" element={<Terms />} />
           <Route path="/privacy" element={<Privacy />} />
