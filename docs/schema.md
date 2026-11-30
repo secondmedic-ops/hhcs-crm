@@ -414,6 +414,8 @@
 | persuade_count | integer | NO |
 | investigator_rounds | integer | NO |
 | extra_rounds | integer | NO |
+| review_outcome | text | YES |
+| send_back_reason | text | YES |
 
 ## complaints
 | column | type | nullable |
@@ -928,6 +930,19 @@
 | lead_days | integer | NO |
 | notification_id | uuid | YES |
 | sent_at | timestamp with time zone | NO |
+
+## service_extension_reminders
+| column | type | nullable |
+|---|---|---|
+| id | uuid | NO |
+| workspace_id | uuid | NO |
+| case_id | uuid | NO |
+| end_on | date | NO |
+| step | text | NO |
+| status | text | NO |
+| callback_id | uuid | YES |
+| error | text | YES |
+| created_at | timestamp with time zone | NO |
 
 ## service_knowledge
 | column | type | nullable |
