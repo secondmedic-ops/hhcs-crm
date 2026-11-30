@@ -21,11 +21,11 @@ alter table case_handoffs add constraint case_handoffs_kind_check
   check (kind in ('investigator_changed', 'review_done', 'sent_back', 'extra_round', 'review_outcome'));
 
 -- =========================================================
--- 3. callbacks.reason: add 'recheck_with_patient'
+-- 3. callbacks.reason: add 'recheck_with_patient' and keep 'persuade'
 -- =========================================================
 alter table callbacks drop constraint if exists callbacks_reason_check;
 alter table callbacks add constraint callbacks_reason_check
-  check (reason in ('missed', 'abandoned', 'requested', 'followup', 'renewal', 'recheck_with_patient'));
+  check (reason in ('missed', 'abandoned', 'requested', 'followup', 'renewal', 'persuade', 'recheck_with_patient'));
 
 -- =========================================================
 -- 4. send_back_to_investigator: add reason enum tracking (store in case_handoffs.note with prefix or new column)

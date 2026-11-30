@@ -225,7 +225,7 @@ await owner(`insert into calls(workspace_id, direction, customer_number, status,
 const aCoordId = (await owner(`select investigator_id from cases where id = $1`, [A]))[0].investigator_id;
 const aCoordKey = aCoordId === users.coord ? 'coord' : 'coord2';
 const otherCoordKey = aCoordKey === 'coord' ? 'coord2' : 'coord';
-await as(aCoordKey, `select investigator_complete_review($1, '{}'::jsonb)`, [A]);
+await as(aCoordKey, `select investigator_complete_review($1, $2::jsonb)`, [A, JSON.stringify({ outcome: 'confirm_service' })]);
 await as('agent', `select advance_case($1, null)`, [A]);
 const [{ r: disc }] = await as('agent', `select set_discount($1, 10, 'Senior citizen') r`, [A]);
 m = await margins(A);

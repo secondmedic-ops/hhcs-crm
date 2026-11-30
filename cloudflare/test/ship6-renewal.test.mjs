@@ -92,7 +92,7 @@ test('ship6: renew_service payment guard, vendor pricing, lead continuity, renew
 
   await db.query(`insert into calls (workspace_id, case_id, patient_id, agent_id, direction, status) values ($1, $2, $3, $4, 'outbound', 'answered')`,
     [ws, cid, enq.patient_id, users.coord1]);
-  await as(users.coord1, `select investigator_complete_review($1, $2::jsonb)`, [cid, JSON.stringify({ note: 'Verified' })]);
+  await as(users.coord1, `select investigator_complete_review($1, $2::jsonb)`, [cid, JSON.stringify({ note: 'Verified', outcome: 'confirm_service' })]);
 
   // Add equipment rental line too and map zone/vendors
   const [{ id: nurseItem }] = (await db.query(`select id from case_items where case_id = $1 and service_id = $2`, [cid, nurseSvc.id])).rows;

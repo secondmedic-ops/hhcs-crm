@@ -68,7 +68,7 @@ const [it] = await as('agent', `select unit_price from case_items where case_id=
 Number(it.unit_price) === 150 ? ok('client-supplied price ignored (₹150 from rate card)') : fail('price ' + it.unit_price);
 
 await db.query(`insert into calls(workspace_id, direction, customer_number, status, case_id) values ($1,'inbound','+919820012012','completed',$2)`, [ws, cid]);
-await as('coord', `select investigator_complete_review($1, '{}'::jsonb)`, [cid]);
+await as('coord', `select investigator_complete_review($1, $2::jsonb)`, [cid, JSON.stringify({ outcome: 'confirm_service' })]);
 await as('agent', `select advance_case($1, null)`, [cid]); ok('enquiry → pricing');
 const [d1] = await as('agent', `select set_discount($1, 15, 'Senior citizen') r`, [cid]);
 d1.r.status === 'pending_approval' ? ok('15% > 10% band → approval requested') : fail(JSON.stringify(d1));
@@ -117,7 +117,7 @@ const [{ create_enquiry: enqOvr }] = await as('agent', `select create_enquiry($1
 })]);
 const cidOvr = enqOvr.case_id;
 await db.query(`insert into calls(workspace_id, direction, customer_number, status, case_id) values ($1,'inbound','+919820011122','completed',$2)`, [ws, cidOvr]);
-await as('coord', `select investigator_complete_review($1, '{}'::jsonb)`, [cidOvr]);
+await as('coord', `select investigator_complete_review($1, $2::jsonb)`, [cidOvr, JSON.stringify({ outcome: 'confirm_service' })]);
 await as('agent', `select advance_case($1, null)`, [cidOvr]); // enquiry -> pricing
 await as('agent', `select send_quote($1,$2)`, [cidOvr, tpl]);
 await as('agent', `select record_quote_response($1, 'accepted', null, 'Customer agreed')`, [cidOvr]); // pricing -> booking
@@ -535,7 +535,7 @@ await db.query(`delete from cases where id = $1`, [pdHome.case_id]);
 const [{ investigator_id: pdCoord }] = (await db.query(`select investigator_id from cases where id = $1`, [pd.case_id])).rows;
 await db.query(`select set_config('request.jwt.claim.sub', $1, false), set_config('request.jwt.claim.role', 'authenticated', false)`, [pdCoord]);
 await db.exec('set role caredesk_app');
-await db.query(`select investigator_complete_review($1, '{}'::jsonb)`, [pd.case_id]);
+await db.query(`select investigator_complete_review($1, $2::jsonb)`, [pd.case_id, JSON.stringify({ outcome: 'confirm_service' })]);
 await db.exec('reset role');
 await as('coord', `select advance_case($1, null)`, [pd.case_id]); ok('enquiry → pricing after validation');
 const itemId = async (code) => (await db.query(`select id from case_items where case_id = $1 and service_code = $2`, [pd.case_id, code])).rows[0].id;
@@ -842,7 +842,7 @@ await db.query(`insert into calls(workspace_id, direction, customer_number, stat
 const [{ investigator_id: e2eCoord }] = (await db.query(`select investigator_id from cases where id = $1`, [e2eCid])).rows;
 await db.query(`select set_config('request.jwt.claim.sub', $1, false), set_config('request.jwt.claim.role', 'authenticated', false)`, [e2eCoord]);
 await db.exec('set role caredesk_app');
-await db.query(`select investigator_complete_review($1, '{}'::jsonb)`, [e2eCid]);
+await db.query(`select investigator_complete_review($1, $2::jsonb)`, [e2eCid, JSON.stringify({ outcome: 'confirm_service' })]);
 await db.exec('reset role');
 await as('agent', `select advance_case($1, null)`, [e2eCid]);
 const [e2eStagePricing] = await as('agent', `select stage from cases where id = $1`, [e2eCid]);

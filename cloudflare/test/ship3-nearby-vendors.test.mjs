@@ -89,7 +89,7 @@ test('ship3: provider_zones, pincode zone_id mapping, nearby-first vendor matrix
   const cid = enq.case_id;
 
   await db.query(`insert into calls(workspace_id, direction, customer_number, status, case_id) values ($1,'inbound','+919820200001','completed',$2)`, [ws, cid]);
-  await as('coord', `select investigator_complete_review($1, '{}'::jsonb)`, [cid]);
+  await as('coord', `select investigator_complete_review($1, $2::jsonb)`, [cid, JSON.stringify({ outcome: 'confirm_service' })]);
   await as('agent', `select set_case_requirements($1, $2::jsonb)`, [cid, JSON.stringify({ service_location: 'home', address: '12 Main Rd', pincode: pinA })]);
 
   const [cRow] = (await db.query(`select zone_id, pincode from cases where id = $1`, [cid])).rows;

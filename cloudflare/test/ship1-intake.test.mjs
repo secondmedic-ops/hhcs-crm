@@ -178,7 +178,7 @@ test('ship1: intake investigator workflow, routing priority, review hand-back, a
     const coordKey = v_coord_id === users.coord ? 'coord' : 'coord2';
     const wrongCoordKey = coordKey === 'coord' ? 'coord2' : 'coord';
 
-    await expectError(coordKey, `select investigator_complete_review($1::uuid, '{}'::jsonb)`, [cid1], /call or on-site assessment/);
+    await expectError(coordKey, `select investigator_complete_review($1::uuid, $2::jsonb)`, [cid1, JSON.stringify({ outcome: 'confirm_service' })], /call or on-site assessment/);
 
     await db.exec('reset role');
     await db.query(
@@ -187,8 +187,8 @@ test('ship1: intake investigator workflow, routing priority, review hand-back, a
     );
 
     // Agent cannot complete review; wrong investigator cannot complete review
-    await expectError('agent', `select investigator_complete_review($1::uuid, '{}'::jsonb)`, [cid1], /Only investigators/);
-    await expectError(wrongCoordKey, `select investigator_complete_review($1::uuid, '{}'::jsonb)`, [cid1], /not the investigator/);
+    await expectError('agent', `select investigator_complete_review($1::uuid, $2::jsonb)`, [cid1, JSON.stringify({ outcome: 'confirm_service' })], /Only investigators/);
+    await expectError(wrongCoordKey, `select investigator_complete_review($1::uuid, $2::jsonb)`, [cid1, JSON.stringify({ outcome: 'confirm_service' })], /not the investigator/);
 
     // Enquiry stage gate blocks advancing before investigator review
     await expectError('agent', `select advance_case($1, null)`, [cid1], /Requirements reviewed by investigator/);
@@ -196,7 +196,7 @@ test('ship1: intake investigator workflow, routing priority, review hand-back, a
     const [{ investigator_complete_review: rev1 }] = await as(
       coordKey,
       `select investigator_complete_review($1::uuid, $2::jsonb)`,
-      [cid1, JSON.stringify({ note: 'All requirements reviewed' })]
+      [cid1, JSON.stringify({ note: 'All requirements reviewed', outcome: 'confirm_service' })]
     );
     expect(rev1.ok).toBe(true);
     expect(rev1.owner_id).toBe(users.agent);

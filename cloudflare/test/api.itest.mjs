@@ -153,7 +153,7 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   const ins = await data('agent', 'case_items', { op: 'insert', rows: [{ case_id: cid, service_id: svc['VISIT-STD'], unit_price: 1 }], returning: true });
   check(ins.status === 200 && Number(ins.body?.data?.[0]?.unit_price) === 150, 'price typed by the agent is replaced by the rate card', JSON.stringify(ins.body));
   await sql`insert into calls(workspace_id, direction, customer_number, status, case_id) values (${ws}, 'inbound', '+919820012012', 'completed', ${cid})`;
-  check((await rpc('coord', 'investigator_complete_review', { p_case: cid, p: {} })).status === 200, 'investigator completes review and hands back to agent');
+  check((await rpc('coord', 'investigator_complete_review', { p_case: cid, p: { outcome: 'confirm_service' } })).status === 200, 'investigator completes review and hands back to agent');
   check((await rpc('agent', 'advance_case', { p_case: cid, p_note: null })).status === 200, 'enquiry -> pricing');
   check((await rpc('agent', 'override_payment_guard', { p_case: cid, p_reason: 'test' })).status === 403, 'agent cannot override payment guard');
   check((await rpc('sup', 'override_payment_guard', { p_case: cid, p_reason: 'Supervisor override approved' })).status === 200, 'supervisor can override payment guard');

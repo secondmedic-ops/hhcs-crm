@@ -83,7 +83,7 @@ test('ship2: customer quote response Yes/No, persuade callbacks, auto-cancel Los
     })]);
     const cid = enq.case_id;
     await db.query(`insert into calls(workspace_id, direction, customer_number, status, case_id) values ($1,'inbound',$2,'completed',$3)`, [ws, '+91' + mobile, cid]);
-    await as('coord1', `select investigator_complete_review($1, '{}'::jsonb)`, [cid]);
+    await as('coord1', `select investigator_complete_review($1, $2::jsonb)`, [cid, JSON.stringify({ outcome: 'confirm_service' })]);
     await as('agent1', `select advance_case($1, null)`, [cid]);
     // Choose vendor explicitly if offers exist or set directly so route_case routes cleanly
     const item = (await db.query(`select id from case_items where case_id = $1 limit 1`, [cid])).rows[0];
