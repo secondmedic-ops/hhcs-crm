@@ -108,6 +108,7 @@ export const RPC: Record<string, readonly Role[]> = {
   assign_reporting: ['admin', 'supervisor'],
   unassign_reporting: ['admin', 'supervisor'],
   set_nav_preset: ['admin'],
+  set_business_dashboard_share: ['admin'],
   purge_archived_logs: MANAGERS,
   my_team: ['admin', 'supervisor', 'investigator'],
   decide_approval: ['client_manager', 'client_clinical', 'supervisor', 'investigator', 'admin'],
@@ -141,6 +142,8 @@ export const RPC: Record<string, readonly Role[]> = {
   ward_request_move: ['ward_doctor'],
   refresh_case_prices: OPS, set_item_provider: COMMERCIAL, case_margins: COMMERCIAL, margin_report: COMMERCIAL,
   activated_cases_dashboard: ['investigator', 'supervisor', 'administrator', 'client_manager', 'client_clinical', 'admin'],
+  // who of these may open it is the admin's per-login switch, checked in can_view_business_dashboard()
+  business_dashboard: ['supervisor', 'client_manager', 'client_clinical'],
   email_intake_decide: [...OPS, 'admin'],
   email_intake_settings_get: ['admin', 'supervisor', 'client_manager'],
   email_intake_settings_set: ['admin', 'client_manager'],
@@ -165,7 +168,7 @@ export const RPC: Record<string, readonly Role[]> = {
 };
 /** Read-only actions that may ride in a batch. */
 export const READ_RPC = new Set(['my_live_calls', 'customer_feedback_summary', 'provider_portal','case_gates', 'render_template', 'dashboard_kpis', 'mis_report', 'autodial_settings', 'transition_metrics', 'care_plan_sheet',
-  'rate_import_check', 'case_margins', 'margin_report', 'my_pending_wrapup', 'case_amount_due', 'my_team', 'doctor_form_options', 'my_ward_requests', 'email_intake_settings_get', 'activated_cases_dashboard', 'vendor_offers_for', 'case_vendor_matrix', 'investigator_directory']);
+  'rate_import_check', 'case_margins', 'margin_report', 'my_pending_wrapup', 'case_amount_due', 'my_team', 'doctor_form_options', 'my_ward_requests', 'email_intake_settings_get', 'activated_cases_dashboard', 'vendor_offers_for', 'case_vendor_matrix', 'investigator_directory', 'business_dashboard']);
 
 const allowed = (roles: readonly Role[] | undefined, role: Role | null) => allows(roles, role);
 const deny = (what: string) => new ApiError(403, `Your role does not allow ${what}. Ask a supervisor.`);

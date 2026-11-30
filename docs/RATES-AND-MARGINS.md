@@ -24,7 +24,7 @@ Migration `20261015130000_buying_rates_margins.sql`. Screens: `src/pages/RateCar
 
 Enforced in three places: RLS on the tables, role checks inside every function, and `READ` / `RPC` in `services/data.ts`. Booking costs are not a readable table through the API at all (`case_item_costs` is not in `READ`); they come only from `case_margins()` and `margin_report()`. Buying rates never enter `case_items`, `v_cases`, the audit log (readable by Hinduja), the timeline, quote templates, WhatsApp, partner exports, the BMM API or `mis_report()`. The Hinduja approval request carries selling prices only.
 
-Hinduja management has no access to costs or margins. Extending it needs a business decision first.
+Hinduja management has no access to costs or margins. Extending it needs a business decision first. Decided 30 Nov 2026: Hinduja management may see aggregate margins (total, Hinduja | SecondMedic split, per vendor) on the Business dashboard when the admin switches it on for the login; nothing per case (docs/BUSINESS-DASHBOARD.md).
 
 ## Settings > Rate card
 
