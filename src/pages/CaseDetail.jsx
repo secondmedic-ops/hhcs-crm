@@ -837,7 +837,7 @@ function RequirementsPanel({ c, canEdit, branches, fix }) {
                 />
               </Fragment>
             ) : (
-              <Button size="xs" kind="ghost" onClick={() => setAdditionalInfoOpen(true)}>+ Add additional information</Button>
+              <Button size="xs" kind="ghost" onClick={() => setAdditionalInfoOpen(true)}>Additional information</Button>
             )}
           </div>
           {badDate && <div className="tiny danger-text mt-8">Enter real calendar dates.</div>}
