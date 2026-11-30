@@ -341,7 +341,7 @@ begin
         and not exists (select 1 from case_items i where i.case_id = c.id and i.service_end_on is not null
                           and not i.excluded and not is_product_category(i.category))
     ), d as (
-      select e.*, c.workspace_id, c.case_no, c.coordinator_id, c.owner_id, c.patient_id,
+      select e.*, c.workspace_id, c.case_no, c.investigator_id, c.owner_id, c.patient_id,
              coalesce(c.decision_maker_mobile, c.caller_mobile, p.mobile) as number,
              coalesce(w.timezone, 'Asia/Kolkata') as tz,
              (p_now at time zone coalesce(w.timezone, 'Asia/Kolkata'))::date as today,
@@ -432,7 +432,7 @@ begin
         and not exists (select 1 from case_items i where i.case_id = c.id and i.service_end_on is not null
                           and not i.excluded and not is_product_category(i.category))
     ), d as (
-      select e.*, c.workspace_id, c.case_no, c.coordinator_id, c.owner_id, c.patient_id,
+      select e.*, c.workspace_id, c.case_no, c.investigator_id, c.owner_id, c.patient_id,
              coalesce(c.decision_maker_mobile, c.caller_mobile, p.mobile) as number,
              coalesce(w.timezone, 'Asia/Kolkata') as tz,
              (p_now at time zone coalesce(w.timezone, 'Asia/Kolkata'))::date as today,
@@ -464,13 +464,13 @@ begin
       perform log_interaction(g.case_id, 'system', 'internal',
         'Renewal call not scheduled · no mobile number · service ends ' || v_when || ' (' || v_date || ')', null);
     else
-      v_cb := coalesce(g.coordinator_id, g.owner_id);
+      v_cb := coalesce(g.investigator_id, g.owner_id);
       insert into callbacks(workspace_id, number, patient_id, reason, due_at, assigned_to, notes)
       values (g.workspace_id, g.number, g.patient_id, 'renewal', ((v_today + 1)::timestamp at time zone g.tz), v_cb,
               'Service renewal · ' || g.case_no || ' · service ends ' || v_when || ' (' || v_date
                 || '). Ask the family whether to continue, then update the service period on the case.')
       returning id into v_cb;
-      update service_renewal_calls set callback_id = v_cb where case_id = g.case_id and end_on = g.end_on;
+      update service_extension_reminders set callback_id = v_cb where case_id = g.case_id and end_on = g.end_on and step = 'call';
       update service_extension_reminders set status = 'callback_queued', callback_id = v_cb
       where case_id = g.case_id and end_on = g.end_on and step = 'call';
       perform log_interaction(g.case_id, 'system', 'internal',
