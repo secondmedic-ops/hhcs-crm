@@ -1007,7 +1007,7 @@ begin
   return jsonb_build_object('text', v_text, 'channel', t.kind, 'template', t.code, 'provider_template_name', t.provider_template_name);
 end $$;
 
-create or replace function confirm_booking(p_case uuid, p_slot timestamptz, p_investigator uuid default null, p_template uuid default null) returns jsonb
+create or replace function confirm_booking(p_case uuid, p_slot timestamptz, p_coordinator uuid default null, p_template uuid default null) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare c record; v_text text;
 begin
@@ -1016,7 +1016,7 @@ begin
   if c.stage <> 'booking' then raise exception 'Case must be in Booking'; end if;
   perform rpc_on();
   update cases set booked_slot = p_slot, booking_confirmed_at = now(),
-    investigator_id = coalesce(p_investigator, investigator_id) where id = p_case;
+    investigator_id = coalesce(p_coordinator, investigator_id) where id = p_case;
   if p_template is not null then v_text := render_template(p_template, p_case); end if;
   perform log_interaction(p_case, 'whatsapp', 'outbound',
     'Booking confirmed for ' || to_char(p_slot at time zone 'Asia/Kolkata','DD Mon HH24:MI') || ' · confirmation sent', v_text, 'Message copy');
@@ -2037,4 +2037,5 @@ drop function if exists agent_reassign_coordinator(uuid,uuid,text);
 drop function if exists send_back_to_coordinator(uuid,text);
 drop function if exists allow_extra_coordinator_round(uuid,text);
 do $ begin if exists (select 1 from information_schema.columns where table_name='cases' and column_name='coordinator_id') then alter table cases rename column coordinator_id to investigator_id; end if; end $;
+
 
