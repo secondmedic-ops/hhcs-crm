@@ -6,7 +6,8 @@
 //   email()                inbound mailbox -> ticket on the patient timeline (Cloudflare Email Routing)
 //   everything else        the React build (../dist) as static assets
 // Deployed ONLY by the pipeline (.github/workflows/ship.yml, step 5). Workers Builds must stay disconnected.
-import { accessOf, allows, authOff, User, verifyJwt, verifyToken } from './api/auth';
+import { accessOf, allows, authOff, User, verifyJwt, verifyToken, supabaseBase } from './api/auth';
+import { createRemoteJWKSet, jwtVerify } from 'jose';
 import type { Ctx } from './api/context';
 import { errorResponse, json, noContent, readJson, toResponse } from './api/http';
 import { contract, match } from './api/routes';
@@ -32,6 +33,7 @@ const FORBIDDEN = 'Your role does not allow this action. Ask a supervisor.';
 const unauthorized = () => json({ status: 401, error: 'Unauthorized', message: UNAUTHORIZED }, 401);
 
 let dbStatusCache: { up: boolean; at: number } | null = null;
+const jwksBySupabase = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
 async function databaseUp(env: Env, ctx: ExecutionContext): Promise<boolean> {
   const now = Date.now();
   if (dbStatusCache && now - dbStatusCache.at < 5000) return dbStatusCache.up;
@@ -103,6 +105,48 @@ async function api(req: Request, env: Env, exec: ExecutionContext): Promise<Resp
       case '/api/actuator/health': {
         const up = await databaseUp(env, exec);
         return json({ status: up ? 'UP' : 'DOWN', components: { db: { status: up ? 'UP' : 'DOWN' } } }, up ? 200 : 503);
+      }
+      case '/api/v1/debug/jwt': {
+        const auth = req.headers.get('Authorization') || '';
+        const m = auth.match(/^Bearer\s+(.+)$/i);
+        if (!m) return json({ error: 'No Bearer token provided' });
+        const base = supabaseBase(env);
+        if (!base) return json({ error: 'SUPABASE_URL not set' });
+        const jwksUrl = base + '/auth/v1/.well-known/jwks.json';
+        let jwksFetch = null;
+        try {
+          const r = await fetch(jwksUrl);
+          jwksFetch = { status: r.status, ok: r.ok, body: await r.json() };
+        } catch (e) {
+          jwksFetch = { error: (e as Error).message };
+        }
+        let jwks = jwksBySupabase.get(base);
+        if (!jwks) {
+          jwks = createRemoteJWKSet(new URL(jwksUrl), { cacheMaxAge: 10 * 60_000 });
+          jwksBySupabase.set(base, jwks);
+        }
+        let verifyResult = null;
+        let verifyError = null;
+        let rawClaims = null;
+        try {
+          const parts = m[1].trim().split('.');
+          if (parts.length === 3) {
+            const header = JSON.parse(atob(parts[0].replace(/-/g, '+').replace(/_/g, '/')));
+            const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
+            rawClaims = { header, payload };
+          }
+        } catch {}
+        try {
+          const { payload } = await jwtVerify(m[1].trim(), jwks, {
+            algorithms: ['ES256'],
+            issuer: base + '/auth/v1',
+            audience: 'authenticated',
+          });
+          verifyResult = { sub: payload.sub, email: payload.email, exp: payload.exp, iat: payload.iat, aud: payload.aud, iss: payload.iss };
+        } catch (e) {
+          verifyError = { name: (e as Error).name, message: (e as Error).message };
+        }
+        return json({ base, jwksUrl, jwksFetch, verifyError, verifyResult, rawClaims, verified: !!verifyResult, userId: verifyResult?.sub || null, email: verifyResult?.email || null });
       }
       default: // /api/v1/health
         return json({ status: 'UP', service: 'hhcs-caredesk', database: (await databaseUp(env, exec)) ? 'UP' : 'DOWN',

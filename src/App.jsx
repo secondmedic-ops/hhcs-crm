@@ -100,6 +100,7 @@ const Feedback = lazy(page(routeLoaders['/feedback-list']));
 const WardRequests = lazy(page(routeLoaders['/ward']));
 const ActivatedCasesDashboard = lazy(page(routeLoaders['/activated-cases']));
 const BusinessDashboard = lazy(page(routeLoaders['/business']));
+const TaskPage = lazy(page(routeLoaders['/task']));
 const PublicFeedback = lazy(page(() => import('./pages/PublicFeedback.jsx')));
 
 function Boot({ children }) {
@@ -225,7 +226,7 @@ function Routed() {
           <Route path="ward" element={g('/ward', <WardRequests />)} />
           <Route path="activated-cases" element={g('/activated-cases', <ActivatedCasesDashboard />)} />
           <Route path="business" element={g('/business', <BusinessDashboard />)} />
-          <Route path="task/:task" element={g('/task', <TaskPage />)} />
+          <Route path="task" element={g('/task', <TaskPage />)} />
           <Route path="*" element={<Navigate to={home} replace />} />
         </Route>
       </Routes>

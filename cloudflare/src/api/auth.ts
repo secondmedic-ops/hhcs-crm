@@ -69,7 +69,7 @@ export async function verifyJwt(raw: string | null | undefined, env: Env): Promi
     if (!payload.sub) return null;
     return { id: payload.sub, email: typeof payload.email === 'string' ? payload.email : null };
   } catch (e) {
-    console.warn('Login token refused:', (e as Error)?.name, (e as Error)?.message);
+    console.warn('Login token refused:', (e as Error)?.name, (e as Error)?.message, '| base:', base, '| token_prefix:', raw.slice(0, 20));
     return null;
   }
 }

@@ -1,5 +1,6 @@
-// Task board: one screen per task stage. Same UI for all tasks, filtered by `task` prop.
-// Access is enforced by can_see_case() RLS (only roles allowed for this task stage see the case).
+// Task board: single screen showing the user's assigned task stage.
+// Role determines which task they see. "Move to" offers only the NEXT workflow step(s).
+// Access enforced by can_see_case() RLS (only roles allowed for this task stage see the case).
 import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { db, q, rpc } from '../lib/db.js';
@@ -11,30 +12,60 @@ import Icon from '../components/icons.jsx';
 
 const COLS = 'id,case_no,patient_name,patient_age,patient_gender,service_names,services_requested,stage,priority,zone_name,sla_state,next_sla_due,total,owner_code,owner_name,investigator_name,intake_agent_name,created_at,source_channel,referral_subtype,quote_status,payment_status,open_escalations,open_complaints,branch';
 
-const TASK_STAGES = [
-  ['agent_task', 'Agent Task'],
-  ['investigator_task', 'Investigator Task'],
-  ['bmm_task', 'BMM Task'],
-  ['doctor_task', 'Doctor Task'],
-  ['field_task', 'Field Task'],
-];
+// Workflow: agent_task → investigator_task → {bmm_task, doctor_task, field_task}
+const WORKFLOW = {
+  agent_task: ['investigator_task'],
+  investigator_task: ['bmm_task', 'doctor_task', 'field_task'],
+  bmm_task: [],
+  doctor_task: [],
+  field_task: [],
+};
 
-export default function TaskBoard({ task }) {
+// Role -> their assigned task
+const ROLE_TASK = {
+  agent: 'agent_task',
+  telecaller: 'agent_task',
+  investigator: 'investigator_task',
+  supervisor: 'investigator_task',  // supervisors can act as investigators
+  medical_desk: null,
+  client_manager: null,
+  client_clinical: null,
+  admin: null,
+  provider: null,
+  field_staff: 'field_task',
+  phlebotomist: 'field_task',
+  nurse: 'field_task',
+  physiotherapist: 'field_task',
+  icu_nurse: 'field_task',
+  eldercare_attendant: 'field_task',
+  delivery_executive: 'field_task',
+  doctor: 'doctor_task',
+  ward_doctor: null,
+};
+
+export default function TaskBoard() {
   const nav = useNavigate();
   const toast = useToast();
-  const { profile, can } = useAuth();
+  const { profile } = useAuth();
   const [setTaskBusy, setSetTaskBusy] = useState(null);
 
+  const myTask = useMemo(() => {
+    if (!profile) return 'agent_task';
+    return ROLE_TASK[profile.role] || 'agent_task';
+  }, [profile?.role]);
+
+  const nextTasks = WORKFLOW[myTask] || [];
+
   const list = useLoad(async () => {
-    const rows = await q(db.from('v_cases').select(COLS).eq('stage', task).order('created_at', { ascending: false }).limit(200));
+    const rows = await q(db.from('v_cases').select(COLS).eq('stage', myTask).order('created_at', { ascending: false }).limit(200));
     return { rows };
-  }, [task], ['cases', 'v_cases']);
+  }, [myTask], ['cases', 'v_cases']);
 
   const rows = list.data?.rows || [];
-  const stageLabel = STAGE_LABEL[task] || task;
+  const stageLabel = STAGE_LABEL[myTask] || myTask;
 
   const changeTask = (id, toTask) => async () => {
-    setTaskBusy(id);
+    setSetTaskBusy(id);
     try {
       await rpc('set_case_task', { p_case: id, p_task: toTask, p_note: `Moved to ${STAGE_LABEL[toTask] || toTask} from ${stageLabel}` });
       toast.ok(`Case moved to ${STAGE_LABEL[toTask] || toTask}`);
@@ -42,13 +73,8 @@ export default function TaskBoard({ task }) {
     } catch (err) {
       toast.error(err.message);
     } finally {
-      setTaskBusy(null);
+      setSetTaskBusy(null);
     }
-  };
-
-  const canChange = (row) => {
-    // the user's role must be allowed to see the target task stage
-    return true; // the RPC enforces this server-side; the UI offers all targets
   };
 
   if (list.error) return <ErrorNote error={list.error} />;
@@ -57,13 +83,7 @@ export default function TaskBoard({ task }) {
 
   return (
     <>
-      <PageHead title={stageLabel} sub={rows.length + ' case' + (rows.length !== 1 ? 's' : '') + ' · newest first'}>
-        <Select value="" onChange={(e) => {
-          const t = e.target.value;
-          if (t && t !== task) nav(`/task/${t}`);
-        }} placeholder="Switch task board" aria-label="Switch task board"
-          options={TASK_STAGES.filter(([t]) => t !== task).map(([t, l]) => [t, l])} />
-      </PageHead>
+      <PageHead title={stageLabel} sub={rows.length + ' case' + (rows.length !== 1 ? 's' : '') + ' · newest first'} />
 
       <Panel title="Cases" actions={[]}>
         <table className="table">
@@ -86,9 +106,11 @@ export default function TaskBoard({ task }) {
                   <td>{r.owner_code || r.owner_name || '–'}</td>
                   <td>{r.created_at ? dateTime(r.created_at) : '–'}</td>
                   <td>
-                    <Select value="" onChange={changeTask(r.id, null)} placeholder="→" aria-label={`Move case ${r.case_no} to task`}
-                      options={TASK_STAGES.filter(([t]) => t !== r.stage && t !== 'closed' && t !== 'cancelled').map(([t, l]) => [t, l])}
-                      disabled={setTaskBusy === r.id} />
+                    {nextTasks.length > 0 && (
+                      <Select value="" onChange={changeTask(r.id, null)} placeholder="→" aria-label={`Move case ${r.case_no} to next task`}
+                        options={nextTasks.map((t) => [t, STAGE_LABEL[t] || t])}
+                        disabled={setTaskBusy === r.id} />
+                    )}
                   </td>
                 </tr>
               );

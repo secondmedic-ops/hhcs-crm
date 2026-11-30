@@ -22,11 +22,7 @@ export const NAV = [
   { to: '/leads', label: 'Provider leads', icon: 'swap', roles: ['provider', 'supervisor', 'investigator', 'client_manager', 'agent'] },
   { to: '/cases', label: 'Cases', icon: 'folder', roles: ['agent', 'telecaller', 'investigator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical', 'provider', 'accounts', 'lab_staff', 'doctor'] },
   // Task boards — one screen per task stage, same UI, RLS restricts cases by task + role.
-  { to: '/task/agent_task', label: 'Agent Task', icon: 'headset', roles: ['agent', 'investigator', 'supervisor'] },
-  { to: '/task/investigator_task', label: 'Investigator Task', icon: 'user', roles: ['agent', 'investigator', 'supervisor'] },
-  { to: '/task/bmm_task', label: 'BMM Task', icon: 'swap', roles: ['agent', 'investigator', 'supervisor'] },
-  { to: '/task/doctor_task', label: 'Doctor Task', icon: 'stethoscope', roles: ['agent', 'investigator', 'supervisor', 'doctor'] },
-  { to: '/task/field_task', label: 'Field Task', icon: 'pin', roles: ['agent', 'investigator', 'supervisor', 'field_staff', 'phlebotomist', 'nurse', 'physiotherapist', 'icu_nurse', 'eldercare_attendant', 'delivery_executive'] },
+  { to: '/task', label: 'Task Board', icon: 'list', roles: ['agent', 'telecaller', 'investigator', 'supervisor', 'doctor', 'field_staff', 'phlebotomist', 'nurse', 'physiotherapist', 'icu_nurse', 'eldercare_attendant', 'delivery_executive'] },
   { to: '/callbacks', label: 'Callback queue', icon: 'return', roles: ['agent', 'telecaller', 'investigator', 'supervisor', 'client_manager'] },
   { to: '/calls', label: 'Calls & recordings', icon: 'phone', roles: ['agent', 'telecaller', 'investigator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'] },
   { to: '/whatsapp', label: 'WhatsApp chats', icon: 'chat', roles: ['agent', 'investigator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'], badge: 'whatsapp' },
@@ -48,7 +44,7 @@ export const NAV = [
 export const NAV_GROUPS = [
   ['Hospital ward', ['/ward']],
   ['Book My Medicare', ['/bmm']],
-  ['Operate', ['/', '/business', '/activated-cases', '/fulfilment', '/leads', '/console', '/cases', '/callbacks', '/calls', '/whatsapp', '/email', '/patients', '/field', '/my-visits', '/checklist', '/knowledge', '/task/agent_task', '/task/investigator_task', '/task/bmm_task', '/task/doctor_task', '/task/field_task']],
+  ['Operate', ['/', '/business', '/activated-cases', '/fulfilment', '/leads', '/console', '/cases', '/callbacks', '/calls', '/whatsapp', '/email', '/patients', '/field', '/my-visits', '/checklist', '/knowledge', '/task']],
   ['Govern', ['/approvals', '/escalations', '/complaints', '/feedback-list', '/mis', '/audit']],
   ['Configure', ['/settings']],
 ];

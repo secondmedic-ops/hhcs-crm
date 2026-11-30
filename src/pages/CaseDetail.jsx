@@ -187,7 +187,7 @@ export default function CaseDetail() {
     'Expected discharge date': edit && { k: 'intake' },
     'On-site validation done, discharge ready': validate && { k: 'validation' },
     'Recommended item list': validate && { k: 'validation' },
-    'Requirements reviewed by investigator': can('investigator') && open && { k: 'review' },
+    'Requirements reviewed by investigator': profile?.role === 'investigator' && c.investigator_id === profile?.id && open && { k: 'review' },
     'investigator assigned': can('supervisor', 'investigator') && open && { k: 'investigator' },
   };
   const onGateFix = (k) => (['consent', 'investigator'].includes(k) ? setModal({ k }) : setGateFix({ k, n: Date.now() }));
