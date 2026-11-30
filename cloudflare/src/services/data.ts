@@ -165,6 +165,7 @@ export const RPC: Record<string, readonly Role[]> = {
   agent_reassign_investigator: ['agent', 'telecaller', 'investigator', 'supervisor', 'admin', 'administrator', 'medical_desk'],
   send_back_to_investigator: ['agent', 'telecaller', 'investigator', 'supervisor', 'admin', 'administrator', 'medical_desk'],
   allow_extra_investigator_round: ['supervisor', 'admin', 'administrator'],
+  set_case_task: ALL,
 };
 /** Read-only actions that may ride in a batch. */
 export const READ_RPC = new Set(['my_live_calls', 'customer_feedback_summary', 'provider_portal','case_gates', 'render_template', 'dashboard_kpis', 'mis_report', 'autodial_settings', 'transition_metrics', 'care_plan_sheet',

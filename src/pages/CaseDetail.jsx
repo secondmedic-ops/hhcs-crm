@@ -36,6 +36,13 @@ const QUOTE_KIND = { draft: ['', 'Draft'], pending_approval: ['warn', 'Awaiting 
 const PAY_KIND = { unpaid: ['', 'Unpaid'], partial: ['warn', 'Part paid'], paid: ['accent', 'Paid, not reconciled'], reconciled: ['ok', 'Reconciled'], refund: ['danger', 'Refund'], waived: ['info', 'Waived'] };
 const ASG_KIND = { assigned: 'info', en_route: 'warn', started: 'warn', checked_in: 'accent', reached: 'accent', collected: 'accent', handed_to_lab: 'ok', completed: 'ok', cancelled: '', reassigned: '' };
 const ASG_LABEL = { assigned: 'Assigned', en_route: 'En route', started: 'Started', checked_in: 'Checked in', reached: 'Reached', collected: 'Collected', handed_to_lab: 'Handed to lab', completed: 'Completed', cancelled: 'Cancelled', reassigned: 'Reassigned' };
+const TASK_STAGES = [
+  ['agent_task', 'Agent Task'],
+  ['investigator_task', 'Investigator Task'],
+  ['bmm_task', 'BMM Task'],
+  ['doctor_task', 'Doctor Task'],
+  ['field_task', 'Field Task'],
+];
 const TASK_LABEL = {
   visit: 'Visit',
   phlebotomy: 'Sample collection (Phlebo)',
@@ -248,6 +255,18 @@ export default function CaseDetail() {
           {canAct && open && <Button kind="danger" icon="alert" onClick={() => setModal({ k: 'emergency' })}>Emergency</Button>}
           {canAct && open && <Button kind="ghost" icon="x" onClick={() => setModal({ k: 'cancel' })}>Cancel case</Button>}
           {canReopen && !open && <Button icon="return" onClick={() => setModal({ k: 'reopen' })}>Reopen</Button>}
+          {canAct && open && (
+            <div className="cd-menu-wrap">
+              <Select value="" onChange={async (e) => {
+                const toTask = e.target.value;
+                if (!toTask) return;
+                try {
+                  await run(() => rpc('set_case_task', { p_case: id, p_task: toTask, p_note: `Moved to ${STAGE_LABEL[toTask] || toTask} from ${STAGE_LABEL[c.stage] || c.stage}` }), `Moved to ${STAGE_LABEL[toTask] || toTask}`);
+                } catch (err) { /* toast handled by useAction / rpc error bubble */ }
+              }} placeholder="Change task" aria-label="Change case task"
+                options={TASK_STAGES.filter(([t]) => t !== c.stage).map(([t, l]) => [t, l])} disabled={busy} />
+            </div>
+          )}
         </div>
       </div>
 

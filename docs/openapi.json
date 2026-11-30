@@ -3217,6 +3217,26 @@
       "supervisor",
       "admin",
       "administrator"
+    ],
+    "set_case_task": [
+      "agent",
+      "telecaller",
+      "investigator",
+      "supervisor",
+      "medical_desk",
+      "client_manager",
+      "client_clinical",
+      "admin",
+      "accounts",
+      "lab_staff",
+      "field_staff",
+      "phlebotomist",
+      "nurse",
+      "physiotherapist",
+      "icu_nurse",
+      "eldercare_attendant",
+      "delivery_executive",
+      "doctor"
     ]
   }
 }

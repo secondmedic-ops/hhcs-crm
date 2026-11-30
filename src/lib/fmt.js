@@ -56,10 +56,11 @@ export function countdown(due, now = Date.now()) {
   return { text: (s < 0 ? '−' : '') + body, overdue: s < 0, seconds: s };
 }
 
-export const STAGES = ['enquiry', 'pricing', 'booking', 'deployment', 'completion', 'payment', 'closure'];
+export const STAGES = ['enquiry', 'pricing', 'booking', 'deployment', 'completion', 'payment', 'closure', 'agent_task', 'investigator_task', 'bmm_task', 'doctor_task', 'field_task'];
 export const STAGE_LABEL = {
   enquiry: 'Enquiry', pricing: 'Pricing', booking: 'Booking', deployment: 'Deployment', completion: 'Completion',
   payment: 'Payment', closure: 'Closure', closed: 'Closed', cancelled: 'Cancelled',
+  agent_task: 'Agent Task', investigator_task: 'Investigator Task', bmm_task: 'BMM Task', doctor_task: 'Doctor Task', field_task: 'Field Task',
 };
 export const SLA_LABEL = {
   call_answer: 'Call answer', missed_callback: 'Missed-call callback', ack: 'Acknowledgement', quote: 'Quote shared', provider_accept: 'Provider accepts lead',
