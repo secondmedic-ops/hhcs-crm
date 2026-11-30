@@ -6,7 +6,34 @@
 drop view if exists v_cases;
 
 create view v_cases with (security_invoker = true) as
-select c.*,
+select c.id, c.workspace_id, c.case_no, c.patient_id, c.caller_name,
+  case
+    when c.caller_relation = 'other' and nullif(trim(c.caller_relation_other), '') is not null
+      then trim(c.caller_relation_other)
+    else c.caller_relation
+  end as caller_relation,
+  c.caller_relation_other,
+  c.caller_mobile, c.source_channel, c.stage, c.priority,
+  c.services_requested, c.clinical_notes, c.preferred_slot, c.booked_slot,
+  c.address, c.pincode, c.zone_id, c.owner_id, c.investigator_id,
+  c.subtotal, c.discount_pct, c.discount_amount, c.tax_amount, c.total,
+  c.quote_status, c.quote_template_id, c.quote_sent_at, c.booking_confirmed_at,
+  c.service_completed_at, c.amount_collected, c.payment_status, c.report_status,
+  c.report_delivered_at, c.feedback_rating, c.feedback_text, c.cancel_reason,
+  c.reopen_reason, c.closed_at, c.closed_by, c.sla_state, c.ai_brief,
+  c.created_by, c.created_at, c.updated_at, c.branch, c.additional_info,
+  c.external_ref, c.intake_disposition, c.spoke_with, c.expected_discharge_on,
+  c.care_type, c.validation_status, c.signoff_at, c.signoff_by_name, c.signoff_mode, c.signoff_note, c.plan_days, c.assessment_type, c.journey_state, c.journey_at,
+  c.requested_service_start_on, c.referral_subtype,
+  c.action_taken, c.order_status, c.patient_followup_status, c.patient_followup_due_at,
+  c.patient_followup_sent_at, c.patient_followup_callback_id, c.requested_service_end_on, c.billing_type,
+  c.payment_override_at, c.payment_override_reason,
+  c.hospital_name, c.hospital_building, c.hospital_floor, c.hospital_block, c.hospital_ward, c.hospital_room, c.hospital_bed, c.hospital_location_id,
+  c.treating_doctor, c.referring_doctor_id,
+  c.review_outcome, c.send_back_reason, c.investigator_rounds, c.extra_rounds,
+  c.deliver_by, c.has_equipment, c.quote_response, c.service_location,
+  c.requirements_reviewed_at, c.requirements_reviewed_by, c.review_note,
+  c.intake_agent_id,
   p.full_name   as patient_name,
   p.age         as patient_age,
   p.gender      as patient_gender,
@@ -33,6 +60,12 @@ select c.*,
      from case_referrals r join providers pv on pv.id = r.provider_id where r.case_id = c.id and r.status <> 'cancelled') as providers_status,
   (select count(*) from case_items i where i.case_id = c.id and i.recommended) as items_recommended,
   (select count(*) from case_items i where i.case_id = c.id and not i.excluded) as items_agreed,
+  case
+    when c.decision_maker_relation = 'other' and nullif(trim(c.decision_maker_relation_other), '') is not null
+      then trim(c.decision_maker_relation_other)
+    else c.decision_maker_relation
+  end as decision_maker_relation,
+  c.decision_maker_relation_other,
   case when has_role('agent') then mask_mobile(c.decision_maker_mobile) else c.decision_maker_mobile end as decision_maker_mobile_display,
   doc.full_name as referring_doctor_name,
   ia.full_name  as intake_agent_name,
