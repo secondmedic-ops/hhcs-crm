@@ -14,7 +14,7 @@ export function formatAiError(error) {
   return error;
 }
 
-export const SUMMARY_ROLES = ['agent', 'coordinator', 'supervisor', 'client_manager', 'medical_desk'];
+export const SUMMARY_ROLES = ['agent', 'investigator', 'supervisor', 'client_manager', 'medical_desk'];
 const STUCK_MS = 10 * 60e3;
 
 /** One line for a recorded call that has no summary yet. `onRun(callId)` starts it; `busy` disables the button. */

@@ -9,31 +9,31 @@ export const useAuth = () => useContext(AuthCtx);
 
 // What each role can open. Mirrors the RLS role matrix (slide 20).
 export const NAV = [
-  { to: '/feedback-list', label: 'Customer feedback', icon: 'chat', roles: ['agent', 'telecaller', 'coordinator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'] },
+  { to: '/feedback-list', label: 'Customer feedback', icon: 'chat', roles: ['agent', 'telecaller', 'investigator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'] },
   { to: '/ward', label: 'Ward requests', icon: 'list', roles: ['ward_doctor'] },
   // Book My Medicare's own workspace (leads, jobs, products, team). `when` hides it from field staff with no provider.
-  { to: '/bmm', label: 'BMM workspace', icon: 'board', roles: ['provider', 'field_staff', 'supervisor', 'coordinator', 'client_manager'], when: (p) => p.role !== 'field_staff' || !!p.provider_id },
-  { to: '/fulfilment', label: 'Provider fulfilment', icon: 'swap', roles: ['provider','field_staff','supervisor','coordinator','agent','client_manager','client_clinical','medical_desk'] },
-  { to: '/', label: 'Live dashboard', icon: 'pulse', roles: ['supervisor', 'coordinator', 'client_manager', 'client_clinical', 'medical_desk'] },
-  { to: '/activated-cases', label: 'Activated cases', icon: 'board', roles: ['coordinator', 'supervisor', 'administrator', 'client_manager', 'client_clinical'] },
-  { to: '/console', label: 'Agent console', icon: 'headset', roles: ['agent', 'telecaller', 'supervisor', 'coordinator'] },
-  { to: '/leads', label: 'Provider leads', icon: 'swap', roles: ['provider', 'supervisor', 'coordinator', 'client_manager', 'agent'] },
-  { to: '/cases', label: 'Cases', icon: 'folder', roles: ['agent', 'telecaller', 'coordinator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical', 'provider', 'accounts', 'lab_staff', 'doctor'] },
-  { to: '/callbacks', label: 'Callback queue', icon: 'return', roles: ['agent', 'telecaller', 'coordinator', 'supervisor', 'client_manager'] },
-  { to: '/calls', label: 'Calls & recordings', icon: 'phone', roles: ['agent', 'telecaller', 'coordinator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'] },
-  { to: '/whatsapp', label: 'WhatsApp chats', icon: 'chat', roles: ['agent', 'coordinator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'], badge: 'whatsapp' },
-  { to: '/email', label: 'Email', icon: 'mail', roles: ['agent', 'coordinator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'], badge: 'email' },
-  { to: '/patients', label: 'Patients', icon: 'person', roles: ['agent', 'telecaller', 'coordinator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'] },
-  { to: '/field', label: 'Dispatch board', icon: 'pin', roles: ['coordinator', 'supervisor', 'client_manager'] },
+  { to: '/bmm', label: 'BMM workspace', icon: 'board', roles: ['provider', 'field_staff', 'supervisor', 'investigator', 'client_manager'], when: (p) => p.role !== 'field_staff' || !!p.provider_id },
+  { to: '/fulfilment', label: 'Provider fulfilment', icon: 'swap', roles: ['provider','field_staff','supervisor','investigator','agent','client_manager','client_clinical','medical_desk'] },
+  { to: '/', label: 'Live dashboard', icon: 'pulse', roles: ['supervisor', 'investigator', 'client_manager', 'client_clinical', 'medical_desk'] },
+  { to: '/activated-cases', label: 'Activated cases', icon: 'board', roles: ['investigator', 'supervisor', 'administrator', 'client_manager', 'client_clinical'] },
+  { to: '/console', label: 'Agent console', icon: 'headset', roles: ['agent', 'telecaller', 'supervisor', 'investigator'] },
+  { to: '/leads', label: 'Provider leads', icon: 'swap', roles: ['provider', 'supervisor', 'investigator', 'client_manager', 'agent'] },
+  { to: '/cases', label: 'Cases', icon: 'folder', roles: ['agent', 'telecaller', 'investigator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical', 'provider', 'accounts', 'lab_staff', 'doctor'] },
+  { to: '/callbacks', label: 'Callback queue', icon: 'return', roles: ['agent', 'telecaller', 'investigator', 'supervisor', 'client_manager'] },
+  { to: '/calls', label: 'Calls & recordings', icon: 'phone', roles: ['agent', 'telecaller', 'investigator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'] },
+  { to: '/whatsapp', label: 'WhatsApp chats', icon: 'chat', roles: ['agent', 'investigator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'], badge: 'whatsapp' },
+  { to: '/email', label: 'Email', icon: 'mail', roles: ['agent', 'investigator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'], badge: 'email' },
+  { to: '/patients', label: 'Patients', icon: 'person', roles: ['agent', 'telecaller', 'investigator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'] },
+  { to: '/field', label: 'Dispatch board', icon: 'pin', roles: ['investigator', 'supervisor', 'client_manager'] },
   { to: '/my-visits', label: 'My visits', icon: 'pin', roles: ['field_staff', 'phlebotomist', 'nurse', 'physiotherapist', 'icu_nurse', 'eldercare_attendant', 'delivery_executive', 'doctor'] },
-  { to: '/checklist', label: 'Assessment checklist', icon: 'list', roles: ['coordinator', 'field_staff', 'nurse', 'physiotherapist', 'icu_nurse', 'doctor', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'] },
-  { to: '/knowledge', label: 'Product knowledge', icon: 'note', roles: ['agent', 'coordinator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical', 'admin', 'provider', 'field_staff'] },
-  { to: '/approvals', label: 'Approvals', icon: 'stamp', roles: ['client_manager', 'supervisor', 'coordinator', 'admin'], badge: 'approvals' },
-  { to: '/escalations', label: 'Escalations', icon: 'flag', roles: ['coordinator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'], badge: 'escalations' },
-  { to: '/complaints', label: 'Complaints', icon: 'alert', roles: ['agent', 'coordinator', 'supervisor', 'client_manager', 'client_clinical', 'medical_desk'] },
-  { to: '/mis', label: 'MIS reports', icon: 'report', roles: ['supervisor', 'coordinator', 'client_manager', 'client_clinical'] },
+  { to: '/checklist', label: 'Assessment checklist', icon: 'list', roles: ['investigator', 'field_staff', 'nurse', 'physiotherapist', 'icu_nurse', 'doctor', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'] },
+  { to: '/knowledge', label: 'Product knowledge', icon: 'note', roles: ['agent', 'investigator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical', 'admin', 'provider', 'field_staff'] },
+  { to: '/approvals', label: 'Approvals', icon: 'stamp', roles: ['client_manager', 'supervisor', 'investigator', 'admin'], badge: 'approvals' },
+  { to: '/escalations', label: 'Escalations', icon: 'flag', roles: ['investigator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'], badge: 'escalations' },
+  { to: '/complaints', label: 'Complaints', icon: 'alert', roles: ['agent', 'investigator', 'supervisor', 'client_manager', 'client_clinical', 'medical_desk'] },
+  { to: '/mis', label: 'MIS reports', icon: 'report', roles: ['supervisor', 'investigator', 'client_manager', 'client_clinical'] },
   { to: '/audit', label: 'Audit trail', icon: 'shield', roles: ['supervisor', 'client_manager'] },
-  { to: '/settings', label: 'Settings', icon: 'gear', roles: ['admin', 'supervisor', 'client_manager', 'coordinator', 'agent', 'medical_desk', 'client_clinical', 'field_staff', 'provider'] },
+  { to: '/settings', label: 'Settings', icon: 'gear', roles: ['admin', 'supervisor', 'client_manager', 'investigator', 'agent', 'medical_desk', 'client_clinical', 'field_staff', 'provider'] },
 ];
 
 // Sidebar groups, in order (Shell, Settings > Side panels).
@@ -46,9 +46,9 @@ export const NAV_GROUPS = [
 ];
 
 /** Same rule as the server and has_role() in the database: an administrator passes any list that names a senior role
- *  (supervisor, Hinduja management or clinical, coordinator, medical desk) or the platform admin. Lists of only agent /
+ *  (supervisor, Hinduja management or clinical, investigator, medical desk) or the platform admin. Lists of only agent /
  *  field staff / partner roles stay closed to it. */
-const SENIOR = ['supervisor', 'client_manager', 'client_clinical', 'coordinator', 'medical_desk', 'admin'];
+const SENIOR = ['supervisor', 'client_manager', 'client_clinical', 'investigator', 'medical_desk', 'admin'];
 export const roleAllows = (roles, role) => !!role && (roles.includes(role) || (role === 'administrator' && roles.some((r) => SENIOR.includes(r))));
 
 const FIELD_ROLES = ['field_staff', 'phlebotomist', 'nurse', 'physiotherapist', 'icu_nurse', 'eldercare_attendant', 'delivery_executive', 'doctor'];
@@ -231,7 +231,7 @@ export function AuthProvider({ children }) {
   };
   const can = (...roles) => !!profile && roleAllows(roles, profile.role);
   const isClient = profile && ['client_manager', 'client_clinical'].includes(profile.role);
-  const isOps = profile && roleAllows(['agent', 'telecaller', 'coordinator', 'supervisor', 'medical_desk'], profile.role);
+  const isOps = profile && roleAllows(['agent', 'telecaller', 'investigator', 'supervisor', 'medical_desk'], profile.role);
 
   return (
     <AuthCtx.Provider value={{ profile, workspace, loading, mfa, noProfile, verifyMfa, signIn, signInDemo, switchUser, staffSession, returnToSupervisor, signOut, can, isClient, isOps, reload: () => load(profile?.id), retry: async () => { const { data } = await supabase.auth.getSession(); await load(data.session?.user?.id); } }}>

@@ -24,8 +24,8 @@ const users = {
   medical: 'c7777777-7777-4777-8777-777777777777', bmm: 'c8888888-8888-4888-8888-888888888888', administrator: 'c9999999-9999-4999-8999-999999999999',
   clinical: 'caaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', coord2: 'cbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
 };
-const roles = { agent: 'agent', coord: 'coordinator', sup: 'supervisor', field: 'field_staff', client: 'client_manager', admin: 'admin',
-  medical: 'medical_desk', bmm: 'provider', administrator: 'administrator', clinical: 'client_clinical', coord2: 'coordinator' };
+const roles = { agent: 'agent', coord: 'investigator', sup: 'supervisor', field: 'field_staff', client: 'client_manager', admin: 'admin',
+  medical: 'medical_desk', bmm: 'provider', administrator: 'administrator', clinical: 'client_clinical', coord2: 'investigator' };
 for (const [k, id] of Object.entries(users)) {
   await db.query(`insert into profiles(id, workspace_id, full_name, role, provider_id) values ($1,$2,$3,$4,$5)`,
     [id, ws, k.toUpperCase() + ' user', roles[k], k === 'bmm' ? prov.BMM : null]);
@@ -222,17 +222,17 @@ check(l.provider_code === 'BMM' && Number(l.buy_rate) === 1500 && Number(l.buyin
   && Number(l.margin) === 4000 && Number(l.margin_pct) === 25 && l.unit === 'shift' && l.price_version === 2, 'margin ₹4,000 and 25%', l);
 check(m.totals.status === 'complete' && Number(m.totals.margin_pct) === 25 && m.reconciles, 'booking totals complete and reconciled', m.totals);
 await owner(`insert into calls(workspace_id, direction, customer_number, status, case_id) values ($1,'inbound','+919820011001','completed',$2)`, [ws, A]);
-const aCoordId = (await owner(`select coordinator_id from cases where id = $1`, [A]))[0].coordinator_id;
+const aCoordId = (await owner(`select investigator_id from cases where id = $1`, [A]))[0].investigator_id;
 const aCoordKey = aCoordId === users.coord ? 'coord' : 'coord2';
 const otherCoordKey = aCoordKey === 'coord' ? 'coord2' : 'coord';
-await as(aCoordKey, `select coordinator_complete_review($1, '{}'::jsonb)`, [A]);
+await as(aCoordKey, `select investigator_complete_review($1, '{}'::jsonb)`, [A]);
 await as('agent', `select advance_case($1, null)`, [A]);
 const [{ r: disc }] = await as('agent', `select set_discount($1, 10, 'Senior citizen') r`, [A]);
 m = await margins(A);
 check(disc.status === 'approved' && Number(m.totals.net_selling) === 14400 && Number(m.totals.margin) === 2400 && Number(m.totals.margin_pct) === 16.67 && m.reconciles,
   'after 10% discount: net ₹14,400, margin ₹2,400, 16.67%', m.totals);
 
-console.log('\nConfidentiality: costs and margins only for SecondMedic supervisors and coordinators');
+console.log('\nConfidentiality: costs and margins only for SecondMedic supervisors and investigators');
 for (const who of ['agent', 'field', 'client', 'clinical', 'medical', 'bmm', 'admin']) {
   await expectError(who, `select case_margins($1)`, [A], 'Not allowed');
   await expectError(who, `select margin_report($1::date, $2::date)`, [today, today], 'Not allowed');
@@ -260,7 +260,7 @@ check(!quoteText.includes('1500') && !quoteText.includes('12000') && !quoteText.
 const [{ r: misPack }] = await as('client', `select mis_report($1::date, $2::date) r`, [today, today]);
 check(!J(misPack).includes('buy') && !J(misPack).includes('margin'), 'Hinduja MIS pack carries no costs');
 const [coordView] = await as(otherCoordKey, `select count(*)::int n from case_item_costs where case_id = $1`, [A]);
-check(coordView.n === 0, 'a coordinator only sees costs on cases they can see (partner case not theirs)', coordView);
+check(coordView.n === 0, 'a investigator only sees costs on cases they can see (partner case not theirs)', coordView);
 const [admView] = await as('administrator', `select (case_margins($1))->'totals'->>'margin' m`, [A]);
 check(Number(admView.m) === 2400, 'administrator sees margins');
 
@@ -345,7 +345,7 @@ check(rep.projected.bookings === 1 && rep.completed.bookings === 0 && rep.by_pro
 const [{ r: repSm }] = await as('sup', `select margin_report($1::date, $2::date, $3, null, null) r`, [today, today, prov.SM]);
 check(repSm.totals.bookings === 0, 'provider filter');
 const [{ r: repCase }] = await as('coord', `select margin_report($1::date, $2::date, null, null, $3) r`, [today, today, 'HHC-']);
-check(repCase.totals.bookings === 1, 'coordinator report covers the bookings they can see', repCase.totals);
+check(repCase.totals.bookings === 1, 'investigator report covers the bookings they can see', repCase.totals);
 const [{ r: two }] = await as('sup', `select margin_report($1::date, $2::date) r`, [plus(-3), today]);
 check(Number(two.totals.complete.margin_pct) === Math.round(Number(two.totals.complete.margin) * 10000 / Number(two.totals.complete.net_selling)) / 100,
   'aggregate margin % from aggregate amounts', two.totals);

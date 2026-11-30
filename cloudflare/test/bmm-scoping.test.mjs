@@ -25,7 +25,7 @@ test('BMM service scoping, non-BMM service restriction, and pricing guard', { ti
   const bmmUser = 'b7777777-7777-4777-8777-777777777777';
   const supUser = 'b3333333-3333-4333-8333-333333333333';
   await db.query(`insert into profiles(id, workspace_id, full_name, role, provider_id) values ($1,$2,$3,$4,$5)`,
-    [bmmUser, ws, 'BMM Coordinator', 'provider', bmm.id]);
+    [bmmUser, ws, 'BMM investigator', 'provider', bmm.id]);
   await db.query(`insert into profiles(id, workspace_id, full_name, role) values ($1,$2,$3,$4)`,
     [supUser, ws, 'Supervisor User', 'supervisor']);
 

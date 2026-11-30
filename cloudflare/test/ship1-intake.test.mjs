@@ -1,5 +1,5 @@
-// Ship 1 intake/coordinator workflow tests.
-// Tests role checks, coordinator routing priority, review & hand-back, claim,
+// Ship 1 intake/investigator workflow tests.
+// Tests role checks, investigator routing priority, review & hand-back, claim,
 // stage gates, discount approval, payment override, and notification rerouting on real migrations.
 import { test, expect } from 'vitest';
 import { PGlite } from '@electric-sql/pglite';
@@ -8,7 +8,7 @@ import { join } from 'node:path';
 
 const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
 
-test('ship1: intake coordinator workflow, routing priority, review hand-back, and role checks', { timeout: 120000 }, async () => {
+test('ship1: intake investigator workflow, routing priority, review hand-back, and role checks', { timeout: 120000 }, async () => {
   const db = new PGlite();
   try {
     for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
@@ -33,8 +33,8 @@ test('ship1: intake coordinator workflow, routing priority, review hand-back, an
       `insert into profiles(id, workspace_id, full_name, role, active) values
         ($1,$6,'Agent One','agent',true),
         ($2,$6,'Agent Two','agent',true),
-        ($3,$6,'Coordinator One','coordinator',true),
-        ($4,$6,'Coordinator Two','coordinator',true),
+        ($3,$6,'investigator One','investigator',true),
+        ($4,$6,'investigator Two','investigator',true),
         ($5,$6,'Admin User','admin',true)`,
       [users.agent, users.agent2, users.coord, users.coord2, users.admin, ws]
     );
@@ -71,7 +71,7 @@ test('ship1: intake coordinator workflow, routing priority, review hand-back, an
 
     const svc = Object.fromEntries((await db.query(`select code, id from services`)).rows.map((r) => [r.code, r.id]));
 
-    // 1. Agent creates home enquiry WITHOUT home address; forwarded to coordinator
+    // 1. Agent creates home enquiry WITHOUT home address; forwarded to investigator
     const [{ create_enquiry: enq1 }] = await as('agent', `select create_enquiry($1::jsonb)`, [
       JSON.stringify({
         patient: { full_name: 'No Address Patient', age: 65, gender: 'F', mobile: '9800100001' },
@@ -84,8 +84,8 @@ test('ship1: intake coordinator workflow, routing priority, review hand-back, an
       }),
     ]);
     expect(enq1.case_id).toBeTruthy();
-    expect(enq1.coordinator_id).toBeTruthy();
-    expect(enq1.no_coordinator).toBe(false);
+    expect(enq1.investigator_id).toBeTruthy();
+    expect(enq1.no_investigator).toBe(false);
     const cid1 = enq1.case_id;
 
     // Provider and Admin cannot create enquiries
@@ -102,33 +102,33 @@ test('ship1: intake coordinator workflow, routing priority, review hand-back, an
     const [{ n: adminCaseCount }] = await as('admin', `select count(*)::int n from v_cases`);
     expect(adminCaseCount).toBe(0);
 
-    // 2. Verify coordinator_id, owner_id, intake_agent_id, single notification, and agent read access
-    const [caseRow1] = await as('coord', `select coordinator_id, intake_agent_id, owner_id from cases where id=$1`, [cid1]);
-    expect(caseRow1.coordinator_id).toBeTruthy();
-    expect(caseRow1.owner_id).toBe(caseRow1.coordinator_id);
+    // 2. Verify investigator_id, owner_id, intake_agent_id, single notification, and agent read access
+    const [caseRow1] = await as('coord', `select investigator_id, intake_agent_id, owner_id from cases where id=$1`, [cid1]);
+    expect(caseRow1.investigator_id).toBeTruthy();
+    expect(caseRow1.owner_id).toBe(caseRow1.investigator_id);
     expect(caseRow1.intake_agent_id).toBe(users.agent);
 
-    // Agent keeps read access while case is owned by coordinator
-    const [agentView] = await as('agent', `select id, intake_agent_id, coordinator_id from v_cases where id=$1`, [cid1]);
+    // Agent keeps read access while case is owned by investigator
+    const [agentView] = await as('agent', `select id, intake_agent_id, investigator_id from v_cases where id=$1`, [cid1]);
     expect(agentView.id).toBe(cid1);
     expect(agentView.intake_agent_id).toBe(users.agent);
 
-    // Only chosen coordinator notified once for the new case
+    // Only chosen investigator notified once for the new case
     await db.exec('reset role');
     const notifs1 = (await db.query(`select user_id, role, link, title from notifications where link=$1`, ['/cases/' + cid1])).rows;
     expect(notifs1).toHaveLength(1);
-    expect(notifs1[0].user_id).toBe(caseRow1.coordinator_id);
+    expect(notifs1[0].user_id).toBe(caseRow1.investigator_id);
     expect(notifs1[0].title).toContain('forwarded for review');
 
-    // 3. Coordinator routing priority: hospital_locations -> branch_coordinators -> default_coordinator_id -> fewest open cases
+    // 3. investigator routing priority: hospital_locations -> branch_investigators -> default_investigator_id -> fewest open cases
     const [{ id: locId }] = (
       await db.query(
-        `insert into hospital_locations(workspace_id, branch, building, floor, ward, coordinator_id) values ($1,'Khar','Main','2nd','ICU',$2) returning id`,
+        `insert into hospital_locations(workspace_id, branch, building, floor, ward, investigator_id) values ($1,'Khar','Main','2nd','ICU',$2) returning id`,
         [ws, users.coord2]
       )
     ).rows;
     await db.query(
-      `update workspaces set settings = settings || jsonb_build_object('branch_coordinators', jsonb_build_object('Mahim', $1::text), 'default_coordinator_id', $2::text) where id = $3`,
+      `update workspaces set settings = settings || jsonb_build_object('branch_investigators', jsonb_build_object('Mahim', $1::text), 'default_investigator_id', $2::text) where id = $3`,
       [users.coord2, users.coord, ws]
     );
 
@@ -144,7 +144,7 @@ test('ship1: intake coordinator workflow, routing priority, review hand-back, an
         services_requested: 'Nursing',
       }),
     ]);
-    expect(enqLoc.coordinator_id).toBe(users.coord2);
+    expect(enqLoc.investigator_id).toBe(users.coord2);
 
     const [{ create_enquiry: enqBranch }] = await as('agent', `select create_enquiry($1::jsonb)`, [
       JSON.stringify({
@@ -157,7 +157,7 @@ test('ship1: intake coordinator workflow, routing priority, review hand-back, an
         services_requested: 'Nursing',
       }),
     ]);
-    expect(enqBranch.coordinator_id).toBe(users.coord2);
+    expect(enqBranch.investigator_id).toBe(users.coord2);
 
     const [{ create_enquiry: enqDefault }] = await as('agent', `select create_enquiry($1::jsonb)`, [
       JSON.stringify({
@@ -169,14 +169,14 @@ test('ship1: intake coordinator workflow, routing priority, review hand-back, an
         services_requested: 'Visit',
       }),
     ]);
-    expect(enqDefault.coordinator_id).toBe(users.coord);
+    expect(enqDefault.investigator_id).toBe(users.coord);
 
-    // 4. Coordinator review requires call or visited assessment; hands back to intake_agent_id
-    const v_coord_id = caseRow1.coordinator_id;
+    // 4. investigator review requires call or visited assessment; hands back to intake_agent_id
+    const v_coord_id = caseRow1.investigator_id;
     const coordKey = v_coord_id === users.coord ? 'coord' : 'coord2';
     const wrongCoordKey = coordKey === 'coord' ? 'coord2' : 'coord';
 
-    await expectError(coordKey, `select coordinator_complete_review($1::uuid, '{}'::jsonb)`, [cid1], /call or on-site assessment/);
+    await expectError(coordKey, `select investigator_complete_review($1::uuid, '{}'::jsonb)`, [cid1], /call or on-site assessment/);
 
     await db.exec('reset role');
     await db.query(
@@ -184,24 +184,24 @@ test('ship1: intake coordinator workflow, routing priority, review hand-back, an
       [ws, cid1]
     );
 
-    // Agent cannot complete review; wrong coordinator cannot complete review
-    await expectError('agent', `select coordinator_complete_review($1::uuid, '{}'::jsonb)`, [cid1], /Only coordinators/);
-    await expectError(wrongCoordKey, `select coordinator_complete_review($1::uuid, '{}'::jsonb)`, [cid1], /not the coordinator/);
+    // Agent cannot complete review; wrong investigator cannot complete review
+    await expectError('agent', `select investigator_complete_review($1::uuid, '{}'::jsonb)`, [cid1], /Only investigators/);
+    await expectError(wrongCoordKey, `select investigator_complete_review($1::uuid, '{}'::jsonb)`, [cid1], /not the investigator/);
 
-    // Enquiry stage gate blocks advancing before coordinator review
-    await expectError('agent', `select advance_case($1, null)`, [cid1], /Requirements reviewed by coordinator/);
+    // Enquiry stage gate blocks advancing before investigator review
+    await expectError('agent', `select advance_case($1, null)`, [cid1], /Requirements reviewed by investigator/);
 
-    const [{ coordinator_complete_review: rev1 }] = await as(
+    const [{ investigator_complete_review: rev1 }] = await as(
       coordKey,
-      `select coordinator_complete_review($1::uuid, $2::jsonb)`,
+      `select investigator_complete_review($1::uuid, $2::jsonb)`,
       [cid1, JSON.stringify({ note: 'All requirements reviewed' })]
     );
     expect(rev1.ok).toBe(true);
     expect(rev1.owner_id).toBe(users.agent);
 
-    const [afterRev] = await as(coordKey, `select owner_id, coordinator_id, requirements_reviewed_at, review_note from v_cases where id=$1`, [cid1]);
+    const [afterRev] = await as(coordKey, `select owner_id, investigator_id, requirements_reviewed_at, review_note from v_cases where id=$1`, [cid1]);
     expect(afterRev.owner_id).toBe(users.agent);
-    expect(afterRev.coordinator_id).toBe(v_coord_id);
+    expect(afterRev.investigator_id).toBe(v_coord_id);
     expect(afterRev.requirements_reviewed_at).toBeTruthy();
     expect(afterRev.review_note).toBe('All requirements reviewed');
 
@@ -223,22 +223,22 @@ test('ship1: intake coordinator workflow, routing priority, review hand-back, an
       JSON.stringify({ service_location: 'home', address: '12 Test Rd', pincode: '400058' }),
     ]);
 
-    // Discount above band notifies coordinator and coordinator approves (never self-approval)
+    // Discount above band notifies investigator and investigator approves (never self-approval)
     const [{ set_discount: dRes }] = await as('agent', `select set_discount($1, 15, 'Senior')`, [cid1]);
     expect(dRes.status).toBe('pending_approval');
 
     const discApprId = (await db.query(`select id from approvals where case_id=$1 and kind='discount' and status='pending'`, [cid1])).rows[0].id;
-    await expectError('agent', `select decide_approval($1, true, 'x')`, [discApprId], /coordinator or client approver/);
-    await expectError(wrongCoordKey, `select decide_approval($1, true, 'x')`, [discApprId], /case coordinator/);
-    await as(coordKey, `select decide_approval($1, true, 'OK by coordinator')`, [discApprId]);
+    await expectError('agent', `select decide_approval($1, true, 'x')`, [discApprId], /investigator or client approver/);
+    await expectError(wrongCoordKey, `select decide_approval($1, true, 'x')`, [discApprId], /case investigator/);
+    await as(coordKey, `select decide_approval($1, true, 'OK by investigator')`, [discApprId]);
 
-    // Self-approval blocked even for coordinator
+    // Self-approval blocked even for investigator
     const [{ set_discount: dSelf }] = await as(coordKey, `select set_discount($1, 16, 'Self test')`, [cid1]);
     await expectError(coordKey, `select decide_approval($1, true, 'Self approve')`, [dSelf.approval_id], /own request/);
     // Another approval path: reset discount back within band
     await as('agent', `select set_discount($1, 5, 'Within band')`, [cid1]);
 
-    // 6. No active coordinator -> stays with agent, needs_coordinator=true, coordinator claims when active
+    // 6. No active investigator -> stays with agent, needs_investigator=true, investigator claims when active
     await db.exec('reset role');
     await db.query(`update profiles set active = false where id in ($1, $2)`, [users.coord, users.coord2]);
     const [{ create_enquiry: enqNoCoord }] = await as('agent', `select create_enquiry($1::jsonb)`, [
@@ -251,18 +251,18 @@ test('ship1: intake coordinator workflow, routing priority, review hand-back, an
         services_requested: 'Lab',
       }),
     ]);
-    expect(enqNoCoord.no_coordinator).toBe(true);
-    expect(enqNoCoord.coordinator_id).toBeNull();
-    const [ncView] = await as('agent', `select owner_id, coordinator_id, needs_coordinator from v_cases where id=$1`, [enqNoCoord.case_id]);
+    expect(enqNoCoord.no_investigator).toBe(true);
+    expect(enqNoCoord.investigator_id).toBeNull();
+    const [ncView] = await as('agent', `select owner_id, investigator_id, needs_investigator from v_cases where id=$1`, [enqNoCoord.case_id]);
     expect(ncView.owner_id).toBe(users.agent);
-    expect(ncView.needs_coordinator).toBe(true);
+    expect(ncView.needs_investigator).toBe(true);
 
     // Re-activate coord and claim
     await db.exec('reset role');
     await db.query(`update profiles set active = true where id in ($1, $2)`, [users.coord, users.coord2]);
-    await expectError('agent', `select claim_case_coordinator($1)`, [enqNoCoord.case_id], /Only coordinators/);
-    const [{ claim_case_coordinator: claimed }] = await as('coord', `select claim_case_coordinator($1)`, [enqNoCoord.case_id]);
-    expect(claimed.coordinator_id).toBe(users.coord);
+    await expectError('agent', `select claim_case_investigator($1)`, [enqNoCoord.case_id], /Only investigators/);
+    const [{ claim_case_investigator: claimed }] = await as('coord', `select claim_case_investigator($1)`, [enqNoCoord.case_id]);
+    expect(claimed.investigator_id).toBe(users.coord);
     expect(claimed.owner_id).toBe(users.coord);
 
     // 7. Provider isolation: provider never sees calls or another provider's lines

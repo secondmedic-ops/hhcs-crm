@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
 
-test('ship5: payment due alerts in cron_minute, owning agent collection, closure block & coordinator override', async () => {
+test('ship5: payment due alerts in cron_minute, owning agent collection, closure block & investigator override', async () => {
   const db = await PGlite.create();
   for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
     await db.exec(readFileSync(join(dir, f), 'utf8'));
@@ -28,15 +28,15 @@ test('ship5: payment due alerts in cron_minute, owning agent collection, closure
     `insert into profiles (id, workspace_id, role, full_name, email, provider_id, active) values
       ($1, $7, 'agent', 'Agent One', 'a1@example.com', null, true),
       ($2, $7, 'agent', 'Agent Two', 'a2@example.com', null, true),
-      ($3, $7, 'coordinator', 'Coord One', 'c1@example.com', null, true),
-      ($4, $7, 'coordinator', 'Coord Two', 'c2@example.com', null, true),
+      ($3, $7, 'investigator', 'Coord One', 'c1@example.com', null, true),
+      ($4, $7, 'investigator', 'Coord Two', 'c2@example.com', null, true),
       ($5, $7, 'provider', 'BMM Desk', 'bmm@example.com', $8, true),
       ($6, $7, 'admin', 'Admin One', 'adm@example.com', null, true)`,
     [users.agent1, users.agent2, users.coord1, users.coord2, users.provBmm, users.admin, ws, prov.BMM]
   );
 
   await db.query(
-    `update workspaces set settings = settings || jsonb_build_object('default_coordinator_id', $1::text) where id = $2`,
+    `update workspaces set settings = settings || jsonb_build_object('default_investigator_id', $1::text) where id = $2`,
     [users.coord1, ws]
   );
 
@@ -70,7 +70,7 @@ test('ship5: payment due alerts in cron_minute, owning agent collection, closure
     [ws]
   )).rows;
   const [{ cid }] = (await db.query(
-    `insert into cases (workspace_id, patient_id, owner_id, intake_agent_id, coordinator_id, stage, address, pincode)
+    `insert into cases (workspace_id, patient_id, owner_id, intake_agent_id, investigator_id, stage, address, pincode)
      values ($1, $2, $3, $3, $4, 'pricing', '10 Marine Dr', '400001') returning id as cid`,
     [ws, pid, users.agent1, users.coord1]
   )).rows;
@@ -89,7 +89,7 @@ test('ship5: payment due alerts in cron_minute, owning agent collection, closure
     [ws]
   )).rows;
   const [{ cid: cidPaid }] = (await db.query(
-    `insert into cases (workspace_id, patient_id, owner_id, intake_agent_id, coordinator_id, stage, address, pincode)
+    `insert into cases (workspace_id, patient_id, owner_id, intake_agent_id, investigator_id, stage, address, pincode)
      values ($1, $2, $3, $3, $4, 'pricing', '12 Marine Dr', '400001') returning id as cid`,
     [ws, pidPaid, users.agent1, users.coord1]
   )).rows;
@@ -130,7 +130,7 @@ test('ship5: payment due alerts in cron_minute, owning agent collection, closure
   // Zero alerts for already paid case
   expect((await db.query(`select count(*)::int n from service_payment_alerts where case_id = $1`, [cidPaid])).rows[0].n).toBe(0);
 
-  // Test closing a 'payment' callback with override_requested notifies coordinator
+  // Test closing a 'payment' callback with override_requested notifies investigator
   await expect(as(users.agent1, `select callback_close($1, 'accepted', 'nope')`, [alerts2[0].callback_id])).rejects.toThrow();
   await as(users.agent1, `select callback_close($1, 'override_requested', 'Family paying on discharge')`, [alerts2[0].callback_id]);
   const overrideReqNotifs = (await db.query(
@@ -160,8 +160,8 @@ test('ship5: payment due alerts in cron_minute, owning agent collection, closure
   expect(gateBlocked.checks.find((x) => x.label === 'Payment settled or waived')?.ok).toBe(false);
   await expect(as(users.agent1, `select advance_case($1, null)`, [cid])).rejects.toThrow(/Stage gate not met/i);
 
-  // Coordinator overrides payment guard (blocked for agent and other coordinator, allowed for coord1, audited)
-  await expect(as(users.agent1, `select override_payment_guard($1, 'cannot')`, [cid])).rejects.toThrow(/coordinators/i);
+  // investigator overrides payment guard (blocked for agent and other investigator, allowed for coord1, audited)
+  await expect(as(users.agent1, `select override_payment_guard($1, 'cannot')`, [cid])).rejects.toThrow(/investigators/i);
   await expect(as(users.coord2, `select override_payment_guard($1, 'wrong coord')`, [cid])).rejects.toThrow(/own cases/i);
   await as(users.coord1, `select override_payment_guard($1, 'Corporate billing approved')`, [cid]);
 
@@ -177,7 +177,7 @@ test('ship5: payment due alerts in cron_minute, owning agent collection, closure
   // Closure now unblocked without supervisor escalation
   const [{ g: gateUnblocked }] = await as(users.agent1, `select case_gates($1) g`, [cid]);
   expect(gateUnblocked.ready).toBe(true);
-  await as(users.agent1, `select advance_case($1, 'Closed with coordinator override')`, [cid]);
+  await as(users.agent1, `select advance_case($1, 'Closed with investigator override')`, [cid]);
   expect((await db.query(`select stage from cases where id = $1`, [cid])).rows[0].stage).toBe('closed');
 
   // Role isolation: admin still sees zero patients; provider cannot see case payment alerts

@@ -33,7 +33,7 @@ test('multi-vendor quotation flow: Phase 2 vendor selling prices', { timeout: 12
 
   const roles = {
     agent: 'agent',
-    coord: 'coordinator',
+    coord: 'investigator',
     sup: 'supervisor',
     admin: 'admin',
     bmm: 'provider',
@@ -82,7 +82,7 @@ test('multi-vendor quotation flow: Phase 2 vendor selling prices', { timeout: 12
   check(Boolean(nurseSvcId), 'nursing service exists');
   check(Boolean(prov.BMM && prov.SM), 'both BMM and SM providers exist');
 
-  // 1. Coordinator or supervisor can set a vendor offer
+  // 1. investigator or supervisor can set a vendor offer
   const offerBmm1400 = (await as('coord', `
     select set_vendor_offer(jsonb_build_object(
       'provider_id', $1::uuid,
@@ -193,7 +193,7 @@ test('multi-vendor quotation flow: Phase 3 vendor selection & quote gate', { tim
 
   const roles = {
     agent: 'agent',
-    coord: 'coordinator',
+    coord: 'investigator',
     sup: 'supervisor',
     admin: 'admin',
     bmm: 'provider',
@@ -300,11 +300,11 @@ test('multi-vendor quotation flow: Phase 3 vendor selection & quote gate', { tim
   check(itemsBefore.length === 2, '2 case items created');
   check(itemsBefore[0].vendor_id == null && itemsBefore[1].vendor_id == null, 'items start with no vendor');
 
-  // Advance case to pricing stage using rpc_on and set coordinator_id
+  // Advance case to pricing stage using rpc_on and set investigator_id
   await owner(`
     do $$ begin
       perform rpc_on();
-      update cases set stage = 'pricing', quote_status = 'approved', coordinator_id = '${users.coord}' where id = '${caseId}';
+      update cases set stage = 'pricing', quote_status = 'approved', investigator_id = '${users.coord}' where id = '${caseId}';
     end $$;
   `);
 
@@ -412,7 +412,7 @@ test('multi-vendor quotation flow: Phase 4 raise to chosen vendors and provider 
 
   const roles = {
     agent: 'agent',
-    coord: 'coordinator',
+    coord: 'investigator',
     sup: 'supervisor',
     bmm: 'provider',
     sm_prov: 'provider',
@@ -495,7 +495,7 @@ test('multi-vendor quotation flow: Phase 4 raise to chosen vendors and provider 
   await owner(`
     do $$ begin
       perform rpc_on();
-      update cases set stage = 'booking', coordinator_id = '${users.coord}' where id = '${caseId}';
+      update cases set stage = 'booking', investigator_id = '${users.coord}' where id = '${caseId}';
     end $$;
   `);
 

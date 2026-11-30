@@ -574,7 +574,7 @@ function DelayModal({ a, onClose, onDone }) {
   const submit = () => run(async () => {
     await rpc('field_update', { p_assignment: a.id, p_action: 'delay', p: { reason: text, eta: fromLocalInput(eta) } });
     onDone();
-  }, 'Delay reported · coordinator alerted');
+  }, 'Delay reported · investigator alerted');
   return (
     <Modal title="Report delay" onClose={onClose} footer={<>
       <Button onClick={onClose}>Cancel</Button>
@@ -584,7 +584,7 @@ function DelayModal({ a, onClose, onDone }) {
         <F label="Reason"><Select value={reason} onChange={(e) => setReason(e.target.value)} options={[...DELAY_REASONS, 'Other']} /></F>
         {reason === 'Other' && <F label="Describe"><Input value={other} onChange={(e) => setOther(e.target.value)} autoFocus /></F>}
         <F label="New ETA" hint="IST"><Input type="datetime-local" value={eta} onChange={(e) => setEta(e.target.value)} /></F>
-        <div className="small muted">The coordinator sees this immediately and can send a backup. The family is informed on the approved delay template.</div>
+        <div className="small muted">The investigator sees this immediately and can send a backup. The family is informed on the approved delay template.</div>
       </div>
     </Modal>
   );

@@ -18,7 +18,7 @@ test('post-service 3-day patient follow-up scheduling, claim, callback, and cron
     const one = async (sql, params = []) => (await db.query(sql, params)).rows[0];
     const ws = (await one("select id from workspaces where code='HHC'")).id;
 
-    // Set auth role to coordinator / service_role
+    // Set auth role to investigator / service_role
     await db.exec("select set_config('request.jwt.claim.role','service_role',false)");
 
     // 1. Create a patient and a case
@@ -66,9 +66,9 @@ test('post-service 3-day patient follow-up scheduling, claim, callback, and cron
     const c2 = (await one(`insert into cases (workspace_id, patient_id, caller_name, caller_mobile, stage, service_completed_at)
       values ($1, $2, 'Anil Shah', '+919820099887', 'completion', now()) returning id`, [ws, pat])).id;
 
-    // Create a coordinator profile and execute as that user
+    // Create a investigator profile and execute as that user
     const coordId = '22222222-2222-2222-2222-222222222222';
-    await db.query(`insert into profiles (id, workspace_id, full_name, role) values ($1, $2, 'Coord User', 'coordinator')
+    await db.query(`insert into profiles (id, workspace_id, full_name, role) values ($1, $2, 'Coord User', 'investigator')
       on conflict (id) do nothing`, [coordId, ws]);
 
     await db.exec('reset role');

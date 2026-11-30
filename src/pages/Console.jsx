@@ -604,9 +604,9 @@ export default function Console() {
         },
       }));
       if (out?.case_id) {
-        toast.ok(out.coordinator_name
-          ? `Case ${out.case_no} created · Forwarded to ${out.coordinator_name}`
-          : `Case ${out.case_no} created · No coordinator available`);
+        toast.ok(out.investigator_name
+          ? `Case ${out.case_no} created · Forwarded to ${out.investigator_name}`
+          : `Case ${out.case_no} created · No investigator available`);
         nav(`/cases/${out.case_id}`);
         setF(BLANK); setAiKeys({});
         setServiceCategory(''); setServicePick(''); setPickStaffCount(1); setPickDays(null); setQuick('');

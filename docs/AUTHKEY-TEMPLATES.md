@@ -73,7 +73,7 @@ Variables: 1 slot (31 Oct, 10:00-12:00), 2 case number, 3 brand
 ## T-06 Delay notice
 
 ```
-We are sorry, your visit for {{1}} is running late. Our coordinator will call you with the revised time. Team {{2}}.
+We are sorry, your visit for {{1}} is running late. Our investigator will call you with the revised time. Team {{2}}.
 ```
 
 Variables: 1 case number, 2 brand
@@ -113,7 +113,7 @@ Variables: 1 caller name, 2 case number, 3 services, 4 total, 5 amount paid, 6 b
 
 ```
 Namaste {{1}}, we hope {{2}} is recovering well following your recent Hinduja Home Care service (Case Ref: *{{3}}*).
-Our Care Coordinator will connect with you today to check on patient vitals and recovery. If you need any assistance, doctor OPD follow-up, or investigations, please call {{4}} or reply to this message.
+Our Care investigator will connect with you today to check on patient vitals and recovery. If you need any assistance, doctor OPD follow-up, or investigations, please call {{4}} or reply to this message.
 ```
 
 Variables: 1 caller name, 2 patient name, 3 case number, 4 support number

@@ -626,7 +626,7 @@ Open escalations ${c.open_escalations}, open complaints ${c.open_complaints}.
 Stage gate checks: ${JSON.stringify(gates?.checks)}
 Timeline:\n${timeline.map((t) => `${t.occurred_at} [${t.channel}/${t.direction}] ${t.summary}${t.body ? ' : ' + String(t.body).slice(0, 160) : ''}`).join('\n')}
 
-Return JSON: {"summary": "2 sentences on where this case stands", "next_action": "the single most important next step for the team, imperative", "owner": "agent|coordinator|supervisor|field|medical_desk|client", "risk": "low|medium|high", "risk_reason": "short", "patient_message_hint": "which approved template fits next, if any"}` }], { system: SYSTEM });
+Return JSON: {"summary": "2 sentences on where this case stands", "next_action": "the single most important next step for the team, imperative", "owner": "agent|investigator|supervisor|field|medical_desk|client", "risk": "low|medium|high", "risk_reason": "short", "patient_message_hint": "which approved template fits next, if any"}` }], { system: SYSTEM });
   const brief = { ...out, generated_at: new Date().toISOString() };
   const { changed } = await asSystem(sql, (tx) => tx`update cases set ai_brief = ${tx.json(brief)} where id = ${caseId}`);
   return { brief, changed };
@@ -689,7 +689,7 @@ export function advicePrompt(a: { text: string; call?: string | null; age?: numb
     k.quote_status && `quote ${k.quote_status}`, k.report_status && `report ${k.report_status}`, k.payment_status && `payment ${k.payment_status}`,
     `open complaints ${k.open_complaints ?? 0}`].filter(Boolean).join(' | ')).join('\n');
   const area = !a.area ? 'no pincode given' : a.area.status === 'zone' ? `pincode ${a.area.pincode} is in the CareDesk zone ${a.area.zone}`
-    : a.area.status === 'mmr' ? `pincode ${a.area.pincode} is in Mumbai (MMR) but in no CareDesk zone yet: the coordinator confirms coverage`
+    : a.area.status === 'mmr' ? `pincode ${a.area.pincode} is in Mumbai (MMR) but in no CareDesk zone yet: the investigator confirms coverage`
     : `pincode ${a.area.pincode} is outside Mumbai (MMR)`;
   const timelines = (a.timelines || []).map((t) => `${t.label}: ${span(t.target_minutes)}`).join('; ');
   return `CARE ADVISOR. A contact-centre agent at Hinduja Home Care Services (Mumbai, MMR) is on a call with a patient, their family, a doctor or someone else. Decide what the call is about and help the agent handle it.

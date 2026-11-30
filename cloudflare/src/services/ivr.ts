@@ -52,7 +52,7 @@ async function freeCse(tx: Tx, ws: string) {
   // Availability is advisory: the MyOperator homecare department is the authoritative live queue/agent selector.
   const [r] = await tx`select exists(select 1 from profiles p where p.workspace_id = ${ws}::uuid
     and p.active and p.available and nullif(btrim(p.myoperator_user_id), '') is not null
-    and p.role in ('agent','telecaller','coordinator','supervisor')
+    and p.role in ('agent','telecaller','investigator','supervisor')
     and not exists(select 1 from calls k where k.agent_id = p.id and k.status in ('ringing','answered'))
     and not exists(select 1 from calls k where k.agent_id = p.id and k.status = 'completed'
       and k.raw->>'customer_connected' = 'true' and k.disposition is null)

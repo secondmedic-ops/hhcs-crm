@@ -5,7 +5,7 @@
 // Afterwards delete the secret: gh secret delete NEW_LOGIN
 import { execFileSync } from 'node:child_process';
 
-const ROLES = ['agent', 'coordinator', 'supervisor', 'field_staff', 'medical_desk', 'client_manager', 'client_clinical', 'admin', 'administrator'];
+const ROLES = ['agent', 'investigator', 'supervisor', 'field_staff', 'medical_desk', 'client_manager', 'client_clinical', 'admin', 'administrator'];
 const fail = (m) => { console.error('create-login: ' + m); process.exit(1); };
 
 const base = (process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');

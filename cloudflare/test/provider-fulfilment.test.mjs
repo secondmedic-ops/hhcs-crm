@@ -14,7 +14,7 @@ test('provider field fulfilment is scoped, versioned and completes every unit be
   const uid=(n)=>'62000000-0000-4000-8000-'+String(n).padStart(12,'0');
   const ids={sup:uid(1),agent:uid(2),provider:uid(3),field:uid(4),other:uid(5),coord:uid(6),client:uid(7),clinical:uid(8),admin:uid(9)};
   for(const [name,id] of Object.entries(ids)) await db.query('insert into profiles(id,workspace_id,full_name,role,provider_id) values($1,$2,$3,$4,$5)',
-   [id,ws,name,{sup:'supervisor',agent:'agent',provider:'provider',field:'field_staff',other:'field_staff',coord:'coordinator',client:'client_manager',clinical:'client_clinical',admin:'admin'}[name],['provider','field'].includes(name)?pv.BMM:name==='other'?pv.SM:null]);
+   [id,ws,name,{sup:'supervisor',agent:'agent',provider:'provider',field:'field_staff',other:'field_staff',coord:'investigator',client:'client_manager',clinical:'client_clinical',admin:'admin'}[name],['provider','field'].includes(name)?pv.BMM:name==='other'?pv.SM:null]);
   const as=async(who,sql,args=[])=>{
    await db.exec('reset role');
    await db.query("select set_config('request.jwt.claim.sub',$1,false),set_config('request.jwt.claim.role','authenticated',false)",[ids[who]]);
@@ -27,7 +27,7 @@ test('provider field fulfilment is scoped, versioned and completes every unit be
   const enquiry=await fn('agent','select create_enquiry($1::jsonb) v',[JSON.stringify({patient:{full_name:'Synthetic portal recipient',mobile:'9899003344',address:'Synthetic destination',pincode:'400058'},consent:true,service_ids:[nurse.id,bed.id]})]);
   const cid=enquiry.case_id;
   await db.exec("select set_config('request.jwt.claim.role','service_role',false);select rpc_on();");
-  await db.query('update cases set coordinator_id=$1 where id=$2',[ids.coord,cid]);
+  await db.query('update cases set investigator_id=$1 where id=$2',[ids.coord,cid]);
   await db.query('update case_items set qty=2 where case_id=$1 and service_id=$2',[cid,nurse.id]);
   const ref=(await db.query('select id from case_referrals where case_id=$1 and provider_id=$2',[cid,pv.BMM])).rows[0].id;
   const items=(await db.query('select id,service_id from case_items where case_id=$1',[cid])).rows;
@@ -73,7 +73,7 @@ test('provider field fulfilment is scoped, versioned and completes every unit be
   await move('field',second.id,'report_issue',{note:'Synthetic delay'});
   await expect(move('field',second.id,'dispatched')).rejects.toThrow('Resolve');
   await expect(move('field',second.id,'resolve_issue',{note:'resolved'})).rejects.toThrow('manager');
-  await move('provider',second.id,'resolve_issue',{note:'Coordinator confirmed timing'});
+  await move('provider',second.id,'resolve_issue',{note:'investigator confirmed timing'});
   for(const action of ['dispatched','arrived','active']) await move('field',second.id,action);
   await move('field',second.id,'completed',{confirmed_by:'Synthetic family',handover_confirmed:true});
   await move('field',equipment.id,'dispatched');

@@ -32,7 +32,7 @@ export async function pingLocation(c: Ctx, body: PingLocationBody) {
          from assignments a
          join cases c on c.id = a.case_id
          join patients pt on pt.id = c.patient_id
-         where a.id = $1 and (a.staff_id = $2 or $3 = any(array['supervisor','coordinator']))`,
+         where a.id = $1 and (a.staff_id = $2 or $3 = any(array['supervisor','investigator']))`,
         [body.assignment_id, c.user.id, c.user.role]
       );
       if (asg) {

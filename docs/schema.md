@@ -332,7 +332,7 @@
 | pincode | text | YES |
 | zone_id | uuid | YES |
 | owner_id | uuid | YES |
-| coordinator_id | uuid | YES |
+| investigator_id | uuid | YES |
 | subtotal | numeric | NO |
 | discount_pct | numeric | NO |
 | discount_amount | numeric | NO |
@@ -412,7 +412,7 @@
 | quote_response_by | uuid | YES |
 | quote_decline_reason | text | YES |
 | persuade_count | integer | NO |
-| coordinator_rounds | integer | NO |
+| investigator_rounds | integer | NO |
 | extra_rounds | integer | NO |
 
 ## complaints
@@ -555,7 +555,7 @@
 | sort_order | integer | NO |
 | active | boolean | NO |
 | created_at | timestamp with time zone | NO |
-| coordinator_id | uuid | YES |
+| investigator_id | uuid | YES |
 
 ## inbound_emails
 | column | type | nullable |
@@ -1368,7 +1368,7 @@
 | pincode | text | YES |
 | zone_id | uuid | YES |
 | owner_id | uuid | YES |
-| coordinator_id | uuid | YES |
+| investigator_id | uuid | YES |
 | subtotal | numeric | YES |
 | discount_pct | numeric | YES |
 | discount_amount | numeric | YES |
@@ -1447,7 +1447,7 @@
 | zone_name | text | YES |
 | owner_name | text | YES |
 | owner_code | text | YES |
-| coordinator_name | text | YES |
+| investigator_name | text | YES |
 | service_names | text | YES |
 | service_categories | text | YES |
 | next_sla_due | timestamp with time zone | YES |
@@ -1470,7 +1470,7 @@
 | requirements_reviewed_by | uuid | YES |
 | requirements_reviewed_by_name | text | YES |
 | review_note | text | YES |
-| needs_coordinator | boolean | YES |
+| needs_investigator | boolean | YES |
 | quote_response | text | YES |
 | quote_response_at | timestamp with time zone | YES |
 | quote_response_by | uuid | YES |

@@ -595,7 +595,7 @@ async function onCallEvent(tx: Tx, env: Env, ev: J): Promise<{ aiCallId?: string
 }
 
 async function afterCallEnded(tx: Tx, call: J): Promise<{ aiCallId?: string }> {
-  // tell the case owner (existing caller) or the agents and coordinators (new caller), and supervisors / admins, once
+  // tell the case owner (existing caller) or the agents and investigators (new caller), and supervisors / admins, once
   if (call.direction === 'inbound') await tx`select route_incoming_call(${call.id}::uuid)`;
   // missed / abandoned inbound -> callback queue with the SLA timer (trigger starts it), exactly once per call.
   // queue_missed_callback also records why when it cannot (no caller number) or merges into a live callback.

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
 
-test('case assignment: the coordinator and owner given a case are notified, never about their own assignment', async () => {
+test('case assignment: the investigator and owner given a case are notified, never about their own assignment', async () => {
   const db = await PGlite.create();
   for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
     await db.exec(readFileSync(join(dir, f), 'utf8'));
@@ -16,7 +16,7 @@ test('case assignment: the coordinator and owner given a case are notified, neve
   const coord2 = '22222222-2222-2222-2222-222222222223';
   const supervisor = '33333333-3333-3333-3333-333333333333';
   const agent = '55555555-5555-5555-5555-555555555555';
-  for (const [id, name, role] of [[coord, 'Farhan Coordinator', 'coordinator'], [coord2, 'Rahul Coordinator', 'coordinator'],
+  for (const [id, name, role] of [[coord, 'Farhan investigator', 'investigator'], [coord2, 'Rahul investigator', 'investigator'],
     [supervisor, 'Meera Supervisor', 'supervisor'], [agent, 'Priya Agent', 'agent']]) {
     await db.query(`insert into profiles(id, workspace_id, full_name, role) values ($1, $2, $3, $4)`, [id, ws, name, role]);
   }
@@ -37,18 +37,18 @@ test('case assignment: the coordinator and owner given a case are notified, neve
   expect(await notes(agent)).toEqual([]);
   const [{ case_no: caseNo }] = (await db.query(`select case_no from cases where id = $1`, [caseId])).rows;
 
-  // a supervisor assigns the Care Coordinator SPOC
-  await as(supervisor, `select assign_coordinator($1, $2)`, [caseId, coord]);
+  // a supervisor assigns the Care investigator SPOC
+  await as(supervisor, `select assign_investigator($1, $2)`, [caseId, coord]);
   expect(await notes(coord)).toEqual([{ kind: 'case_assignment', title: 'Case assigned to you · ' + caseNo, link: '/cases/' + caseId }]);
 
-  // the same coordinator again: no second notification; a different one is told
-  await as(supervisor, `select assign_coordinator($1, $2)`, [caseId, coord]);
-  await as(supervisor, `select assign_coordinator($1, $2)`, [caseId, coord2]);
+  // the same investigator again: no second notification; a different one is told
+  await as(supervisor, `select assign_investigator($1, $2)`, [caseId, coord]);
+  await as(supervisor, `select assign_investigator($1, $2)`, [caseId, coord2]);
   expect((await notes(coord)).length).toBe(1);
   expect((await notes(coord2)).length).toBe(1);
 
-  // a coordinator who takes the case themself is not notified
-  await as(coord, `select assign_coordinator($1, $2)`, [caseId, coord]);
+  // a investigator who takes the case themself is not notified
+  await as(coord, `select assign_investigator($1, $2)`, [caseId, coord]);
   expect((await notes(coord)).length).toBe(1);
 
   // handing ownership to someone else notifies them

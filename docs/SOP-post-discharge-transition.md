@@ -22,9 +22,9 @@ Move a patient from the hospital ward to a safe, fully equipped home setup on or
 | Role (CareDesk login) | Responsibilities in this SOP |
 |---|---|
 | Contact centre agent (`agent`) | Takes the call and speaks to the patient or the family decision-maker. Creates the case, records consent, marks it **Post-discharge transition** and logs the **interaction reason**, the expected discharge date and the clinical status. |
-| Care Coordinator, nurse (`coordinator` or `field_staff`) | Visits Hinduja and meets the treating doctor, ward staff and family. Records discharge readiness and the **recommended item list**. Then meets the decision-maker on costs, records items the family drops (with the reason) and records the **commercial sign-off**. Stays on the case until deployment. |
-| Coordinator desk (`coordinator`) | Schedules the hospital visit and the nurse, sends the quote on the approved template, follows partner progress and closes SecondMedic's diagnostics work. |
-| Medical desk (`medical_desk`) | Clinical triage of the intake. Can schedule or record a validation when no coordinator is free. Owns clinical escalations. |
+| Care investigator, nurse (`investigator` or `field_staff`) | Visits Hinduja and meets the treating doctor, ward staff and family. Records discharge readiness and the **recommended item list**. Then meets the decision-maker on costs, records items the family drops (with the reason) and records the **commercial sign-off**. Stays on the case until deployment. |
+| investigator desk (`investigator`) | Schedules the hospital visit and the nurse, sends the quote on the approved template, follows partner progress and closes SecondMedic's diagnostics work. |
+| Medical desk (`medical_desk`) | Clinical triage of the intake. Can schedule or record a validation when no investigator is free. Owns clinical escalations. |
 | Supervisor (`supervisor`) | Owns the SLA breach queue and partner escalations. Can reopen, cancel or move partner leads. Reviews the transition MIS. |
 | Hinduja management (`client_manager`) | Approves rate-card prices and any discount above the band. Sees every case and the MIS. Can move partner leads. |
 | Hinduja clinical (`client_clinical`) | Receives critical findings and clinical escalations. Reads the transition MIS. |
@@ -53,8 +53,8 @@ Gate to Pricing, in addition to the standard checks: the interaction reason is "
 
 ### Step 2: On-site clinical validation at Hinduja (stage: Enquiry)
 
-1. The coordinator desk chooses **Schedule visit** and picks the Care Coordinator (nurse) and the time. The nurse is notified.
-Before the visit, the nurse prints the **Assessment & closure checklist** (form HHCS-CL-01: **Checklist** on the case's Post-discharge transition panel, or **Assessment checklist** in the menu for a blank form). It is prefilled with the patient, hospital, decision-maker, the recommended items and the plan prices, and covers this step (Part A: file check, doctor and ward-nurse points; Part B: equipment, manpower shifts, home measurements and power), the consultation in Step 3 (Part C: script, options table, rate card) and the sign-off (Part D: scope, items not included, against-medical-advice box, consent, signatures). The paper form is a working record: everything on it is entered on the case the same day, and the signed form goes to the coordinator desk.
+1. The investigator desk chooses **Schedule visit** and picks the Care investigator (nurse) and the time. The nurse is notified.
+Before the visit, the nurse prints the **Assessment & closure checklist** (form HHCS-CL-01: **Checklist** on the case's Post-discharge transition panel, or **Assessment checklist** in the menu for a blank form). It is prefilled with the patient, hospital, decision-maker, the recommended items and the plan prices, and covers this step (Part A: file check, doctor and ward-nurse points; Part B: equipment, manpower shifts, home measurements and power), the consultation in Step 3 (Part C: script, options table, rate card) and the sign-off (Part D: scope, items not included, against-medical-advice box, consent, signatures). The paper form is a working record: everything on it is entered on the case the same day, and the signed form goes to the investigator desk.
 
 2. At the hospital, the nurse:
    - meets the **treating doctor** (required before confirming readiness);
@@ -71,7 +71,7 @@ Before the visit, the nurse prints the **Assessment & closure checklist** (form 
 ### Step 3: Commercials and family negotiation (stage: Pricing)
 
 1. Advance the case to Pricing. Prices come only from the approved rate card. An item without an approved price shows "Not priced", and no quote or sign-off is possible until Hinduja management approves its price.
-2. The Care Coordinator meets the decision-maker and goes through the 30-day cost, item by item, following the script in Part C of the checklist: must-have items (the treating doctor's decision) first, then optional ones. If cost or space is a problem, offer in order: drop optional items, 12-hour instead of 24-hour cover where the doctor allows, a shorter first period with a day-15 review, a payment schedule. A must-have item is never dropped to close the sale; if the family declines one, tick "Against medical advice" in Part D and the medical desk is told.
+2. The Care investigator meets the decision-maker and goes through the 30-day cost, item by item, following the script in Part C of the checklist: must-have items (the treating doctor's decision) first, then optional ones. If cost or space is a problem, offer in order: drop optional items, 12-hour instead of 24-hour cover where the doctor allows, a shorter first period with a day-15 review, a payment schedule. A must-have item is never dropped to close the sale; if the family declines one, tick "Against medical advice" in Part D and the medical desk is told.
 3. Customise the scope in **Services & quote**:
    - **Drop** a recommended item the family does not want, and record why (home space, budget, family will arrange, clinically optional). For example, 12 items become 10.
    - Change quantities where the plan is shorter or lighter.
@@ -99,7 +99,7 @@ The partner receives the case ID, patient details, address, hospital, discharge 
 1. Book My Medicare moves each lead through **Accepted, Scheduled (visit time), Dispatched (staff or equipment on the way), Deployed (on duty or installed), Completed**, adding progress notes. Every step is written to the patient timeline with a time and the person who made it.
 2. **Declining** needs a reason. The supervisor and the case owner are alerted at once to re-route.
 3. **Temporary Excel sync**, until the partner works on the portal directly: on the Leads page, **Download open leads**, update the Status column (Accepted, Dispatched, Deployed, Completed, Declined) and a Note, then **Upload updated sheet**. Each row goes through the same rules as the buttons. Rows that cannot be applied (unknown case, step not allowed) are listed back by row number. Each upload is written to the access log.
-4. The coordinator desk follows every open lead on the case page and on the Leads page until deployment, and confirms with the family on the day of discharge.
+4. The investigator desk follows every open lead on the case page and on the Leads page until deployment, and confirms with the family on the day of discharge.
 5. A case served only by Book My Medicare closes when all its leads are completed. A case with SecondMedic diagnostics closes through the standard Payment and Closure stages.
 
 ## 5. Escalation paths
@@ -108,8 +108,8 @@ SLA timers run in CareDesk. A breach raises an escalation automatically (level 1
 
 | Trigger | Target | Level 1 | Level 2 | Level 3 |
 |---|---|---|---|---|
-| Validation not done 6 h after intake | SLA `validation` | Coordinator desk | Supervisor | Hinduja management |
-| Patient not ready, or discharge deferred | Revised date | Coordinator re-schedules the visit; no escalation | Medical desk if deferred twice | Hinduja clinical |
+| Validation not done 6 h after intake | SLA `validation` | investigator desk | Supervisor | Hinduja management |
+| Patient not ready, or discharge deferred | Revised date | investigator re-schedules the visit; no escalation | Medical desk if deferred twice | Hinduja clinical |
 | Sign-off not received 24 h after validation | SLA `signoff` | Supervisor | Hinduja management (pricing or discount) | Account review |
 | Discount above band | Approval | Hinduja management approver | n/a | n/a |
 | Partner has not accepted the lead | SLA `provider_accept` | Supervisor | Hinduja management | Re-route |

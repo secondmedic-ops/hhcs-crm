@@ -8,7 +8,7 @@ import { join } from 'node:path';
 
 const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
 
-test('renewal callbacks: N days before the service end, once per end date, to the coordinator', async () => {
+test('renewal callbacks: N days before the service end, once per end date, to the investigator', async () => {
   const db = await PGlite.create();
   try {
     for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) await db.exec(readFileSync(join(dir, f), 'utf8'));
@@ -20,18 +20,18 @@ test('renewal callbacks: N days before the service end, once per end date, to th
 
     const coord = '22222222-2222-2222-2222-222222222222';
     const owner = '55555555-5555-5555-5555-555555555555';
-    for (const [id, name, role] of [[coord, 'Farhan Coordinator', 'coordinator'], [owner, 'Priya Agent', 'agent']]) {
+    for (const [id, name, role] of [[coord, 'Farhan investigator', 'investigator'], [owner, 'Priya Agent', 'agent']]) {
       await db.query(`insert into profiles(id, workspace_id, full_name, role) values ($1, $2, $3, $4)`, [id, ws, name, role]);
     }
 
     let n = 0;
-    async function newCase({ stage = 'deployment', coordinator = coord, ownerId = null, lines = [], reqStart = null, reqEnd = null, dm = null, mobile = true }) {
+    async function newCase({ stage = 'deployment', investigator = coord, ownerId = null, lines = [], reqStart = null, reqEnd = null, dm = null, mobile = true }) {
       n++;
       const [{ id: pid }] = await rows(`insert into patients(workspace_id, full_name, mobile) values ($1, $2, $3) returning id`,
         [ws, `Renewal Patient ${n}`, mobile ? `98200200${String(n).padStart(2, '0')}` : null]);
-      const [{ id }] = await rows(`insert into cases(workspace_id, patient_id, owner_id, coordinator_id, stage, requested_service_start_on,
+      const [{ id }] = await rows(`insert into cases(workspace_id, patient_id, owner_id, investigator_id, stage, requested_service_start_on,
           requested_service_end_on, decision_maker_mobile) values ($1, $2, $3, $4, 'pricing', $5, $6, $7) returning id`,
-        [ws, pid, ownerId, coordinator, reqStart, reqEnd, dm]);
+        [ws, pid, ownerId, investigator, reqStart, reqEnd, dm]);
       const items = [];
       for (const l of lines) {
         const [it] = await rows(`insert into case_items(case_id, service_id, period_days, service_start_on, qty) values ($1, $2, $3, $4, 1) returning id`,
@@ -90,7 +90,7 @@ test('renewal callbacks: N days before the service end, once per end date, to th
     expect((await cbs(Sh))[0].notes).toContain('ends tomorrow (21 Nov 2026)');
 
     // no dated service line: the requested end date on the enquiry, called the decision maker
-    const R = await newCase({ coordinator: null, ownerId: owner, reqStart: '2026-11-01', reqEnd: '2026-11-24', dm: '+919876500001' });
+    const R = await newCase({ investigator: null, ownerId: owner, reqStart: '2026-11-01', reqEnd: '2026-11-24', dm: '+919876500001' });
     // products and unbooked or finished cases: never
     const P = await newCase({ lines: [{ code: 'OXY-CONC', days: 7, start: '2026-11-16' }] });
     const stages = [];

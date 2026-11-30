@@ -1,7 +1,7 @@
 // BMM workspace: Book My Medicare's own tab in CareDesk (decision 20-21 Oct 2026: BMM works in our app with its own
 // logins, no separate app). Leads | Jobs | Products | Team, reusing the Provider leads, Provider fulfilment and Product
-// knowledge screens filtered to the provider. Provider logins (BMM coordinators) see everything of their own provider;
-// field staff linked to BMM see their jobs and products; SecondMedic supervisors / coordinators and Hinduja
+// knowledge screens filtered to the provider. Provider logins (BMM investigators) see everything of their own provider;
+// field staff linked to BMM see their jobs and products; SecondMedic supervisors / investigators and Hinduja
 // management open the same view of BMM to follow its work. What each login may read is still decided by the API and
 // the database (RLS), not by this page.
 import { useState, useEffect } from 'react';
@@ -18,7 +18,7 @@ import Leads from './Leads.jsx';
 import ProviderFulfilment from './ProviderFulfilment.jsx';
 import Knowledge from './Knowledge.jsx';
 
-const LOGIN = { provider: 'Coordinator (provider login)', field_staff: 'Field / delivery staff' };
+const LOGIN = { provider: 'investigator (provider login)', field_staff: 'Field / delivery staff' };
 
 const TASK_LABEL = {
   visit: 'Doctor visit',
@@ -257,7 +257,7 @@ function Team({ provider }) {
       <Panel
         tight
         title={`${provider.name} team roster`}
-        sub="Logins linked to this provider. Coordinators and administrators can add and manage field delivery personnel. Live location: when on, that field login shares GPS once a minute while one of its jobs is under way."
+        sub="Logins linked to this provider. investigators and administrators can add and manage field delivery personnel. Live location: when on, that field login shares GPS once a minute while one of its jobs is under way."
         actions={
           canAddStaff ? (
             <Button size="sm" kind="primary" icon="plus" onClick={() => setShowAddModal(true)}>

@@ -5,12 +5,12 @@ import { ApiError } from '../domain/errors';
 
 // Operational departments only: no assuming admin rights, management approvals or another supervisor's identity.
 // Supervisors and administrators may open a staff workspace.
-export const STAFF_ROLES = ['agent', 'coordinator', 'medical_desk', 'field_staff', 'provider'];
+export const STAFF_ROLES = ['agent', 'investigator', 'medical_desk', 'field_staff', 'provider'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function staffDirectory(c: Ctx) {
   return readAsUser(c.sql, c.user.id, (tx) => tx`select id, full_name, role, agent_code from profiles
-    where workspace_id = ${c.user.workspaceId}::uuid and active and role::text in ('agent','coordinator','medical_desk','field_staff','provider')
+    where workspace_id = ${c.user.workspaceId}::uuid and active and role::text in ('agent','investigator','medical_desk','field_staff','provider')
     order by full_name`);
 }
 
@@ -21,7 +21,7 @@ export async function startStaffSession(c: Ctx, b: { staff_id?: string }) {
     // Fresh checks, including supervisor role: cached profile data never authorises staff access.
     const [supervisor] = await tx`select id from profiles where id = ${c.user.id}::uuid and workspace_id = ${c.user.workspaceId}::uuid and role::text in ('supervisor', 'administrator') and active for share`;
     const [staff] = await tx`select id from profiles where id = ${b.staff_id!}::uuid and workspace_id = ${c.user.workspaceId}::uuid and active
-      and role::text in ('agent','coordinator','medical_desk','field_staff','provider') for share`;
+      and role::text in ('agent','investigator','medical_desk','field_staff','provider') for share`;
     if (!supervisor || !staff) throw new ApiError(403, 'Choose active operational staff in your workspace');
     const [s] = await tx`insert into staff_sessions(workspace_id, supervisor_id, staff_id)
       values (${c.user.workspaceId}::uuid, ${c.user.id}::uuid, ${b.staff_id!}::uuid) returning id, expires_at`;
@@ -46,7 +46,7 @@ export async function resolveStaffSession(c: Ctx, principal: User) {
       where s.id = ${id}::uuid and s.supervisor_id = ${principal.id}::uuid and s.ended_at is null and s.expires_at > now()
         and sp.active and sp.role::text in ('supervisor', 'administrator') and st.active
         and sp.workspace_id = s.workspace_id and st.workspace_id = s.workspace_id
-        and st.role::text in ('agent','coordinator','medical_desk','field_staff','provider')`;
+        and st.role::text in ('agent','investigator','medical_desk','field_staff','provider')`;
     return r;
   });
   if (!result) throw new ApiError(409, 'Staff session has ended. Return to your supervisor account.');

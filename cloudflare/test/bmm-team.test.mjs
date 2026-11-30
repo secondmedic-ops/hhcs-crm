@@ -21,7 +21,7 @@ test('BMM supervisor team creation & role locking', { timeout: 30000 }, async ()
 
   const bmmCoordId = 'b3333333-3333-4333-8333-333333333333';
   await db.query(`insert into profiles(id, workspace_id, full_name, email, role, provider_id, active)
-    values ($1, $2, 'BMM Coordinator', 'bmm.coord@test.com', 'provider', $3, true)`,
+    values ($1, $2, 'BMM investigator', 'bmm.coord@test.com', 'provider', $3, true)`,
     [bmmCoordId, ws, bmm.id]);
 
   const origFetch = globalThis.fetch;
@@ -78,22 +78,22 @@ test('BMM supervisor team creation & role locking', { timeout: 30000 }, async ()
       changed: [],
     };
 
-    // 1. Provider coordinator cannot create a non-field role (supervisor, admin, coordinator)
+    // 1. Provider investigator cannot create a non-field role (supervisor, admin, investigator)
     await expect(createUser(cProvider, {
-      full_name: 'Attempted Coordinator',
+      full_name: 'Attempted investigator',
       email: 'bad.role@test.com',
       password: 'validpassword123!',
-      role: 'coordinator',
-    })).rejects.toThrow(/Provider coordinators can only create field staff logins/);
+      role: 'investigator',
+    })).rejects.toThrow(/Provider investigators can only create field staff logins/);
 
     await expect(createUser(cProvider, {
       full_name: 'Attempted Admin',
       email: 'bad.admin@test.com',
       password: 'validpassword123!',
       role: 'admin',
-    })).rejects.toThrow(/Provider coordinators can only create field staff logins/);
+    })).rejects.toThrow(/Provider investigators can only create field staff logins/);
 
-    // 2. Provider coordinator creating field_staff is strictly locked to their provider_id
+    // 2. Provider investigator creating field_staff is strictly locked to their provider_id
     const created = await createUser(cProvider, {
       full_name: 'Ramesh Patil',
       email: 'ramesh.patil@test.com',

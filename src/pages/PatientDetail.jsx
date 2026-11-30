@@ -35,11 +35,11 @@ export default function PatientDetail() {
   useEffect(() => { rpc('log_access', { p_action: 'view_patient', p_entity: 'patient', p_entity_id: id, p_meta: {} }).catch(() => {}); }, [id]);
 
   const pat = useLoad(() => q(db.from('v_patients').select('*').eq('id', id).maybeSingle()), [id], ['patients']);
-  const cases = useLoad(() => q(db.from('v_cases').select('id,case_no,stage,priority,sla_state,service_names,services_requested,amount_due,clinical_notes,created_at,updated_at,closed_at,booked_slot,requested_service_start_on,requested_service_end_on,owner_name,owner_code,coordinator_name')
+  const cases = useLoad(() => q(db.from('v_cases').select('id,case_no,stage,priority,sla_state,service_names,services_requested,amount_due,clinical_notes,created_at,updated_at,closed_at,booked_slot,requested_service_start_on,requested_service_end_on,owner_name,owner_code,investigator_name')
     .eq('patient_id', id).order('created_at', { ascending: false })), [id], ['cases', 'case_items', 'payments', 'profiles']);
   const calls = useLoad(() => provider ? [] : q(db.from('v_calls').select('id,direction,status,started_at,talk_seconds,agent_label,case_id,case_no,ai_summary,has_recording,disposition,ai_status,ai_error,ai_started_at')
     .eq('patient_id', id).order('started_at', { ascending: false })), [id, provider], ['calls']);
-  const assessments = useLoad(() => can('agent', 'coordinator', 'supervisor', 'medical_desk', 'admin') ? q(db.from('patient_assessments').select('id,case_id,diagnosis,created_by,created_at')
+  const assessments = useLoad(() => can('agent', 'investigator', 'supervisor', 'medical_desk', 'admin') ? q(db.from('patient_assessments').select('id,case_id,diagnosis,created_by,created_at')
     .eq('patient_id', id).order('created_at', { ascending: false })) : [], [id, profile.role], ['patient_assessments']);
   const caseIds = (cases.data || []).map((c) => c.id);
   const authorIds = [...new Set((assessments.data || []).map((a) => a.created_by))];
@@ -120,10 +120,10 @@ export default function PatientDetail() {
           <ErrorNote error={cases.error} />
           {cases.loading ? <Skeleton lines={5} /> : current ? <>
             <div className="row wrap mb-8">{caseLink(current.id)}<StageBadge stage={current.stage} /><SlaBadge state={current.sla_state} /></div>
-            <dl className="kv"><dt>Coordinator</dt><dd>{current.coordinator_name || 'Unassigned'}</dd><dt>Owner</dt><dd>{current.owner_name || current.owner_code || 'Unassigned'}</dd><dt>Opened</dt><dd>{stamp(current.created_at)}</dd><dt>Amount due</dt><dd className="mono strong">{inr(current.amount_due)}</dd></dl>
+            <dl className="kv"><dt>investigator</dt><dd>{current.investigator_name || 'Unassigned'}</dd><dt>Owner</dt><dd>{current.owner_name || current.owner_code || 'Unassigned'}</dd><dt>Opened</dt><dd>{stamp(current.created_at)}</dd><dt>Amount due</dt><dd className="mono strong">{inr(current.amount_due)}</dd></dl>
             {(cases.data || []).filter((c) => c.id !== current.id && !['closed', 'cancelled'].includes(c.stage)).map((c) => <div key={c.id} className="small mt-8">Also open: {caseLink(c.id)} · <StageBadge stage={c.stage} /> · Due {inr(c.amount_due)}</div>)}
             
-            {can('coordinator', 'supervisor', 'medical_desk') && (
+            {can('investigator', 'supervisor', 'medical_desk') && (
               <div className="mt-16">
                 <div className="upper mb-8">Patient clinical assessment</div>
                 <PatientAssessment
@@ -167,7 +167,7 @@ export default function PatientDetail() {
 }
 
 function HistoryEntry({ event: { type, row: r }, authorName, ai, canRun, summarising, onSummarise }) {
-  if (type === 'cases') return <><div className="row wrap"><StageBadge stage={r.stage} /><span className="small">{r.service_names || r.services_requested || 'No services recorded'}</span></div><div className="small muted mt-8">Coordinator: {r.coordinator_name || 'Unassigned'} · Owner: {r.owner_name || r.owner_code || 'Unassigned'}</div><div className="tiny muted mt-4">Start {dayLong(r.requested_service_start_on)} · End {dayLong(r.requested_service_end_on)}{r.closed_at && ' · Closed ' + dateLong(r.closed_at)}</div></>;
+  if (type === 'cases') return <><div className="row wrap"><StageBadge stage={r.stage} /><span className="small">{r.service_names || r.services_requested || 'No services recorded'}</span></div><div className="small muted mt-8">investigator: {r.investigator_name || 'Unassigned'} · Owner: {r.owner_name || r.owner_code || 'Unassigned'}</div><div className="tiny muted mt-4">Start {dayLong(r.requested_service_start_on)} · End {dayLong(r.requested_service_end_on)}{r.closed_at && ' · Closed ' + dateLong(r.closed_at)}</div></>;
   if (type === 'assessments') return <><div className="small strong">{diagnosisSummary(r.diagnosis) || 'Diagnosis not recorded'}</div><div className="tiny muted mt-4">Assessed by {authorName[r.created_by] || 'Staff'}</div>{r.diagnosis?.notes && <div className="small pd-text mt-8">{r.diagnosis.notes}</div>}</>;
   if (type === 'stages') return <><div className="small strong">{STAGE_LABEL[r.from_stage] || 'Created'} → {STAGE_LABEL[r.to_stage] || r.to_stage}</div>{r.note && <div className="small pd-text mt-4">{r.note}</div>}</>;
   if (type === 'payments') return <><div className="row wrap"><span className="mono strong">{inr(r.amount)}</span><span className="small">{PAY_MODE[r.mode] || r.mode}</span><Badge kind={r.exception ? 'danger' : r.reconciled ? 'ok' : 'warn'}>{r.exception ? 'Exception' : r.reconciled ? 'Reconciled' : 'Pending reconciliation'}</Badge></div>{r.receipt_no && <div className="tiny mono muted mt-4">Receipt {r.receipt_no}</div>}</>;

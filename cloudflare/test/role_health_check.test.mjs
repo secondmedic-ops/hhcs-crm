@@ -1,7 +1,7 @@
 // Role Health Check & Verification Test
 // Verifies RLS policies (supabase/migrations/20261008100300_caredesk_rls.sql)
 // and API access rules (cloudflare/src/api/routes.ts, cloudflare/src/services/data.ts)
-// for each of the 6 roles: supervisor, agent, coordinator, medical_desk, provider, client_manager.
+// for each of the 6 roles: supervisor, agent, investigator, medical_desk, provider, client_manager.
 import { test, expect, vi } from 'vitest';
 vi.mock('cloudflare:workers', () => ({
   DurableObject: class {},
@@ -28,7 +28,7 @@ test('Role health check: 6-role RLS verification, phone masking and 403 assertio
   const users = {
     supervisor: '30000000-0000-4000-8000-000000000001',
     agent: '30000000-0000-4000-8000-000000000002',
-    coordinator: '30000000-0000-4000-8000-000000000003',
+    investigator: '30000000-0000-4000-8000-000000000003',
     medical_desk: '30000000-0000-4000-8000-000000000004',
     provider: '30000000-0000-4000-8000-000000000005',
     client_manager: '30000000-0000-4000-8000-000000000006',
@@ -38,7 +38,7 @@ test('Role health check: 6-role RLS verification, phone masking and 403 assertio
   const roleTypes = {
     supervisor: 'supervisor',
     agent: 'agent',
-    coordinator: 'coordinator',
+    investigator: 'investigator',
     medical_desk: 'medical_desk',
     provider: 'provider',
     client_manager: 'client_manager',
@@ -342,11 +342,11 @@ test('Role health check: 6-role RLS verification, phone masking and 403 assertio
   }
 
   // =========================================================================
-  // 3. COORDINATOR (All cases, booking, no margin view on unauthorized / imports)
+  // 3. investigator (All cases, booking, no margin view on unauthorized / imports)
   // =========================================================================
   {
     // A. Scope: sees active cases across workspace (SecondMedic leads & unrouted; partner-only leads excluded)
-    const coordCases = await as('coordinator', `select id from v_cases where id in ($1::uuid, $2::uuid, $3::uuid)`, [c1Id, c3Id, c4Id]);
+    const coordCases = await as('investigator', `select id from v_cases where id in ($1::uuid, $2::uuid, $3::uuid)`, [c1Id, c3Id, c4Id]);
     const coordCaseIds = coordCases.map((r) => r.id);
     expect(coordCaseIds).toContain(c1Id);     // General / unrouted case
     expect(coordCaseIds).toContain(c4Id);     // SecondMedic lead
@@ -354,33 +354,33 @@ test('Role health check: 6-role RLS verification, phone masking and 403 assertio
     expect(coordCases.length).toBe(2);
 
     // B. Phone numbers: unmasked
-    const [coordCase] = await as('coordinator', `select patient_mobile from v_cases where id = $1`, [c1Id]);
+    const [coordCase] = await as('investigator', `select patient_mobile from v_cases where id = $1`, [c1Id]);
     expect(coordCase.patient_mobile).toBe('+919820012012');
 
     // C. Booking actions allowed
-    expect(checkRpcCall('coordinator', 'confirm_booking').status).toBe(200);
-    expect(checkRpcCall('coordinator', 'assign_staff').status).toBe(200);
-    expect(checkApiEndpoint('coordinator', 'GET', `/api/v1/calls/${call1Id}/recording`).status).toBe(200);
+    expect(checkRpcCall('investigator', 'confirm_booking').status).toBe(200);
+    expect(checkRpcCall('investigator', 'assign_staff').status).toBe(200);
+    expect(checkApiEndpoint('investigator', 'GET', `/api/v1/calls/${call1Id}/recording`).status).toBe(200);
 
     // D. No margin view / rate management restrictions:
-    // Coordinator cannot import rates or configure provider rates
-    assertApiForbidden(checkRpcCall('coordinator', 'submit_rate_import'), 'Coordinator rate import submission');
-    assertApiForbidden(checkRpcCall('coordinator', 'rate_import_check'), 'Coordinator rate import check');
-    assertApiForbidden(checkRpcCall('coordinator', 'set_provider_rate'), 'Coordinator set provider buying rate');
-    assertApiForbidden(checkRpcCall('coordinator', 'end_provider_rate'), 'Coordinator end provider buying rate');
-    assertApiForbidden(checkTableRead('coordinator', 'rate_imports'), 'Coordinator rate imports table');
+    // investigator cannot import rates or configure provider rates
+    assertApiForbidden(checkRpcCall('investigator', 'submit_rate_import'), 'investigator rate import submission');
+    assertApiForbidden(checkRpcCall('investigator', 'rate_import_check'), 'investigator rate import check');
+    assertApiForbidden(checkRpcCall('investigator', 'set_provider_rate'), 'investigator set provider buying rate');
+    assertApiForbidden(checkRpcCall('investigator', 'end_provider_rate'), 'investigator end provider buying rate');
+    assertApiForbidden(checkTableRead('investigator', 'rate_imports'), 'investigator rate imports table');
 
     // RLS enforcement of rate management
-    await expectDbError('coordinator', `select set_provider_rate($1::uuid, $2::uuid, 500, current_date, 'no_gst', null)`, [prov.BMM, svc['LAB-PANEL']], 'Not allowed');
+    await expectDbError('investigator', `select set_provider_rate($1::uuid, $2::uuid, 500, current_date, 'no_gst', null)`, [prov.BMM, svc['LAB-PANEL']], 'Not allowed');
 
     // Additional unauthorized calls
-    assertApiForbidden(checkTableRead('coordinator', 'audit_log'), 'Coordinator audit log');
-    assertApiForbidden(checkTableWrite('coordinator', 'qa_reviews', 'insert'), 'Coordinator QA review creation');
-    assertApiForbidden(checkRpcCall('coordinator', 'import_cases'), 'Coordinator bulk case import');
-    assertApiForbidden(checkApiEndpoint('coordinator', 'POST', '/api/v1/admin/users'), 'Coordinator user management');
+    assertApiForbidden(checkTableRead('investigator', 'audit_log'), 'investigator audit log');
+    assertApiForbidden(checkTableWrite('investigator', 'qa_reviews', 'insert'), 'investigator QA review creation');
+    assertApiForbidden(checkRpcCall('investigator', 'import_cases'), 'investigator bulk case import');
+    assertApiForbidden(checkApiEndpoint('investigator', 'POST', '/api/v1/admin/users'), 'investigator user management');
 
     testReport.push({
-      role: 'coordinator',
+      role: 'investigator',
       scope: 'All active cases across workspace (SecondMedic lead view)',
       phoneMasking: 'Unmasked (+919820012012 for scheduling & coordination)',
       clinicalOps: 'Booking confirmation & staff assignment allowed',

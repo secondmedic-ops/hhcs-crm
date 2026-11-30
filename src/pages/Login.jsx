@@ -149,7 +149,7 @@ export default function Login({ next }) {
                 <div>
                   <div className="login-eyebrow dark">Hinduja Hospital · Home Health Care</div>
                   <h1 style={{ fontSize: 22, margin: '6px 0 0' }}>Hospital staff sign-in</h1>
-                  <p className="muted small mt-4">{isDemo || isLocal ? 'Select a test login.' : 'CareDesk for the home care desk, ward doctors, coordinators, field staff and care partners.'}</p>
+                  <p className="muted small mt-4">{isDemo || isLocal ? 'Select a test login.' : 'CareDesk for the home care desk, ward doctors, investigators, field staff and care partners.'}</p>
                 </div>
                 {(isDemo || isLocal) && (
                   <div className="btn-group">

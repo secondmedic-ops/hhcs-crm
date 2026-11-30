@@ -55,7 +55,7 @@ export function InvoiceDocument({ k, patient, items = [], deployments = [], paym
   const invoiceDate = k?.closed_at ? dateLong(k.closed_at) : k?.updated_at ? dateLong(k.updated_at) : dateLong(new Date().toISOString());
   const doctor = k?.treating_doctor || '–';
   const dischargeDate = k?.expected_discharge_on ? dateLong(k.expected_discharge_on) : '–';
-  const coordinator = k?.coordinator_name || '–';
+  const investigator = k?.investigator_name || '–';
   const hospital = [k?.hospital_name || 'P. D. Hinduja Hospital', k?.branch, k?.hospital_ward, k?.hospital_room].filter(Boolean).join(' · ') || 'P. D. Hinduja Hospital';
 
   const subtotal = k?.subtotal ?? 0;
@@ -105,7 +105,7 @@ export function InvoiceDocument({ k, patient, items = [], deployments = [], paym
           <div className="inv-data-row"><span className="inv-data-lbl">Treating Doctor</span><span className="inv-data-val">{doctor}</span></div>
           <div className="inv-data-row"><span className="inv-data-lbl">Hospital / Ward / Bed</span><span className="inv-data-val">{hospital}</span></div>
           <div className="inv-data-row"><span className="inv-data-lbl">Discharge Date</span><span className="inv-data-val">{dischargeDate}</span></div>
-          <div className="inv-data-row"><span className="inv-data-lbl">Care Coordinator</span><span className="inv-data-val">{coordinator}</span></div>
+          <div className="inv-data-row"><span className="inv-data-lbl">Care investigator</span><span className="inv-data-val">{investigator}</span></div>
           <div className="inv-data-row"><span className="inv-data-lbl">Care Plan Duration</span><span className="inv-data-val">{k?.plan_days || 30} Days</span></div>
           <div className="inv-data-row"><span className="inv-data-lbl">Payment Status</span><span className="inv-data-val mono">{String(k?.payment_status || '–').toUpperCase()}</span></div>
         </div>
@@ -256,8 +256,8 @@ export function InvoiceDocument({ k, patient, items = [], deployments = [], paym
         <div className="inv-sign-box">
           <div className="inv-sign-lbl">Prepared & Verified By</div>
           <div>
-            <div><strong>{coordinator}</strong></div>
-            <div className="sub-text">Care Coordinator / Billing Desk · Hinduja Home Care</div>
+            <div><strong>{investigator}</strong></div>
+            <div className="sub-text">Care investigator / Billing Desk · Hinduja Home Care</div>
             <div className="sig-line" />
             <div className="sub-text mt-4">Date & Time: {dateTime(new Date().toISOString())}</div>
           </div>

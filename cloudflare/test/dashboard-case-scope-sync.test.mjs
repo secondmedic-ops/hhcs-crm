@@ -14,15 +14,15 @@ test('dashboard case scope sync: a case created by user A, owned/coordinated by 
   const ws = (await db.query(`select id from workspaces where code='HHC'`)).rows[0].id;
 
   const userA = '11111111-1111-4000-8000-000000000001'; // Agent / Creator
-  const coordB = '22222222-2222-4000-8000-000000000002'; // Coordinator B (Owner/Coordinator)
-  const coordC = '33333333-3333-4000-8000-000000000003'; // Coordinator C (Unrelated)
+  const coordB = '22222222-2222-4000-8000-000000000002'; // investigator B (Owner/investigator)
+  const coordC = '33333333-3333-4000-8000-000000000003'; // investigator C (Unrelated)
   const sup = '44444444-4444-4000-8000-000000000004';    // Supervisor (Senior)
 
   await db.query(
     `insert into profiles (id, workspace_id, role, full_name, email, active) values
       ($1, $5, 'agent', 'Agent Alice', 'alice@demo.local', true),
-      ($2, $5, 'coordinator', 'Coordinator Bob', 'bob@demo.local', true),
-      ($3, $5, 'coordinator', 'Coordinator Charlie', 'charlie@demo.local', true),
+      ($2, $5, 'investigator', 'investigator Bob', 'bob@demo.local', true),
+      ($3, $5, 'investigator', 'investigator Charlie', 'charlie@demo.local', true),
       ($4, $5, 'supervisor', 'Supervisor Jane', 'jane@demo.local', true)`,
     [userA, coordB, coordC, sup, ws]
   );
@@ -56,8 +56,8 @@ test('dashboard case scope sync: a case created by user A, owned/coordinated by 
   );
   const case1Id = enq1.case_id;
 
-  // Set coordB as owner_id (and coordinator_id so it is not in the unassigned Needs coordinator pool) on Case 1
-  await db.query(`update cases set owner_id = $1, coordinator_id = $1 where id = $2`, [coordB, case1Id]);
+  // Set coordB as owner_id (and investigator_id so it is not in the unassigned Needs investigator pool) on Case 1
+  await db.query(`update cases set owner_id = $1, investigator_id = $1 where id = $2`, [coordB, case1Id]);
 
   // 2. User A creates Case 2 (coordinated by coordB)
   const [{ create_enquiry: enq2 }] = await as(
@@ -74,8 +74,8 @@ test('dashboard case scope sync: a case created by user A, owned/coordinated by 
   );
   const case2Id = enq2.case_id;
 
-  // Set coordB as coordinator_id on Case 2 (restore owner_id to userA so coordC has no access)
-  await db.query(`update cases set coordinator_id = $1, owner_id = $2 where id = $3`, [coordB, userA, case2Id]);
+  // Set coordB as investigator_id on Case 2 (restore owner_id to userA so coordC has no access)
+  await db.query(`update cases set investigator_id = $1, owner_id = $2 where id = $3`, [coordB, userA, case2Id]);
 
   const from = new Date(Date.now() - 7 * 86400e3).toISOString();
   const to = new Date(Date.now() + 7 * 86400e3).toISOString();
@@ -89,11 +89,11 @@ test('dashboard case scope sync: a case created by user A, owned/coordinated by 
   // User A created both cases
   expect(Number(kpiA.funnel.enquiries)).toBe(2);
 
-  // Coordinator B did NOT create either case, but is owner of Case 1 and coordinator of Case 2
-  // Both cases must appear in Coordinator B's KPIs
+  // investigator B did NOT create either case, but is owner of Case 1 and investigator of Case 2
+  // Both cases must appear in investigator B's KPIs
   expect(Number(kpiB.funnel.enquiries)).toBe(2);
 
-  // Coordinator C has no connection to either case
+  // investigator C has no connection to either case
   expect(Number(kpiC.funnel.enquiries)).toBe(0);
 
   // Supervisor sees both
@@ -105,7 +105,7 @@ test('dashboard case scope sync: a case created by user A, owned/coordinated by 
   expect(bCanSeeCase1?.ok).toBe(true);
   expect(bCanSeeCase2?.ok).toBe(true);
 
-  // For coordinator C, RLS filters out the row entirely
+  // For investigator C, RLS filters out the row entirely
   const cRows = await as(coordC, `select is_my_case(c) as ok from cases c where c.id = $1`, [case1Id]);
   expect(cRows.length).toBe(0);
 
@@ -149,13 +149,13 @@ test('dashboard case scope sync: a case created by user A, owned/coordinated by 
   // User A (creator) sees 2
   expect(dashA.summary.total_activated).toBe(2);
 
-  // Coordinator B (owner of case 1, coordinator of case 2) sees 2
+  // investigator B (owner of case 1, investigator of case 2) sees 2
   expect(dashB.summary.total_activated).toBe(2);
   const bCaseIds = dashB.cases.map((c) => c.id);
   expect(bCaseIds).toContain(case1Id);
   expect(bCaseIds).toContain(case2Id);
 
-  // Coordinator C sees 0
+  // investigator C sees 0
   expect(dashC.summary.total_activated).toBe(0);
   expect(dashC.cases.length).toBe(0);
 
@@ -165,9 +165,9 @@ test('dashboard case scope sync: a case created by user A, owned/coordinated by 
   // 7. Test Dashboard.jsx watch list scoping on v_cases
   const bWatchCases = await as(
     coordB,
-    `select id, case_no, stage, created_by, owner_id, coordinator_id from v_cases
+    `select id, case_no, stage, created_by, owner_id, investigator_id from v_cases
      where stage not in ('closed', 'cancelled')
-       and (created_by = $1 or owner_id = $1 or coordinator_id = $1)`,
+       and (created_by = $1 or owner_id = $1 or investigator_id = $1)`,
     [coordB]
   );
   expect(bWatchCases.length).toBe(2);
@@ -177,9 +177,9 @@ test('dashboard case scope sync: a case created by user A, owned/coordinated by 
 
   const cWatchCases = await as(
     coordC,
-    `select id, case_no, stage, created_by, owner_id, coordinator_id from v_cases
+    `select id, case_no, stage, created_by, owner_id, investigator_id from v_cases
      where stage not in ('closed', 'cancelled')
-       and (created_by = $1 or owner_id = $1 or coordinator_id = $1)`,
+       and (created_by = $1 or owner_id = $1 or investigator_id = $1)`,
     [coordC]
   );
   expect(cWatchCases.length).toBe(0);

@@ -1,6 +1,6 @@
 // Post-discharge home care transition on the case page (SOP steps 1 to 3):
 //   intake: discharge details, who we spoke with, the interaction reason (strict list)
-//   on-site validation: a care coordinator (nurse) at Hinduja meets doctor, ward staff and family, records discharge
+//   on-site validation: a care investigator (nurse) at Hinduja meets doctor, ward staff and family, records discharge
 //     readiness and the recommended itemised list
 //   commercials: the family keeps or drops items in Services & quote; the decision-maker's sign-off releases the
 //     partner leads (diagnostics to SecondMedic, manpower and equipment to Book My Medicare)
@@ -40,8 +40,8 @@ export function TransitionPanel({ c, services, people, items, canAct, can, profi
   const [waRun, waBusy] = useAction();
   const latest = (assess.data || [])[0];
   const early = ['enquiry', 'pricing'].includes(c.stage);
-  const canSchedule = can('coordinator', 'supervisor', 'medical_desk') && early;
-  const canRecord = early && (can('coordinator', 'supervisor', 'medical_desk') || (can('field_staff') && latest?.nurse_id === profile?.id && latest.status === 'scheduled'));
+  const canSchedule = can('investigator', 'supervisor', 'medical_desk') && early;
+  const canRecord = early && (can('investigator', 'supervisor', 'medical_desk') || (can('field_staff') && latest?.nurse_id === profile?.id && latest.status === 'scheduled'));
   const [vk, vl] = VAL[c.validation_status] || ['', c.validation_status];
   const box = useRef(null);
   // a stage gate Add / Edit on the case page opens the intake form or the validation visit here
@@ -64,7 +64,7 @@ export function TransitionPanel({ c, services, people, items, canAct, can, profi
   return (
     <div ref={box} className="cd-anchor"><Panel title={pd ? 'Post-discharge transition' : 'Intake'}
       sub={pd ? 'Intake, on-site validation at Hinduja, family sign-off. Partner leads go out only after sign-off.' : 'Interaction reason for this enquiry'}
-      actions={<div className="row gap-8">{pd && <Badge kind={vk}>{vl}</Badge>}{pd && can('coordinator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical') && <Link className="btn xs ghost" to={`/checklist?case=${c.id}`}>Checklist</Link>}{canAct && !edit && <Button size="xs" kind="ghost" icon="edit" onClick={() => setEdit(true)}>{c.intake_disposition ? 'Edit intake' : 'Record intake'}</Button>}</div>}>
+      actions={<div className="row gap-8">{pd && <Badge kind={vk}>{vl}</Badge>}{pd && can('investigator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical') && <Link className="btn xs ghost" to={`/checklist?case=${c.id}`}>Checklist</Link>}{canAct && !edit && <Button size="xs" kind="ghost" icon="edit" onClick={() => setEdit(true)}>{c.intake_disposition ? 'Edit intake' : 'Record intake'}</Button>}</div>}>
       {pd && <JourneyStrip state={c.journey_state} />}
       {edit ? <IntakeForm c={c} onDone={() => setEdit(false)} /> : <IntakeView c={c} />}
 
@@ -201,7 +201,7 @@ function AssessmentView({ a }) {
 }
 
 function ScheduleForm({ c, people, current, onDone, templates = [], onSendWhatsApp, waBusy = false }) {
-  const nurses = people.filter((p) => ['coordinator', 'field_staff'].includes(p.role));
+  const nurses = people.filter((p) => ['investigator', 'field_staff'].includes(p.role));
   const [type, setType] = useState(current?.assessment_type || c.assessment_type || 'hospital_bedside');
   const [nurse, setNurse] = useState(current?.status === 'scheduled' ? current.nurse_id : '');
   const [when, setWhen] = useState(() => { const d = new Date(Date.now() + 2 * 3600e3); d.setMinutes(0, 0, 0); return toLocalInput(d.toISOString()); });
@@ -228,7 +228,7 @@ function ScheduleForm({ c, people, current, onDone, templates = [], onSendWhatsA
   return (
     <div className="row wrap gap-8" style={{ alignItems: 'flex-end' }}>
       <Field label="Visit Location"><Select value={type} onChange={(e) => setType(e.target.value)} options={VISIT_LOCATIONS} /></Field>
-      <Field label="Care coordinator (nurse)"><Select value={nurse} onChange={(e) => setNurse(e.target.value)} placeholder="Choose" options={nurses.map((p) => [p.id, p.full_name])} /></Field>
+      <Field label="Care investigator (nurse)"><Select value={nurse} onChange={(e) => setNurse(e.target.value)} placeholder="Choose" options={nurses.map((p) => [p.id, p.full_name])} /></Field>
       <Field label={isHome ? 'Visit at home (IST)' : 'Visit at Hinduja (IST)'}><Input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} /></Field>
       <Button disabled={!nurse || !when || busy} onClick={go}>{current?.status === 'scheduled' ? 'Reschedule' : 'Schedule visit'}</Button>
       <Button kind="primary" disabled={!nurse || !when || busy} onClick={scheduleAndSendWa}>Schedule & Send WhatsApp</Button>

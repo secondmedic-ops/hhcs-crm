@@ -13,12 +13,12 @@ import {
 } from '../components/ui.jsx';
 
 const LIMIT = 200;
-const COLS = 'id,case_no,patient_id,patient_name,patient_age,patient_gender,service_names,services_requested,stage,priority,zone_name,sla_state,next_sla_due,next_sla_key,total,owner_id,owner_code,owner_name,coordinator_id,coordinator_name,intake_agent_id,intake_agent_name,requirements_reviewed_at,needs_coordinator,created_at,source_channel,referral_subtype,quote_status,payment_status,open_escalations,open_complaints,branch,provider_names,hospital_building,hospital_floor,hospital_ward,hospital_bed,referring_doctor_id,referring_doctor_name';
+const COLS = 'id,case_no,patient_id,patient_name,patient_age,patient_gender,service_names,services_requested,stage,priority,zone_name,sla_state,next_sla_due,next_sla_key,total,owner_id,owner_code,owner_name,investigator_id,investigator_name,intake_agent_id,intake_agent_name,requirements_reviewed_at,needs_investigator,created_at,source_channel,referral_subtype,quote_status,payment_status,open_escalations,open_complaints,branch,provider_names,hospital_building,hospital_floor,hospital_ward,hospital_bed,referring_doctor_id,referring_doctor_name';
 
 const VIEWS = [
   ['open', 'All open'], ['mine', 'My cases'],
-  ['with_coord', 'With coordinator'], ['back_with_me', 'Back with me'],
-  ['awaiting_review', 'Awaiting my review'], ['needs_coord', 'Needs coordinator'],
+  ['with_coord', 'With investigator'], ['back_with_me', 'Back with me'],
+  ['awaiting_review', 'Awaiting my review'], ['needs_coord', 'Needs investigator'],
   ['ward', 'Ward requests'], ['attention', 'Needs attention'], ['urgent', 'Urgent'],
   ['approval', 'Awaiting approval'], ['closed', 'Closed'], ['cancelled', 'Cancelled'],
 ];
@@ -46,10 +46,10 @@ function applyFilters(query, f, view, me) {
   // quick views
   if (view === 'open') x = x.not('stage', 'in', OPEN);
   if (view === 'mine') x = x.eq('owner_id', me).not('stage', 'in', OPEN);
-  if (view === 'with_coord') x = x.eq('intake_agent_id', me).is('requirements_reviewed_at', null).not('coordinator_id', 'is', null).not('stage', 'in', OPEN);
+  if (view === 'with_coord') x = x.eq('intake_agent_id', me).is('requirements_reviewed_at', null).not('investigator_id', 'is', null).not('stage', 'in', OPEN);
   if (view === 'back_with_me') x = x.eq('intake_agent_id', me).eq('owner_id', me).not('requirements_reviewed_at', 'is', null).not('stage', 'in', OPEN);
-  if (view === 'awaiting_review') x = x.eq('coordinator_id', me).is('requirements_reviewed_at', null).not('stage', 'in', OPEN);
-  if (view === 'needs_coord') x = x.is('coordinator_id', null).not('stage', 'in', OPEN);
+  if (view === 'awaiting_review') x = x.eq('investigator_id', me).is('requirements_reviewed_at', null).not('stage', 'in', OPEN);
+  if (view === 'needs_coord') x = x.is('investigator_id', null).not('stage', 'in', OPEN);
   if (view === 'ward') x = x.not('referring_doctor_id', 'is', null);
   if (view === 'attention') x = x.neq('sla_state', 'ok').not('stage', 'in', OPEN);
   if (view === 'urgent') x = x.eq('priority', 'urgent').not('stage', 'in', OPEN);
@@ -128,21 +128,21 @@ export default function Cases() {
   if (f.text) chips.push({ k: 'text', label: `Search: "${f.text}"`, off: () => { setText(''); setParam('text', ''); } });
 
   const canExport = can('supervisor', 'client_manager', 'client_clinical');
-  const canCreate = can('agent', 'coordinator', 'supervisor');
-  const isCoordinator = can('coordinator');
+  const canCreate = can('agent', 'investigator', 'supervisor');
+  const isinvestigator = can('investigator');
   const isAgentRole = profile.role === 'agent';
   const [claiming, setClaiming] = useState(null);
   const visibleViews = VIEWS.filter(([v]) => {
     if (['with_coord', 'back_with_me'].includes(v)) return isAgentRole || can('supervisor');
-    if (['awaiting_review', 'needs_coord'].includes(v)) return isCoordinator;
+    if (['awaiting_review', 'needs_coord'].includes(v)) return isinvestigator;
     return true;
   });
   const claimCase = async (e, id) => {
     e.stopPropagation();
     setClaiming(id);
     try {
-      await rpc('claim_case_coordinator', { p_case: id });
-      toast.ok('Case claimed as coordinator');
+      await rpc('claim_case_investigator', { p_case: id });
+      toast.ok('Case claimed as investigator');
       list.reload();
     } catch (err) {
       toast.error(err.message);
@@ -232,7 +232,7 @@ export default function Cases() {
                       </td>
                       <td style={{ maxWidth: 210 }}><div className="truncate small" title={r.service_names || r.services_requested || ''}>{r.service_names || r.services_requested || <span className="faint">–</span>}</div>
                         {r.provider_names && <div className="tiny muted truncate">{r.provider_names}</div>}</td>
-                      <td><div className="row wrap gap-4"><StageBadge stage={r.stage} /><PriorityBadge p={r.priority} />{r.needs_coordinator && <Badge kind="warn">No coordinator</Badge>}{r.quote_status === 'pending_approval' && <Badge kind="warn" title="Discount awaiting approval">Approval</Badge>}</div></td>
+                      <td><div className="row wrap gap-4"><StageBadge stage={r.stage} /><PriorityBadge p={r.priority} />{r.needs_investigator && <Badge kind="warn">No investigator</Badge>}{r.quote_status === 'pending_approval' && <Badge kind="warn" title="Discount awaiting approval">Approval</Badge>}</div></td>
                       <td className="nowrap">
                         {r.branch && <div className="small">{r.branch}</div>}
                         {r.hospital_ward ? (
@@ -247,7 +247,7 @@ export default function Cases() {
                       <td className="num">{inr(r.total)}</td>
                       <td className="mono small" title={r.owner_name || ''}>
                         {r.owner_code || r.owner_name || '–'}
-                        {isCoordinator && r.needs_coordinator && (
+                        {isinvestigator && r.needs_investigator && (
                           <div className="mt-4"><Button size="xs" kind="primary" disabled={claiming === r.id} onClick={(e) => claimCase(e, r.id)}>{claiming === r.id ? 'Claiming…' : 'Claim'}</Button></div>
                         )}
                       </td>

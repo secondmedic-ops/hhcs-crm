@@ -1,6 +1,6 @@
 // Settings > Rate card: selling rates (B2C, Hinduja-approved), buying rates (B2B, what SecondMedic pays each provider)
 // and Import rates (Excel / CSV: map columns, server check and preview, then submit). Buying rates are confidential:
-// the database returns them only to SecondMedic supervisors, coordinators and the platform admin.
+// the database returns them only to SecondMedic supervisors, investigators and the platform admin.
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import * as XLSX from 'xlsx';
@@ -25,7 +25,7 @@ import {
 } from '../components/ui.jsx';
 
 export const RATE_MANAGERS = ['supervisor', 'admin'];
-const BUYING_VIEWERS = ['supervisor', 'coordinator', 'admin'];
+const BUYING_VIEWERS = ['supervisor', 'investigator', 'admin'];
 const CAT = { lab: 'Sample collection', xray: 'Portable X-ray', ecg: 'ECG at home', visit: 'Visit charges', nursing: 'Nursing', physio: 'Physiotherapy',
   beds: 'Hospital beds', eldercare: 'Elder care', homecare: 'Other home care', equipment: 'Equipment', icu: 'ICU setup', consumables: 'Consumables', other: 'Other',
   caretaker_attendant: 'Caretaker / Attendant', ambulance: 'Ambulance' };
@@ -64,7 +64,7 @@ function SellingRates() {
   const [req, setReq] = useState(null);
   const svc = useLoad(() => q(db.from('services').select('*').order('category').order('code')), [], ['services']);
   const sched = useLoad(() => q(db.from('service_price_history').select('id,service_id,price,tax_basis,effective_from').eq('status', 'scheduled').order('effective_from')), [], ['service_price_history']);
-  const pend = useLoad(() => (can('supervisor', 'coordinator', 'client_manager', 'admin')
+  const pend = useLoad(() => (can('supervisor', 'investigator', 'client_manager', 'admin')
     ? q(db.from('v_approvals').select('id,kind,title,payload,status,requested_at,requested_by_name,decided_at,decision_note').in('kind', ['rate_change', 'rate_import']).order('requested_at', { ascending: false }).limit(10))
     : Promise.resolve([])), [], ['approvals']);
   const rows = (svc.data || []).filter((s) => !cat || serviceGroup(s) === cat);
@@ -147,7 +147,7 @@ function RateChange({ s, onClose, onDone }) {
 function VendorPrices() {
   const { profile, can } = useAuth();
   const isProvider = profile?.role === 'provider';
-  const manager = can('coordinator', 'supervisor', 'admin') && !isProvider;
+  const manager = can('investigator', 'supervisor', 'admin') && !isProvider;
   const today = istDateStr(0);
 
   const [groupBy, setGroupBy] = useState('service');

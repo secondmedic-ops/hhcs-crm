@@ -220,7 +220,7 @@ export default function ActivatedCasesDashboard() {
           </div>
           {!canSeeMargin && (
             <div className="tiny muted mt-6">
-              Commercial gross margins are confidential to SecondMedic operations and coordinator accounts.
+              Commercial gross margins are confidential to SecondMedic operations and investigator accounts.
             </div>
           )}
         </div>

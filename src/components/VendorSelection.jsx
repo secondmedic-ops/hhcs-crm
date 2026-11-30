@@ -8,7 +8,7 @@ import Icon from './icons.jsx';
 
 export default function VendorSelection({ c, items = [], canAct = false, onReload }) {
   const { profile } = useAuth();
-  const isCoord = profile?.role === 'coordinator';
+  const isCoord = profile?.role === 'investigator';
   const toast = useToast();
   const [run, busy] = useAction();
   const matrix = useLoad(() => rpc('case_vendor_matrix', { p_case: c.id }), [c.id], ['case_items', 'cases', 'vendor_offers']);
@@ -217,7 +217,7 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
                                   size="xs"
                                   kind="outline"
                                   disabled={busy || (opt.serves_area === false && !isCoord)}
-                                  title={opt.serves_area === false && !isCoord ? 'Outside case zone: only coordinator can choose' : undefined}
+                                  title={opt.serves_area === false && !isCoord ? 'Outside case zone: only investigator can choose' : undefined}
                                   onClick={() => handleChoose(line, opt)}
                                 >
                                   Choose

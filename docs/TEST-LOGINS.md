@@ -29,7 +29,7 @@ Back-office staff authenticate via corporate email and password, with optional T
 
 | Role | Name | Email | Default Password | Extension / Agent Code | Scope / Permissions |
 |---|---|---|---|---|---|
-| `coordinator` | Farhan Shaikh | `farhan.coord@demo.local` | `HindujaCare#2026!` | `COORD-01` | Cases, assign/reassign, field dispatch, callbacks |
+| `investigator` | Farhan Shaikh | `farhan.coord@demo.local` | `HindujaCare#2026!` | `COORD-01` | Cases, assign/reassign, field dispatch, callbacks |
 | `telecaller` | Pooja Sharma | `pooja.telecaller@demo.local` | `HindujaCare#2026!` | `TC-01` (MyOperator `5010`) | Calling queues, enquiries, callbacks |
 | `lab_staff` | Vikas More | `vikas.lab@demo.local` | `HindujaCare#2026!` | `LAB-01` | Sample handover, custody tracking, test status |
 | `accounts` | Sandeep Nair | `sandeep.accounts@demo.local` | `HindujaCare#2026!` | `ACC-01` | Payments, receipts, billing & reconciliation only (cannot assign staff) |

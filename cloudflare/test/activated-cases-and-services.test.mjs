@@ -21,7 +21,7 @@ test('multi-service billing, freetext locations, and activated cases dashboard',
 
   await db.query(
     `insert into profiles (id, workspace_id, role, full_name, email, active) values
-      ($1, $7, 'coordinator', 'Coord One', 'coord1@example.com', true),
+      ($1, $7, 'investigator', 'Coord One', 'coord1@example.com', true),
       ($2, $7, 'client_manager', 'Client Mgr', 'clientmgr@example.com', true),
       ($3, $7, 'ward_doctor', 'Dr Smith', 'drsmith@hindujahospital.com', true),
       ($4, $7, 'supervisor', 'Delvin Nadar', 'supervisor@example.com', true),
@@ -101,8 +101,8 @@ test('multi-service billing, freetext locations, and activated cases dashboard',
   expect(movedRow.hospital_bed).toBe('Bed 5');
 
   // 2. REQUIREMENT 1: Multiple Service Entries (12h Day Shift + 12h Night Shift)
-  // Set agent1Id as creator/owner, and coordId as coordinator
-  await db.query(`update cases set created_by = $1, owner_id = $1, coordinator_id = $2 where id = $3`, [agent1Id, coordId, caseId]);
+  // Set agent1Id as creator/owner, and coordId as investigator
+  await db.query(`update cases set created_by = $1, owner_id = $1, investigator_id = $2 where id = $3`, [agent1Id, coordId, caseId]);
 
   const services = (await db.query(`select id, name, unit, price from services order by name`)).rows;
   const nurseSvc = services.find((s) => s.name.toLowerCase().includes('nurs')) || services[0];
@@ -177,7 +177,7 @@ test('multi-service billing, freetext locations, and activated cases dashboard',
   expect(supDash.summary.total_margin).not.toBe(null);
   expect(supDash.cases[0].can_see_margin).toBe(true);
 
-  // B. Coordinator One (assigned coordinator): sees the coordinated case
+  // B. investigator One (assigned investigator): sees the coordinated case
   const coordDashRows = await asUser(
     coordId,
     `select activated_cases_dashboard($1::timestamptz, $2::timestamptz, 'This Week') as res`,

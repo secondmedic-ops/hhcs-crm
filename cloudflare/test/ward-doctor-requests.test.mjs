@@ -24,14 +24,14 @@ test('ward doctor requests: intake, notifications, scoping, validations, note an
       ($1, $2, 'Dr. Anil Mehta', 'anil.mehta@hinduja.demo', 'ward_doctor', '+919820000031', true),
       ($3, $2, 'Dr. Priya Sharma', 'priya.sharma@hinduja.demo', 'ward_doctor', '+919820000032', true),
       ($4, $2, 'Sneha Agent', 'sneha.agent@demo.local', 'agent', '+919820000033', true),
-      ($5, $2, 'Farhan Coord', 'farhan.coord@demo.local', 'coordinator', '+919820000034', true)`,
+      ($5, $2, 'Farhan Coord', 'farhan.coord@demo.local', 'investigator', '+919820000034', true)`,
     [doc1Id, ws, doc2Id, agentId, coordId]
   );
-  // Dr 1's own coordinator (alphabetically after Farhan, so only the reporting line can pick Zara)
+  // Dr 1's own investigator (alphabetically after Farhan, so only the reporting line can pick Zara)
   const coord2Id = '70000000-0000-4000-8000-000000000006';
   await db.query(
     `insert into profiles (id, workspace_id, full_name, email, role, phone, active)
-     values ($1, $2, 'Zara Coord', 'zara.coord@demo.local', 'coordinator', '+919820000035', true)`,
+     values ($1, $2, 'Zara Coord', 'zara.coord@demo.local', 'investigator', '+919820000035', true)`,
     [coord2Id, ws]
   );
   await db.query(`insert into staff_reporting (workspace_id, staff_id, manager_id) values ($1, $2, $3)`, [ws, doc1Id, coord2Id]);
@@ -117,7 +117,7 @@ test('ward doctor requests: intake, notifications, scoping, validations, note an
 
   // Verify created case fields
   const [createdCase] = (await db.query(
-    `select source_channel, referral_subtype, care_type, validation_status, created_by, owner_id, coordinator_id, referring_doctor_id,
+    `select source_channel, referral_subtype, care_type, validation_status, created_by, owner_id, investigator_id, referring_doctor_id,
             hospital_building, hospital_floor, hospital_ward, hospital_bed, branch, hospital_room,
             expected_discharge_on::text, requested_service_start_on::text, requested_service_end_on::text
      from cases where id = $1`,
@@ -128,9 +128,9 @@ test('ward doctor requests: intake, notifications, scoping, validations, note an
   expect(createdCase.referral_subtype).toBe('Doctor');
   expect(createdCase.care_type).toBe('post_discharge');
   expect(createdCase.validation_status).toBe('pending');
-  // Created by the doctor, but goes straight to the doctor's own coordinator as coordinator and owner
+  // Created by the doctor, but goes straight to the doctor's own investigator as investigator and owner
   expect(createdCase.created_by).toBe(doc1Id);
-  expect(createdCase.coordinator_id).toBe(coord2Id);
+  expect(createdCase.investigator_id).toBe(coord2Id);
   expect(createdCase.owner_id).toBe(coord2Id);
   expect(createdCase.referring_doctor_id).toBe(doc1Id);
   expect(createdCase.hospital_building).toBe('Building 1');
@@ -143,11 +143,11 @@ test('ward doctor requests: intake, notifications, scoping, validations, note an
   expect(createdCase.requested_service_start_on).toBe('2026-11-06');
   expect(createdCase.requested_service_end_on).toBe('2026-11-20');
 
-  // Coordinator sees the case in "My cases" view (owner_id = coordinator)
+  // investigator sees the case in "My cases" view (owner_id = investigator)
   const coordMyCases = await asUser(coord2Id, `select id, case_no, owner_id from v_cases where owner_id = $1`, [coord2Id]);
   expect(coordMyCases.map((c) => c.id)).toContain(caseId);
 
-  // Coordinator sees the case in dashboard_kpis
+  // investigator sees the case in dashboard_kpis
   const fromTime = new Date(Date.now() - 7 * 86400e3).toISOString();
   const toTime = new Date(Date.now() + 7 * 86400e3).toISOString();
   const [{ dashboard_kpis: kpiCoord }] = await asUser(coord2Id, `select dashboard_kpis($1::timestamptz, $2::timestamptz)`, [fromTime, toTime]);
@@ -163,7 +163,7 @@ test('ward doctor requests: intake, notifications, scoping, validations, note an
   expect(timedItem.period_days).toBe(15);
 
   // -------------------------------------------------------------------------
-  // 2. One notification, to the assigned coordinator only, with NO patient name or phone
+  // 2. One notification, to the assigned investigator only, with NO patient name or phone
   // -------------------------------------------------------------------------
   const notifs = (await db.query(
     `select user_id, role, kind, title, body, link from notifications
@@ -409,20 +409,20 @@ test('ward doctor requests: intake, notifications, scoping, validations, note an
   expect(agentSees.length).toBe(3);
 
   // -------------------------------------------------------------------------
-  // 10. A doctor with no coordinator line: the least-loaded coordinator (Farhan, 0 open vs Zara's 2)
+  // 10. A doctor with no investigator line: the least-loaded investigator (Farhan, 0 open vs Zara's 2)
   // -------------------------------------------------------------------------
   const [res3] = await asUser(doc2Id, `select doctor_raise_requirement($1::jsonb) as res`, [JSON.stringify({
     ...reqPayload, bed: '9', patient: { ...reqPayload.patient, mrn: 'HND-2026-9903' },
   })]);
-  const [case3] = (await db.query(`select coordinator_id, owner_id from cases where id = $1`, [res3.res.case_id])).rows;
-  expect(case3.coordinator_id).toBe(coordId);
+  const [case3] = (await db.query(`select investigator_id, owner_id from cases where id = $1`, [res3.res.case_id])).rows;
+  expect(case3.investigator_id).toBe(coordId);
   expect(case3.owner_id).toBe(coordId);
 
   // -------------------------------------------------------------------------
   // 11. Backfill test: existing open case where owner_id was a ward_doctor
   // -------------------------------------------------------------------------
   const staleCaseId = '99990000-0000-4000-8000-000000000001';
-  await db.query(`insert into cases (id, workspace_id, case_no, patient_id, referring_doctor_id, owner_id, coordinator_id, stage)
+  await db.query(`insert into cases (id, workspace_id, case_no, patient_id, referring_doctor_id, owner_id, investigator_id, stage)
     values ($1, $2, 'HHC-999999-00001', (select patient_id from cases where id = $3), $4, $4, $5, 'enquiry')`,
     [staleCaseId, ws, caseId, doc1Id, coord2Id]
   );
@@ -432,29 +432,29 @@ test('ward doctor requests: intake, notifications, scoping, validations, note an
     declare r record;
     begin
       for r in
-        select c.id, c.coordinator_id, p.full_name as coordinator_name
+        select c.id, c.investigator_id, p.full_name as investigator_name
         from cases c
         join profiles doc on doc.id = c.owner_id and doc.role::text = 'ward_doctor'
-        left join profiles p on p.id = c.coordinator_id
+        left join profiles p on p.id = c.investigator_id
         where c.referring_doctor_id is not null
           and c.stage not in ('closed', 'cancelled')
         order by c.created_at
       loop
-        if r.coordinator_id is not null then
-          update cases set owner_id = r.coordinator_id where id = r.id;
+        if r.investigator_id is not null then
+          update cases set owner_id = r.investigator_id where id = r.id;
           perform log_interaction(r.id, 'system', 'internal',
-            'Ward request owner assigned to Care Coordinator ' || coalesce(r.coordinator_name, ''),
+            'Ward request owner assigned to Care investigator ' || coalesce(r.investigator_name, ''),
             null, null,
-            jsonb_build_object('owner_id', r.coordinator_id, 'coordinator_name', r.coordinator_name));
+            jsonb_build_object('owner_id', r.investigator_id, 'investigator_name', r.investigator_name));
         else
           update cases set owner_id = null where id = r.id;
-          perform assign_ward_coordinator(r.id);
+          perform assign_ward_investigator(r.id);
         end if;
       end loop;
     end $$;
   `);
 
-  const [fixedStaleCase] = (await db.query(`select owner_id, coordinator_id from cases where id = $1`, [staleCaseId])).rows;
+  const [fixedStaleCase] = (await db.query(`select owner_id, investigator_id from cases where id = $1`, [staleCaseId])).rows;
   expect(fixedStaleCase.owner_id).toBe(coord2Id);
-  expect(fixedStaleCase.coordinator_id).toBe(coord2Id);
+  expect(fixedStaleCase.investigator_id).toBe(coord2Id);
 }, 120000);

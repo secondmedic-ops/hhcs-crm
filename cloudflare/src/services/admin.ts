@@ -21,7 +21,7 @@ export async function createUser(c: Ctx, b: J) {
   if (String(b.password).length < 10) throw new ApiError(400, 'Password must be at least 10 characters');
   let targetProviderId: string | null = null;
   if (c.user.role === 'provider') {
-    if (b.role !== 'field_staff') throw new ApiError(403, 'Provider coordinators can only create field staff logins');
+    if (b.role !== 'field_staff') throw new ApiError(403, 'Provider investigators can only create field staff logins');
     const [callerProf] = await c.sql`select provider_id from profiles where id = ${c.user.id}::uuid and workspace_id = ${c.user.workspaceId}::uuid and active`;
     if (!callerProf?.provider_id) throw new ApiError(403, 'Your login is not linked to an active provider');
     targetProviderId = callerProf.provider_id;
@@ -129,8 +129,8 @@ export async function moSettings(c: Ctx) {
   const origin = (c.env.APP_URL || new URL(c.req.url).origin).replace(/\/$/, '');
   const key = env.MYOPERATOR_WEBHOOK_KEY || null;
   const [last] = await c.sql`select event_type, received_at, processed, error from webhook_events where source = 'myoperator' order by received_at desc limit 1`;
-  const [agents] = await c.sql`select count(*) filter (where role in ('agent','coordinator','supervisor','medical_desk','administrator') and active)::int as ops,
-      count(*) filter (where role in ('agent','coordinator','supervisor','medical_desk','administrator') and active and myoperator_user_id is not null)::int as linked
+  const [agents] = await c.sql`select count(*) filter (where role in ('agent','investigator','supervisor','medical_desk','administrator') and active)::int as ops,
+      count(*) filter (where role in ('agent','investigator','supervisor','medical_desk','administrator') and active and myoperator_user_id is not null)::int as linked
     from profiles where workspace_id = ${c.user.workspaceId}::uuid`;
   return {
     fields: await describeMo(c.env, c.sql),

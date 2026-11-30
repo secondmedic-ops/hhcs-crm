@@ -3,7 +3,7 @@
 Read `PROJECT.md` first (values, roles, how this project differs from the sb-spring-cf-stack template), then only what the change needs: `docs/schema.md`, `docs/openapi.json` (both generated), the service in `cloudflare/src/services/`, the screen in `src/pages/`.
 
 ## Map
-- `supabase/migrations/` the only migrator (pipeline step 4). `..._agent_reassign_coordinator`: `case_handoffs`, `v_case_handoffs`, `coordinator_directory()`, `agent_reassign_coordinator(p_case, p_coordinator, p_reason)`. `..._coordinator_rounds`: `coordinator_rounds`, `extra_rounds`, `send_back_to_coordinator(p_case, p_note)`, `allow_extra_coordinator_round(p_case, p_reason)`, workspace setting `coordinator_round_limit`, tests in `cloudflare/test/coordinator-rounds.test.mjs`.
+- `supabase/migrations/` the only migrator (pipeline step 4). `..._agent_reassign_investigator`: `case_handoffs`, `v_case_handoffs`, `investigator_directory()`, `agent_reassign_investigator(p_case, p_investigator, p_reason)`. `..._investigator_rounds`: `investigator_rounds`, `extra_rounds`, `send_back_to_investigator(p_case, p_note)`, `allow_extra_investigator_round(p_case, p_reason)`, workspace setting `investigator_round_limit`, tests in `cloudflare/test/investigator-rounds.test.mjs`.
 
 ## Rules
 - Every request as a user runs in `asUser` / `readAsUser` (role `caredesk_app`, `app_uid()` set). System work (webhooks, cron, email) uses `asSystem`. Never query patient data outside these.

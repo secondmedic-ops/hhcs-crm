@@ -125,7 +125,7 @@ function briefFor(c, gates) {
   return {
     summary: `${c.patient_name} (${c.patient_age || '?'}${c.patient_gender || ''}, ${c.patient_locality || c.zone_name || ''}), ${c.service_names || c.services_requested || 'services pending'}. Case is at ${c.stage}; total ₹${c.total}, collected ₹${c.amount_collected}.`,
     next_action: missing.length ? `${nextMap[c.stage] || 'Review the case.'} Still missing: ${missing.join(', ')}.` : (nextMap[c.stage] || 'No action pending.'),
-    owner: { enquiry: 'agent', pricing: 'agent', booking: 'coordinator', deployment: 'field', completion: 'field', payment: 'coordinator', closure: 'agent' }[c.stage] || 'supervisor',
+    owner: { enquiry: 'agent', pricing: 'agent', booking: 'investigator', deployment: 'field', completion: 'field', payment: 'investigator', closure: 'agent' }[c.stage] || 'supervisor',
     risk, risk_reason: risk === 'high' ? (c.sla_state === 'breached' ? 'An SLA has been breached' : 'Open escalation') : risk === 'medium' ? 'SLA window more than 75% used' : 'On track',
     patient_message_hint: { pricing: 'T-03 Quote', booking: 'T-04 Booking confirmation', deployment: 'T-05 Technician ETA', closure: 'T-07 Report ready' }[c.stage] || null,
     generated_at: new Date().toISOString(), demo: true,

@@ -133,7 +133,7 @@ function Availability() {
   const { profile, reload } = useAuth();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  if (!profile.active || !roleAllows(['agent', 'coordinator', 'supervisor'], profile.role)) return null;
+  if (!profile.active || !roleAllows(['agent', 'investigator', 'supervisor'], profile.role)) return null;
   const on = !!profile.available;
   const toggle = async () => {
     setBusy(true);
@@ -260,7 +260,7 @@ function DemoBar() {
     nav(homeFor(u.role, u.provider_id));
   };
   const inbound = async (scripted) => {
-    if (!roleAllows(['agent', 'coordinator', 'supervisor'], profile.role)) { toast('Switch to an agent to receive calls'); return; }
+    if (!roleAllows(['agent', 'investigator', 'supervisor'], profile.role)) { toast('Switch to an agent to receive calls'); return; }
     if (isLocal) {
       const { localInboundCall } = await import('../lib/localsim.js');
       try { await localInboundCall(); toast('Test call sent to the local Worker as a MyOperator webhook'); } catch (e) { toast.error(e.message); }
@@ -270,7 +270,7 @@ function DemoBar() {
     await simulateInboundCall(scripted ? 'demo' : null);
   };
   const inboundWhatsApp = async () => {
-    if (!roleAllows(['agent', 'coordinator', 'supervisor', 'medical_desk'], profile.role)) { toast('Switch to an operations login to receive WhatsApp chats'); return; }
+    if (!roleAllows(['agent', 'investigator', 'supervisor', 'medical_desk'], profile.role)) { toast('Switch to an operations login to receive WhatsApp chats'); return; }
     if (isLocal) {
       const { localInboundWhatsApp } = await import('../lib/localsim.js');
       try { await localInboundWhatsApp(); toast('Inbound WhatsApp sent to local Worker'); nav('/whatsapp'); } catch (e) { toast.error(e.message); }

@@ -24,7 +24,7 @@ const fmtMins = (m) => (m == null ? '–' : m < 60 ? `${m} min` : m < 1440 ? `${
 export default function Approvals() {
   const nav = useNavigate();
   const { can, profile, workspace } = useAuth();
-  const decider = can('coordinator', 'client_manager');
+  const decider = can('investigator', 'client_manager');
   const now = useNow(30000);
   const [tab, setTab] = useState('pending');
   const { data, loading, error, reload } = useLoad(() => q(db.from('v_approvals').select('*').order('requested_at', { ascending: false }).limit(300)), [], ['approvals']);
@@ -104,7 +104,7 @@ function PendingItem({ a, now, can, profile, onCase, onDone }) {
   const [k, kk] = KIND[a.kind] || [a.kind, ''];
   const p = a.payload || {};
   const isOwn = a.requested_by && profile?.id && a.requested_by === profile.id;
-  const decider = !isOwn && (a.kind === 'discount' ? can('coordinator', 'client_manager') : can('client_manager'));
+  const decider = !isOwn && (a.kind === 'discount' ? can('investigator', 'client_manager') : can('client_manager'));
   const decide = (approve) => run(async () => {
     await rpc('decide_approval', { p_id: a.id, p_approve: approve, p_note: note.trim() || null });
     onDone();

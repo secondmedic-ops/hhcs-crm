@@ -5,7 +5,7 @@ export const DEMO_USERS = [
   { id: 'a0000000-0000-4000-8000-000000000001', full_name: 'Priya Nair', role: 'agent', agent_code: 'A-07', email: 'priya.agent@demo.local', myoperator_user_id: '5001' },
   { id: 'a0000000-0000-4000-8000-000000000002', full_name: 'Rohit Kale', role: 'agent', agent_code: 'A-08', email: 'rohit.agent@demo.local', myoperator_user_id: '5002' },
   { id: 'a0000000-0000-4000-8000-000000000003', full_name: 'Sneha Patil', role: 'agent', agent_code: 'A-11', email: 'sneha.agent@demo.local', myoperator_user_id: '5003' },
-  { id: 'a0000000-0000-4000-8000-000000000004', full_name: 'Farhan Shaikh', role: 'coordinator', email: 'farhan.coord@demo.local' },
+  { id: 'a0000000-0000-4000-8000-000000000004', full_name: 'Farhan Shaikh', role: 'investigator', email: 'farhan.coord@demo.local' },
   { id: 'a0000000-0000-4000-8000-000000000005', full_name: 'Meera Iyer', role: 'supervisor', email: 'meera.sup@demo.local' },
   { id: 'a0000000-0000-4000-8000-000000000006', full_name: 'Dr. Anil Rao', role: 'medical_desk', email: 'anil.md@demo.local' },
   { id: 'a0000000-0000-4000-8000-000000000007', full_name: 'Santosh Jadhav', role: 'field_staff', skills: ['phlebotomy'], phone: '+919800000107' },
@@ -33,7 +33,7 @@ export const DEMO_USERS = [
 ];
 
 export const ROLE_LABEL = {
-  agent: 'Contact centre agent', coordinator: 'Coordinator', supervisor: 'Supervisor', field_staff: 'Field staff',
+  agent: 'Contact centre agent', investigator: 'investigator', supervisor: 'Supervisor', field_staff: 'Field staff',
   phlebotomist: 'Phlebotomist', nurse: 'Home nurse', physiotherapist: 'Physiotherapist', icu_nurse: 'ICU nurse',
   eldercare_attendant: 'Eldercare attendant', delivery_executive: 'Delivery / Pickup', doctor: 'Visiting doctor',
   ward_doctor: 'Hospital doctor',
@@ -95,7 +95,7 @@ export function buildSeedSql({ ws, services, templates, zones, now = new Date() 
   const tpl = Object.fromEntries(templates.map((t) => [t.code, t]));
   const zoneId = Object.fromEntries(zones.map((z) => [z.name, z.id]));
   const byRole = (role, i = 0) => DEMO_USERS.filter((u) => u.role === role)[i];
-  const U = { farhan: byRole('coordinator'), meera: byRole('supervisor'), anil: byRole('medical_desk'), neha: byRole('client_manager'), mehta: byRole('client_clinical') };
+  const U = { farhan: byRole('investigator'), meera: byRole('supervisor'), anil: byRole('medical_desk'), neha: byRole('client_manager'), mehta: byRole('client_clinical') };
   const agents = DEMO_USERS.filter((u) => u.role === 'agent');
   const field = DEMO_USERS.filter((u) => u.role === 'field_staff');
 
@@ -165,7 +165,7 @@ export function buildSeedSql({ ws, services, templates, zones, now = new Date() 
         source_channel: channel, stage: 'enquiry', priority: urgent ? 'urgent' : 'routine',
         services_requested: combo.map((k) => svc[k].name).join(' + '), clinical_notes: null,
         preferred_slot: null, booked_slot: null, address: p.address, pincode: p.pincode, zone_id: p.zone_id,
-        owner_id: owner.id, coordinator_id: null, subtotal: 0, discount_pct: 0, discount_amount: 0, total: 0,
+        owner_id: owner.id, investigator_id: null, subtotal: 0, discount_pct: 0, discount_amount: 0, total: 0,
         quote_status: 'draft', quote_template_id: null, quote_sent_at: null, booking_confirmed_at: null, service_completed_at: null,
         amount_collected: 0, payment_status: 'unpaid', report_status: 'pending', report_delivered_at: null,
         feedback_rating: null, feedback_text: null, cancel_reason: null, reopen_reason: null, closed_at: null, closed_by: null,
@@ -262,7 +262,7 @@ export function buildSeedSql({ ws, services, templates, zones, now = new Date() 
         slot = urgent ? min(bk, between(60, 110)) : (() => { const s = new Date(bk); const h = new Date(s.getTime() + 5.5 * 3600e3).getUTCHours(); return h >= 16 ? min(istMidnight(Math.round((bk - istMidnight(0)) / 86400e3) + 1), between(7 * 60, 10 * 60)) : min(bk, between(90, 240)); })();
         c.preferred_slot = slot;
         if (targetIdx >= 3 || r() < 0.5) {
-          c.booked_slot = slot; c.booking_confirmed_at = bk; c.coordinator_id = coord.id;
+          c.booked_slot = slot; c.booking_confirmed_at = bk; c.investigator_id = coord.id;
           addI(c, bk, 'whatsapp', 'outbound', owner, `Booking confirmed · confirmation sent (T-04)`, { template_id: tpl['T-04'].id, evidence: 'Message copy' });
           timers.push(timer(c, 'booking', t, 15, bk));
           t = bk;
@@ -289,7 +289,7 @@ export function buildSeedSql({ ws, services, templates, zones, now = new Date() 
           addI(c, min(t, 4), 'sms', 'outbound', null, 'ETA and technician name shared', { evidence: 'Delivery receipt', template_id: tpl['T-05'].id });
           if (checkin) addI(c, checkin, 'field', 'internal', s, `Geo-tagged check-in at patient address · ${a.checkin_distance_m} m from pin`, { evidence: 'GPS' });
           if (late && checkin) escalations.push({ id: uuid(r), workspace_id: ws, case_id: c.id, complaint_id: null, type: 'delay', level: 1,
-            trigger_text: `Field delay: ${a.delay_reason}`, raised_by: s.id, raised_at: min(slot, -5), contacted_name: 'Hinduja coordinator desk', contacted_at: min(slot, -2),
+            trigger_text: `Field delay: ${a.delay_reason}`, raised_by: s.id, raised_at: min(slot, -5), contacted_name: 'Hinduja investigator desk', contacted_at: min(slot, -2),
             outcome: 'Patient informed of revised ETA', status: 'resolved', acknowledged_by: coord.id, acknowledged_at: min(slot, -3), resolved_at: checkin, auto_raised: false });
           if (done) addI(c, a.checkout_at, 'field', 'internal', s, `Visit completed · ${task} · patient sign-off yes`);
           timers.push(timer(c, urgent ? 'arrival_urgent' : 'arrival_slot', urgent ? created : min(t, 3), urgent ? 120 : null, checkin, urgent ? null : min(slot, 15)));
@@ -388,7 +388,7 @@ export function buildSeedSql({ ws, services, templates, zones, now = new Date() 
         status: missed ? 'missed' : aband ? 'abandoned' : 'completed', started_at: at, answered_at: missed || aband ? null : new Date(at.getTime() + ring * 1000),
         ended_at: new Date(at.getTime() + (ring + talk) * 1000), ring_seconds: missed || aband ? null : ring, talk_seconds: talk, recording_filename: talk ? 'demo-recording.mp3' : null,
         patient_id: p.id, case_id: null, disposition: missed || aband ? null : pick(['Report query', 'Slot reschedule', 'Price enquiry', 'Follow-up', 'Feedback call']), notes: null,
-        transcript: null, ai_summary: talk ? pick(['Caller asked for the report timeline; informed as per lab TAT.', 'Family asked to move tomorrow\'s slot to 9 am; coordinator to confirm.', 'Price enquiry for ECG at home; rate card price shared.', 'Feedback call after visit; patient satisfied.']) : null,
+        transcript: null, ai_summary: talk ? pick(['Caller asked for the report timeline; informed as per lab TAT.', 'Family asked to move tomorrow\'s slot to 9 am; investigator to confirm.', 'Price enquiry for ECG at home; rate card price shared.', 'Feedback call after visit; patient satisfied.']) : null,
         ai_sentiment: talk ? pick(['neutral', 'positive', 'negative']) : null, ai_intent: talk ? pick(['report_query', 'reschedule', 'price_enquiry', 'other']) : null,
         ai_extracted: null, ai_flags: [], ai_processed_at: talk ? min(at, 5) : null, click_to_call_ref: null, raw: null, created_at: at });
       if (missed || aband) {
@@ -494,7 +494,7 @@ export function buildSeedSql({ ws, services, templates, zones, now = new Date() 
     const c = { ...cases[0], id: uuid(r), case_no: `HHC-${dk}-${String(counters[dk]).padStart(5, '0')}`, patient_id: p.id,
       caller_name: `${pick([...FIRST_M, ...FIRST_F])} ${p.full_name.split(' ').pop()}`, caller_relation: pick(RELATIONS), caller_mobile: '+9198' + String(Math.floor(between(20000000, 99999999))),
       source_channel: 'phone', stage: done ? 'closed' : 'enquiry', priority: i % 5 === 2 ? 'urgent' : 'routine', services_requested: request, clinical_notes: null,
-      preferred_slot: null, booked_slot: null, address: p.address, pincode: p.pincode, zone_id: p.zone_id, owner_id: owner.id, coordinator_id: null,
+      preferred_slot: null, booked_slot: null, address: p.address, pincode: p.pincode, zone_id: p.zone_id, owner_id: owner.id, investigator_id: null,
       subtotal: 0, discount_pct: 0, discount_amount: 0, total: 0, quote_status: 'draft', quote_template_id: null, quote_sent_at: null, booking_confirmed_at: null,
       service_completed_at: done ? tDone : null, amount_collected: 0, payment_status: 'unpaid', report_status: 'na', report_delivered_at: null,
       feedback_rating: done && i % 2 === 0 ? 5 : null, feedback_text: null, cancel_reason: null, reopen_reason: null, closed_at: done ? tDone : null, closed_by: done ? bmmUsers[0].id : null,
@@ -516,7 +516,7 @@ export function buildSeedSql({ ws, services, templates, zones, now = new Date() 
     const who = bmmUsers[i % bmmUsers.length];
     const visit = min(tSch, between(900, 1500));
     if (status !== 'new') addI(c, tAcc, status === 'declined' ? 'note' : 'note', 'internal', who, status === 'declined' ? 'Book My Medicare: lead declined' : 'Book My Medicare: lead accepted',
-      { body: status === 'declined' ? 'No Marathi-speaking attendant free in this area this week' : `Coordinator ${who.full_name} assigned` });
+      { body: status === 'declined' ? 'No Marathi-speaking attendant free in this area this week' : `investigator ${who.full_name} assigned` });
     if (['scheduled', 'in_progress', 'completed'].includes(status)) addI(c, tSch, 'system', 'internal', who, `Book My Medicare: visit scheduled ${visit.toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' })}`);
     if (['in_progress', 'completed'].includes(status)) {
       addI(c, tStart, 'note', 'internal', who, 'Book My Medicare: service started', { body: 'Nurse / therapist reached on time; family briefed' });
@@ -577,7 +577,7 @@ export function buildSeedSql({ ws, services, templates, zones, now = new Date() 
       action_taken: 'Requirement raised by hospital doctor from the ward', stage: 'enquiry', priority: 'routine',
       services_requested: 'Nursing Care (12h) + Physiotherapy', clinical_notes: 'Post-op knee surgery; assistance with mobilization and vitals required.',
       preferred_slot: null, booked_slot: null, address: pDoc.address, pincode: pDoc.pincode, zone_id: pDoc.zone_id,
-      owner_id: null, coordinator_id: null, subtotal: 0, discount_pct: 0, discount_amount: 0, total: 0,
+      owner_id: null, investigator_id: null, subtotal: 0, discount_pct: 0, discount_amount: 0, total: 0,
       quote_status: 'draft', quote_template_id: null, quote_sent_at: null, booking_confirmed_at: null, service_completed_at: null,
       amount_collected: 0, payment_status: 'unpaid', report_status: 'na', report_delivered_at: null,
       feedback_rating: null, feedback_text: null, cancel_reason: null, reopen_reason: null, closed_at: null, closed_by: null,
@@ -605,7 +605,7 @@ export function buildSeedSql({ ws, services, templates, zones, now = new Date() 
       link: '/cases/' + cDoc.id, created_at: createdDoc, read: false,
     });
     notes.push({
-      id: uuid(r), workspace_id: ws, user_id: null, role: 'coordinator', kind: 'doctor_request',
+      id: uuid(r), workspace_id: ws, user_id: null, role: 'investigator', kind: 'doctor_request',
       title: 'New ward request · ' + cDoc.case_no,
       body: 'Khar · General Ward · bed 7 · routine',
       link: '/cases/' + cDoc.id, created_at: createdDoc, read: false,
@@ -639,8 +639,8 @@ export function buildSeedSql({ ws, services, templates, zones, now = new Date() 
     { id: uuid(r), workspace_id: ws, staff_id: field[1].id, manager_id: U.farhan.id, effective_from: istMidnight(-14), effective_to: null, created_by: U.meera.id },
   ];
   ins('staff_reporting', staffRep);
-  // a running 7-day nursing service that ends tomorrow, and its reminder to the coordinator (the popup in Shell.jsx)
-  const mine = (stage) => cases.find((c) => c.stage === stage && c.coordinator_id === U.farhan.id && !Number(c.discount_pct) && !Number(c.amount_collected));
+  // a running 7-day nursing service that ends tomorrow, and its reminder to the investigator (the popup in Shell.jsx)
+  const mine = (stage) => cases.find((c) => c.stage === stage && c.investigator_id === U.farhan.id && !Number(c.discount_pct) && !Number(c.amount_collected));
   const ending = mine('deployment') || mine('completion');
   if (ending) {
     const ist = `(now() at time zone 'Asia/Kolkata')::date`;

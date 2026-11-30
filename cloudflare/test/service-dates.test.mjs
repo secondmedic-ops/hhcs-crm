@@ -36,7 +36,7 @@ test('expected discharge and requested service start: persistence and independen
     sup: 'a3333333-3333-4333-8333-333333333333', field: 'a4444444-4444-4444-8444-444444444444',
     client: 'a5555555-5555-4555-8555-555555555555', admin: 'a6666666-6666-4666-8666-666666666666',
   };
-  const roles = { agent: 'agent', coord: 'coordinator', sup: 'supervisor', field: 'field_staff', client: 'client_manager', admin: 'admin' };
+  const roles = { agent: 'agent', coord: 'investigator', sup: 'supervisor', field: 'field_staff', client: 'client_manager', admin: 'admin' };
   for (const [k, id] of Object.entries(users)) {
     await db.query(`insert into profiles(id, workspace_id, full_name, role) values ($1,$2,$3,$4)`, [id, ws, k + ' user', roles[k]]);
   }
@@ -113,7 +113,7 @@ test('expected discharge and requested service start: persistence and independen
   // E. authorised staff correct the dates; the change is audited and on the timeline
   await setReq('coord', a.case_id, { expected_discharge_on: '2026-10-18', requested_service_start_on: '2026-10-20' });
   r = await dates(a.case_id, 'sup');
-  check(r.d === '2026-10-18' && r.s === '2026-10-20', 'E: coordinator correction ' + JSON.stringify(r));
+  check(r.d === '2026-10-18' && r.s === '2026-10-20', 'E: investigator correction ' + JSON.stringify(r));
   await setReq('sup', a.case_id, { requested_service_start_on: '2026-10-21' });
   check((await dates(a.case_id)).s === '2026-10-21', 'E: supervisor correction');
   for (const u of ['field', 'client', 'admin']) {

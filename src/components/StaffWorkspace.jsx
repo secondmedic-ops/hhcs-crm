@@ -6,11 +6,11 @@ import { useLoad } from '../lib/hooks.js';
 import { DEPARTMENTS } from '../lib/fmt.js';
 import { Panel, Select, Field, Button, Skeleton, ErrorNote, useAction } from './ui.jsx';
 
-export const STAFF_ROLES = ['agent', 'coordinator', 'medical_desk', 'field_staff', 'provider'];
+export const STAFF_ROLES = ['agent', 'investigator', 'medical_desk', 'field_staff', 'provider'];
 
 export default function StaffWorkspace() {
   const { switchUser } = useAuth();
-  const [department, setDepartment] = useState('coordinator');
+  const [department, setDepartment] = useState('investigator');
   const [staffId, setStaffId] = useState('');
   const [run, busy] = useAction();
   const staff = useLoad(() => isDemo ? [] : api.staffDirectory(), [], ['profiles']);

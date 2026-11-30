@@ -29,8 +29,8 @@ test('Audit requirements 3-7: intake, call wrap-up, hospital validation, commerc
   const roles = {
     sup: { role: 'supervisor' },
     agent: { role: 'agent' },
-    coord1: { role: 'coordinator' },
-    coord2: { role: 'coordinator' },
+    coord1: { role: 'investigator' },
+    coord2: { role: 'investigator' },
     nurse: { role: 'field_staff', provider_id: pv.SM },
     bmm_prov: { role: 'provider', provider_id: pv.BMM },
     bmm_field: { role: 'field_staff', provider_id: pv.BMM },
@@ -119,13 +119,13 @@ test('Audit requirements 3-7: intake, call wrap-up, hospital validation, commerc
     expected_discharge_on: '2026-10-21',
     decision_maker_name: 'Rajesh Mehta',
     decision_maker_phone: '9820011223',
-    action_taken: 'Updated discharge date after speaking with hospital coordinator'
+    action_taken: 'Updated discharge date after speaking with hospital investigator'
   })]);
 
   const [updatedCase] = await as('agent', 'select clinical_notes, expected_discharge_on, action_taken from cases where id = $1', [caseId]);
   expect(updatedCase.clinical_notes).toBe('Post CABG, stable vitals, mild dyspnea');
   expect(new Date(updatedCase.expected_discharge_on).toISOString().slice(0, 10)).toBe('2026-10-21');
-  expect(updatedCase.action_taken).toBe('Updated discharge date after speaking with hospital coordinator');
+  expect(updatedCase.action_taken).toBe('Updated discharge date after speaking with hospital investigator');
 
   // Verify individual call wrap-up on handled calls
   // Simulate an inbound call connected to the agent
@@ -180,12 +180,12 @@ test('Audit requirements 3-7: intake, call wrap-up, hospital validation, commerc
   // Case-level disposition and action_taken remain undisturbed by individual call wrap-ups
   const [caseAfterCalls] = await as('agent', 'select intake_disposition, action_taken from cases where id = $1', [caseId]);
   expect(caseAfterCalls.intake_disposition).toBe('requirement_captured');
-  expect(caseAfterCalls.action_taken).toBe('Updated discharge date after speaking with hospital coordinator');
+  expect(caseAfterCalls.action_taken).toBe('Updated discharge date after speaking with hospital investigator');
 
   // =========================================================================
   // 2. HOSPITAL VALIDATION
   // =========================================================================
-  // Schedule hospital bedside validation (called by coordinator)
+  // Schedule hospital bedside validation (called by investigator)
   await fn('coord1', 'select schedule_validation($1, $2, $3, $4) v', [
     caseId,
     users.nurse,
@@ -368,7 +368,7 @@ test('Audit requirements 3-7: intake, call wrap-up, hospital validation, commerc
     service_ids: [svcs['NURSE-12H'].id, svcs['BED-ICU'].id]
   })]);
   const bmmCaseId = bmmOnlyEnq.case_id;
-  await setCase("update cases set coordinator_id = null, owner_id = created_by, validation_status = 'done', stage = 'pricing', quote_status = 'approved' where id = $1", [bmmCaseId]);
+  await setCase("update cases set investigator_id = null, owner_id = created_by, validation_status = 'done', stage = 'pricing', quote_status = 'approved' where id = $1", [bmmCaseId]);
   await fn('agent', 'select record_signoff($1, $2::jsonb) v', [bmmCaseId, JSON.stringify({ signed_by: 'Suresh Patel', mode: 'phone' })]);
   const bmmOnlyRefs = (await db.query('select provider_id, status from case_referrals where case_id = $1', [bmmCaseId])).rows;
   expect(bmmOnlyRefs.map(r => r.provider_id)).toEqual([pv.BMM]);
@@ -390,23 +390,23 @@ test('Audit requirements 3-7: intake, call wrap-up, hospital validation, commerc
   // 4. CENTRAL COORDINATION & PORTAL READINESS
   // =========================================================================
   // SecondMedic SPOC visibility check on BMM-only case:
-  // Before assignment: Coordinator coord2 CANNOT see bmmCaseId (since coord2 is not coordinator_id or nurse_id)
+  // Before assignment: investigator coord2 CANNOT see bmmCaseId (since coord2 is not investigator_id or nurse_id)
   const canSeeBefore = await as('coord2', 'select can_see_case($1) c', [bmmCaseId]);
   expect(canSeeBefore[0].c).toBe(false);
 
-  // Supervisor assigns coord2 as the designated Care Coordinator SPOC
-  await fn('sup', 'select assign_coordinator($1, $2) v', [bmmCaseId, users.coord2]);
+  // Supervisor assigns coord2 as the designated Care investigator SPOC
+  await fn('sup', 'select assign_investigator($1, $2) v', [bmmCaseId, users.coord2]);
 
-  // After assignment: Coordinator coord2 CAN see and monitor the complete service journey
+  // After assignment: investigator coord2 CAN see and monitor the complete service journey
   const canSeeAfter = await as('coord2', 'select can_see_case($1) c', [bmmCaseId]);
   expect(canSeeAfter[0].c).toBe(true);
 
   // Verify coord2 can inspect the case journey and details
-  const [bmmCaseView] = await as('coord2', 'select case_no, journey_state, coordinator_id from v_cases where id = $1', [bmmCaseId]);
-  expect(bmmCaseView.coordinator_id).toBe(users.coord2);
+  const [bmmCaseView] = await as('coord2', 'select case_no, journey_state, investigator_id from v_cases where id = $1', [bmmCaseId]);
+  expect(bmmCaseView.investigator_id).toBe(users.coord2);
   expect(bmmCaseView.journey_state).toBe('commercial_approved');
 
-  // Verify access restrictions preserved: Another coordinator (coord1) CANNOT see the case
+  // Verify access restrictions preserved: Another investigator (coord1) CANNOT see the case
   const coord1CanSee = await as('coord1', 'select can_see_case($1) c', [bmmCaseId]);
   expect(coord1CanSee[0].c).toBe(false);
 

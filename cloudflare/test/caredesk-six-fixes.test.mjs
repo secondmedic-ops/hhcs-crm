@@ -6,7 +6,7 @@ import { generateQuotationPdfBytes } from '../../src/lib/pdf.js';
 
 const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
 
-test('CareDesk 6 Fixes: Coordinator access, PDF quotation, Ward steppers, deduplication, Other relation, Case numbering', async () => {
+test('CareDesk 6 Fixes: investigator access, PDF quotation, Ward steppers, deduplication, Other relation, Case numbering', async () => {
   const db = new PGlite();
   for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
     await db.exec(readFileSync(join(dir, f), 'utf8'));
@@ -15,15 +15,15 @@ test('CareDesk 6 Fixes: Coordinator access, PDF quotation, Ward steppers, dedupl
   const ws = (await db.query(`select id from workspaces where code='HHC'`)).rows[0].id;
 
   // Test users
-  const coordA = '11111111-aaaa-4000-8000-000000000001'; // Sandesh Alhat (coordinator)
-  const coordB = '22222222-bbbb-4000-8000-000000000002'; // Coordinator B
+  const coordA = '11111111-aaaa-4000-8000-000000000001'; // Sandesh Alhat (investigator)
+  const coordB = '22222222-bbbb-4000-8000-000000000002'; // investigator B
   const docUser = '33333333-cccc-4000-8000-000000000003'; // Dr. Anil Mhatre (ward_doctor)
   const adminUser = '44444444-dddd-4000-8000-000000000004'; // Admin
 
   await db.query(
     `insert into profiles (id, workspace_id, role, full_name, email, phone, active) values
-      ($1, $5, 'coordinator', 'Sandesh Alhat', 'sandesh@secondmedic.com', '+919820000009', true),
-      ($2, $5, 'coordinator', 'Other Coordinator', 'other@secondmedic.com', '+919820000010', true),
+      ($1, $5, 'investigator', 'Sandesh Alhat', 'sandesh@secondmedic.com', '+919820000009', true),
+      ($2, $5, 'investigator', 'Other investigator', 'other@secondmedic.com', '+919820000010', true),
       ($3, $5, 'ward_doctor', 'Dr. Anil Mhatre', 'anil.mhatre@hindujahospital.com', '+919820000013', true),
       ($4, $5, 'client_manager', 'Hospital Admin', 'admin@hindujahospital.com', '+919820000001', true)`,
     [coordA, coordB, docUser, adminUser, ws]
@@ -45,7 +45,7 @@ test('CareDesk 6 Fixes: Coordinator access, PDF quotation, Ward steppers, dedupl
   const nurseSvc = services.find((s) => s.code === 'NURSING-GENERAL-12H') || services.find((s) => Number(s.price) > 0 && s.category === 'nursing') || services[0];
 
   // -------------------------------------------------------------------
-  // ISSUE 1 & 2: Coordinator creates case, can view case via v_cases and generate PDF
+  // ISSUE 1 & 2: investigator creates case, can view case via v_cases and generate PDF
   // -------------------------------------------------------------------
   const [createdRes] = await as(coordA, `select create_enquiry($1::jsonb) as res`, [JSON.stringify({
     patient: { full_name: 'Patient Alpha', mobile: '9820099901' },
@@ -65,7 +65,7 @@ test('CareDesk 6 Fixes: Coordinator access, PDF quotation, Ward steppers, dedupl
   expect(caseId).toBeDefined();
   expect(caseNo).toMatch(/^HHC-\d{6}-\d{5}$/);
 
-  // Sandesh (Coordinator A who created it) must be able to select it from v_cases
+  // Sandesh (investigator A who created it) must be able to select it from v_cases
   const coordView = await as(coordA, `select id, case_no, patient_name, total, quote_status from v_cases where id = $1`, [caseId]);
   expect(coordView.length).toBe(1);
   expect(coordView[0].case_no).toBe(caseNo);

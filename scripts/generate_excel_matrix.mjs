@@ -10,7 +10,7 @@ const featureMatrix = [
     'Category': 'Operational Architecture',
     'Requirement Description': 'SecondMedic as single point of contact coordinating patients, hospital clinicians, and service partners.',
     'Status': 'Added',
-    'Current Implementation in HHCS-CRM': 'Multi-role RLS (caredesk_rls.sql) with coordinator, supervisor, field_staff, medical_desk, client_clinical, and provider. Central queue and role gates.',
+    'Current Implementation in HHCS-CRM': 'Multi-role RLS (caredesk_rls.sql) with investigator, supervisor, field_staff, medical_desk, client_clinical, and provider. Central queue and role gates.',
     'Target File(s) / Architecture for Logic': 'supabase/migrations/20261008100300_caredesk_rls.sql, src/lib/auth.jsx',
     'Technical Action Required': 'None (fully functional and operational).'
   },
@@ -44,7 +44,7 @@ const featureMatrix = [
   {
     'Requirement ID': 'REQ-05',
     'Category': 'Clinical Validation',
-    'Requirement Description': 'Hospital nurse/care coordinator validates requirements with relatives, treating doctor, and ward nurses.',
+    'Requirement Description': 'Hospital nurse/care investigator validates requirements with relatives, treating doctor, and ward nurses.',
     'Status': 'Added',
     'Current Implementation in HHCS-CRM': 'discharge_assessments table + schedule_validation() and record_validation() RPCs. Supports both Hospital Bedside and Home Visit checks.',
     'Target File(s) / Architecture for Logic': 'src/pages/Transition.jsx, supabase/migrations/20261015121000_home_assessment_mode.sql, src/pages/Checklist.jsx',
@@ -82,7 +82,7 @@ const featureMatrix = [
     'Category': 'Pricing & Margins Governance',
     'Requirement Description': 'Maintain both B2B buying costs and B2C selling rates; calculate gross margin while keeping costs strictly confidential.',
     'Status': 'Added',
-    'Current Implementation in HHCS-CRM': 'provider_rates table (B2B), services table (B2C), GST tax basis, effective dating, case_margins and margin_report views. RLS restricts access to supervisors/coordinators.',
+    'Current Implementation in HHCS-CRM': 'provider_rates table (B2B), services table (B2C), GST tax basis, effective dating, case_margins and margin_report views. RLS restricts access to supervisors/investigators.',
     'Target File(s) / Architecture for Logic': 'supabase/migrations/20261015130000_buying_rates_margins.sql, src/components/CaseMargins.jsx, src/pages/RateCard.jsx',
     'Technical Action Required': 'None (full margin engine with import and governance active).'
   },
@@ -268,8 +268,8 @@ const catalogueServices = [
   { Code: 'ADULT-DIAP', Name: 'Adult Diapers Tape-Style (Pack of 10 Large)', Category: 'consumables', Provider: 'Book My Medicare (BMM)', Unit: 'box', Selling_Price_INR: 550, Buying_Price_INR: 360, GST_Basis: '12% GST', TAT: '4 hrs' },
   { Code: 'UNDER-PAD', Name: 'Super-Absorbent Bed Underpads (Pack of 10)', Category: 'consumables', Provider: 'Book My Medicare (BMM)', Unit: 'box', Selling_Price_INR: 420, Buying_Price_INR: 260, GST_Basis: '12% GST', TAT: '4 hrs' },
 
-  // --- Home Care Coordinator & Emergency Visit Charges ---
-  { Code: 'VISIT-STD', Name: 'Home Assessment & Care Coordinator Visit', Category: 'visit', Provider: 'SecondMedic (SM)', Unit: 'visit', Selling_Price_INR: 150, Buying_Price_INR: 100, GST_Basis: 'Exempt', TAT: '24 hrs' },
+  // --- Home Care investigator & Emergency Visit Charges ---
+  { Code: 'VISIT-STD', Name: 'Home Assessment & Care investigator Visit', Category: 'visit', Provider: 'SecondMedic (SM)', Unit: 'visit', Selling_Price_INR: 150, Buying_Price_INR: 100, GST_Basis: 'Exempt', TAT: '24 hrs' },
   { Code: 'VISIT-URG', Name: 'Urgent Express Surcharge (Arrival within 2 hrs)', Category: 'visit', Provider: 'SecondMedic (SM)', Unit: 'visit', Selling_Price_INR: 300, Buying_Price_INR: 200, GST_Basis: 'Exempt', TAT: '2 hrs' }
 ];
 

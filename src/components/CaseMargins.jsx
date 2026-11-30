@@ -1,5 +1,5 @@
 // Services & quote, commercial view: provider, buying and selling rates, totals and gross margin per line.
-// SecondMedic supervisors and coordinators only; case_margins() refuses everyone else, so hiding this panel is not the guard.
+// SecondMedic supervisors and investigators only; case_margins() refuses everyone else, so hiding this panel is not the guard.
 // All money comes from the database (discount allocated to lines there); this screen only formats it.
 import { useState } from 'react';
 import { rpc } from '../lib/db.js';

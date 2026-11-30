@@ -13,12 +13,12 @@ const QUICK_REPLIES = [
   { label: 'Acknowledge enquiry', text: 'Namaste, thank you for contacting Hinduja Home Care. Our care desk is reviewing your request and will share the rate-card estimate shortly.' },
   { label: 'Ask address & pincode', text: 'Please share the complete patient address with flat/building name, nearest landmark, and 6-digit Mumbai pincode so we can check slot availability.' },
   { label: 'Ask prescription', text: 'Please reply here with a clear photo of the doctor prescription or test list so our team can add the exact services.' },
-  { label: 'Confirm morning slot', text: 'We have noted your preference for the morning slot. Our coordinator will assign the field technician and share the ETA shortly.' },
+  { label: 'Confirm morning slot', text: 'We have noted your preference for the morning slot. Our investigator will assign the field technician and share the ETA shortly.' },
 ];
 
 export default function Whatsapp() {
   const { profile, can } = useAuth();
-  const isOps = can('agent', 'coordinator', 'supervisor', 'medical_desk', 'client_manager', 'admin');
+  const isOps = can('agent', 'investigator', 'supervisor', 'medical_desk', 'client_manager', 'admin');
   const toast = useToast();
   const nav = useNavigate();
   const [params, setParams] = useSearchParams();

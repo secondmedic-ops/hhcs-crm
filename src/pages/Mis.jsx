@@ -27,7 +27,7 @@ export default function Mis() {
   const { workspace, can } = useAuth();
   const canExport = can('supervisor', 'client_manager', 'client_clinical');
   // MIS > Margins: SecondMedic commercial staff only (margin_report() refuses everyone else)
-  const canMargins = can('supervisor', 'coordinator');
+  const canMargins = can('supervisor', 'investigator');
   const [view, setView] = useState('pack');
   const margins = canMargins && view === 'margins';
   const [period, setPeriod] = useState({ mode: 'daily', anchor: istDateStr(-1), custom: [istDateStr(-7), istDateStr(-1)] });

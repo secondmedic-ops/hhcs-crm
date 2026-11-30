@@ -10,7 +10,7 @@ The mobile `/feedback#<private token>` link opens without CRM login. The fragmen
 
 The dashboard shows separate all-time, submitted-only averages and counts for calls and services within the user's scope. Each opens the filtered feedback list, with customer-name search, IST date range, rating and experience filters. Responses show their source (form, WhatsApp or email). Patient detail > Feedback contains submitted history and pending requests. Generate new link replaces any earlier link and produces a copyable request message for WhatsApp/email. Submitted requests cannot be regenerated. Links and messages should be shared only with the intended customer.
 
-Feedback access follows existing call, case and patient permissions for agents, coordinators, supervisors, medical desk and Hinduja management/clinical users. Administrators inherit the existing senior-role access. Platform admins, providers and field staff cannot view responses or generate links. Raw request/response tables and internal helpers are not exposed through generic API actions.
+Feedback access follows existing call, case and patient permissions for agents, investigators, supervisors, medical desk and Hinduja management/clinical users. Administrators inherit the existing senior-role access. Platform admins, providers and field staff cannot view responses or generate links. Raw request/response tables and internal helpers are not exposed through generic API actions.
 
 ## Delivery and configuration
 
