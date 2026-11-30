@@ -67,6 +67,25 @@ set settings = coalesce(settings, '{}'::jsonb)
 where true;
 
 -- =========================================================
+-- 6b. Update case_item_costs RLS policy for investigator role rename
+-- =========================================================
+drop policy if exists item_costs_read on case_item_costs;
+create policy item_costs_read on case_item_costs for select using (
+  has_role('supervisor')
+  or (has_role('investigator') and exists (
+    select 1 from cases c where c.id = case_item_costs.case_id and c.investigator_id = app_uid()
+  ))
+);
+
+drop policy if exists item_cost_history_read on case_item_cost_history;
+create policy item_cost_history_read on case_item_cost_history for select using (
+  has_role('supervisor')
+  or (has_role('investigator') and exists (
+    select 1 from cases c where c.id = case_item_cost_history.case_id and c.investigator_id = app_uid()
+  ))
+);
+
+-- =========================================================
 -- 7. Updated investigator_complete_review with p->>'outcome'
 -- =========================================================
 create or replace function investigator_complete_review(p_case uuid, p jsonb default '{}'::jsonb)

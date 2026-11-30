@@ -152,7 +152,7 @@ test('ship4: typed provider person, confirm_assigned_person, Booking manpower ga
     })]);
     const cidLab = enq2.case_id;
     await db.query(`insert into calls(workspace_id, direction, customer_number, status, case_id) values ($1,'inbound','+919820400002','completed',$2)`, [ws, cidLab]);
-    await as('coord1', `select investigator_complete_review($1, '{}'::jsonb)`, [cidLab]);
+    await as('coord1', `select investigator_complete_review($1, $2::jsonb)`, [cidLab, JSON.stringify({ outcome: 'confirm_service' })]);
     await as('agent1', `select advance_case($1, null)`, [cidLab]);
     const [{ g: gLab }] = await as('coord1', `select case_gates($1) as g`, [cidLab]);
     expect(gLab.checks.some((c) => c.label === 'Assigned person confirmed')).toBe(false);

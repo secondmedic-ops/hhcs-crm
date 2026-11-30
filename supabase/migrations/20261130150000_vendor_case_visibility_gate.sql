@@ -1,5 +1,5 @@
 -- Prevent auto-routing / creating referrals while case is in Agent's bucket (enquiry or pricing).
--- Vendors only get referrals (and thus visibility) after the agent passes the case past pricing (stage moves to booking+).
+-- Vendors only get referrals (and thus visibility via can_see_case) after the agent passes the case past pricing (stage moves to booking+).
 
 create or replace function route_case(p_case uuid) returns void
 language plpgsql security definer set search_path = public as $$
