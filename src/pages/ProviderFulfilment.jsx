@@ -50,6 +50,7 @@ export default function ProviderFulfilment({ embedded = false, providerId = null
      <div className="row between wrap gap-8"><strong>{j.service_name}</strong><div className="row gap-4"><Badge kind={done(j) ? 'ok' : 'info'}>{LABEL[j.status]}</Badge>{j.issue_open && <Badge kind="danger">Problem open</Badge>}{j.on_hold && <Badge kind="warn">On hold</Badge>}</div></div>
      <div className="small mt-8">{j.case_no} · {j.patient_name} · {j.provider_name}</div><div className="small muted">{j.address} {j.pincode}</div>
      <dl className="kv mt-8"><dt>Assigned person</dt><dd>{j.assigned_person_name || j.assigned_name || 'Not assigned'}{j.assigned_person_phone ? ` (${j.assigned_person_phone})` : ''}{j.assigned_person_role ? ` · ${j.assigned_person_role}` : ''}{j.assigned_person_start ? ` · starts ${j.assigned_person_start}` : ''}</dd><dt>Scheduled (IST)</dt><dd>{dateTime(j.scheduled_at)}{j.scheduled_end ? ' to '+dateTime(j.scheduled_end) : ''}</dd>
+      {j.deliver_by && j.has_equipment && <><dt>Deliver by</dt><dd className={new Date(j.deliver_by) < new Date() ? 'danger-text' : new Date(j.deliver_by) < new Date(Date.now() + 2 * 3600000) ? 'warn-text' : ''}><strong>{dateTime(j.deliver_by)} IST</strong></dd></>}
       <dt>Unit</dt><dd>1 {j.unit || 'unit'} · {j.resource_type}{j.return_required ? ' · return required' : ''}</dd>
       {j.equipment_serial && <><dt>Serial</dt><dd>{j.equipment_serial}</dd></>}
       {j.assigned_confirmed_at && <><dt>Confirmed</dt><dd>{dateTime(j.assigned_confirmed_at)}</dd></>}

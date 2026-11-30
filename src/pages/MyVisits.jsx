@@ -219,8 +219,8 @@ function VisitDetail({ a, now, onBack, reload, gps }) {
   const { workspace, profile } = useAuth();
   const toast = useToast();
   const [run, busy] = useAction();
-  const cs = useLoad(
-    () => q(db.from('v_cases').select('id,total,amount_collected,amount_due,payment_status,billing_type,payment_override_at,payment_override_reason,patient_locality,consent_digital_at,caller_name,caller_relation,caller_mobile,patient_mobile').eq('id', a.case_id).maybeSingle()),
+const cs = useLoad(
+    () => q(db.from('v_cases').select('id,total,amount_collected,amount_due,payment_status,billing_type,payment_override_at,payment_override_reason,patient_locality,consent_digital_at,caller_name,caller_relation,caller_mobile,patient_mobile,deliver_by,has_equipment').eq('id', a.case_id).maybeSingle()),
     [a.case_id],
     ['cases', 'payments', 'case_items', 'approvals'],
   );
@@ -363,6 +363,11 @@ function VisitDetail({ a, now, onBack, reload, gps }) {
           <div className="small muted">{a.landmark ? `${a.landmark} · ` : ''}<span className="mono">{a.pincode}</span>{a.zone_name ? ` · ${a.zone_name}` : ''}</div>
           <div className="small mt-8"><span className="strong">{TASK_LABEL[a.task]}</span> · {a.service_names || '–'}</div>
           <div className="tiny faint mono mt-4">{a.case_no}{a.priority === 'urgent' ? ' · URGENT' : ''}</div>
+          {cs.data?.deliver_by && cs.data?.has_equipment && (
+            <div className={`small mt-4 mono ${new Date(cs.data.deliver_by) < new Date() ? 'danger-text' : new Date(cs.data.deliver_by) < new Date(Date.now() + 2 * 3600000) ? 'warn-text' : ''}`}>
+              Deliver by: {dateTime(cs.data.deliver_by)} IST
+            </div>
+          )}
           <div className="mv-actions mt-12">
             <a className="btn lg tap" href={mapsUrl(a)} target="_blank" rel="noreferrer"><Icon name="pin" /> Navigate</a>
             {hasMultipleNumbers ? (

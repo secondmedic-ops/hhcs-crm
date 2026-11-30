@@ -416,6 +416,8 @@
 | extra_rounds | integer | NO |
 | review_outcome | text | YES |
 | send_back_reason | text | YES |
+| deliver_by | timestamp with time zone | YES |
+| has_equipment | boolean | NO |
 
 ## complaints
 | column | type | nullable |
@@ -1448,6 +1450,8 @@
 | hospital_location_id | uuid | YES |
 | treating_doctor | text | YES |
 | referring_doctor_id | uuid | YES |
+| deliver_by | timestamp with time zone | YES |
+| has_equipment | boolean | YES |
 | patient_name | text | YES |
 | patient_age | integer | YES |
 | patient_gender | text | YES |
@@ -1478,19 +1482,6 @@
 | decision_maker_relation | text | YES |
 | decision_maker_relation_other | text | YES |
 | referring_doctor_name | text | YES |
-| service_location | text | YES |
-| intake_agent_id | uuid | YES |
-| intake_agent_name | text | YES |
-| requirements_reviewed_at | timestamp with time zone | YES |
-| requirements_reviewed_by | uuid | YES |
-| requirements_reviewed_by_name | text | YES |
-| review_note | text | YES |
-| needs_investigator | boolean | YES |
-| quote_response | text | YES |
-| quote_response_at | timestamp with time zone | YES |
-| quote_response_by | uuid | YES |
-| quote_decline_reason | text | YES |
-| persuade_count | integer | YES |
 
 ## v_complaints
 | column | type | nullable |
