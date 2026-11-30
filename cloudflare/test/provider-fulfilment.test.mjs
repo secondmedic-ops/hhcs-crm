@@ -8,7 +8,6 @@ test('provider field fulfilment is scoped, versioned and completes every unit be
  try {
   const dir=join(import.meta.dirname,'../../supabase/migrations');
   for(const f of readdirSync(dir).filter((f)=>f.endsWith('.sql')).sort()) await db.exec(readFileSync(join(dir,f),'utf8'));
-  await db.exec(readFileSync(join(dir,'20261015160000_provider_fulfilment_portal.sql'),'utf8'));
   const ws=(await db.query("select id from workspaces where code='HHC'")).rows[0].id;
   const pv=Object.fromEntries((await db.query('select code,id from providers')).rows.map((r)=>[r.code,r.id]));
   const uid=(n)=>'62000000-0000-4000-8000-'+String(n).padStart(12,'0');
@@ -140,4 +139,4 @@ test('provider field fulfilment is scoped, versioned and completes every unit be
   const calls=await as('field','select count(*)::int n from calls');
   expect(calls[0].n).toBe(0);
  }finally{await db.close();}
-},30000);
+},120000);

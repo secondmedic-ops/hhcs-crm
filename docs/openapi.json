@@ -72,7 +72,7 @@
         "summary": "Generate a new feedback link for a visible request, invalidating the previous link",
         "x-access": [
           "agent",
-          "coordinator",
+          "investigator",
           "supervisor",
           "medical_desk",
           "client_manager",
@@ -167,7 +167,7 @@
         "x-access": [
           "agent",
           "telecaller",
-          "coordinator",
+          "investigator",
           "supervisor",
           "medical_desk",
           "client_manager",
@@ -199,7 +199,7 @@
         "x-access": [
           "agent",
           "telecaller",
-          "coordinator",
+          "investigator",
           "supervisor",
           "medical_desk",
           "client_manager",
@@ -231,7 +231,7 @@
         "x-access": [
           "agent",
           "telecaller",
-          "coordinator",
+          "investigator",
           "supervisor",
           "medical_desk",
           "client_manager",
@@ -263,7 +263,7 @@
         "x-access": [
           "agent",
           "telecaller",
-          "coordinator",
+          "investigator",
           "supervisor",
           "medical_desk",
           "client_manager",
@@ -295,7 +295,7 @@
         "x-access": [
           "agent",
           "telecaller",
-          "coordinator",
+          "investigator",
           "supervisor",
           "medical_desk",
           "client_manager",
@@ -334,7 +334,7 @@
           "delivery_executive",
           "doctor",
           "supervisor",
-          "coordinator"
+          "investigator"
         ],
         "security": [
           {
@@ -349,7 +349,7 @@
         "x-access": [
           "agent",
           "telecaller",
-          "coordinator",
+          "investigator",
           "supervisor",
           "medical_desk"
         ],
@@ -365,7 +365,7 @@
         "summary": "Call recording audio (logged)",
         "x-access": [
           "supervisor",
-          "coordinator",
+          "investigator",
           "client_manager",
           "client_clinical",
           "medical_desk"
@@ -383,7 +383,7 @@
         "x-access": [
           "agent",
           "telecaller",
-          "coordinator",
+          "investigator",
           "supervisor",
           "medical_desk"
         ],
@@ -400,7 +400,7 @@
         "x-access": [
           "agent",
           "telecaller",
-          "coordinator",
+          "investigator",
           "supervisor",
           "medical_desk"
         ],
@@ -416,7 +416,7 @@
         "summary": "Confirm assigned provider person and send WhatsApp caregiver_assigned template if configured",
         "x-access": [
           "agent",
-          "coordinator"
+          "investigator"
         ],
         "security": [
           {
@@ -431,7 +431,7 @@
         "x-access": [
           "agent",
           "telecaller",
-          "coordinator",
+          "investigator",
           "supervisor",
           "medical_desk",
           "client_manager",
@@ -460,7 +460,7 @@
         "summary": "QR sessions disabled for enterprise compliance",
         "x-access": [
           "agent",
-          "coordinator",
+          "investigator",
           "supervisor",
           "medical_desk",
           "client_manager",
@@ -478,7 +478,7 @@
         "summary": "Send a WhatsApp reply or approved template",
         "x-access": [
           "agent",
-          "coordinator",
+          "investigator",
           "supervisor",
           "medical_desk",
           "client_manager",
@@ -496,7 +496,7 @@
         "summary": "Send an e-mail to a patient (Gmail SMTP), copy on the timeline",
         "x-access": [
           "agent",
-          "coordinator",
+          "investigator",
           "supervisor",
           "medical_desk",
           "client_manager",
@@ -514,7 +514,7 @@
         "summary": "Check Gmail inbox for incoming emails (IMAP)",
         "x-access": [
           "agent",
-          "coordinator",
+          "investigator",
           "supervisor",
           "medical_desk",
           "client_manager",
@@ -532,7 +532,7 @@
         "summary": "AI: transcript, summary, QA of a recorded call (a call the user can see)",
         "x-access": [
           "supervisor",
-          "coordinator",
+          "investigator",
           "agent",
           "client_manager",
           "medical_desk"
@@ -550,7 +550,7 @@
         "x-access": [
           "agent",
           "telecaller",
-          "coordinator",
+          "investigator",
           "supervisor",
           "medical_desk"
         ],
@@ -567,7 +567,7 @@
         "x-access": [
           "agent",
           "telecaller",
-          "coordinator",
+          "investigator",
           "supervisor",
           "medical_desk"
         ],
@@ -583,7 +583,7 @@
         "summary": "Whether AI call summaries are on",
         "x-access": [
           "agent",
-          "coordinator",
+          "investigator",
           "supervisor",
           "medical_desk",
           "client_manager",
@@ -602,7 +602,7 @@
         "x-access": [
           "agent",
           "telecaller",
-          "coordinator",
+          "investigator",
           "supervisor",
           "medical_desk",
           "client_manager",
@@ -634,7 +634,7 @@
         "x-access": [
           "agent",
           "telecaller",
-          "coordinator",
+          "investigator",
           "supervisor",
           "medical_desk",
           "client_manager",
@@ -666,7 +666,7 @@
         "x-access": [
           "agent",
           "telecaller",
-          "coordinator",
+          "investigator",
           "supervisor",
           "medical_desk"
         ],
@@ -683,7 +683,7 @@
         "x-access": [
           "agent",
           "telecaller",
-          "coordinator",
+          "investigator",
           "supervisor",
           "medical_desk"
         ],
@@ -965,7 +965,7 @@
   "x-tables-read": {
     "v_customer_feedback": [
       "agent",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -974,7 +974,7 @@
     "workspaces": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -996,7 +996,7 @@
     "zones": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1017,7 +1017,7 @@
     "profiles": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1039,7 +1039,7 @@
     "services": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1060,7 +1060,7 @@
     "v_services": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1081,7 +1081,7 @@
     "templates": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1102,7 +1102,7 @@
     "sla_policies": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1123,7 +1123,7 @@
     "escalation_matrix": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1144,7 +1144,7 @@
     "patients": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1165,7 +1165,7 @@
     "cases": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1186,7 +1186,7 @@
     "case_items": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1207,7 +1207,7 @@
     "case_stage_history": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1228,7 +1228,7 @@
     "calls": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1248,7 +1248,7 @@
     "interactions": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1269,7 +1269,7 @@
     "callbacks": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1290,7 +1290,7 @@
     "approvals": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1310,7 +1310,7 @@
     "sla_timers": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1331,7 +1331,7 @@
     "complaints": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1352,7 +1352,7 @@
     "escalations": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1373,7 +1373,7 @@
     "assignments": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1394,7 +1394,7 @@
     "samples": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1415,7 +1415,7 @@
     "payments": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1436,7 +1436,7 @@
     "staff_locations": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1457,7 +1457,7 @@
     "qa_reviews": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1478,7 +1478,7 @@
     "notifications": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1500,7 +1500,7 @@
     "inbound_emails": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1521,7 +1521,7 @@
     "service_payment_alerts": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "supervisor"
@@ -1529,7 +1529,7 @@
     "hospital_locations": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "admin",
@@ -1540,7 +1540,7 @@
     "providers": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1561,7 +1561,7 @@
     "provider_zones": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1582,7 +1582,7 @@
     "case_referrals": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1603,7 +1603,7 @@
     "v_referrals": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1624,7 +1624,7 @@
     "discharge_assessments": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1644,7 +1644,7 @@
     "v_assessments": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1664,7 +1664,7 @@
     "patient_assessments": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1685,7 +1685,7 @@
     "patient_observations": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1705,7 +1705,7 @@
     "case_handoffs": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1725,7 +1725,7 @@
     "v_case_handoffs": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1745,7 +1745,7 @@
     "payment_schedule": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1765,7 +1765,7 @@
     "v_payment_schedule": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1785,7 +1785,7 @@
     "partner_deployments": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1806,7 +1806,7 @@
     "v_deployments": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1827,7 +1827,7 @@
     "case_journey_history": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1847,7 +1847,7 @@
     ],
     "mis_snapshots": [
       "supervisor",
-      "coordinator",
+      "investigator",
       "client_manager",
       "client_clinical"
     ],
@@ -1869,7 +1869,7 @@
     ],
     "provider_rates": [
       "supervisor",
-      "coordinator",
+      "investigator",
       "admin"
     ],
     "rate_imports": [
@@ -1883,7 +1883,7 @@
     "service_price_history": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1903,7 +1903,7 @@
     "vendor_offers": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1924,7 +1924,7 @@
     "service_knowledge": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1945,17 +1945,17 @@
     "staff_reporting": [
       "admin",
       "supervisor",
-      "coordinator"
+      "investigator"
     ],
     "v_staff_hierarchy": [
       "admin",
       "supervisor",
-      "coordinator"
+      "investigator"
     ],
     "v_cases": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1976,7 +1976,7 @@
     "v_patients": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -1997,7 +1997,7 @@
     "v_calls": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -2017,7 +2017,7 @@
     "v_callbacks": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -2038,7 +2038,7 @@
     "v_assignments": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -2059,7 +2059,7 @@
     "v_staff_locations": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -2080,7 +2080,7 @@
     "v_escalations": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -2101,7 +2101,7 @@
     "v_approvals": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -2121,7 +2121,7 @@
     "v_complaints": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -2142,7 +2142,7 @@
     "v_whatsapp_chats": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -2163,7 +2163,7 @@
     "v_email_threads": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -2187,21 +2187,21 @@
       "insert": [
         "agent",
         "telecaller",
-        "coordinator",
+        "investigator",
         "supervisor",
         "medical_desk"
       ],
       "update": [
         "agent",
         "telecaller",
-        "coordinator",
+        "investigator",
         "supervisor",
         "medical_desk"
       ],
       "delete": [
         "agent",
         "telecaller",
-        "coordinator",
+        "investigator",
         "supervisor",
         "medical_desk"
       ]
@@ -2210,14 +2210,14 @@
       "insert": [
         "agent",
         "telecaller",
-        "coordinator",
+        "investigator",
         "supervisor",
         "medical_desk",
         "client_manager"
       ],
       "update": [
         "supervisor",
-        "coordinator",
+        "investigator",
         "client_manager"
       ]
     },
@@ -2225,7 +2225,7 @@
       "insert": [
         "agent",
         "telecaller",
-        "coordinator",
+        "investigator",
         "supervisor",
         "medical_desk",
         "field_staff",
@@ -2242,7 +2242,7 @@
       ],
       "update": [
         "supervisor",
-        "coordinator",
+        "investigator",
         "medical_desk",
         "client_manager",
         "client_clinical"
@@ -2264,7 +2264,7 @@
       "insert": [
         "agent",
         "telecaller",
-        "coordinator",
+        "investigator",
         "supervisor",
         "medical_desk",
         "field_staff",
@@ -2282,7 +2282,7 @@
       "update": [
         "agent",
         "telecaller",
-        "coordinator",
+        "investigator",
         "supervisor",
         "medical_desk",
         "client_manager",
@@ -2323,17 +2323,17 @@
     "provider_zones": {
       "insert": [
         "admin",
-        "coordinator",
+        "investigator",
         "supervisor"
       ],
       "update": [
         "admin",
-        "coordinator",
+        "investigator",
         "supervisor"
       ],
       "delete": [
         "admin",
-        "coordinator",
+        "investigator",
         "supervisor"
       ]
     },
@@ -2341,7 +2341,7 @@
       "update": [
         "agent",
         "telecaller",
-        "coordinator",
+        "investigator",
         "supervisor",
         "medical_desk"
       ]
@@ -2350,7 +2350,7 @@
       "update": [
         "agent",
         "telecaller",
-        "coordinator",
+        "investigator",
         "supervisor",
         "medical_desk",
         "client_manager",
@@ -2384,7 +2384,7 @@
         "eldercare_attendant",
         "delivery_executive",
         "doctor",
-        "coordinator",
+        "investigator",
         "supervisor"
       ]
     },
@@ -2434,7 +2434,7 @@
       "insert": [
         "agent",
         "telecaller",
-        "coordinator",
+        "investigator",
         "supervisor",
         "medical_desk"
       ]
@@ -2459,17 +2459,17 @@
     },
     "vendor_offers": {
       "insert": [
-        "coordinator",
+        "investigator",
         "supervisor",
         "admin"
       ],
       "update": [
-        "coordinator",
+        "investigator",
         "supervisor",
         "admin"
       ],
       "delete": [
-        "coordinator",
+        "investigator",
         "supervisor",
         "admin"
       ]
@@ -2479,14 +2479,14 @@
     "my_live_calls": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "admin"
     ],
     "customer_feedback_summary": [
       "agent",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -2495,77 +2495,77 @@
     "create_enquiry": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk"
     ],
     "advance_case": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk"
     ],
     "advance_stage": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk"
     ],
     "cancel_case": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk"
     ],
     "reopen_case": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk"
     ],
     "set_discount": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk"
     ],
     "confirm_booking": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk"
     ],
     "record_consent": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk"
     ],
     "callback_update": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk"
     ],
     "callback_close": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk"
     ],
     "set_my_availability": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk"
     ],
@@ -2580,7 +2580,7 @@
     "autodial_settings": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "admin",
@@ -2589,21 +2589,21 @@
     "capture_feedback": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk"
     ],
     "trigger_patient_followup": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk"
     ],
     "set_report_status": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "lab_staff"
@@ -2613,11 +2613,11 @@
       "supervisor"
     ],
     "assign_staff": [
-      "coordinator",
+      "investigator",
       "supervisor"
     ],
     "reassign_staff": [
-      "coordinator",
+      "investigator",
       "supervisor"
     ],
     "field_update": [
@@ -2629,13 +2629,13 @@
       "eldercare_attendant",
       "delivery_executive",
       "doctor",
-      "coordinator",
+      "investigator",
       "supervisor"
     ],
     "upsert_sample": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "lab_staff",
@@ -2651,7 +2651,7 @@
     "record_payment": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "field_staff",
@@ -2666,22 +2666,22 @@
     ],
     "reconcile_payment": [
       "supervisor",
-      "coordinator",
+      "investigator",
       "accounts"
     ],
     "override_payment_guard": [
       "supervisor",
-      "coordinator"
+      "investigator"
     ],
     "renew_service": [
       "agent",
-      "coordinator",
+      "investigator",
       "supervisor"
     ],
     "case_amount_due": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "field_staff",
@@ -2711,13 +2711,13 @@
     "my_team": [
       "admin",
       "supervisor",
-      "coordinator"
+      "investigator"
     ],
     "decide_approval": [
       "client_manager",
       "client_clinical",
       "supervisor",
-      "coordinator",
+      "investigator",
       "admin"
     ],
     "request_rate_change": [
@@ -2732,12 +2732,12 @@
       "provider",
       "supervisor",
       "client_manager",
-      "coordinator"
+      "investigator"
     ],
     "refer_case": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager"
@@ -2749,63 +2749,63 @@
     "set_intake": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk"
     ],
     "set_item_scope": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk"
     ],
     "set_item_period": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk"
     ],
     "record_signoff": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk"
     ],
     "set_case_requirements": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk"
     ],
     "wrap_up_call": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk"
     ],
     "my_pending_wrapup": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk"
     ],
-    "assign_coordinator": [
-      "coordinator",
+    "assign_investigator": [
+      "investigator",
       "supervisor"
     ],
     "schedule_validation": [
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk"
     ],
     "record_validation": [
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "field_staff",
@@ -2826,7 +2826,7 @@
       "provider",
       "field_staff",
       "supervisor",
-      "coordinator",
+      "investigator",
       "agent",
       "client_manager",
       "client_clinical",
@@ -2835,18 +2835,18 @@
     "accept_provider_lead": [
       "provider",
       "supervisor",
-      "coordinator"
+      "investigator"
     ],
     "plan_provider_job": [
       "provider",
       "supervisor",
-      "coordinator"
+      "investigator"
     ],
     "update_provider_job": [
       "provider",
       "field_staff",
       "supervisor",
-      "coordinator"
+      "investigator"
     ],
     "set_location_sharing": [
       "provider",
@@ -2861,18 +2861,18 @@
     "set_payment_schedule": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk"
     ],
     "transition_metrics": [
       "supervisor",
-      "coordinator",
+      "investigator",
       "client_manager",
       "client_clinical"
     ],
     "care_plan_sheet": [
-      "coordinator",
+      "investigator",
       "field_staff",
       "supervisor",
       "medical_desk",
@@ -2882,7 +2882,7 @@
     "case_gates": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -2903,7 +2903,7 @@
     "render_template": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -2923,7 +2923,7 @@
     "log_access": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -2944,7 +2944,7 @@
     "dashboard_kpis": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -2963,7 +2963,7 @@
     ],
     "mis_report": [
       "supervisor",
-      "coordinator",
+      "investigator",
       "client_manager",
       "client_clinical"
     ],
@@ -3013,24 +3013,24 @@
     "refresh_case_prices": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk"
     ],
     "set_item_provider": [
       "supervisor",
-      "coordinator"
+      "investigator"
     ],
     "case_margins": [
       "supervisor",
-      "coordinator"
+      "investigator"
     ],
     "margin_report": [
       "supervisor",
-      "coordinator"
+      "investigator"
     ],
     "activated_cases_dashboard": [
-      "coordinator",
+      "investigator",
       "supervisor",
       "administrator",
       "client_manager",
@@ -3040,7 +3040,7 @@
     "email_intake_decide": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "admin"
@@ -3055,14 +3055,14 @@
       "client_manager"
     ],
     "set_vendor_offer": [
-      "coordinator",
+      "investigator",
       "supervisor",
       "admin"
     ],
     "vendor_offers_for": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -3083,66 +3083,66 @@
     "choose_item_vendor": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk"
     ],
     "clear_item_vendor": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk"
     ],
     "case_vendor_matrix": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk"
     ],
-    "assign_case_coordinator": [
-      "coordinator",
+    "assign_case_investigator": [
+      "investigator",
       "supervisor",
       "admin"
     ],
-    "claim_case_coordinator": [
-      "coordinator"
+    "claim_case_investigator": [
+      "investigator"
     ],
-    "coordinator_complete_review": [
-      "coordinator"
+    "investigator_complete_review": [
+      "investigator"
     ],
     "record_quote_response": [
       "agent",
-      "coordinator"
+      "investigator"
     ],
     "set_provider_zones": [
       "admin",
-      "coordinator",
+      "investigator",
       "supervisor"
     ],
     "confirm_assigned_person": [
       "agent",
-      "coordinator"
+      "investigator"
     ],
     "provider_mark_reached": [
       "provider",
-      "coordinator",
+      "investigator",
       "supervisor"
     ],
     "confirm_reached_patient": [
       "agent",
-      "coordinator"
+      "investigator"
     ],
     "save_patient_assessment": [
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk"
     ],
-    "coordinator_directory": [
+    "investigator_directory": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -3159,25 +3159,25 @@
       "delivery_executive",
       "doctor"
     ],
-    "agent_reassign_coordinator": [
+    "agent_reassign_investigator": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "admin",
       "administrator",
       "medical_desk"
     ],
-    "send_back_to_coordinator": [
+    "send_back_to_investigator": [
       "agent",
       "telecaller",
-      "coordinator",
+      "investigator",
       "supervisor",
       "admin",
       "administrator",
       "medical_desk"
     ],
-    "allow_extra_coordinator_round": [
+    "allow_extra_investigator_round": [
       "supervisor",
       "admin",
       "administrator"

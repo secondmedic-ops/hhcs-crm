@@ -8,7 +8,6 @@ test('live popup feed enforces roles, tenancy, masking, terminal states and sepa
   try {
     const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
     for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) await db.exec(readFileSync(join(dir, f), 'utf8'));
-    await db.exec(readFileSync(join(dir, '20261026122000_incoming_call_popups.sql'), 'utf8'));
     const ws = (await db.query("select id from workspaces where code='HHC'")).rows[0].id;
     const otherWs = (await db.query("insert into workspaces(code,name,brand_name) values ('TEST2','Test workspace','Test') returning id")).rows[0].id;
     const provider = (await db.query("select id from providers where code='BMM' and workspace_id=$1", [ws])).rows[0].id;
