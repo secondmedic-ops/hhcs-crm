@@ -78,17 +78,12 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
       await doChoose(line.item_id, bmmOffer.offer_id);
     } else {
       await run(async () => {
-        const offerId = await rpc('set_vendor_offer', {
-          p: {
-            provider_id: bmm.id,
-            service_id: line.service_id,
-            unit: line.unit,
-            price: line.current_unit_price || 100,
-            variant: 'Standard',
-            effective_from: new Date().toISOString().slice(0, 10),
-          },
+        await rpc('choose_custom_vendor', {
+          p_item: line.item_id,
+          p_provider: bmm.id,
+          p_price: Number(line.current_unit_price || 100),
+          p_variant: 'Standard',
         });
-        await rpc('choose_item_vendor', { p_item: line.item_id, p_offer: offerId });
         await matrix.reload();
         onReload?.();
       }, 'BMM assigned as vendor');
@@ -98,17 +93,12 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
   const handleAssignCustom = async (line) => {
     if (!customProviderId || !customPrice) return;
     await run(async () => {
-      const offerId = await rpc('set_vendor_offer', {
-        p: {
-          provider_id: customProviderId,
-          service_id: line.service_id,
-          unit: line.unit,
-          price: Number(customPrice),
-          variant: customVariant.trim() || 'Standard',
-          effective_from: new Date().toISOString().slice(0, 10),
-        },
+      await rpc('choose_custom_vendor', {
+        p_item: line.item_id,
+        p_provider: customProviderId,
+        p_price: Number(customPrice),
+        p_variant: customVariant.trim() || 'Standard',
       });
-      await rpc('choose_item_vendor', { p_item: line.item_id, p_offer: offerId });
       await matrix.reload();
       onReload?.();
     }, 'Custom vendor assigned');
