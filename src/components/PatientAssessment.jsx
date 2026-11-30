@@ -8,6 +8,7 @@ import { useLoad } from '../lib/hooks.js';
 import { useAuth } from '../lib/auth.jsx';
 import { dateTime } from '../lib/fmt.js';
 import { Field, Input, Select, Textarea, Button, Empty, Skeleton, ErrorNote } from './ui.jsx';
+import { AIRephraseTextarea } from './AIRephraseTextarea.jsx';
 
 const isNative = () => { try { return !!window.Capacitor?.isNativePlatform?.(); } catch { return false; } };
 const useIsMobile = () => {
@@ -304,10 +305,24 @@ export default function PatientAssessment({ caseId, patientId, caseData, assessm
             </div>
           </Field>
           <Field label="Co-morbidities">
-            <Input value={comorbidities} onChange={(e) => setComorbidities(e.target.value)} placeholder="Diabetes, Hypertension, etc." />
+            <AIRephraseTextarea
+              caseId={caseId}
+              value={comorbidities}
+              onChange={setComorbidities}
+              placeholder="Diabetes, Hypertension, etc."
+              rows={2}
+              maxLength={1000}
+            />
           </Field>
           <Field label="Notes">
-            <Textarea rows={3} maxLength={2000} value={diagNotes} onChange={(e) => setDiagNotes(e.target.value)} placeholder="Clinical assessment notes..." />
+            <AIRephraseTextarea
+              caseId={caseId}
+              value={diagNotes}
+              onChange={setDiagNotes}
+              placeholder="Clinical assessment notes..."
+              rows={3}
+              maxLength={2000}
+            />
           </Field>
         </div>
       </div>
@@ -342,12 +357,13 @@ export default function PatientAssessment({ caseId, patientId, caseData, assessm
       <div className={contentCls('observations')}>
         <div className="col gap-8">
           <Field label="Add observation note">
-            <Textarea
+            <AIRephraseTextarea
+              caseId={caseId}
+              value={obsNote}
+              onChange={setObsNote}
+              placeholder="Clinical observation note (max 2000 chars)..."
               rows={3}
               maxLength={2000}
-              value={obsNote}
-              onChange={(e) => setObsNote(e.target.value)}
-              placeholder="Clinical observation note (max 2000 chars)..."
             />
           </Field>
           {observations.error && <ErrorNote error={observations.error} />}
@@ -402,14 +418,28 @@ export default function PatientAssessment({ caseId, patientId, caseData, assessm
           <Field label="Pressure sores">
             <Chips options={PRESSURE_CHIPS} value={pressureSores} onChange={setPressureSores} />
             {pressureSores === 'present' && (
-              <Input className="mt-6" value={pressureSoreNote} onChange={(e) => setPressureSoreNote(e.target.value)} placeholder="Location / grade" />
+              <AIRephraseTextarea
+                caseId={caseId}
+                value={pressureSoreNote}
+                onChange={setPressureSoreNote}
+                placeholder="Location / grade"
+                rows={2}
+                maxLength={1000}
+              />
             )}
           </Field>
           <Field label="Lines / devices" className="pa-span2">
             <Chips options={LINE_OPTIONS} value={lines} onChange={setLines} multi />
           </Field>
           <Field label="Exam notes" className="pa-span2">
-            <Textarea rows={2} maxLength={2000} value={examNotes} onChange={(e) => setExamNotes(e.target.value)} placeholder="Additional examination notes..." />
+            <AIRephraseTextarea
+              caseId={caseId}
+              value={examNotes}
+              onChange={setExamNotes}
+              placeholder="Additional examination notes..."
+              rows={2}
+              maxLength={2000}
+            />
           </Field>
         </div>
       </div>

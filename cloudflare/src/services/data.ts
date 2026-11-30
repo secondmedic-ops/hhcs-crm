@@ -51,6 +51,7 @@ export const READ: Record<string, readonly Role[]> = {
   case_handoffs: ALL,
   v_case_handoffs: ALL,
   payment_schedule: ALL, v_payment_schedule: ALL, partner_deployments: WITH_PROVIDER, v_deployments: WITH_PROVIDER, case_journey_history: WITH_PROVIDER,
+  service_extension_reminders: [...OPS, 'supervisor'],
   mis_snapshots: ['supervisor', 'investigator', 'client_manager', 'client_clinical'],
   audit_log: MANAGERS, access_log: MANAGERS, v_audit: MANAGERS, v_access: MANAGERS,
   // buying rates and imports: SecondMedic rate managers (and investigators for the buying card); RLS narrows again.

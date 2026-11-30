@@ -26,6 +26,7 @@ import {
   Panel, Button, Badge, StageBadge, SlaBadge, PriorityBadge, Countdown, AiTag, Tabs, Modal, Field, Input, Select, Textarea,
   Segmented, Confirm, Empty, TableSkeleton, Skeleton, ErrorNote, useToast, useAction,
 } from '../components/ui.jsx';
+import { AIRephraseTextarea } from '../components/AIRephraseTextarea.jsx';
 
 const LIVE = ['cases', 'interactions', 'case_items', 'assignments', 'samples', 'payments', 'approvals', 'escalations', 'complaints', 'calls', 'case_referrals', 'discharge_assessments', 'partner_deployments', 'patient_assessments', 'case_handoffs'];
 const DASH = '–';
@@ -417,6 +418,7 @@ function RenewServiceModal({ c, timedItems, busy, onClose, onSave }) {
 
 function investigatorReviewPanel({ c, calls, profile, open, fix, onDone, assessmentsData }) {
   const [clinicalNotes, setClinicalNotes] = useState(c.review_note || c.clinical_notes || '');
+  const [outcome, setOutcome] = useState('confirm_service');
   const [run, busy] = useAction();
   const [err, setErr] = useState(null);
   const box = useRef(null);
@@ -431,7 +433,7 @@ function investigatorReviewPanel({ c, calls, profile, open, fix, onDone, assessm
     try {
       await rpc('investigator_complete_review', {
         p_case: c.id,
-        p: { note: clinicalNotes.trim() || null }
+        p: { note: clinicalNotes.trim() || null, outcome }
       });
       onDone?.();
     } catch (e) {
@@ -444,13 +446,16 @@ function investigatorReviewPanel({ c, calls, profile, open, fix, onDone, assessm
     <div ref={box} className="cd-anchor">
       <Panel
         title="investigator review"
-        sub={c.requirements_reviewed_at ? 'Requirements reviewed and handed back to agent for pricing' : 'investigator calls or visits the patient, updates requirements, then sends the case back to the agent'}
+        sub={c.requirements_reviewed_at ? 'Requirements reviewed and handed back to agent for pricing' : 'investigator calls or visits the patient, updates requirements, then completes the review with an outcome'}
         actions={c.requirements_reviewed_at ? <Badge kind="ok">Reviewed</Badge> : <Badge kind="warn">Awaiting review</Badge>}
       >
         {c.requirements_reviewed_at ? (
           <dl className="kv">
             <dt>Reviewed by</dt><dd>{c.requirements_reviewed_by_name || c.investigator_name || DASH}</dd>
             <dt>Reviewed at</dt><dd>{dateTime(c.requirements_reviewed_at)}</dd>
+            <dt>Outcome</dt><dd><Badge kind={c.review_outcome === 'recheck_with_patient' ? 'warn' : 'ok'}>
+              {c.review_outcome === 'recheck_with_patient' ? 'Re-check with patient' : 'Confirm service'}
+            </Badge></dd>
             <dt>Intake agent</dt><dd>{c.intake_agent_name || DASH}</dd>
             {c.review_note && <><dt>Clinical notes</dt><dd className="small">{c.review_note}</dd></>}
           </dl>
@@ -473,13 +478,33 @@ function investigatorReviewPanel({ c, calls, profile, open, fix, onDone, assessm
 
                 <div className="upper mt-16 mb-4">Review completion</div>
                 <Field label="Clinical review note (max 2000 chars)" hint="Summary for the agent / quotation">
-                  <Textarea rows={3} maxLength={2000} value={clinicalNotes} onChange={(e) => setClinicalNotes(e.target.value)} placeholder="Review note..." />
+                  <AIRephraseTextarea
+                    caseId={c.id}
+                    value={clinicalNotes}
+                    onChange={setClinicalNotes}
+                    placeholder="Review note..."
+                    rows={3}
+                    maxLength={2000}
+                  />
+                </Field>
+
+                <Field label="Review outcome" hint="What happens after this review">
+                  <Segmented
+                    value={outcome}
+                    onChange={setOutcome}
+                    options={[
+                      ['confirm_service', 'Confirm service · send back to agent for pricing'],
+                      ['recheck_with_patient', 'Re-check with patient · create high-priority callback for agent'],
+                    ]}
+                  />
                 </Field>
 
                 {err && <div className="danger-text small mt-8">{err}</div>}
 
                 <div className="row mt-12">
-                  <Button kind="primary" icon="check" disabled={busy} onClick={complete}>Complete review and send back to agent</Button>
+                  <Button kind="primary" icon="check" disabled={busy} onClick={complete}>
+                    Complete review {outcome === 'recheck_with_patient' ? 'and create re-check callback' : 'and send back to agent'}
+                  </Button>
                 </div>
               </>
             )}
@@ -676,36 +701,11 @@ function RequirementsPanel({ c, canEdit, branches, fix }) {
   const [edit, setEdit] = useState(false);
   const [f, setF] = useState({});
   const [run, busy] = useAction();
-  const [rephrase, setRephrase] = useState({ original: null, lastValue: '' });
-  const [rephraseBusy, setRephraseBusy] = useState(false);
   const [additionalInfoOpen, setAdditionalInfoOpen] = useState(false);
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
   // Building / floor / ward / room / bed are typed by the investigator, so editing one unlinks the case from hospital_locations.
   const setHospital = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value, hospital_location_id: null }));
   const home = c.service_location !== 'hospital'; // a hospital case takes its address from the branch
-  const rephraseNow = async () => {
-    const before = (f.additional_info || '').trim();
-    if (!before) return;
-    if (rephrase.original && before === rephrase.lastValue) return;
-    setRephraseBusy(true);
-    try {
-      const out = await aiRephrase(c.id, before);
-      if (out.text && out.text !== before) {
-        setRephrase({ original: before, lastValue: before });
-        setF((x) => ({ ...x, additional_info: out.text }));
-      } else {
-        setRephrase({ original: null, lastValue: before });
-      }
-    } finally {
-      setRephraseBusy(false);
-    }
-  };
-  const undoRephrase = () => {
-    if (rephrase.original) {
-      setF((x) => ({ ...x, additional_info: rephrase.original }));
-      setRephrase({ original: null, lastValue: '' });
-    }
-  };
   const start = () => {
     setF({ branch: c.branch || '', services_requested: c.services_requested || '', additional_info: c.additional_info || '',
       hospital_location_id: c.hospital_location_id || null,
@@ -714,15 +714,16 @@ function RequirementsPanel({ c, canEdit, branches, fix }) {
       expected_discharge_on: dayStr(c.expected_discharge_on), requested_service_start_on: dayStr(c.requested_service_start_on), requested_service_end_on: dayStr(c.requested_service_end_on),
       referral_subtype: c.referral_subtype || '', address: c.address || '', pincode: c.pincode || '' });
     setAdditionalInfoOpen(Boolean(c.additional_info && c.additional_info.trim()));
-    setRephrase({ original: null, lastValue: '' });
     setEdit(true);
   };
   useEffect(() => { if (fix?.k === 'requirements' && canEdit) start(); }, [fix]); // eslint-disable-line react-hooks/exhaustive-deps
   const referral = c.source_channel === 'referral';
   const isHosp = c.service_location === 'hospital';
+  const isInvestigatorStage = ['enquiry', 'pricing'].includes(c.stage);
   const badDate = (f.expected_discharge_on && !isDay(f.expected_discharge_on)) || (f.requested_service_start_on && !isDay(f.requested_service_start_on)) || (f.requested_service_end_on && !isDay(f.requested_service_end_on));
   const badOrder = f.requested_service_start_on && f.requested_service_end_on && f.requested_service_end_on < f.requested_service_start_on;
-  const badPin = f.pincode?.trim() && !/^\d{6}$/.test(f.pincode.trim());
+  const badPin = !isInvestigatorStage && f.pincode?.trim() && !/^\d{6}$/.test(f.pincode.trim());
+  const badAddress = !isInvestigatorStage && home && !f.address?.trim();
   const save = () => run(async () => {
     await rpc('set_case_requirements', { p_case: c.id, p: {
       branch: f.branch || null, services_requested: f.services_requested.trim() || null, additional_info: f.additional_info.trim() || null,
@@ -755,10 +756,10 @@ function RequirementsPanel({ c, canEdit, branches, fix }) {
         {c.external_ref && <><dt>Old CRM ID</dt><dd className="mono small">{c.external_ref}</dd></>}
       </dl>
       {edit && (
-        <Modal title={`Requirements · ${c.case_no}`} onClose={() => setEdit(false)} footer={<><Button onClick={() => setEdit(false)}>Cancel</Button><Button kind="primary" disabled={busy || badDate || badOrder || badPin} onClick={save}>Save</Button></>}>
+        <Modal title={`Requirements · ${c.case_no}`} onClose={() => setEdit(false)} footer={<><Button onClick={() => setEdit(false)}>Cancel</Button><Button kind="primary" disabled={busy || badDate || badOrder || badPin || badAddress} onClick={save}>Save</Button></>}>
           <div className="form-grid">
-            <Field label="Visit address" hint={isHosp ? 'Hospital visit · defaults to branch address' : 'where the service is given'} className="span2"><Input value={f.address} onChange={set('address')} placeholder="Flat, building, street, locality or hospital address" /></Field>
-            <Field label="Pincode" hint={isHosp ? '6 digits · defaults to branch pincode' : badPin ? '6 digits' : 'sets the zone'}><Input value={f.pincode} onChange={set('pincode')} className="mono" inputMode="numeric" maxLength={6} /></Field>
+            <Field label="Visit address" hint={isHosp ? 'Hospital visit · defaults to branch address' : isInvestigatorStage ? 'optional during investigator stage' : 'where the service is given'} className="span2"><Input value={f.address} onChange={set('address')} placeholder="Flat, building, street, locality or hospital address" /></Field>
+            <Field label="Pincode" hint={isHosp ? '6 digits · defaults to branch pincode' : isInvestigatorStage ? 'optional during investigator stage' : badPin ? '6 digits' : 'sets the zone'}><Input value={f.pincode} onChange={set('pincode')} className="mono" inputMode="numeric" maxLength={6} /></Field>
             <Field label="Expected discharge date" hint="expected, not confirmed"><Input type="date" value={f.expected_discharge_on} onChange={set('expected_discharge_on')} /></Field>
             <Field label="Requested service start date" hint="optional, when care ends or should be renewed"><Input type="date" value={f.requested_service_start_on} onChange={set('requested_service_start_on')} /></Field>
             <Field label="Service end / renewal date" hint="optional, when care ends or should be renewed"><Input type="date" value={f.requested_service_end_on} onChange={set('requested_service_end_on')} /></Field>
@@ -774,9 +775,16 @@ function RequirementsPanel({ c, canEdit, branches, fix }) {
             <Field label="Request" hint="as the caller said it" className="span2"><Input value={f.services_requested} onChange={set('services_requested')} /></Field>
             {additionalInfoOpen || (f.additional_info && f.additional_info.trim()) ? (
               <Fragment>
-                <Field label="Additional information" hint="customer requirements, timings, preferences" className="span2"><Textarea rows={4} value={f.additional_info} onChange={set('additional_info')} onBlur={rephraseNow} /></Field>
-                <Button size="xs" kind="ghost" disabled={busy || rephraseBusy || !(f.additional_info || '').trim()} onClick={rephraseNow}>Rephrase</Button>
-                {rephrase.original ? <Button size="xs" kind="ghost" onClick={undoRephrase}>Undo</Button> : null}
+                <AIRephraseTextarea
+                  caseId={c.id}
+                  value={f.additional_info}
+                  onChange={set('additional_info')}
+                  label="Additional information"
+                  hint="customer requirements, timings, preferences"
+                  placeholder=""
+                  rows={4}
+                  maxLength={2000}
+                />
               </Fragment>
             ) : (
               <Button size="xs" kind="ghost" onClick={() => setAdditionalInfoOpen(true)}>+ Add additional information</Button>
@@ -784,6 +792,7 @@ function RequirementsPanel({ c, canEdit, branches, fix }) {
           </div>
           {badDate && <div className="tiny danger-text mt-8">Enter real calendar dates.</div>}
           {badPin && <div className="tiny danger-text mt-8">Enter a 6-digit pincode.</div>}
+          {badAddress && <div className="tiny danger-text mt-8">Enter the visit address.</div>}
           {badOrder && <div className="tiny danger-text mt-8">Service end / renewal date cannot be before start date.</div>}
         </Modal>
       )}

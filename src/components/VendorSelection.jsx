@@ -158,6 +158,7 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
   const allChosen = d.all_chosen;
   const provList = providers.data || [];
   const providerOptions = provList.map((p) => [p.id, p.code + ' - ' + p.name]);
+  const providerPlaceholder = providers.loading ? 'Loading providers...' : provList.length === 0 ? 'No active providers found' : 'Select provider';
 
   return (
     <div className="cd-vendor-selection mt-16 mb-16">
@@ -424,7 +425,7 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
                   <Select
                     value={customProviderId}
                     onChange={(e) => setCustomProviderId(e.target.value)}
-                    placeholder="Select provider"
+                    placeholder={providerPlaceholder}
                     options={providerOptions}
                   />
                 </Field>

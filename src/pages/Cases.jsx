@@ -13,7 +13,7 @@ import {
 } from '../components/ui.jsx';
 
 const LIMIT = 200;
-const COLS = 'id,case_no,patient_id,patient_name,patient_age,patient_gender,service_names,services_requested,stage,priority,zone_name,sla_state,next_sla_due,next_sla_key,total,owner_id,owner_code,owner_name,investigator_id,investigator_name,intake_agent_id,intake_agent_name,requirements_reviewed_at,needs_investigator,created_at,source_channel,referral_subtype,quote_status,payment_status,open_escalations,open_complaints,branch,provider_names,hospital_building,hospital_floor,hospital_ward,hospital_bed,referring_doctor_id,referring_doctor_name';
+const COLS = 'id,case_no,patient_id,patient_name,patient_age,patient_gender,service_names,services_requested,stage,priority,zone_name,sla_state,next_sla_due,next_sla_key,total,owner_id,owner_code,owner_name,investigator_id,investigator_name,intake_agent_id,intake_agent_name,requirements_reviewed_at,needs_investigator,created_at,source_channel,referral_subtype,quote_status,payment_status,open_escalations,open_complaints,branch,provider_names,hospital_building,hospital_floor,hospital_ward,hospital_bed,referring_doctor_id,referring_doctor_name,review_outcome';
 
 const VIEWS = [
   ['open', 'All open'], ['mine', 'My cases'],
@@ -109,7 +109,12 @@ export default function Cases() {
   const zones = useLoad(() => q(db.from('zones').select('name').is('active', true).order('name')), []);
   const list = useLoad(async () => {
     const [rows, total] = await Promise.all([
-      q(applyFilters(db.from('v_cases').select(COLS), f, view, profile.id).order('created_at', { ascending: false }).limit(LIMIT)),
+      q(applyFilters(db.from('v_cases').select(COLS), f, view, profile.id)
+        .order('review_outcome', { ascending: true, nullsLast: true }) // recheck_with_patient first
+        .order('priority', { ascending: false }) // urgent first
+        .order('sla_state', { ascending: false }) // breached, at_risk, ok
+        .order('created_at', { ascending: false })
+        .limit(LIMIT)),
       q(applyFilters(db.from('v_cases').select('id', { count: 'exact', head: true }), f, view, profile.id)),
     ]);
     return { rows, total };
@@ -232,7 +237,7 @@ export default function Cases() {
                       </td>
                       <td style={{ maxWidth: 210 }}><div className="truncate small" title={r.service_names || r.services_requested || ''}>{r.service_names || r.services_requested || <span className="faint">–</span>}</div>
                         {r.provider_names && <div className="tiny muted truncate">{r.provider_names}</div>}</td>
-                      <td><div className="row wrap gap-4"><StageBadge stage={r.stage} /><PriorityBadge p={r.priority} />{r.needs_investigator && <Badge kind="warn">No investigator</Badge>}{r.quote_status === 'pending_approval' && <Badge kind="warn" title="Discount awaiting approval">Approval</Badge>}</div></td>
+                      <td><div className="row wrap gap-4"><StageBadge stage={r.stage} /><PriorityBadge p={r.priority} />{r.needs_investigator && <Badge kind="warn">No investigator</Badge>}{r.quote_status === 'pending_approval' && <Badge kind="warn" title="Discount awaiting approval">Approval</Badge>}{r.review_outcome === 'recheck_with_patient' && <Badge kind="warn" title="Re-check with patient callback pending">Re-check with patient</Badge>}</div></td>
                       <td className="nowrap">
                         {r.branch && <div className="small">{r.branch}</div>}
                         {r.hospital_ward ? (
@@ -284,6 +289,7 @@ function CaseCard({ r, now, onOpen }) {
         {r.sla_state !== 'ok' && <SlaBadge state={r.sla_state} />}
         {r.next_sla_due && <Countdown due={r.next_sla_due} label={r.next_sla_key} compact />}
         {Number(r.open_escalations) > 0 && <Badge kind="danger">{r.open_escalations} esc</Badge>}
+        {r.review_outcome === 'recheck_with_patient' && <Badge kind="warn">Re-check with patient</Badge>}
         <span className="grow" />
         <span className="mono small">{inr(r.total)}</span>
       </div>
@@ -316,6 +322,7 @@ function Board({ rows, loading, now, onOpen, view }) {
                 {r.sla_state !== 'ok' && <SlaBadge state={r.sla_state} />}
                 {r.next_sla_due && <Countdown due={r.next_sla_due} label={r.next_sla_key} compact />}
                 {r.quote_status === 'pending_approval' && <Badge kind="warn">Approval</Badge>}
+                {r.review_outcome === 'recheck_with_patient' && <Badge kind="warn">Re-check with patient</Badge>}
                 <span className="grow" />
                 <span className="mono tiny">{inr(r.total)}</span>
               </div>

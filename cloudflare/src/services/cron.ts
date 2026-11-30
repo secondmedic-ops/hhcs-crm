@@ -17,6 +17,7 @@ import { mailEnv, safeSmtpError, sendMail, smtpReady, SmtpError } from './smtp';
 import { imapConfig, syncGmailInbox } from './imap';
 import { deliverFeedbackEmail, type FeedbackEmailClaim } from './feedback';
 import { deliverPatientFollowup, type PatientFollowupClaim } from './patient-followup';
+import { sendWhatsApp } from './myoperator';
 
 const istDate = (offsetDays = 0) => new Date(Date.now() + 5.5 * 3600e3 + offsetDays * 86400e3).toISOString().slice(0, 10);
 
@@ -84,6 +85,61 @@ export async function runScheduled(cron: string, env: Env, exec: ExecutionContex
         try { const sent = await deliverPatientFollowup(mail, sql, followupClaim); changed.push(...sent.changed); }
         catch (e) { console.log('patient followup delivery failed', (e as Error).message); }
       }
+      // Process service extension WhatsApp reminders (claimed in service_renewal_scan, sent here)
+      try {
+        const waReminders = await asSystem(sql, (tx) => tx`
+          select ser.*, c.case_no, c.workspace_id, c.patient_id,
+                 coalesce(c.decision_maker_mobile, c.caller_mobile, p.mobile) as number
+          from service_extension_reminders ser
+          join cases c on c.id = ser.case_id
+          left join patients p on p.id = c.patient_id
+          where ser.status = 'claimed' and ser.step = 'whatsapp'
+          order by ser.created_at
+          limit 10
+        `);
+        for (const rem of waReminders.result) {
+          const [tpl] = await sql`
+            select id, provider_template_name from templates
+            where workspace_id = ${rem.workspace_id}::uuid and code = 'service_extension' and status = 'approved'
+            limit 1
+          `;
+          if (!tpl) {
+            await asSystem(sql, (tx) => tx`
+              update service_extension_reminders set status = 'failed', error = 'Template service_extension not approved'
+              where id = ${rem.id}::uuid
+            `);
+            continue;
+          }
+          const v_today = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+          const v_when = rem.end_on === v_today ? 'today' : rem.end_on === (new Date(Date.parse(v_today) + 86400e3).toISOString().slice(0, 10)) ? 'tomorrow' : `in ${Math.round((Date.parse(rem.end_on) - Date.parse(v_today)) / 86400000)} days`;
+          const v_date = new Date(rem.end_on).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).replace(/ /g, ' ');
+          const waText = `Service for your care ends ${v_when} (${v_date}). Reply to discuss extension.`;
+          try {
+            const res = await sendWhatsApp(env, {
+              to: rem.number,
+              text: waText,
+              templateName: tpl.provider_template_name,
+            }, sql);
+            await asSystem(sql, (tx) => tx`
+              update service_extension_reminders set status = 'sent'
+              where id = ${rem.id}::uuid
+            `);
+            await asSystem(sql, (tx) => tx`
+              insert into interactions (workspace_id, case_id, patient_id, channel, direction, summary, body, template_id, meta)
+              values (${rem.workspace_id}::uuid, ${rem.case_id}::uuid, ${rem.patient_id}::uuid, 'whatsapp', 'outbound',
+                'Service extension WhatsApp reminder sent', ${waText}, ${tpl.id}::uuid,
+                ${tx.json({ via: 'waba', to: rem.number, template: tpl.provider_template_name, response: res })})
+            `);
+            changed.push('interactions', 'service_extension_reminders');
+          } catch (e) {
+            await asSystem(sql, (tx) => tx`
+              update service_extension_reminders set status = 'failed', error = ${String(e).slice(0, 500)}
+              where id = ${rem.id}::uuid
+            `);
+            console.log('service extension whatsapp failed', rem.id, e);
+          }
+        }
+      } catch (e) { console.log('service extension whatsapp batch', (e as Error).message); }
       if (imapConfig(mail).ok) {
         const intakeSettings = await loadEmailIntakeSettings(sql);
         if (intakeSettings.mode !== 'off') {
