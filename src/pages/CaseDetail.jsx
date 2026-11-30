@@ -677,9 +677,14 @@ function RequirementsPanel({ c, canEdit, branches, fix }) {
   const [f, setF] = useState({});
   const [run, busy] = useAction();
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
+  // Building / floor / ward / room / bed are typed by the investigator, so editing one unlinks the case from hospital_locations.
+  const setHospital = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value, hospital_location_id: null }));
   const home = c.service_location !== 'hospital'; // a hospital case takes its address from the branch
   const start = () => {
     setF({ branch: c.branch || '', services_requested: c.services_requested || '', additional_info: c.additional_info || '',
+      hospital_location_id: c.hospital_location_id || null,
+      hospital_building: c.hospital_building || '', hospital_floor: c.hospital_floor || '', hospital_ward: c.hospital_ward || '',
+      hospital_room: c.hospital_room || '', hospital_bed: c.hospital_bed || '',
       expected_discharge_on: dayStr(c.expected_discharge_on), requested_service_start_on: dayStr(c.requested_service_start_on), requested_service_end_on: dayStr(c.requested_service_end_on),
       referral_subtype: c.referral_subtype || '', address: c.address || '', pincode: c.pincode || '' });
     setEdit(true);
@@ -695,6 +700,14 @@ function RequirementsPanel({ c, canEdit, branches, fix }) {
       branch: f.branch || null, services_requested: f.services_requested.trim() || null, additional_info: f.additional_info.trim() || null,
       expected_discharge_on: f.expected_discharge_on || null, requested_service_start_on: f.requested_service_start_on || null, requested_service_end_on: f.requested_service_end_on || null,
       ...(referral ? { referral_subtype: f.referral_subtype || null } : {}),
+      ...(isHosp ? {
+        hospital_location_id: f.hospital_location_id || null,
+        hospital_building: f.hospital_building?.trim() || null,
+        hospital_floor: f.hospital_floor?.trim() || null,
+        hospital_ward: f.hospital_ward?.trim() || null,
+        hospital_room: f.hospital_room?.trim() || null,
+        hospital_bed: f.hospital_bed?.trim() || null,
+      } : {}),
       address: f.address.trim() || null,
       pincode: f.pincode.trim() || null,
     } });
@@ -707,6 +720,7 @@ function RequirementsPanel({ c, canEdit, branches, fix }) {
         <dt>Service start requested</dt><dd>{c.requested_service_start_on ? <strong>{dayLong(c.requested_service_start_on)}</strong> : DASH}</dd>
         <dt>Service end / renewal date</dt><dd>{c.requested_service_end_on ? <strong>{dayLong(c.requested_service_end_on)}</strong> : DASH}</dd>
         <dt>Branch</dt><dd>{c.branch || <span className="warn-text">Not set</span>}</dd>
+        {isHosp && <><dt>Hospital location</dt><dd>{[c.hospital_building, c.hospital_floor, c.hospital_ward, c.hospital_room ? `Room ${c.hospital_room}` : '', c.hospital_bed ? `Bed ${c.hospital_bed}` : ''].filter(Boolean).join(' · ') || DASH}</dd></>}
         {referral && <><dt>Referral through</dt><dd>{c.referral_subtype || <span className="warn-text">Not set</span>}</dd></>}
         <dt>Request</dt><dd className="small">{c.services_requested || DASH}</dd>
         <dt>Additional info</dt><dd className="small" style={{ whiteSpace: 'pre-wrap' }}>{c.additional_info || DASH}</dd>
@@ -721,11 +735,19 @@ function RequirementsPanel({ c, canEdit, branches, fix }) {
             <Field label="Requested service start date" hint="optional, when care ends or should be renewed"><Input type="date" value={f.requested_service_start_on} onChange={set('requested_service_start_on')} /></Field>
             <Field label="Service end / renewal date" hint="optional, when care ends or should be renewed"><Input type="date" value={f.requested_service_end_on} onChange={set('requested_service_end_on')} /></Field>
             <Field label="Branch"><Select value={f.branch} onChange={set('branch')} placeholder="Not set" options={branches} /></Field>
+            {isHosp && <>
+              <Field label="Building" hint="typed as on the ward board"><Input value={f.hospital_building} onChange={setHospital('hospital_building')} placeholder="e.g. Main building" /></Field>
+              <Field label="Floor"><Input value={f.hospital_floor} onChange={setHospital('hospital_floor')} placeholder="e.g. 4th floor" /></Field>
+              <Field label="Ward"><Input value={f.hospital_ward} onChange={setHospital('hospital_ward')} placeholder="e.g. Ward 4B" /></Field>
+              <Field label="Room"><Input value={f.hospital_room} onChange={setHospital('hospital_room')} placeholder="e.g. 402" /></Field>
+              <Field label="Bed"><Input value={f.hospital_bed} onChange={setHospital('hospital_bed')} placeholder="e.g. B-12" /></Field>
+            </>}
             {referral && <Field label="Referral through"><Select value={f.referral_subtype} onChange={set('referral_subtype')} placeholder="Select referral source" options={REFERRAL_SOURCES} /></Field>}
             <Field label="Request" hint="as the caller said it" className="span2"><Input value={f.services_requested} onChange={set('services_requested')} /></Field>
             <Field label="Additional information" hint="customer requirements, timings, preferences" className="span2"><Textarea rows={4} value={f.additional_info} onChange={set('additional_info')} /></Field>
           </div>
           {badDate && <div className="tiny danger-text mt-8">Enter real calendar dates.</div>}
+          {badPin && <div className="tiny danger-text mt-8">Enter a 6-digit pincode.</div>}
           {badOrder && <div className="tiny danger-text mt-8">Service end / renewal date cannot be before start date.</div>}
         </Modal>
       )}

@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { rpc } from '../lib/db.js';
+import { rpc, q } from '../lib/db.js';
 import { useLoad } from '../lib/hooks.js';
 import { useAuth } from '../lib/auth.jsx';
 import { inr, CAT_LABEL } from '../lib/fmt.js';
-import { Button, Badge, Skeleton, Modal, Field, Textarea, useToast, useAction } from './ui.jsx';
+import { Button, Badge, Skeleton, Modal, Field, Textarea, Input, Select, useToast, useAction } from './ui.jsx';
 import Icon from './icons.jsx';
 
 export default function VendorSelection({ c, items = [], canAct = false, onReload }) {
@@ -12,8 +12,13 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
   const toast = useToast();
   const [run, busy] = useAction();
   const matrix = useLoad(() => rpc('case_vendor_matrix', { p_case: c.id }), [c.id], ['case_items', 'cases', 'vendor_offers']);
+  const providers = useLoad(() => q(db.from('providers').select('id,code,name').is('active', true).order('code')), []);
   const [reasonModal, setReasonModal] = useState(null); // { item, offer, action: 'choose' | 'clear' }
   const [reason, setReason] = useState('');
+  const [vendorModalLine, setVendorModalLine] = useState(null);
+  const [customProviderId, setCustomProviderId] = useState('');
+  const [customPrice, setCustomPrice] = useState('');
+  const [customVariant, setCustomVariant] = useState('Standard');
 
   const d = matrix.data;
   const loading = matrix.loading;
@@ -62,6 +67,29 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
     }
   };
 
+  const handleAssignCustom = async (line) => {
+    if (!customProviderId || !customPrice) return;
+    await run(async () => {
+      const offerId = await rpc('set_vendor_offer', {
+        p: {
+          provider_id: customProviderId,
+          service_id: line.service_id,
+          unit: line.unit,
+          price: Number(customPrice),
+          variant: customVariant.trim() || 'Standard',
+          effective_from: new Date().toISOString().slice(0, 10),
+        },
+      });
+      await rpc('choose_item_vendor', { p_item: line.item_id, p_offer: offerId });
+      await matrix.reload();
+      onReload?.();
+    }, 'Custom vendor assigned');
+    setVendorModalLine(null);
+    setCustomProviderId('');
+    setCustomPrice('');
+    setCustomVariant('Standard');
+  };
+
   const choosePackage = async (providerId) => {
     if (!d?.lines?.length) return;
     await run(async () => {
@@ -100,6 +128,8 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
   const lines = d.lines;
   const packages = d.vendor_packages || [];
   const allChosen = d.all_chosen;
+  const provList = providers.data || [];
+  const providerOptions = provList.map((p) => [p.id, p.code + ' - ' + p.name]);
 
   return (
     <div className="cd-vendor-selection mt-16 mb-16">
@@ -168,13 +198,25 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
                         Selected: {chosenOffer?.provider_name || 'Vendor'}{line.current_vendor_variant ? ` · ${line.current_vendor_variant}` : ''} ({inr(line.current_line_total)})
                       </Badge>
                       {editable && (
-                        <Button size="xs" kind="ghost" disabled={busy} onClick={() => handleClear(line)}>
-                          Clear
-                        </Button>
+                        <>
+                          <Button size="xs" kind="outline" disabled={busy} onClick={() => { setVendorModalLine(line); setCustomProviderId(''); setCustomPrice(''); setCustomVariant('Standard'); }}>
+                            Change
+                          </Button>
+                          <Button size="xs" kind="ghost" disabled={busy} onClick={() => handleClear(line)}>
+                            Clear
+                          </Button>
+                        </>
                       )}
                     </div>
                   ) : (
-                    <Badge kind="warn">Select vendor to quote</Badge>
+                    <div className="row gap-8 items-center">
+                      <Badge kind="warn">Select vendor to quote</Badge>
+                      {editable && (
+                        <Button size="xs" kind="primary" disabled={busy} onClick={() => { setVendorModalLine(line); setCustomProviderId(''); setCustomPrice(''); setCustomVariant('Standard'); }}>
+                          Select vendor
+                        </Button>
+                      )}
+                    </div>
                   )}
                 </div>
               </div>
@@ -290,6 +332,83 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
               placeholder="e.g. Patient requested switch to Book My Medicare nurse"
             />
           </Field>
+        </Modal>
+      )}
+
+      {vendorModalLine && (
+        <Modal
+          title={`Select Vendor · ${vendorModalLine.service_name}`}
+          onClose={() => setVendorModalLine(null)}
+          footer={<Button onClick={() => setVendorModalLine(null)}>Close</Button>}
+        >
+          <div className="col gap-12">
+            {vendorModalLine.offers?.length > 0 ? (
+              <div>
+                <div className="small font-weight-600 mb-6">Available vendor offers:</div>
+                <div className="col gap-6">
+                  {vendorModalLine.offers.map((opt) => (
+                    <div key={opt.offer_id} className="row between items-center p-8 bg-subtle radius-4">
+                      <div>
+                        <strong>{opt.provider_name}</strong> ({opt.provider_code}) · {opt.variant || 'Standard'} · <strong>{inr(opt.price)} / {opt.unit}</strong>
+                      </div>
+                      <Button
+                        size="xs"
+                        kind={opt.is_chosen ? 'ok' : 'primary'}
+                        disabled={busy || opt.is_chosen}
+                        onClick={() => {
+                          handleChoose(vendorModalLine, opt);
+                          setVendorModalLine(null);
+                        }}
+                      >
+                        {opt.is_chosen ? 'Selected' : 'Choose'}
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="small muted">No active vendor offers found for this service and zone. You can assign any active provider below.</div>
+            )}
+
+            <div className="pt-8" style={{ borderTop: '1px solid var(--line-2)' }}>
+              <div className="small font-weight-600 mb-6">Assign any active provider (sets price & assigns):</div>
+              <div className="form-grid">
+                <Field label="Provider">
+                  <Select
+                    value={customProviderId}
+                    onChange={(e) => setCustomProviderId(e.target.value)}
+                    placeholder="Select provider"
+                    options={providerOptions}
+                  />
+                </Field>
+                <Field label="Selling price (₹)">
+                  <Input
+                    value={customPrice}
+                    onChange={(e) => setCustomPrice(e.target.value)}
+                    placeholder="e.g. 1500"
+                    type="number"
+                  />
+                </Field>
+                <Field label="Variant / Option">
+                  <Input
+                    value={customVariant}
+                    onChange={(e) => setCustomVariant(e.target.value)}
+                    placeholder="e.g. Standard"
+                  />
+                </Field>
+              </div>
+              <div className="mt-12">
+                <Button
+                  kind="primary"
+                  size="sm"
+                  disabled={busy || !customProviderId || !customPrice}
+                  onClick={() => handleAssignCustom(vendorModalLine)}
+                >
+                  Save offer & assign vendor
+                </Button>
+              </div>
+            </div>
+          </div>
         </Modal>
       )}
     </div>

@@ -144,7 +144,6 @@ export default function Console() {
   const vendorOffers = useLoad(() => q(db.from('vendor_offers').select('id,service_id,provider_id,price,unit,variant,status,effective_from,effective_to').eq('status', 'active')), [], ['vendor_offers']);
   const providers = useLoad(() => q(db.from('providers').select('id,code,name,categories').is('active', true)), []);
   const providerFor = (cat) => (providers.data || []).find((p) => (p.categories || []).includes(cat))?.name;
-  const locations = useLoad(() => q(db.from('hospital_locations').select('id,branch,building,floor,ward,sort_order').is('active', true).order('branch').order('sort_order').order('building').order('floor').order('ward')), []);
   const branches = workspace?.settings?.branches || [];
   const scripts = useLoad(() => q(db.from('templates').select('id,code,title,body,version').eq('kind', 'script').eq('status', 'approved').order('code')), []);
   const queue = useLoad(() => q(db.from('v_cases').select('id,case_no,patient_name,stage,priority,next_sla_due,next_sla_key,service_names,created_at')
@@ -193,22 +192,6 @@ export default function Console() {
 
   const useKnown = !!known.data && mode === 'known';
 
-  const allLocations = locations.data || [];
-  const availableBuildings = useMemo(() => {
-    if (!f.branch) return [];
-    return [...new Set(allLocations.filter((l) => l.branch === f.branch).map((l) => l.building).filter(Boolean))];
-  }, [allLocations, f.branch]);
-
-  const availableFloors = useMemo(() => {
-    if (!f.branch || !f.hospital_building) return [];
-    return [...new Set(allLocations.filter((l) => l.branch === f.branch && l.building === f.hospital_building).map((l) => l.floor).filter(Boolean))];
-  }, [allLocations, f.branch, f.hospital_building]);
-
-  const availableWards = useMemo(() => {
-    if (!f.branch || !f.hospital_building || !f.hospital_floor) return [];
-    return [...new Set(allLocations.filter((l) => l.branch === f.branch && l.building === f.hospital_building && l.floor === f.hospital_floor).map((l) => l.ward).filter(Boolean))];
-  }, [allLocations, f.branch, f.hospital_building, f.hospital_floor]);
-
   const switchServiceLocation = (loc) => {
     setF((x) => {
       if (loc === 'home') {
@@ -234,6 +217,7 @@ export default function Console() {
     });
   };
 
+  // Picking the branch clears the typed hospital location, so the investigator enters it for the chosen branch.
   const handleBranchChange = (b) => {
     setF((x) => ({
       ...x,
@@ -244,34 +228,8 @@ export default function Console() {
       hospital_ward: '',
     }));
   };
-
-  const handleBuildingChange = (b) => {
-    setF((x) => ({
-      ...x,
-      hospital_building: b,
-      hospital_location_id: null,
-      hospital_floor: '',
-      hospital_ward: '',
-    }));
-  };
-
-  const handleFloorChange = (fl) => {
-    setF((x) => ({
-      ...x,
-      hospital_floor: fl,
-      hospital_location_id: null,
-      hospital_ward: '',
-    }));
-  };
-
-  const handleWardChange = (w) => {
-    const match = allLocations.find((l) => l.branch === f.branch && l.building === f.hospital_building && l.floor === f.hospital_floor && l.ward === w);
-    setF((x) => ({
-      ...x,
-      hospital_ward: w,
-      hospital_location_id: match ? match.id : null,
-    }));
-  };
+  // building / floor / ward / room / bed are typed by the investigator, so they never link to a hospital_locations row.
+  const setHospital = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value, hospital_location_id: null }));
   const set = (k) => (e) => {
     const v = e?.target ? (e.target.type === 'checkbox' ? e.target.checked : e.target.value) : e;
     setF((x) => ({
@@ -819,46 +777,20 @@ export default function Console() {
                             </div>
                           </Field>
                         )}
-                        <Field label="Building">
-                          <Select
-                            value={f.hospital_building}
-                            onChange={(e) => handleBuildingChange(e.target.value)}
-                            options={availableBuildings.map((b) => [b, b])}
-                            placeholder={f.branch ? 'Choose building' : 'Choose branch first'}
-                            disabled={!f.branch || !availableBuildings.length}
-                          />
+                        <Field label="Building" hint="as written on the ward board">
+                          <Input value={f.hospital_building} onChange={setHospital('hospital_building')} placeholder="e.g. Main building" />
                         </Field>
                         <Field label="Floor">
-                          <Select
-                            value={f.hospital_floor}
-                            onChange={(e) => handleFloorChange(e.target.value)}
-                            options={availableFloors.map((fl) => [fl, fl])}
-                            placeholder={f.hospital_building ? 'Choose floor' : 'Choose building first'}
-                            disabled={!f.hospital_building || !availableFloors.length}
-                          />
+                          <Input value={f.hospital_floor} onChange={setHospital('hospital_floor')} placeholder="e.g. 4th floor" />
                         </Field>
                         <Field label="Ward">
-                          <Select
-                            value={f.hospital_ward}
-                            onChange={(e) => handleWardChange(e.target.value)}
-                            options={availableWards.map((w) => [w, w])}
-                            placeholder={f.hospital_floor ? 'Choose ward' : 'Choose floor first'}
-                            disabled={!f.hospital_floor || !availableWards.length}
-                          />
+                          <Input value={f.hospital_ward} onChange={setHospital('hospital_ward')} placeholder="e.g. Ward 4B" />
                         </Field>
                         <Field label="Room">
-                          <Input
-                            value={f.hospital_room}
-                            onChange={set('hospital_room')}
-                            placeholder="e.g. 402"
-                          />
+                          <Input value={f.hospital_room} onChange={setHospital('hospital_room')} placeholder="e.g. 402" />
                         </Field>
                         <Field label="Bed">
-                          <Input
-                            value={f.hospital_bed}
-                            onChange={set('hospital_bed')}
-                            placeholder="e.g. B-12"
-                          />
+                          <Input value={f.hospital_bed} onChange={setHospital('hospital_bed')} placeholder="e.g. B-12" />
                         </Field>
                       </div>
                     </div>
