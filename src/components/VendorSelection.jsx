@@ -67,6 +67,34 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
     }
   };
 
+  const chooseBmm = async (line) => {
+    const bmm = (providers.data || []).find((p) => p.code === 'BMM' || p.name?.toUpperCase().includes('BMM'));
+    if (!bmm) {
+      toast.err('BMM provider not found in system');
+      return;
+    }
+    const bmmOffer = line.offers?.find((o) => o.provider_id === bmm.id);
+    if (bmmOffer) {
+      await doChoose(line.item_id, bmmOffer.offer_id);
+    } else {
+      await run(async () => {
+        const offerId = await rpc('set_vendor_offer', {
+          p: {
+            provider_id: bmm.id,
+            service_id: line.service_id,
+            unit: line.unit,
+            price: line.current_unit_price || 100,
+            variant: 'Standard',
+            effective_from: new Date().toISOString().slice(0, 10),
+          },
+        });
+        await rpc('choose_item_vendor', { p_item: line.item_id, p_offer: offerId });
+        await matrix.reload();
+        onReload?.();
+      }, 'BMM assigned as vendor');
+    }
+  };
+
   const handleAssignCustom = async (line) => {
     if (!customProviderId || !customPrice) return;
     await run(async () => {
@@ -199,7 +227,13 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
                       </Badge>
                       {editable && (
                         <>
-                          <Button size="xs" kind="outline" disabled={busy} onClick={() => { setVendorModalLine(line); setCustomProviderId(''); setCustomPrice(''); setCustomVariant('Standard'); }}>
+                          <Button size="xs" kind="outline" disabled={busy} onClick={() => {
+                            const bmmId = (providers.data || []).find((p) => p.code === 'BMM' || p.name?.toUpperCase().includes('BMM'))?.id || '';
+                            setVendorModalLine(line);
+                            setCustomProviderId(chosenOffer?.provider_id || bmmId);
+                            setCustomPrice(line.current_unit_price || '');
+                            setCustomVariant('Standard');
+                          }}>
                             Change
                           </Button>
                           <Button size="xs" kind="ghost" disabled={busy} onClick={() => handleClear(line)}>
@@ -212,9 +246,22 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
                     <div className="row gap-8 items-center">
                       <Badge kind="warn">Select vendor to quote</Badge>
                       {editable && (
-                        <Button size="xs" kind="primary" disabled={busy} onClick={() => { setVendorModalLine(line); setCustomProviderId(''); setCustomPrice(''); setCustomVariant('Standard'); }}>
-                          Select vendor
-                        </Button>
+                        <>
+                          {(providers.data || []).some((p) => p.code === 'BMM' || p.name?.toUpperCase().includes('BMM')) && (
+                            <Button size="xs" kind="primary" disabled={busy} onClick={() => chooseBmm(line)}>
+                              Choose BMM
+                            </Button>
+                          )}
+                          <Button size="xs" kind="outline" disabled={busy} onClick={() => {
+                            const bmmId = (providers.data || []).find((p) => p.code === 'BMM' || p.name?.toUpperCase().includes('BMM'))?.id || '';
+                            setVendorModalLine(line);
+                            setCustomProviderId(bmmId);
+                            setCustomPrice(line.current_unit_price || '');
+                            setCustomVariant('Standard');
+                          }}>
+                            Select vendor
+                          </Button>
+                        </>
                       )}
                     </div>
                   )}

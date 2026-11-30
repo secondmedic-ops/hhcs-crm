@@ -69,6 +69,17 @@ test('scanner probe detection blocks exploit endpoints and dotfiles but allows v
   expect(isScannerProbe('/assets/index.js')).toBe(false);
 });
 
+test('authenticated API requests are rate limited per user', async () => {
+  const { checkUserRateLimit, resetRateLimitsForTesting } = await import('../src/security');
+  resetRateLimitsForTesting();
+  for (let i = 0; i < 600; i++) expect(checkUserRateLimit('user-1')).toBeNull();
+  const limited = checkUserRateLimit('user-1');
+  expect(limited?.status).toBe(429);
+  // a different user has its own bucket
+  expect(checkUserRateLimit('user-2')).toBeNull();
+  resetRateLimitsForTesting();
+});
+
 test('rate limiter blocks unauthenticated scanner flooding with 429', async () => {
   const { checkPublicRateLimit, resetRateLimitsForTesting } = await import('../src/security');
   resetRateLimitsForTesting();

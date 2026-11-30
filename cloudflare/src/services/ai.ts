@@ -801,6 +801,24 @@ export async function careAdvice(env0: Env, sql: Sql, userId: string, b: J) {
   return out;
 }
 
+/** Rephrase requirements/notes text into short, professional, clinically clear English.
+ *  No new facts, no invented details, drugs/doses/numbers kept exact, max ~3 sentences or bullets.
+ *  One Gemini call per edit, no polling. If AI is off, over quota or fails, the original text is returned
+ *  unchanged so the screen can keep it silently. */
+export async function rephraseRequirements(env0: Env, sql: Sql, caseId: string, text: string): Promise<{ text: string }> {
+  const [seen] = await sql`select can_see_case(${caseId}::uuid) as ok`;
+  if (!seen?.ok) throw new ApiError(403, 'Case not found or not yours to rephrase');
+  const env = await aiEnv(env0, sql);
+  if (!env.GEMINI_API_KEY && !env.AI) return { text };
+  try {
+    const out = await gemini(env, [{ text: `Rephrase the following home-care requirements note into short, professional, clinically clear English. Rules: do not add new facts or invent details; keep drugs, doses and numbers exactly as written; at most three sentences or bullets. Return only the rephrased text, no quotes, no preamble.\n\n${String(text || '').slice(0, 4000)}` }], { json: false, temperature: 0.2, system: SYSTEM });
+    const rephrased = typeof out === 'string' ? out : String(out?.text || '');
+    return { text: rephrased.trim() || text };
+  } catch {
+    return { text };
+  }
+}
+
 // ---- 7. Advisor check (Settings, supervisors): the playbook's test calls against the configured AI, scored and saved,
 // so the advisor is checked on the real model before agents rely on it. One call per request: the screen paces them.
 export async function adviceCheckList(c: Ctx) {

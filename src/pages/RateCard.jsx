@@ -1,7 +1,7 @@
 // Settings > Rate card: selling rates (B2C, Hinduja-approved), buying rates (B2B, what SecondMedic pays each provider)
 // and Import rates (Excel / CSV: map columns, server check and preview, then submit). Buying rates are confidential:
 // the database returns them only to SecondMedic supervisors, investigators and the platform admin.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import { RATE_FIELDS as FIELDS, mapRateHeaders as autoMap, sheetCategory } from '../../cloudflare/src/domain/rate-sheet.ts';

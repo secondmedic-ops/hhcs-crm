@@ -128,9 +128,22 @@ export function checkPublicRateLimit(req: Request, url: URL): Response | null {
   return null;
 }
 
-/** Shared limit for unauthenticated requests: the in-memory bucket of this Worker instance first, then the Workers
- *  Rate Limiting binding PUBLIC_LIMITER (counted across instances, per Cloudflare location; wrangler.jsonc).
- *  Without the binding (local runs) or if it fails, only the in-memory bucket applies. */
+/** Rate limiter for authenticated API requests, keyed by the signed-in user id.
+ *  Public endpoints and unauthenticated traffic use publicRateLimit; once a session
+ *  exists the user bucket applies so a compromised or abusive login cannot hammer
+ *  batch / data / rpc endpoints. Returns null if allowed, or a 429 Response. */
+export function checkUserRateLimit(userId: string): Response | null {
+  const now = Date.now();
+  const bucket = userRateLimitMap.get(userId);
+  if (!bucket || now > bucket.resetAt) {
+    userRateLimitMap.set(userId, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+    return null;
+  }
+  bucket.count++;
+  if (bucket.count > MAX_AUTH_PER_MINUTE) return tooMany(bucket.resetAt, now);
+  return null;
+}
+
 export async function publicRateLimit(req: Request, url: URL, env: Pick<Env, 'PUBLIC_LIMITER'>): Promise<Response | null> {
   const local = checkPublicRateLimit(req, url);
   if (local || !env.PUBLIC_LIMITER) return local;
@@ -166,5 +179,6 @@ function tooMany(resetAt: number, now: number): Response {
 /** Reset rate limit buckets (for testing) */
 export function resetRateLimitsForTesting() {
   rateLimitMap.clear();
+  userRateLimitMap.clear();
 }
 

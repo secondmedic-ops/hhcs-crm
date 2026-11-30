@@ -694,6 +694,19 @@
         ]
       }
     },
+    "/api/v1/ai/cases/{id}/rephrase": {
+      "post": {
+        "summary": "AI: rephrase requirements/notes text into clinically clear English (investigator only, one call per edit)",
+        "x-access": [
+          "investigator"
+        ],
+        "security": [
+          {
+            "supabase": []
+          }
+        ]
+      }
+    },
     "/api/v1/admin/users": {
       "post": {
         "summary": "Create a login and its profile",

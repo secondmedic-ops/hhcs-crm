@@ -6,7 +6,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { db, q, rpc } from '../lib/db.js';
 import { useLoad, useNow } from '../lib/hooks.js';
 import { useAuth } from '../lib/auth.jsx';
-import { dial, sendQuote, sendMessage, sendWhatsAppChat, aiBrief, recordingUrl, confirmAssignedPerson } from '../lib/api.js';
+import { dial, sendQuote, sendMessage, sendWhatsAppChat, aiBrief, aiRephrase, recordingUrl, confirmAssignedPerson } from '../lib/api.js';
 import {
   inr, ago, time, date, dateTime, dur, STAGES, STAGE_LABEL, SLA_LABEL, CHANNEL_LABEL, toLocalInput, fromLocalInput, dayStr, dayLong, isDay, REFERRAL_SOURCES,
   daysToServiceEnd, endsInLabel, isTimed, unitKey, isProduct, quoteSplit, istDateStr,
@@ -676,10 +676,36 @@ function RequirementsPanel({ c, canEdit, branches, fix }) {
   const [edit, setEdit] = useState(false);
   const [f, setF] = useState({});
   const [run, busy] = useAction();
+  const [rephrase, setRephrase] = useState({ original: null, lastValue: '' });
+  const [rephraseBusy, setRephraseBusy] = useState(false);
+  const [additionalInfoOpen, setAdditionalInfoOpen] = useState(false);
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
   // Building / floor / ward / room / bed are typed by the investigator, so editing one unlinks the case from hospital_locations.
   const setHospital = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value, hospital_location_id: null }));
   const home = c.service_location !== 'hospital'; // a hospital case takes its address from the branch
+  const rephraseNow = async () => {
+    const before = (f.additional_info || '').trim();
+    if (!before) return;
+    if (rephrase.original && before === rephrase.lastValue) return;
+    setRephraseBusy(true);
+    try {
+      const out = await aiRephrase(c.id, before);
+      if (out.text && out.text !== before) {
+        setRephrase({ original: before, lastValue: before });
+        setF((x) => ({ ...x, additional_info: out.text }));
+      } else {
+        setRephrase({ original: null, lastValue: before });
+      }
+    } finally {
+      setRephraseBusy(false);
+    }
+  };
+  const undoRephrase = () => {
+    if (rephrase.original) {
+      setF((x) => ({ ...x, additional_info: rephrase.original }));
+      setRephrase({ original: null, lastValue: '' });
+    }
+  };
   const start = () => {
     setF({ branch: c.branch || '', services_requested: c.services_requested || '', additional_info: c.additional_info || '',
       hospital_location_id: c.hospital_location_id || null,
@@ -687,6 +713,8 @@ function RequirementsPanel({ c, canEdit, branches, fix }) {
       hospital_room: c.hospital_room || '', hospital_bed: c.hospital_bed || '',
       expected_discharge_on: dayStr(c.expected_discharge_on), requested_service_start_on: dayStr(c.requested_service_start_on), requested_service_end_on: dayStr(c.requested_service_end_on),
       referral_subtype: c.referral_subtype || '', address: c.address || '', pincode: c.pincode || '' });
+    setAdditionalInfoOpen(Boolean(c.additional_info && c.additional_info.trim()));
+    setRephrase({ original: null, lastValue: '' });
     setEdit(true);
   };
   useEffect(() => { if (fix?.k === 'requirements' && canEdit) start(); }, [fix]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -723,7 +751,7 @@ function RequirementsPanel({ c, canEdit, branches, fix }) {
         {isHosp && <><dt>Hospital location</dt><dd>{[c.hospital_building, c.hospital_floor, c.hospital_ward, c.hospital_room ? `Room ${c.hospital_room}` : '', c.hospital_bed ? `Bed ${c.hospital_bed}` : ''].filter(Boolean).join(' · ') || DASH}</dd></>}
         {referral && <><dt>Referral through</dt><dd>{c.referral_subtype || <span className="warn-text">Not set</span>}</dd></>}
         <dt>Request</dt><dd className="small">{c.services_requested || DASH}</dd>
-        <dt>Additional info</dt><dd className="small" style={{ whiteSpace: 'pre-wrap' }}>{c.additional_info || DASH}</dd>
+        <dt>Additional info</dt><dd className="small" style={{ whiteSpace: 'pre-wrap', cursor: additionalInfoOpen || c.additional_info ? 'default' : 'pointer', color: c.additional_info ? 'inherit' : '#8a8a8a' }} onClick={() => { if (!c.additional_info) setAdditionalInfoOpen(true); }}>{c.additional_info || (additionalInfoOpen ? '' : '+ Add additional information')}</dd>
         {c.external_ref && <><dt>Old CRM ID</dt><dd className="mono small">{c.external_ref}</dd></>}
       </dl>
       {edit && (
@@ -744,7 +772,15 @@ function RequirementsPanel({ c, canEdit, branches, fix }) {
             </>}
             {referral && <Field label="Referral through"><Select value={f.referral_subtype} onChange={set('referral_subtype')} placeholder="Select referral source" options={REFERRAL_SOURCES} /></Field>}
             <Field label="Request" hint="as the caller said it" className="span2"><Input value={f.services_requested} onChange={set('services_requested')} /></Field>
-            <Field label="Additional information" hint="customer requirements, timings, preferences" className="span2"><Textarea rows={4} value={f.additional_info} onChange={set('additional_info')} /></Field>
+            {additionalInfoOpen || (f.additional_info && f.additional_info.trim()) ? (
+              <Fragment>
+                <Field label="Additional information" hint="customer requirements, timings, preferences" className="span2"><Textarea rows={4} value={f.additional_info} onChange={set('additional_info')} onBlur={rephraseNow} /></Field>
+                <Button size="xs" kind="ghost" disabled={busy || rephraseBusy || !(f.additional_info || '').trim()} onClick={rephraseNow}>Rephrase</Button>
+                {rephrase.original ? <Button size="xs" kind="ghost" onClick={undoRephrase}>Undo</Button> : null}
+              </Fragment>
+            ) : (
+              <Button size="xs" kind="ghost" onClick={() => setAdditionalInfoOpen(true)}>+ Add additional information</Button>
+            )}
           </div>
           {badDate && <div className="tiny danger-text mt-8">Enter real calendar dates.</div>}
           {badPin && <div className="tiny danger-text mt-8">Enter a 6-digit pincode.</div>}

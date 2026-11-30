@@ -40,6 +40,7 @@ const CATEGORY = { lab: 'Blood tests · sample collection', xray: 'Portable X-ra
   beds: 'Hospital beds', eldercare: 'Elder care', homecare: 'Other home healthcare', equipment: 'Equipment', icu: 'ICU setup', consumables: 'Consumables',
   caretaker_attendant: 'Caretaker / Attendant', ambulance: 'Ambulance', other: 'Other' };
 const NURSING_SHIFTS = [['day', 'Day Shift'], ['night', 'Night Shift']];
+const SHIFTS = [['day', 'Day (12h)'], ['night', 'Night (12h)'], ['24h', '24-hour']];
 const MANPOWER_CATEGORIES = [
   'nursing',
   'caretaker_attendant',
@@ -67,7 +68,9 @@ const isManpowerCat = (cat) => {
 };
 const MANPOWER_PICK_CATS = new Set(['nursing', 'eldercare', 'caretaker_attendant']);
 const isManpowerPick = (s) => Boolean(s && MANPOWER_PICK_CATS.has(String(s.category || '').trim().toLowerCase()));
-const isShiftService = (s) => Boolean(s && (s.category === 'nursing' || unitKey(s.unit) === 'shift'));
+const SHIFT_CATS = new Set(['nursing', 'caretaker_attendant', 'attendant', 'eldercare', 'homecare']);
+const isManpowerShift = (s) => Boolean(s && SHIFT_CATS.has(String(s.category || '').trim().toLowerCase().replace(/[\s_-]+/g, '')));
+const isShiftService = (s) => Boolean(s && (s.category === 'nursing' || unitKey(s.unit) === 'shift' || isManpowerShift(s)));
 const isEquipment = (s) => Boolean(s && s.category !== 'consumables' && PRODUCT_CATEGORIES.includes(s.category));
 const needsPeriod = (s) => Boolean(s && s.category !== 'consumables' && (isEquipment(s) || isTimed(s)));
 const clampInt = (v, min, max) => Math.max(min, Math.min(max, Math.trunc(Number(v) || min)));
@@ -316,7 +319,7 @@ export default function Console() {
   const selectedServices = selectedItems.map((it) => svcById[it.service_id]).filter(Boolean);
   const hasShiftSvc = selectedServices.some(isShiftService);
   const hasNursing = selectedServices.some((s) => s.category === 'nursing');
-  const nursingShiftLabel = NURSING_SHIFTS.find(([value]) => value === f.nursing_shift)?.[1];
+  const nursingShiftLabel = SHIFTS.find(([value]) => value === f.nursing_shift)?.[1];
   const daysOf = (id) => f.service_days[id] ?? defaultDays;
   const setDays = (id, v) => setF((x) => ({ ...x, service_days: { ...x.service_days, [id]: v } }));
   const pickedSvc = svcById[servicePick] || null;
@@ -409,7 +412,7 @@ export default function Console() {
   const addById = (id) => {
     const s = svcById[id];
     appendItem(id, {
-      shift: s?.category === 'nursing' ? '12_day' : '',
+      shift: isShiftService(s) ? 'day' : '',
       staffCount: 1,
       days: needsPeriod(s) ? 30 : null,
     });
@@ -420,7 +423,7 @@ export default function Console() {
   const addFromAdvisor = (id) => {
     const s = svcById[id];
     appendItem(id, {
-      shift: s?.category === 'nursing' ? '12_day' : '',
+      shift: isShiftService(s) ? 'day' : '',
       staffCount: 1,
       days: needsPeriod(s) ? 30 : null,
     });
@@ -861,9 +864,9 @@ export default function Console() {
                             disabled={services.loading || !serviceCategory || !availableServices.length} aria-label="Rate card product" />
                         </Field>
                         {(pickedNeedsShift || hasShiftSvc) && (
-                          <Field label="Nursing shift" hint="applies to Nursing products in this enquiry" required={req.nursing_shift}>
-                            <Select value={f.nursing_shift} onChange={set('nursing_shift')} options={NURSING_SHIFTS}
-                              placeholder="Choose a shift" aria-label="Nursing shift" />
+                          <Field label="Shift" hint="applies to manpower / nursing products in this enquiry" required={req.nursing_shift}>
+                            <Select value={f.nursing_shift} onChange={set('nursing_shift')} options={SHIFTS}
+                              placeholder="Choose a shift" aria-label="Shift" />
                           </Field>
                         )}
                         {showManpowerNurses && !showQuantity && (

@@ -120,7 +120,9 @@ test('ship1: intake investigator workflow, routing priority, review hand-back, a
     expect(notifs1[0].user_id).toBe(caseRow1.investigator_id);
     expect(notifs1[0].title).toContain('forwarded for review');
 
-    // 3. investigator routing priority: hospital_locations -> branch_investigators -> default_investigator_id -> fewest open cases
+    // 3. investigator routing priority: branch_investigators -> default_investigator_id -> fewest open cases.
+    // (A hospital_locations master-row link is no longer required: hospital location is typed free text. The case
+    // keeps a location id only when no building / floor / ward / room / bed was typed - hospital-case-pincode.test.mjs.)
     const [{ id: locId }] = (
       await db.query(
         `insert into hospital_locations(workspace_id, branch, building, floor, ward, investigator_id) values ($1,'Khar','Main','2nd','ICU',$2) returning id`,

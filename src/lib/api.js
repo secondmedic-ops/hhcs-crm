@@ -17,6 +17,7 @@ export const sendWhatsAppChat = (body) => (isDemo ? demo('/whatsapp/send', body)
 export const sendEmail = (body) => (isDemo ? Promise.reject(new Error('E-mail is sent from the live site and the local test, not the demo')) : server.sendEmail(body));
 export const syncEmail = () => (isDemo ? Promise.resolve({ ok: true, checked: 0, fetched: 0, skipped: 0 }) : server.syncEmail());
 export const aiBrief = (caseId) => (isDemo ? demo(`/ai/cases/${caseId}/brief`, {}) : server.aiBrief(caseId));
+export const aiRephrase = (caseId, text) => (isDemo ? Promise.resolve({ text }) : server.aiRephrase(caseId, text));
 export const aiCall = (callId) => (isDemo ? demo(`/ai/calls/${callId}`, {}) : server.aiCall(callId));
 export const aiCommand = (q) => (isDemo ? demo('/ai/command', { q }) : server.aiCommand(q));
 export const aiExtract = (text) => (isDemo ? demo('/ai/extract-enquiry', { text }) : server.aiExtract(text));

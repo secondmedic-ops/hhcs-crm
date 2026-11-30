@@ -22,7 +22,7 @@ import { runScheduled } from './services/cron';
 import { handleEmail } from './services/email';
 import { resolveStaffSession, logStaffRequest } from './services/staff-session';
 import { publicFeedback } from './services/feedback';
-import { corsOrigin, httpsRedirect, isScannerProbe, publicRateLimit, secure } from './security';
+import { corsOrigin, httpsRedirect, isScannerProbe, publicRateLimit, checkUserRateLimit, secure } from './security';
 
 export { LiveHub } from './services/live';
 export type { Env };
@@ -117,7 +117,7 @@ async function api(req: Request, env: Env, exec: ExecutionContext): Promise<Resp
   const who = off
     ? (localUserId(req, url) ? { id: localUserId(req, url)!, email: null } : pickList ? { id: '00000000-0000-0000-0000-000000000000', email: null } : null)
     : isLive ? await verifyJwt(liveToken(req), env) : await verifyToken(req, env);
-  const limited = who ? null : await publicRateLimit(req, url, env);
+  const limited = who ? checkUserRateLimit(who.id) : await publicRateLimit(req, url, env);
   if (limited) return limited;
   if (!who) return unauthorized();
   if (found === 404) return errorResponse(404, `No endpoint ${req.method} ${path}`);

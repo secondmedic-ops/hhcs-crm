@@ -89,6 +89,7 @@ export const api = {
   aiExtract: (text: string) => request<Record<string, unknown>>('/api/v1/ai/extract-enquiry', { method: 'POST', body: { text } }),
   aiCareAdvice: (body: { text?: string; call_id?: string | null; patient_id?: string | null; pincode?: string | null; patient?: { age?: number | null; gender?: string | null }; hints?: string[]; selected?: string[] }) =>
     request<Record<string, unknown>>('/api/v1/ai/care-advice', { method: 'POST', body }),
+  aiRephrase: (caseId: string, text: string) => request<{ text: string }>(`/api/v1/ai/cases/${encodeURIComponent(caseId)}/rephrase`, { method: 'POST', body: { text } }),
   advisorCheck: () => request<Record<string, unknown>>('/api/v1/admin/ai/advisor-check'),
   advisorCheckRun: (id: string) => request<Record<string, unknown>>('/api/v1/admin/ai/advisor-check', { method: 'POST', body: { id } }),
   aiStatus: () => request<{ enabled: boolean; auto: boolean }>('/api/v1/ai/status'),
