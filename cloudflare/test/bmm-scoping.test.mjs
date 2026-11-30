@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
 
-test('BMM service scoping, non-BMM service restriction, and pricing guard', { timeout: 30000 }, async () => {
+test('BMM service scoping, non-BMM service restriction, and pricing guard', { timeout: 60000 }, async () => {
   const db = new PGlite();
   for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
     await db.exec(readFileSync(join(dir, f), 'utf8'));

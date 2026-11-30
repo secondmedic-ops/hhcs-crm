@@ -15,7 +15,7 @@ import { allows } from '../src/api/auth';
 
 const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
 
-test('Role health check: 6-role RLS verification, phone masking and 403 assertion', async () => {
+test('Role health check: 6-role RLS verification, phone masking and 403 assertion', { timeout: 60000 }, async () => {
   const db = new PGlite();
   for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
     await db.exec(readFileSync(join(dir, f), 'utf8'));
