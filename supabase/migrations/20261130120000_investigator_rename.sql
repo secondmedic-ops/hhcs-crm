@@ -34,6 +34,7 @@ do $$ declare t text; begin
 end $$;
 
 -- helper: can the current user see this case?
+drop function if exists can_see_case cascade;
 create or replace function can_see_case(p_case uuid) returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (
@@ -240,33 +241,40 @@ revoke execute on function sla_scan() from caredesk_app;
 -- =====================================================================
 
 -- ---------- identity helpers ----------
+drop function if exists me_ws cascade;
 create or replace function me_ws() returns uuid
 language sql stable security definer set search_path = public as $$
   select workspace_id from profiles where id = app_uid()
 $$;
 
+drop function if exists me_role cascade;
 create or replace function me_role() returns app_role
 language sql stable security definer set search_path = public as $$
   select role from profiles where id = app_uid() and active
 $$;
 
+drop function if exists has_role cascade;
 create or replace function has_role(variadic roles app_role[]) returns boolean
 language sql stable security definer set search_path = public as $$
   select coalesce((select role = any(roles) from profiles where id = app_uid() and active), false)
 $$;
 
+drop function if exists is_service cascade;
 create or replace function is_service() returns boolean
 language sql stable as $$
   select coalesce(app_claim_role() = 'service_role', false)
 $$;
 
+drop function if exists is_ops cascade;
 create or replace function is_ops() returns boolean
 language sql stable as $$ select has_role('agent','investigator','supervisor','medical_desk') $$;
 
+drop function if exists rpc_on cascade;
 create or replace function rpc_on() returns void language sql as $$
   select set_config('app.rpc','on',true)
 $$;
 
+drop function if exists norm_mobile cascade;
 create or replace function norm_mobile(p text) returns text
 language sql immutable as $$
   select case
@@ -279,12 +287,14 @@ language sql immutable as $$
     else '+' || regexp_replace(p,'\D','','g') end
 $$;
 
+drop function if exists mask_mobile cascade;
 create or replace function mask_mobile(p text) returns text
 language sql immutable as $$
   select case when p is null then null
               else left(p, 5) || 'XXX XX' || right(p, 3) end
 $$;
 
+drop function if exists haversine_m cascade;
 create or replace function haversine_m(lat1 float8, lng1 float8, lat2 float8, lng2 float8) returns int
 language sql immutable as $$
   select case when lat1 is null or lat2 is null then null else
@@ -293,23 +303,27 @@ language sql immutable as $$
       cos(radians(lat1))*cos(radians(lat2))*power(sin(radians(lng2-lng1)/2),2))))::int end
 $$;
 
+drop function if exists zone_for_pincode cascade;
 create or replace function zone_for_pincode(p_ws uuid, p_pin text) returns uuid
 language sql stable as $$
   select id from zones where workspace_id = p_ws and active and p_pin = any(pincodes) limit 1
 $$;
 
+drop function if exists notify_role cascade;
 create or replace function notify_role(p_ws uuid, p_role app_role, p_title text, p_body text, p_link text, p_kind text default 'info')
 returns void language sql security definer set search_path = public as $$
   insert into notifications(workspace_id, role, title, body, link, kind)
   values (p_ws, p_role, p_title, p_body, p_link, p_kind)
 $$;
 
+drop function if exists notify_user cascade;
 create or replace function notify_user(p_user uuid, p_title text, p_body text, p_link text, p_kind text default 'info')
 returns void language sql security definer set search_path = public as $$
   insert into notifications(workspace_id, user_id, title, body, link, kind)
   select workspace_id, id, p_title, p_body, p_link, p_kind from profiles where id = p_user
 $$;
 
+drop function if exists log_interaction cascade;
 create or replace function log_interaction(p_case uuid, p_channel text, p_direction text, p_summary text,
   p_body text default null, p_evidence text default null, p_meta jsonb default '{}'::jsonb)
 returns uuid language plpgsql security definer set search_path = public as $$
@@ -324,6 +338,7 @@ begin
 end $$;
 
 -- ---------- generic triggers ----------
+drop function if exists trg_touch cascade;
 create or replace function trg_touch() returns trigger language plpgsql as $$
 begin new.updated_at = now(); return new; end $$;
 
@@ -335,6 +350,7 @@ drop trigger if exists touch_services on services;
 create trigger touch_services before update on services for each row execute function trg_touch();
 
 -- field-level audit trail: who changed what, old -> new
+drop function if exists trg_audit cascade;
 create or replace function trg_audit() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare o jsonb; n jsonb; k text; diff jsonb := '{}'::jsonb; v_ws uuid; v_id uuid;
@@ -374,6 +390,7 @@ do $$ declare t text; begin
 end $$;
 
 -- ---------- case number HHC-YYMMDD-NNNNN ----------
+drop function if exists trg_case_before_insert cascade;
 create or replace function trg_case_before_insert() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare v_code text; v_tz text; v_day date; v_seq int; p record;
@@ -399,6 +416,7 @@ end $$;
 drop trigger if exists case_before_insert on cases;
 create trigger case_before_insert before insert on cases for each row execute function trg_case_before_insert();
 
+drop function if exists trg_patient_before cascade;
 create or replace function trg_patient_before() returns trigger language plpgsql as $$
 begin
   new.mobile := norm_mobile(new.mobile);
@@ -415,6 +433,7 @@ drop trigger if exists patient_before on patients;
 create trigger patient_before before insert or update on patients for each row execute function trg_patient_before();
 
 -- protected case columns can only change through RPCs (no free-text price, no stage skipping)
+drop function if exists trg_case_guard cascade;
 create or replace function trg_case_guard() returns trigger language plpgsql as $$
 begin
   if is_service() or current_setting('app.rpc', true) = 'on' then return new; end if;
@@ -441,6 +460,7 @@ drop trigger if exists case_guard on cases;
 create trigger case_guard before update on cases for each row execute function trg_case_guard();
 
 -- ---------- locked rate card on case items ----------
+drop function if exists trg_item_price cascade;
 create or replace function trg_item_price() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare s record; c record;
@@ -459,6 +479,7 @@ end $$;
 drop trigger if exists item_price on case_items;
 create trigger item_price before insert or update on case_items for each row execute function trg_item_price();
 
+drop function if exists recalc_case cascade;
 create or replace function recalc_case(p_case uuid) returns void
 language plpgsql security definer set search_path = public as $$
 declare v_sub numeric; c record; v_band numeric;
@@ -476,6 +497,7 @@ begin
   where id = p_case;
 end $$;
 
+drop function if exists trg_item_after cascade;
 create or replace function trg_item_after() returns trigger language plpgsql security definer set search_path = public as $$
 begin
   perform recalc_case(coalesce(new.case_id, old.case_id));
@@ -485,6 +507,7 @@ drop trigger if exists item_after on case_items;
 create trigger item_after after insert or update or delete on case_items for each row execute function trg_item_after();
 
 -- ---------- SLA engine ----------
+drop function if exists sla_start cascade;
 create or replace function sla_start(p_ws uuid, p_key text, p_case uuid, p_complaint uuid, p_callback uuid,
                                      p_base timestamptz default now(), p_due timestamptz default null)
 returns void language plpgsql security definer set search_path = public as $$
@@ -499,6 +522,7 @@ begin
   values (p_ws, p_key, p_case, p_complaint, p_callback, p_base, coalesce(p_due, p_base + make_interval(mins => v_min)));
 end $$;
 
+drop function if exists sla_meet cascade;
 create or replace function sla_meet(p_key text, p_case uuid default null, p_complaint uuid default null, p_callback uuid default null)
 returns void language sql security definer set search_path = public as $$
   update sla_timers set met_at = now(), status = case when status = 'breached' then 'breached' else 'met' end
@@ -508,6 +532,7 @@ returns void language sql security definer set search_path = public as $$
     and (p_callback is null or callback_id = p_callback);
 $$;
 
+drop function if exists trg_case_sla cascade;
 create or replace function trg_case_sla() returns trigger language plpgsql security definer set search_path = public as $$
 begin
   if tg_op = 'INSERT' then
@@ -534,6 +559,7 @@ end $$;
 drop trigger if exists case_sla on cases;
 create trigger case_sla after insert or update on cases for each row execute function trg_case_sla();
 
+drop function if exists trg_interaction_sla cascade;
 create or replace function trg_interaction_sla() returns trigger language plpgsql security definer set search_path = public as $$
 begin
   if new.case_id is not null and new.direction = 'outbound' and new.channel in ('whatsapp','sms','email','chat','phone') then
@@ -544,6 +570,7 @@ end $$;
 drop trigger if exists interaction_sla on interactions;
 create trigger interaction_sla after insert on interactions for each row execute function trg_interaction_sla();
 
+drop function if exists trg_callback_sla cascade;
 create or replace function trg_callback_sla() returns trigger language plpgsql security definer set search_path = public as $$
 begin
   if tg_op = 'INSERT' then
@@ -556,6 +583,7 @@ end $$;
 drop trigger if exists callback_sla on callbacks;
 create trigger callback_sla after insert or update on callbacks for each row execute function trg_callback_sla();
 
+drop function if exists trg_complaint cascade;
 create or replace function trg_complaint() returns trigger language plpgsql security definer set search_path = public as $$
 begin
   if tg_op = 'INSERT' then
@@ -572,6 +600,7 @@ begin
   return new;
 end $$;
 
+drop function if exists trg_complaint_before cascade;
 create or replace function trg_complaint_before() returns trigger language plpgsql as $$
 begin
   if new.ref_no is null then
@@ -588,6 +617,7 @@ create trigger complaint_before before insert or update on complaints for each r
 drop trigger if exists complaint_after on complaints;
 create trigger complaint_after after insert or update on complaints for each row execute function trg_complaint();
 
+drop function if exists trg_escalation cascade;
 create or replace function trg_escalation() returns trigger language plpgsql security definer set search_path = public as $$
 declare v_case text;
 begin
@@ -614,6 +644,7 @@ end $$;
 drop trigger if exists escalation_after on escalations;
 create trigger escalation_after after insert or update on escalations for each row execute function trg_escalation();
 
+drop function if exists trg_assignment cascade;
 create or replace function trg_assignment() returns trigger language plpgsql security definer set search_path = public as $$
 declare c record;
 begin
@@ -636,6 +667,7 @@ drop trigger if exists assignment_after on assignments;
 create trigger assignment_after after insert or update on assignments for each row execute function trg_assignment();
 
 -- cron entry point (Cloudflare Worker calls this every minute with the service key)
+drop function if exists sla_scan cascade;
 create or replace function sla_scan() returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare t record; n int := 0; v_case text; v_type text; p record;
@@ -671,12 +703,14 @@ begin
 end $$;
 
 -- ---------- stage gates ----------
+drop function if exists next_stage cascade;
 create or replace function next_stage(s case_stage) returns case_stage language sql immutable as $$
   select case s when 'enquiry' then 'pricing' when 'pricing' then 'booking' when 'booking' then 'deployment'
     when 'deployment' then 'completion' when 'completion' then 'payment' when 'payment' then 'closure'
     when 'closure' then 'closed' else null end::case_stage
 $$;
 
+drop function if exists case_gates cascade;
 create or replace function case_gates(p_case uuid) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 declare c record; p record; v_to case_stage; checks jsonb := '[]'::jsonb;
@@ -730,6 +764,7 @@ begin
     'ready', not exists (select 1 from jsonb_array_elements(checks) x where (x->>'ok')::boolean = false));
 end $$;
 
+drop function if exists advance_case cascade;
 create or replace function advance_case(p_case uuid, p_note text default null) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare g jsonb; c record; v_to case_stage;
@@ -756,6 +791,7 @@ begin
   return case_gates(p_case);
 end $$;
 
+drop function if exists cancel_case cascade;
 create or replace function cancel_case(p_case uuid, p_reason text) returns void
 language plpgsql security definer set search_path = public as $$
 declare c record;
@@ -771,6 +807,7 @@ begin
   perform log_interaction(p_case, 'system', 'internal', 'Case cancelled', p_reason);
 end $$;
 
+drop function if exists reopen_case cascade;
 create or replace function reopen_case(p_case uuid, p_reason text) returns void
 language plpgsql security definer set search_path = public as $$
 declare c record; v_to case_stage;
@@ -787,6 +824,7 @@ begin
 end $$;
 
 -- ---------- enquiry capture ----------
+drop function if exists upsert_patient cascade;
 create or replace function upsert_patient(p jsonb) returns uuid
 language plpgsql security definer set search_path = public as $$
 declare v_id uuid; v_ws uuid := coalesce(me_ws(), (p->>'workspace_id')::uuid); v_mob text := norm_mobile(p->>'mobile');
@@ -826,6 +864,7 @@ begin
   return v_id;
 end $$;
 
+drop function if exists create_enquiry cascade;
 create or replace function create_enquiry(p jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare v_pat uuid; v_case uuid; v_no text; v_ws uuid := coalesce(me_ws(), (p->>'workspace_id')::uuid);
@@ -871,6 +910,7 @@ begin
   return jsonb_build_object('case_id', v_case, 'case_no', v_no, 'patient_id', v_pat);
 end $$;
 
+drop function if exists record_consent cascade;
 create or replace function record_consent(p_patient uuid, p_kind text, p_call uuid default null) returns void
 language plpgsql security definer set search_path = public as $$
 begin
@@ -885,6 +925,7 @@ begin
 end $$;
 
 -- ---------- pricing & discount governance ----------
+drop function if exists set_discount cascade;
 create or replace function set_discount(p_case uuid, p_pct numeric, p_reason text default null) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare c record; v_band numeric; v_appr uuid;
@@ -916,6 +957,7 @@ begin
   return jsonb_build_object('status','approved');
 end $$;
 
+drop function if exists decide_approval cascade;
 create or replace function decide_approval(p_id uuid, p_approve boolean, p_note text default null) returns void
 language plpgsql security definer set search_path = public as $$
 declare a record;
@@ -942,6 +984,7 @@ begin
   perform notify_user(a.requested_by, 'Approval ' || case when p_approve then 'approved' else 'rejected' end, a.title, coalesce('/cases/' || a.case_id, '/approvals'), case when p_approve then 'ok' else 'warn' end);
 end $$;
 
+drop function if exists request_rate_change cascade;
 create or replace function request_rate_change(p_service uuid, p_new_price numeric, p_reason text) returns uuid
 language plpgsql security definer set search_path = public as $$
 declare s record; v uuid;
@@ -956,6 +999,7 @@ begin
   return v;
 end $$;
 
+drop function if exists submit_template cascade;
 create or replace function submit_template(p_template uuid) returns uuid
 language plpgsql security definer set search_path = public as $$
 declare t record; v uuid;
@@ -971,6 +1015,7 @@ begin
   return v;
 end $$;
 
+drop function if exists render_template cascade;
 create or replace function render_template(p_template uuid, p_case uuid) returns text
 language plpgsql stable security definer set search_path = public as $$
 declare t record; c record; p record; v text; items text;
@@ -993,6 +1038,7 @@ begin
   return v;
 end $$;
 
+drop function if exists send_quote cascade;
 create or replace function send_quote(p_case uuid, p_template uuid) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare c record; t record; v_text text;
@@ -1014,6 +1060,7 @@ begin
   return jsonb_build_object('text', v_text, 'channel', t.kind, 'template', t.code, 'provider_template_name', t.provider_template_name);
 end $$;
 
+drop function if exists confirm_booking cascade;
 create or replace function confirm_booking(p_case uuid, p_slot timestamptz, p_coordinator uuid default null, p_template uuid default null) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare c record; v_text text;
@@ -1031,6 +1078,7 @@ begin
 end $$;
 
 -- ---------- field ----------
+drop function if exists assign_staff cascade;
 create or replace function assign_staff(p_case uuid, p_staff uuid, p_task text, p_eta timestamptz default null, p_backup_for uuid default null) returns uuid
 language plpgsql security definer set search_path = public as $$
 declare c record; v uuid; s record;
@@ -1052,6 +1100,7 @@ begin
   return v;
 end $$;
 
+drop function if exists field_update cascade;
 create or replace function field_update(p_assignment uuid, p_action text, p jsonb default '{}'::jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare a record; c record; pt record; v_dist int;
@@ -1092,6 +1141,7 @@ begin
   return jsonb_build_object('ok', true, 'distance_m', v_dist);
 end $$;
 
+drop function if exists upsert_sample cascade;
 create or replace function upsert_sample(p jsonb) returns uuid
 language plpgsql security definer set search_path = public as $$
 declare v uuid; c record; v_crit boolean;
@@ -1130,6 +1180,7 @@ begin
 end $$;
 
 -- ---------- payments ----------
+drop function if exists refresh_payment_status cascade;
 create or replace function refresh_payment_status(p_case uuid) returns void
 language plpgsql security definer set search_path = public as $$
 declare v_paid numeric; v_unrec int; c record;
@@ -1148,6 +1199,7 @@ begin
   where id = p_case;
 end $$;
 
+drop function if exists record_payment cascade;
 create or replace function record_payment(p_case uuid, p_amount numeric, p_mode text, p_txn text default null) returns uuid
 language plpgsql security definer set search_path = public as $$
 declare c record; v uuid; v_rcpt text;
@@ -1165,6 +1217,7 @@ begin
   return v;
 end $$;
 
+drop function if exists reconcile_payment cascade;
 create or replace function reconcile_payment(p_payment uuid, p_ok boolean, p_exception text default null) returns void
 language plpgsql security definer set search_path = public as $$
 declare p record;
@@ -1177,6 +1230,7 @@ begin
   perform log_interaction(p.case_id, 'payment', 'internal', case when p_ok then 'Payment reconciled' else 'Reconciliation exception: ' || coalesce(p_exception,'') end, null);
 end $$;
 
+drop function if exists capture_feedback cascade;
 create or replace function capture_feedback(p_case uuid, p_rating int, p_text text) returns void
 language plpgsql security definer set search_path = public as $$
 begin
@@ -1186,6 +1240,7 @@ begin
   perform log_interaction(p_case, 'note', 'internal', 'Feedback captured · ' || p_rating || '/5', p_text);
 end $$;
 
+drop function if exists set_report_status cascade;
 create or replace function set_report_status(p_case uuid, p_status text) returns void
 language plpgsql security definer set search_path = public as $$
 begin
@@ -1196,6 +1251,7 @@ begin
 end $$;
 
 -- ---------- callbacks ----------
+drop function if exists callback_update cascade;
 create or replace function callback_update(p_id uuid, p_status text, p_note text default null) returns void
 language plpgsql security definer set search_path = public as $$
 begin
@@ -1208,6 +1264,7 @@ begin
 end $$;
 
 -- ---------- access / export log ----------
+drop function if exists log_access cascade;
 create or replace function log_access(p_action text, p_entity text default null, p_entity_id text default null, p_meta jsonb default '{}'::jsonb)
 returns void language sql security definer set search_path = public as $$
   insert into access_log(workspace_id, user_id, action, entity, entity_id, meta)
@@ -1215,6 +1272,7 @@ returns void language sql security definer set search_path = public as $$
 $$;
 
 -- ---------- dashboards & MIS ----------
+drop function if exists dashboard_kpis cascade;
 create or replace function dashboard_kpis(p_from timestamptz, p_to timestamptz) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 declare v_ws uuid := me_ws(); r jsonb;
@@ -1296,6 +1354,7 @@ begin
   return r;
 end $$;
 
+drop function if exists mis_report cascade;
 create or replace function mis_report(p_from date, p_to date, p_ws uuid default null) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 declare v_ws uuid := coalesce(p_ws, me_ws()); r jsonb; t1 timestamptz; t2 timestamptz;
@@ -1369,6 +1428,7 @@ begin
   return r;
 end $$;
 
+drop function if exists generate_mis cascade;
 create or replace function generate_mis(p_period text, p_from date, p_to date) returns uuid
 language plpgsql security definer set search_path = public as $$
 declare w record; v uuid;
@@ -1390,6 +1450,7 @@ end $$;
 -- Agents see masked mobile numbers; everyone else sees full numbers.
 -- =====================================================================
 
+drop view if exists v_cases cascade;
 create or replace view v_cases with (security_invoker = true) as
 select c.*,
   p.full_name   as patient_name,
@@ -1418,6 +1479,7 @@ left join zones z on z.id = c.zone_id
 left join profiles o on o.id = c.owner_id
 left join profiles co on co.id = c.investigator_id;
 
+drop view if exists v_patients cascade;
 create or replace view v_patients with (security_invoker = true) as
 select p.id, p.workspace_id, p.mrn, p.full_name, p.age, p.gender,
   case when has_role('agent') then mask_mobile(p.mobile) else p.mobile end as mobile,
@@ -1430,6 +1492,7 @@ select p.id, p.workspace_id, p.mrn, p.full_name, p.age, p.gender,
   (select coalesce(sum(c.total),0) from cases c where c.patient_id = p.id and c.stage <> 'cancelled') as lifetime_value
 from patients p left join zones z on z.id = p.zone_id;
 
+drop view if exists v_calls cascade;
 create or replace view v_calls with (security_invoker = true) as
 select cl.id, cl.workspace_id, cl.provider, cl.provider_call_id, cl.session_id, cl.direction,
   case when has_role('agent') then mask_mobile(cl.customer_number) else cl.customer_number end as customer_number,
@@ -1447,6 +1510,7 @@ left join profiles pr on pr.id = cl.agent_id
 left join patients p on p.id = cl.patient_id
 left join cases c on c.id = cl.case_id;
 
+drop view if exists v_callbacks cascade;
 create or replace view v_callbacks with (security_invoker = true) as
 select cb.id, cb.workspace_id, cb.call_id, cb.reason, cb.due_at, cb.status, cb.assigned_to, cb.attempts,
   cb.last_attempt_at, cb.completed_at, cb.created_at, cb.patient_id,
@@ -1457,6 +1521,7 @@ from callbacks cb
 left join patients p on p.id = cb.patient_id
 left join profiles pr on pr.id = cb.assigned_to;
 
+drop view if exists v_assignments cascade;
 create or replace view v_assignments with (security_invoker = true) as
 select a.*, s.full_name as staff_name, s.phone as staff_phone, c.case_no, c.booked_slot, c.priority, c.stage,
   c.address, c.pincode, p.full_name as patient_name, p.age as patient_age, p.gender as patient_gender,
@@ -1468,6 +1533,7 @@ join cases c on c.id = a.case_id
 join patients p on p.id = c.patient_id
 left join zones z on z.id = c.zone_id;
 
+drop view if exists v_escalations cascade;
 create or replace view v_escalations with (security_invoker = true) as
 select e.*, c.case_no, p.full_name as patient_name, r.full_name as raised_by_name
 from escalations e
@@ -1475,6 +1541,7 @@ left join cases c on c.id = e.case_id
 left join patients p on p.id = c.patient_id
 left join profiles r on r.id = e.raised_by;
 
+drop view if exists v_approvals cascade;
 create or replace view v_approvals with (security_invoker = true) as
 select a.*, c.case_no, r.full_name as requested_by_name, d.full_name as decided_by_name
 from approvals a
@@ -1482,6 +1549,7 @@ left join cases c on c.id = a.case_id
 left join profiles r on r.id = a.requested_by
 left join profiles d on d.id = a.decided_by;
 
+drop view if exists v_complaints cascade;
 create or replace view v_complaints with (security_invoker = true) as
 select k.*, c.case_no, p.full_name as patient_name, o.full_name as owner_name,
   (select t.due_at from sla_timers t where t.complaint_id = k.id and t.policy_key = 'complaint_resolve') as resolve_due
@@ -1490,10 +1558,12 @@ left join cases c on c.id = k.case_id
 left join patients p on p.id = k.patient_id
 left join profiles o on o.id = k.owner_id;
 
+drop view if exists v_audit cascade;
 create or replace view v_audit with (security_invoker = true) as
 select l.*, pr.full_name as actor_name, pr.role as actor_role
 from audit_log l left join profiles pr on pr.id = l.actor_id;
 
+drop view if exists v_access cascade;
 create or replace view v_access with (security_invoker = true) as
 select l.*, pr.full_name as user_name, pr.role as user_role
 from access_log l left join profiles pr on pr.id = l.user_id;
@@ -1588,12 +1658,14 @@ create table if not exists case_referrals (
 );
 create index if not exists referrals_provider on case_referrals(provider_id, status);
 
+drop function if exists me_provider cascade;
 create or replace function me_provider() returns uuid
 language sql stable security definer set search_path = public as $$
   select provider_id from profiles where id = app_uid() and active
 $$;
 
 -- provider staff must belong to a provider; only an admin moves someone between providers
+drop function if exists trg_profile_provider cascade;
 create or replace function trg_profile_provider() returns trigger language plpgsql as $$
 begin
   if new.role = 'provider' and new.provider_id is null then
@@ -1608,6 +1680,7 @@ drop trigger if exists profile_provider on profiles;
 create trigger profile_provider before insert or update on profiles for each row execute function trg_profile_provider();
 
 -- service categories named in free text ("needs a nurse and a bed")
+drop function if exists categories_from_text cascade;
 create or replace function categories_from_text(p text) returns text[] language sql immutable as $$
   select array_remove(array[
     case when p ~* '\mecg\M|electrocardio' then 'ecg' end,
@@ -1621,6 +1694,7 @@ create or replace function categories_from_text(p text) returns text[] language 
 $$;
 
 -- Send the case to the right provider(s): by its rate-card services, or by the request text when none are added.
+drop function if exists route_case cascade;
 create or replace function route_case(p_case uuid) returns void
 language plpgsql security definer set search_path = public as $$
 declare c record; v_cats text[]; pr record; v_new boolean; v_ref uuid; u record; v_svc text;
@@ -1662,6 +1736,7 @@ begin
      and not exists (select 1 from providers pv where pv.id = r.provider_id and pv.categories && v_cats);
 end $$;
 
+drop function if exists trg_item_route cascade;
 create or replace function trg_item_route() returns trigger language plpgsql security definer set search_path = public as $$
 begin
   perform route_case(coalesce(new.case_id, old.case_id));
@@ -1670,6 +1745,7 @@ end $$;
 drop trigger if exists item_route on case_items;
 create trigger item_route after insert or delete on case_items for each row execute function trg_item_route();
 
+drop function if exists trg_case_route cascade;
 create or replace function trg_case_route() returns trigger language plpgsql security definer set search_path = public as $$
 begin
   if tg_op = 'UPDATE' and (new.services_requested is distinct from old.services_requested or new.additional_info is distinct from old.additional_info) then
@@ -1695,6 +1771,7 @@ drop trigger if exists case_route on cases;
 create trigger case_route after update on cases for each row execute function trg_case_route();
 
 -- Provider (or supervisor / Hinduja management) moves a lead along; the note goes on the patient timeline.
+drop function if exists update_referral cascade;
 create or replace function update_referral(p_id uuid, p_status text, p_note text default null, p_when timestamptz default null) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare r record; pv record; c record; v_label text; v_open int; v_done int; v_sm int;
@@ -1763,6 +1840,7 @@ begin
 end $$;
 
 -- Send a case to a provider by hand (e.g. the caller asked for something the services list did not show).
+drop function if exists refer_case cascade;
 create or replace function refer_case(p_case uuid, p_provider uuid, p_note text default null) returns uuid
 language plpgsql security definer set search_path = public as $$
 declare c record; pv record; v_id uuid; u record;
@@ -1794,6 +1872,7 @@ select w.id, 'provider_accept', 'Provider accepts lead ≤ 30 min', 30, 'supervi
 on conflict do nothing;
 
 -- ---------- enquiry capture: branch, additional information, routing once all services are on ----------
+drop function if exists create_enquiry cascade;
 create or replace function create_enquiry(p jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare v_pat uuid; v_case uuid; v_no text; v_ws uuid := coalesce(me_ws(), (p->>'workspace_id')::uuid); v_branch text;
@@ -1853,6 +1932,7 @@ end $$;
 -- p_rows: [{ref, patient_name, mobile, alt_mobile, email, age, gender, address, locality, pincode, branch, services,
 --           requirements, notes, status, date}] (max 500 per call). Each row gets a new CareDesk Case ID; the old ID is
 -- kept as external_ref (a row whose ref is already imported is skipped, so a file can be imported again safely).
+drop function if exists import_cases cascade;
 create or replace function import_cases(p_rows jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare v_ws uuid := me_ws(); x jsonb; i int := 0; v_ok int := 0; v_skip int := 0; v_err jsonb := '[]'::jsonb;
@@ -1930,6 +2010,7 @@ create policy referrals_read on case_referrals for select using (
 
 -- who sees which case: SecondMedic investigators / field staff only SecondMedic or not-yet-routed cases;
 -- provider staff only cases sent to their provider
+drop function if exists can_see_case cascade;
 create or replace function can_see_case(p_case uuid) returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (
@@ -2005,6 +2086,7 @@ left join zones z on z.id = c.zone_id
 left join profiles o on o.id = c.owner_id
 left join profiles co on co.id = c.investigator_id;
 
+drop view if exists v_referrals cascade;
 create or replace view v_referrals with (security_invoker = true) as
 select r.*, pv.code as provider_code, pv.name as provider_name,
   c.case_no, c.stage as case_stage, c.priority, c.branch, c.services_requested, c.additional_info, c.clinical_notes,
@@ -2044,6 +2126,7 @@ drop function if exists agent_reassign_coordinator(uuid,uuid,text);
 drop function if exists send_back_to_coordinator(uuid,text);
 drop function if exists allow_extra_coordinator_round(uuid,text);
 do $ begin if exists (select 1 from information_schema.columns where table_name='cases' and column_name='coordinator_id') then alter table cases rename column coordinator_id to investigator_id; end if; end $;
+
 
 
 
