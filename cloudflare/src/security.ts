@@ -91,8 +91,10 @@ interface RateLimitBucket {
 }
 
 const rateLimitMap = new Map<string, RateLimitBucket>();
+const userRateLimitMap = new Map<string, RateLimitBucket>();
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const MAX_UNAUTH_PER_MINUTE = 120;
+const MAX_AUTH_PER_MINUTE = 600;
 
 /** Client IP resolver */
 export function clientIp(req: Request): string {
