@@ -1,3 +1,10 @@
+-- drop old coordinator-named objects
+drop table if exists coordinator_rounds cascade;
+drop function if exists coordinator_directory();
+drop function if exists agent_reassign_coordinator(uuid,uuid,text);
+drop function if exists send_back_to_coordinator(uuid,text);
+drop function if exists allow_extra_coordinator_round(uuid,text);
+do $$ begin if exists (select 1 from information_schema.columns where table_name='cases' and column_name='coordinator_id') then alter table cases rename column coordinator_id to investigator_id; end if; end $$;
 -- rename coordinator role -> investigator
 ALTER TYPE app_role ADD VALUE IF NOT EXISTS 'investigator';
 UPDATE profiles SET role='investigator' WHERE role='coordinator';
@@ -2037,5 +2044,6 @@ drop function if exists agent_reassign_coordinator(uuid,uuid,text);
 drop function if exists send_back_to_coordinator(uuid,text);
 drop function if exists allow_extra_coordinator_round(uuid,text);
 do $ begin if exists (select 1 from information_schema.columns where table_name='cases' and column_name='coordinator_id') then alter table cases rename column coordinator_id to investigator_id; end if; end $;
+
 
 
