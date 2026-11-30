@@ -2036,4 +2036,5 @@ drop function if exists coordinator_directory();
 drop function if exists agent_reassign_coordinator(uuid,uuid,text);
 drop function if exists send_back_to_coordinator(uuid,text);
 drop function if exists allow_extra_coordinator_round(uuid,text);
-alter table if exists cases rename column if exists coordinator_id to investigator_id;
+do $ begin if exists (select 1 from information_schema.columns where table_name='cases' and column_name='coordinator_id') then alter table cases rename column coordinator_id to investigator_id; end if; end $;
+
