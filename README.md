@@ -85,3 +85,5 @@ Every `/api` call needs a Supabase login, verified in the Worker (ES256 keys, is
 ## Folder map
 
 `src/` React app (screens) · `src/api.ts` the only file that calls the API · `cloudflare/` the Worker (`src/api`, `src/services`, `src/domain`, `test/`) · `supabase/migrations/` the database · `scripts/` pipeline · `.github/workflows/ship.yml` the pipeline · `docs/` generated contract and schema, screen guide · `PROJECT.md` project values and rules · `CLAUDE.md` notes for changes.
+ 
+ 
