@@ -796,6 +796,7 @@
 | area | text | YES |
 | shift_timings | text | YES |
 | nav_hidden | ARRAY | YES |
+| business_dashboard | boolean | NO |
 
 ## provider_fulfilment_events
 | column | type | nullable |

@@ -2725,6 +2725,9 @@
     "set_nav_preset": [
       "admin"
     ],
+    "set_business_dashboard_share": [
+      "admin"
+    ],
     "purge_archived_logs": [
       "supervisor",
       "client_manager"
@@ -3057,6 +3060,11 @@
       "client_manager",
       "client_clinical",
       "admin"
+    ],
+    "business_dashboard": [
+      "supervisor",
+      "client_manager",
+      "client_clinical"
     ],
     "email_intake_decide": [
       "agent",

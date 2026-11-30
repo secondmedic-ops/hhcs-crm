@@ -15,6 +15,8 @@ export const NAV = [
   { to: '/bmm', label: 'BMM workspace', icon: 'board', roles: ['provider', 'field_staff', 'supervisor', 'investigator', 'client_manager'], when: (p) => p.role !== 'field_staff' || !!p.provider_id },
   { to: '/fulfilment', label: 'Provider fulfilment', icon: 'swap', roles: ['provider','field_staff','supervisor','investigator','agent','client_manager','client_clinical','medical_desk'] },
   { to: '/', label: 'Live dashboard', icon: 'pulse', roles: ['supervisor', 'investigator', 'client_manager', 'client_clinical', 'medical_desk'] },
+  // Seniors only, and only when the admin switched it on for the login (profiles.business_dashboard); administrators always.
+  { to: '/business', label: 'Business dashboard', icon: 'rupee', roles: ['supervisor', 'client_manager', 'client_clinical'], when: (p) => p.role === 'administrator' || !!p.business_dashboard },
   { to: '/activated-cases', label: 'Activated cases', icon: 'board', roles: ['investigator', 'supervisor', 'administrator', 'client_manager', 'client_clinical'] },
   { to: '/console', label: 'Agent console', icon: 'headset', roles: ['agent', 'telecaller', 'supervisor', 'investigator'] },
   { to: '/leads', label: 'Provider leads', icon: 'swap', roles: ['provider', 'supervisor', 'investigator', 'client_manager', 'agent'] },
@@ -40,7 +42,7 @@ export const NAV = [
 export const NAV_GROUPS = [
   ['Hospital ward', ['/ward']],
   ['Book My Medicare', ['/bmm']],
-  ['Operate', ['/', '/activated-cases', '/fulfilment', '/leads', '/console', '/cases', '/callbacks', '/calls', '/whatsapp', '/email', '/patients', '/field', '/my-visits', '/checklist', '/knowledge']],
+  ['Operate', ['/', '/business', '/activated-cases', '/fulfilment', '/leads', '/console', '/cases', '/callbacks', '/calls', '/whatsapp', '/email', '/patients', '/field', '/my-visits', '/checklist', '/knowledge']],
   ['Govern', ['/approvals', '/escalations', '/complaints', '/feedback-list', '/mis', '/audit']],
   ['Configure', ['/settings']],
 ];
