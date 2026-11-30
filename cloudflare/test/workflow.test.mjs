@@ -299,6 +299,15 @@ const bm = await mk({ patient: { full_name: 'Nurse Patient', mobile: '9811100001
   additional_info: 'Bedridden, needs female nurse', services_requested: 'Nursing and physio', service_ids: [svc['NURS-HOME'], svc['PHYSIO-HOME']] });
 const mix = await mk({ patient: { full_name: 'Mixed Patient', mobile: '9811100002', address: 'Mahim', pincode: '400016' }, branch: 'Mahim',
   services_requested: 'ECG and nursing', service_ids: [svc['ECG-12'], svc['NURS-HOME']] });
+// DEBUG: Check case_items categories
+const debugItems = await db.query(`select service_id, category, vendor_id from case_items where case_id = $1`, [mix.case_id]);
+console.log('DEBUG mix case_items:', JSON.stringify(debugItems.rows));
+// DEBUG: Check providers
+const debugProv = await db.query(`select id, code, name, categories, active from providers where workspace_id = $1`, [ws]);
+console.log('DEBUG providers:', JSON.stringify(debugProv.rows));
+// DEBUG: Check referrals
+const debugRefs = await db.query(`select r.id, r.provider_id, r.categories, r.status, p.code from case_referrals r join providers p on p.id = r.provider_id where r.case_id = $1`, [mix.case_id]);
+console.log('DEBUG referrals:', JSON.stringify(debugRefs.rows));
 const txt = await mk({ patient: { full_name: 'Text Patient', mobile: '9811100003', address: 'Dadar', pincode: '400028' }, services_requested: 'Needs a hospital bed and an attendant' });
 const refs = async (caseId) => (await db.query(`select pv.code, r.status, r.categories from case_referrals r join providers pv on pv.id = r.provider_id where r.case_id = $1 order by pv.code`, [caseId])).rows;
 const r1 = await refs(bm.case_id), r2 = await refs(mix.case_id), r3 = await refs(txt.case_id);

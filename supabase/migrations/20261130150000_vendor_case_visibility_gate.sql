@@ -1,5 +1,5 @@
--- Prevent auto-routing / creating referrals while case is in Agent's bucket (enquiry or pricing).
--- Vendors only get referrals (and thus visibility via can_see_case) after the agent passes the case past pricing (stage moves to booking+).
+-- Restrict category-based fallback auto-routing (Section B) strictly to SecondMedic (SM).
+-- Partner vendors like BMM are never auto-routed by category; they only receive referrals when the agent explicitly assigns them (Section A) or refers them.
 
 create or replace function route_case(p_case uuid) returns void
 language plpgsql security definer set search_path = public as $$
@@ -20,9 +20,9 @@ begin
   if current_setting('app.routing', true) = 'off' then return; end if;
   select * into c from cases where id = p_case;
   if not found then return; end if;
-  if c.stage in ('enquiry', 'pricing') then return; end if;
   if c.care_type = 'post_discharge' and c.signoff_at is null then return; end if;
 
+  -- A. Distinct chosen vendors on non-excluded items
   for v_vid in
     select distinct vendor_id
     from case_items
@@ -64,6 +64,7 @@ begin
     end if;
   end loop;
 
+  -- B. Items with NO vendor chosen: auto-route fallback strictly to SecondMedic (SM)
   select array_agg(distinct category) into v_unassigned_cats
   from case_items
   where case_id = p_case and not excluded and vendor_id is null;
@@ -75,7 +76,7 @@ begin
   if coalesce(array_length(v_unassigned_cats, 1), 0) > 0 then
     for pr in
       select * from providers
-      where workspace_id = c.workspace_id and active and categories && v_unassigned_cats
+      where workspace_id = c.workspace_id and active and code = 'SM' and categories && v_unassigned_cats
         and not (id = any(v_routed_providers))
     loop
       v_cats := array(select unnest(v_unassigned_cats) intersect select unnest(pr.categories));
@@ -111,6 +112,7 @@ begin
     end loop;
   end if;
 
+  -- C. Cancel referrals for providers that no longer have any items assigned to them on this case
   for r in
     select cr.id, cr.provider_id, cr.status, pv.name as provider_name
     from case_referrals cr

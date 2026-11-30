@@ -280,6 +280,14 @@ test('ship1: intake investigator workflow, routing priority, review hand-back, a
       }),
     ]);
     const cidBmm = enqBmmOnly.case_id;
+    // Give prov1 visibility via referral (route_case skips enquiry stage)
+    await db.exec('reset role');
+    await db.query(`select set_config('request.jwt.claim.role', 'service_role', true), set_config('request.jwt.claim.sub', '', true)`);
+    await db.query(
+      `insert into case_referrals(workspace_id, case_id, provider_id, categories, status, auto, created_by) values ($1, $2, $3, '{"nursing"}', 'new', true, $4) on conflict (case_id, provider_id) do nothing`,
+      [ws, cidBmm, bmmProv, users.agent]
+    );
+    await db.exec('reset role');
     const prov1Items = await as('prov1', `select service_code from case_items where case_id=$1`, [cidBmm]);
     expect(prov1Items.some((r) => r.service_code === 'NURSE-12H')).toBe(true);
     const prov1Calls = await as('prov1', `select id from v_calls`);

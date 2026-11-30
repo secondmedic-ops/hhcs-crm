@@ -25,7 +25,7 @@ alter table case_handoffs add constraint case_handoffs_kind_check
 -- =========================================================
 alter table callbacks drop constraint if exists callbacks_reason_check;
 alter table callbacks add constraint callbacks_reason_check
-  check (reason in ('missed', 'abandoned', 'requested', 'followup', 'renewal', 'persuade', 'recheck_with_patient'));
+  check (reason in ('missed', 'abandoned', 'requested', 'followup', 'renewal', 'persuade', 'recheck_with_patient', 'payment'));
 
 -- =========================================================
 -- 4. send_back_to_investigator: add reason enum tracking (store in case_handoffs.note with prefix or new column)
@@ -84,6 +84,28 @@ create policy item_cost_history_read on case_item_cost_history for select using 
     select 1 from cases c where c.id = case_item_cost_history.case_id and c.investigator_id = app_uid()
   ))
 );
+
+-- =========================================================
+-- 6c. Trigger to auto-populate case_items.category from service
+-- =========================================================
+create or replace function trg_case_item_category() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.service_id is not null and (new.category is null or new.category = '') then
+    select s.category into new.category from services s where s.id = new.service_id;
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists item_category on case_items;
+create trigger item_category before insert or update of service_id on case_items
+for each row execute function trg_case_item_category();
+
+-- Backfill existing case_items with null category
+update case_items set category = s.category
+from services s
+where case_items.service_id = s.id
+  and case_items.category is null;
 
 -- =========================================================
 -- 7. Updated investigator_complete_review with p->>'outcome'
@@ -399,6 +421,9 @@ begin
       v_wa_error := 'No mobile number on case';
       update service_extension_reminders set status = v_wa_status, error = v_wa_error
       where case_id = g.case_id and end_on = g.end_on and step = 'whatsapp';
+      insert into service_renewal_calls(workspace_id, case_id, end_on, call_on, callback_id)
+      values (g.workspace_id, g.case_id, g.end_on, g.call_on, null)
+      on conflict (case_id, end_on) do nothing;
       perform log_interaction(g.case_id, 'system', 'internal',
         'Renewal WhatsApp not sent · no mobile number · service ends ' || v_when || ' (' || v_date || ')', null);
     elsif v_template_name is null then
@@ -430,6 +455,7 @@ begin
           'Renewal WhatsApp failed: ' || v_wa_error, null);
       end;
     end if;
+    v_n := v_n + 1;
   end loop;
 
   -- STEP B: Callback queued (1 day before by default)
@@ -489,6 +515,9 @@ begin
               'Service renewal · ' || g.case_no || ' · service ends ' || v_when || ' (' || v_date
                 || '). Ask the family whether to continue, then update the service period on the case.')
       returning id into v_cb;
+      insert into service_renewal_calls(workspace_id, case_id, end_on, call_on, callback_id)
+      values (g.workspace_id, g.case_id, g.end_on, g.call_on, v_cb)
+      on conflict (case_id, end_on) do update set callback_id = v_cb;
       update service_extension_reminders set callback_id = v_cb where case_id = g.case_id and end_on = g.end_on and step = 'call';
       update service_extension_reminders set status = 'callback_queued', callback_id = v_cb
       where case_id = g.case_id and end_on = g.end_on and step = 'call';

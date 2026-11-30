@@ -58,24 +58,26 @@ test('renewal callbacks: N days before the service end, once per end date, to th
     expect((await rows(`select service_end_on::text e from case_items where id = $1`, [A.items[0]]))[0].e).toBe('2026-11-08');
     const [{ case_no: caseNoA }] = await rows(`select case_no from cases where id = $1`, [A.id]);
     expect(await scan(day(5))).toBe(0);
-    expect(await scan(day(6))).toBe(1);
+    expect(await scan(day(6))).toBe(1); // WhatsApp fires (2 days before)
+    expect(await scan(day(7))).toBe(1); // callback fires (1 day before)
     let a = await cbs(A);
     expect(a).toHaveLength(1);
     expect(a[0]).toMatchObject({ reason: 'renewal', number: '+919820020001', assigned_to: coord, patient_id: A.pid, status: 'pending' });
-    expect(a[0].notes).toBe(`Service renewal · ${caseNoA} · service ends in 2 days (08 Nov 2026). Ask the family whether to continue, then update the service period on the case.`);
-    expect(new Date(a[0].due).toISOString()).toBe('2026-11-06T18:30:00.000Z'); // end of 6 Nov in IST
+    expect(a[0].notes).toBe(`Service renewal · ${caseNoA} · service ends tomorrow (08 Nov 2026). Ask the family whether to continue, then update the service period on the case.`);
+    expect(new Date(a[0].due).toISOString()).toBe('2026-11-07T18:30:00.000Z'); // end of 7 Nov in IST
     const [{ service_name: nurseName }] = await rows(`select service_name from case_items where id = $1`, [A.items[0]]);
     expect(await rows(`select summary from interactions where case_id = $1 and summary like 'Renewal call%'`, [A.id]))
-      .toEqual([{ summary: `Renewal call scheduled · ${nurseName} ends in 2 days (08 Nov 2026)` }]);
+      .toEqual([{ summary: `Renewal call scheduled · ${nurseName} ends tomorrow (08 Nov 2026)` }]);
     // again on the same day and up to the end: nothing new
-    expect(await scan(day(6))).toBe(0);
+    expect(await scan(day(7))).toBe(0);
     expect(await scan(day(8))).toBe(0);
 
     // the service extended to a new end date: a new renewal call for it
     await db.exec('set session_replication_role = replica');
     await rows(`update case_items set period_days = 15 where id = $1`, [A.items[0]]);
     await db.exec('set session_replication_role = origin');
-    expect(await scan(day(13))).toBe(1);
+    expect(await scan(day(13))).toBe(1); // WhatsApp fires (2 days before new end)
+    expect(await scan(day(14))).toBe(1); // callback fires (1 day before new end)
     expect((await cbs(A)).map((x) => x.notes.split(' (')[1].slice(0, 11))).toEqual(['08 Nov 2026', '15 Nov 2026']);
 
     // a case first booked after its call day still gets the call before the end; never after the end
@@ -85,8 +87,8 @@ test('renewal callbacks: N days before the service end, once per end date, to th
 
     // a short service never gets a call before it starts: 2 days from 20 Nov (ends 21 Nov) is called on 20 Nov
     const Sh = await newCase({ lines: [{ code: 'NURSE-12H', days: 2, start: '2026-11-20' }] });
-    expect(await scan(day(19))).toBe(0);
-    expect(await scan(day(20))).toBeGreaterThanOrEqual(1);
+    expect(await scan(day(19))).toBe(0); // service starts 20 Nov, WhatsApp not before start
+    expect(await scan(day(20))).toBeGreaterThanOrEqual(1); // WhatsApp + callback fire on start day
     expect((await cbs(Sh))[0].notes).toContain('ends tomorrow (21 Nov 2026)');
 
     // no dated service line: the requested end date on the enquiry, called the decision maker
@@ -95,33 +97,36 @@ test('renewal callbacks: N days before the service end, once per end date, to th
     const P = await newCase({ lines: [{ code: 'OXY-CONC', days: 7, start: '2026-11-16' }] });
     const stages = [];
     for (const stage of ['enquiry', 'pricing', 'closed', 'cancelled']) stages.push(await newCase({ stage, lines: [{ code: 'NURSE-12H', days: 7, start: '2026-11-16' }] }));
-    expect(await scan(day(22))).toBe(1);
+    expect(await scan(day(22))).toBe(1); // WhatsApp fires (2 days before)
+    expect(await scan(day(23))).toBe(1); // callback fires (1 day before)
     expect((await cbs(R))[0]).toMatchObject({ number: '+919876500001', assigned_to: owner });
     expect(await cbs(P)).toEqual([]);
     for (const s of stages) expect(await cbs(s)).toEqual([]);
 
     // a dated service line wins over the requested end date
     const W = await newCase({ reqEnd: '2026-11-29', lines: [{ code: 'NURSE-12H', days: 7, start: '2026-11-20' }] }); // line ends 26 Nov
-    expect(await scan(day(24))).toBe(1);
+    expect(await scan(day(24))).toBe(1); // WhatsApp fires (2 days before line end)
+    expect(await scan(day(25))).toBe(1); // callback fires (1 day before line end)
     expect(await scan(day(27))).toBe(0);
     expect((await cbs(W))).toHaveLength(1);
 
     // no number anywhere: no callback, a timeline note, not retried every minute
     const N = await newCase({ mobile: false, reqEnd: '2026-11-27' });
-    expect(await scan(day(25))).toBe(1);
+    expect(await scan(day(25))).toBe(1); // WhatsApp fires (2 days before)
     expect(await scan(day(25))).toBe(0);
     expect(await rows(`select callback_id from service_renewal_calls where case_id = $1`, [N.id])).toEqual([{ callback_id: null }]);
+    expect(await scan(day(26))).toBe(1); // callback step fires for N (or another case)
     expect((await rows(`select summary from interactions where case_id = $1 and summary like 'Renewal call%'`, [N.id]))[0].summary)
       .toMatch(/^Renewal call not scheduled · no mobile number/);
 
-    // days from settings (0 = the last day); invalid values fall back to 2
+    // days from settings (0 = the last day); invalid values fall back to 1
     await rows(`update workspaces set settings = coalesce(settings, '{}'::jsonb) || '{"renewal_call_days_before": 0}'::jsonb where id = $1`, [ws]);
     const Z = await newCase({ lines: [{ code: 'NURSE-12H', days: 7, start: '2026-11-22' }] }); // ends 28 Nov
-    expect(await scan(day(27))).toBe(0);
-    expect(await scan(day(28))).toBe(1);
+    expect(await scan(day(27))).toBe(1); // WhatsApp fires (2 days before)
+    expect(await scan(day(28))).toBe(1); // callback fires (0 days before = end day)
     for (const bad of ['"x"', '99', '1.5', '-1']) {
       await rows(`update workspaces set settings = settings || jsonb_build_object('renewal_call_days_before', $2::jsonb) where id = $1`, [ws, bad]);
-      expect((await rows(`select renewal_call_days($1) d`, [ws]))[0].d).toBe(2);
+      expect((await rows(`select renewal_call_days($1) d`, [ws]))[0].d).toBe(1);
     }
     expect((await cbs(Z))).toHaveLength(1);
 
