@@ -198,7 +198,7 @@ function LeadDrawer({ lead: r, onClose, onOpenCase, reload }) {
           <dl className="kv">
             {dl('Patient', [r.patient_name, [r.patient_age, r.patient_gender].filter(Boolean).join('')].filter(Boolean).join(' · '))}
             {dl('Mobile', r.patient_mobile)}
-            {dl('Caller', [r.caller_name, r.caller_relation].filter(Boolean).join(' · '))}
+            {dl('Relative', [r.caller_name, r.caller_relation].filter(Boolean).join(' · '))}
             {dl('Address', [r.address, r.landmark, r.locality, r.pincode].filter(Boolean).join(', '))}
             {dl('Branch', r.branch)}
             {dl('Hospital', r.care_type === 'post_discharge' && [r.hospital_name, r.hospital_ward].filter(Boolean).join(', '))}

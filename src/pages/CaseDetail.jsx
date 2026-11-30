@@ -741,7 +741,7 @@ function PatientPanel({ c, canAct }) {
       <dl className="kv">
         <dt>Patient</dt><dd><strong>{c.patient_name}</strong>{ageGender(c) && <span className="muted"> · {ageGender(c)}</span>}</dd>
         <dt>Mobile</dt><dd className="mono">{c.patient_mobile || DASH}</dd>
-        <dt>Caller</dt><dd>{c.caller_name || DASH}{c.caller_relation ? <span className="muted"> · {c.caller_relation}</span> : null}{c.caller_mobile_display ? <div className="mono small muted">{c.caller_mobile_display}</div> : null}</dd>
+        <dt>Relative</dt><dd>{c.caller_name || DASH}{c.caller_relation ? <span className="muted"> · {c.caller_relation}</span> : null}{c.caller_mobile_display ? <div className="mono small muted">{c.caller_mobile_display}</div> : null}</dd>
         <dt>Address</dt><dd>{c.address || <span className="danger-text">Missing</span>}</dd>
         <dt>Landmark</dt><dd>{c.patient_landmark || DASH}</dd>
         <dt>Locality</dt><dd>{c.patient_locality || DASH}</dd>

@@ -680,16 +680,16 @@ export default function Console() {
             >
               <div className="col gap-16">
                 <section>
-                  <div className="section-title mb-8">Caller</div>
+                  <div className="section-title mb-8">{f.caller_relation === 'self' ? 'Self' : 'Relative'}</div>
                   <div className="form-grid">
-                    <Field label="Caller name"><input ref={firstRef} className={`input ${cls('caller_name')}`} value={f.caller_name} onChange={set('caller_name')} autoComplete="off" /></Field>
+                    <Field label={f.caller_relation === 'self' ? 'Self name' : 'Relative name'}><input ref={firstRef} className={`input ${cls('caller_name')}`} value={f.caller_name} onChange={set('caller_name')} autoComplete="off" /></Field>
                     <Field label="Relation to patient" required={req.caller_relation}><Select className={cls('caller_relation')} value={f.caller_relation} onChange={set('caller_relation')} options={RELATIONS} placeholder="Select" /></Field>
                     {f.caller_relation === 'other' && (
                       <Field label="Specify relationship" required={req.caller_relation_other}>
                         <Input className={cls('caller_relation_other')} value={f.caller_relation_other} onChange={set('caller_relation_other')} placeholder="e.g. Neighbor, Friend, Guardian" required />
                       </Field>
                     )}
-                    <Field label="Caller mobile" hint={c ? 'from call' : 'optional'}>
+                    <Field label={f.caller_relation === 'self' ? 'Self mobile' : 'Relative mobile'} hint={c ? 'from call' : 'optional'}>
                       {!c ? (
                         <div className="row gap-4" style={{ alignItems: 'stretch' }}>
                           <Input inputMode="tel" className="grow" value={f.caller_mobile} onChange={set('caller_mobile')} placeholder="98XXXXXXXX" />
@@ -1238,7 +1238,7 @@ function DaysPick({ value, onChange, name }) {
 function AiFields({ n, svcById }) {
   if (!n) return null;
   const rows = [
-    ['Caller', [n.caller_name, n.caller_relation].filter(Boolean).join(' · ')],
+    ['Relative', [n.caller_name, n.caller_relation].filter(Boolean).join(' · ')],
     ['Patient', [n.full_name, n.age && `${n.age}${n.gender || ''}`].filter(Boolean).join(', ')],
     ['Mobile', n.mobile],
     ['Address', [n.address, n.landmark, n.locality, n.pincode].filter(Boolean).join(', ')],

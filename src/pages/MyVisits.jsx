@@ -532,7 +532,7 @@ function VisitDetail({ a, now, onBack, reload, gps }) {
                 <span className="row gap-8 align-center">
                   <Icon name="phone" />
                   <span>
-                    <strong>{callerName || 'Caller / Family'}</strong>
+                    <strong>{callerName || 'Relative / Family'}</strong>
                     {callerRelation ? <span className="muted small"> · {callerRelation}</span> : null}
                   </span>
                 </span>
