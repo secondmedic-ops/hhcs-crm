@@ -746,6 +746,7 @@ function RequirementsPanel({ c, canEdit, branches, fix }) {
     <Panel title="Requirements" actions={canEdit && <Button size="xs" kind="ghost" icon="edit" onClick={start}>Edit</Button>}>
       <dl className="kv">
         <dt>Expected discharge</dt><dd>{c.expected_discharge_on ? <strong>{dayLong(c.expected_discharge_on)}</strong> : DASH}</dd>
+        {c.deliver_by && c.has_equipment && <><dt>Deliver by</dt><dd className={new Date(c.deliver_by) < new Date() ? 'danger-text' : new Date(c.deliver_by) < new Date(Date.now() + 2 * 3600000) ? 'warn-text' : ''}><strong>{dateTime(c.deliver_by)} IST</strong></dd></>}
         <dt>Service start requested</dt><dd>{c.requested_service_start_on ? <strong>{dayLong(c.requested_service_start_on)}</strong> : DASH}</dd>
         <dt>Service end / renewal date</dt><dd>{c.requested_service_end_on ? <strong>{dayLong(c.requested_service_end_on)}</strong> : DASH}</dd>
         <dt>Branch</dt><dd>{c.branch || <span className="warn-text">Not set</span>}</dd>

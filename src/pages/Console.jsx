@@ -998,6 +998,21 @@ export default function Console() {
                       <div className="form-grid">
                         <Field label="Expected discharge date" hint="when the family expects discharge, not confirmed"><Input type="date" value={f.expected_discharge_on} onChange={set('expected_discharge_on')} /></Field>
                       </div>
+                      {f.expected_discharge_on && selectedItems.some((it) => {
+                        const s = svcById[it.service_id];
+                        return s && ['equipment', 'beds', 'consumables', 'icu', 'homecare'].includes(s.category);
+                      }) && (() => {
+                        const deliverBy = new Date(new Date(f.expected_discharge_on + 'T00:00:00Z').getTime() - 10 * 3600000);
+                        const isPast = deliverBy < new Date();
+                        const isSoon = deliverBy < new Date(Date.now() + 2 * 3600000);
+                        return (
+                          <Field label="Deliver by" className="span2" hint={isSoon ? '⚠ Less than 2 hours away or already past' : ''}>
+                            <div className={`small mono ${isPast ? 'danger-text' : isSoon ? 'warn-text' : ''}`}>
+                              {deliverBy.toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Kolkata' })} IST
+                            </div>
+                          </Field>
+                        );
+                      })()}
                       <div className="tiny faint mt-8">Optional. Saving this books nothing and starts nothing. Callbacks are scheduled in the callback queue; the preferred slot is the visit time.</div>
                     </div>
                     <Field label="Clinical notes" hint="symptoms, prescriptions, mobility, fasting" className="span2"><Textarea rows={2} value={f.clinical_notes} onChange={set('clinical_notes')} /></Field>
