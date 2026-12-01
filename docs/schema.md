@@ -266,6 +266,7 @@
 | vendor_chosen_at | timestamp with time zone | YES |
 | vendor_chosen_by | uuid | YES |
 | scheduled_at | timestamp with time zone | YES |
+| late_arrival_notified_at | timestamp with time zone | YES |
 
 ## case_journey_history
 | column | type | nullable |
@@ -420,6 +421,7 @@
 | deliver_by | timestamp with time zone | YES |
 | has_equipment | boolean | NO |
 | assessment_diagnosis | text | YES |
+| equipment_escalated_at | timestamp with time zone | YES |
 
 ## complaints
 | column | type | nullable |
