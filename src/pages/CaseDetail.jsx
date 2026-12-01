@@ -690,10 +690,22 @@ function DetailSkeleton() {
 function Stepper({ c, hist, loading, cancelledFrom }) {
   const reached = c.stage === 'closed' ? STAGES.length : c.stage === 'cancelled' ? stageIndex(cancelledFrom) : stageIndex(c.stage);
   const stamp = (s) => [...hist].reverse().find((h) => h.to_stage === s)?.changed_at;
-  const subStepsFor = (stage) => SUB_STEPS[stage] || [];
   const currentStepCode = c.current_step || '';
-  const currentStageSubSteps = subStepsFor(c.stage);
-  const currentSubStepIdx = currentStageSubSteps.indexOf(currentStepCode);
+  const isDoneToken = currentStepCode.endsWith('_done');
+  const stepBase = isDoneToken ? currentStepCode.slice(0, -5) : currentStepCode;
+  const currentStageSubSteps = c.stage !== 'closed' && c.stage !== 'cancelled' ? (SUB_STEPS[c.stage] || []) : [];
+  const currentSubStepIdx = currentStageSubSteps.indexOf(stepBase);
+  const holderFor = (ss, ssCur) => {
+    if (ssCur && c.pending_with) return c.pending_with;
+    if (c.stage === 'enquiry') return ss === 'E1' ? 'agent' : 'investigator';
+    if (c.stage === 'pricing') return ss === 'P2' || ss === 'P3' ? 'investigator' : 'agent';
+    if (c.stage === 'booking') return ss === 'B2' ? (c.provider_names?.includes('Book My Medicare') ? 'bmm' : 'field') : 'agent';
+    if (c.stage === 'deployment') return ss === 'D1' ? (c.service_names?.includes('Doctor') ? 'doctor' : 'field') : (ss === 'D2' ? (c.provider_names?.includes('Book My Medicare') ? 'bmm' : 'field') : 'agent');
+    if (c.stage === 'completion') return 'agent';
+    if (c.stage === 'payment') return ss === 'Y2' ? 'investigator' : 'agent';
+    if (c.stage === 'closure') return ss === 'Z1' ? (c.provider_names?.includes('Book My Medicare') ? 'bmm' : 'field') : 'agent';
+    return 'agent';
+  };
   return (
     <div className="stepper mt-12 cd-stepper" aria-label="Case stages">
       {STAGES.map((s, i) => {
@@ -701,44 +713,32 @@ function Stepper({ c, hist, loading, cancelledFrom }) {
         const cur = i === reached && c.stage !== 'closed';
         const x = cur && c.stage === 'cancelled';
         const ts = stamp(s);
-        const subSteps = subStepsFor(s);
-        const isPastStage = done && !cur;
         return (
           <div key={s} className={`step ${done ? 'done' : ''} ${cur && !x ? 'cur' : ''} ${x ? 'x' : ''}`} aria-current={cur ? 'step' : undefined}>
             <div className="row between"><span className="n">{String(i + 1).padStart(2, '0')}</span>{done && <Icon name="check" size={12} />}{x && <Icon name="x" size={12} />}</div>
             <div className="lbl">{STAGE_LABEL[s]}</div>
             <div className="ts">{loading ? ' ' : ts && (done || cur) ? `${date(ts)} ${time(ts)}` : x ? 'Cancelled' : DASH}</div>
-            {/* Sub-steps for current stage */}
-            {cur && subSteps.length > 0 && (
-              <div className="substeps mt-4 ml-16" style={{ borderLeft: '1px solid var(--line-2)', paddingLeft: 8 }}>
-                {subSteps.map((ss, si) => {
-                  const ssDone = si < currentSubStepIdx;
-                  const ssCur = si === currentSubStepIdx && currentSubStepIdx >= 0;
-                  const ssPending = si > currentSubStepIdx;
-                  const holder = (() => {
-                    if (s === 'enquiry') return ss === 'E1' ? 'agent' : 'investigator';
-                    if (s === 'pricing') return ss === 'P2' || ss === 'P3' ? 'investigator' : 'agent';
-                    if (s === 'booking') return ss === 'B2' ? (c.provider_names?.includes('Book My Medicare') ? 'bmm' : 'field') : 'agent';
-                    if (s === 'deployment') return ss === 'D1' ? (c.service_names?.includes('Doctor') ? 'doctor' : 'field') : (ss === 'D2' ? (c.provider_names?.includes('Book My Medicare') ? 'bmm' : 'field') : 'agent');
-                    if (s === 'completion') return 'agent';
-                    if (s === 'payment') return ss === 'Y2' ? 'investigator' : 'agent';
-                    if (s === 'closure') return ss === 'Z1' ? (c.provider_names?.includes('Book My Medicare') ? 'bmm' : 'field') : 'agent';
-                    return 'agent';
-                  })();
-                  return (
-                    <div key={ss} className={`substep row gap-8 items-center ${ssDone ? 'done' : ''} ${ssCur ? 'cur' : ''} ${ssPending ? 'pending' : ''}`} style={{ padding: '4px 0', fontSize: '0.8rem' }}>
-                      <span className={`n ${ssDone ? 'done' : ''} ${ssCur ? 'cur' : ''}`} style={{ width: 24 }}>{ssDone ? <Icon name="check" size={10} /> : String(si + 1)}</span>
-                      <span className="lbl grow">{STEP_LABEL[ss] || ss}</span>
-                      <span className={`holder-chip ${holder}`}>{HOLDER_LABEL[holder] || holder}</span>
-                      {ssCur && c.pending_manual && <Badge kind="warn" size="xs">manual</Badge>}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
           </div>
         );
       })}
+      {currentStageSubSteps.length > 0 && (
+        <div className="substeps" aria-label={`${STAGE_LABEL[c.stage]} sub-steps`}>
+          {currentStageSubSteps.map((ss, si) => {
+            const ssDone = currentSubStepIdx >= 0 && (isDoneToken ? si <= currentSubStepIdx : si < currentSubStepIdx);
+            const ssCur = !isDoneToken && si === currentSubStepIdx && currentSubStepIdx >= 0;
+            const ssPending = !ssDone && !ssCur;
+            const holder = holderFor(ss, ssCur);
+            return (
+              <div key={ss} className={`substep ${ssDone ? 'done' : ''} ${ssCur ? 'cur' : ''} ${ssPending ? 'pending' : ''}`}>
+                <span className={`n ${ssDone ? 'done' : ''} ${ssCur ? 'cur' : ''}`}>{ssDone ? <Icon name="check" size={11} /> : String(si + 1)}</span>
+                <span className="lbl">{STEP_LABEL[ss] || ss}</span>
+                <span className={`holder-chip ${holder}`}>{HOLDER_LABEL[holder] || holder}</span>
+                {ssCur && c.pending_manual && <Badge kind="warn" size="xs">manual</Badge>}
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
