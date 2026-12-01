@@ -4,14 +4,14 @@
 // 3. Double-submission / concurrent idempotency guard
 // 4. Multi-item payload without duplicate case_items
 import { test, expect } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
+import { createTestDb } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
 
 test('console case submission: consent, address resolution, idempotency, items', { timeout: 120_000 }, async () => {
-  const db = new PGlite();
+  const db = await createTestDb();
   for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
     await db.exec(readFileSync(join(dir, f), 'utf8'));
   }

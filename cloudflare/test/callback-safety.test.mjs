@@ -1,10 +1,10 @@
 import { test, expect } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
+import { createTestDb } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 test('callback eligibility, retry boundaries, reservations, reconciliation and workspace isolation', async () => {
-  const db = new PGlite();
+  const db = await createTestDb();
   try {
     const dir = join(import.meta.dirname, '../../supabase/migrations');
     for (const f of readdirSync(dir).filter(f => f.endsWith('.sql')).sort()) await db.exec(readFileSync(join(dir,f),'utf8'));
@@ -111,7 +111,7 @@ test('callback eligibility, retry boundaries, reservations, reconciliation and w
 }, 120000);
 
 test('initial callback delay: eligibility from the original call end time, retry window untouched', async () => {
-  const db = new PGlite();
+  const db = await createTestDb();
   try {
     const dir = join(import.meta.dirname, '../../supabase/migrations');
     for (const f of readdirSync(dir).filter(f => f.endsWith('.sql')).sort()) await db.exec(readFileSync(join(dir,f),'utf8'));
@@ -186,7 +186,7 @@ test('initial callback delay: eligibility from the original call end time, retry
 // Issue 1 (15 Oct missed call with no callback): every path that leaves an inbound call missed / abandoned
 // queues exactly one callback, or records a visible reason; the backfill is manual-only for old calls.
 test('missed inbound calls: exactly one callback on every path, visible reason, safe backfill', async () => {
-  const db = new PGlite();
+  const db = await createTestDb();
   try {
     const dir = join(import.meta.dirname, '../../supabase/migrations');
     const files = readdirSync(dir).filter(f => f.endsWith('.sql')).sort();

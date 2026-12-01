@@ -1,10 +1,10 @@
 import { expect, test } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
+import { createTestDb } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 test('outlier cleanup, live/MIS averages, snapshots, RLS and reruns on real migrations', async () => {
-  const db = new PGlite();
+  const db = await createTestDb();
   const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
   const name = '20261019160000_sanitize_test_call_durations.sql';
   try {

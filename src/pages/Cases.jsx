@@ -5,7 +5,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { db, q, rpc } from '../lib/db.js';
 import { useLoad, useNow, useDebounced } from '../lib/hooks.js';
 import { useAuth } from '../lib/auth.jsx';
-import { inr, ago, dateTime, STAGES, STAGE_LABEL, CHANNEL_LABEL } from '../lib/fmt.js';
+import { inr, ago, dateTime, STAGES, STAGE_LABEL, HOLDER_LABEL, CHANNEL_LABEL } from '../lib/fmt.js';
 import Icon from '../components/icons.jsx';
 import {
   PageHead, Panel, Button, Badge, StageBadge, SlaBadge, PriorityBadge, Countdown, Segmented, Select, Input,
@@ -13,16 +13,16 @@ import {
 } from '../components/ui.jsx';
 
 const LIMIT = 200;
-const COLS = 'id,case_no,patient_id,patient_name,patient_age,patient_gender,service_names,services_requested,stage,priority,zone_name,sla_state,next_sla_due,next_sla_key,total,owner_id,owner_code,owner_name,investigator_id,investigator_name,intake_agent_id,intake_agent_name,requirements_reviewed_at,needs_investigator,created_at,source_channel,referral_subtype,quote_status,payment_status,open_escalations,open_complaints,branch,provider_names,hospital_building,hospital_floor,hospital_ward,hospital_bed,referring_doctor_id,referring_doctor_name,review_outcome';
+const COLS = 'id,case_no,patient_id,patient_name,patient_age,patient_gender,service_names,services_requested,stage,priority,zone_name,sla_state,next_sla_due,next_sla_key,total,owner_id,owner_code,owner_name,investigator_id,investigator_name,intake_agent_id,intake_agent_name,requirements_reviewed_at,needs_investigator,created_at,source_channel,referral_subtype,quote_status,payment_status,open_escalations,open_complaints,branch,provider_names,hospital_building,hospital_floor,hospital_ward,hospital_bed,referring_doctor_id,referring_doctor_name,review_outcome,pending_with,pending_with_user,pending_manual';
 
 const VIEWS = [
   ['open', 'All open'], ['mine', 'My cases'],
   ['with_coord', 'With investigator'], ['back_with_me', 'Back with me'],
   ['awaiting_review', 'Awaiting my review'], ['needs_coord', 'Needs investigator'],
-  ['ward', 'Ward requests'], ['attention', 'Needs attention'], ['urgent', 'Urgent'],
+  ['pending_me', 'Pending with me'], ['ward', 'Ward requests'], ['attention', 'Needs attention'], ['urgent', 'Urgent'],
   ['approval', 'Awaiting approval'], ['closed', 'Closed'], ['cancelled', 'Cancelled'],
 ];
-const FILTER_KEYS = ['stage', 'priority', 'sla_state', 'zone', 'channel', 'from', 'to', 'text'];
+const FILTER_KEYS = ['stage', 'priority', 'sla_state', 'zone', 'channel', 'from', 'to', 'text', 'pending_with'];
 const SLA_TEXT = { ok: 'Within SLA', at_risk: 'At risk', breached: 'Breached' };
 const OPEN = '(closed,cancelled)';
 
@@ -39,6 +39,7 @@ function applyFilters(query, f, view, me) {
   if (f.sla_state) x = x.eq('sla_state', f.sla_state);
   if (f.zone) x = x.ilike('zone_name', `%${clean(f.zone)}%`);
   if (f.channel) x = x.eq('source_channel', f.channel);
+  if (f.pending_with) x = x.eq('pending_with', f.pending_with);
   if (/^\d{4}-\d{2}-\d{2}$/.test(f.from || '')) x = x.gte('created_at', istStart(f.from));
   if (/^\d{4}-\d{2}-\d{2}$/.test(f.to || '')) x = x.lt('created_at', istEnd(f.to));
   const t = clean(f.text);
@@ -54,6 +55,7 @@ function applyFilters(query, f, view, me) {
   if (view === 'attention') x = x.neq('sla_state', 'ok').not('stage', 'in', OPEN);
   if (view === 'urgent') x = x.eq('priority', 'urgent').not('stage', 'in', OPEN);
   if (view === 'approval') x = x.eq('quote_status', 'pending_approval');
+  if (view === 'pending_me') x = x.eq('pending_with_user', me).not('stage', 'in', OPEN);
   if (view === 'closed') x = x.eq('stage', 'closed');
   if (view === 'cancelled') x = x.eq('stage', 'cancelled');
   return x;
@@ -140,6 +142,7 @@ export default function Cases() {
   const visibleViews = VIEWS.filter(([v]) => {
     if (['with_coord', 'back_with_me'].includes(v)) return isAgentRole || can('supervisor');
     if (['awaiting_review', 'needs_coord'].includes(v)) return isinvestigator;
+    if (v === 'pending_me') return true; // any role can have cases pending with them
     return true;
   });
   const claimCase = async (e, id) => {
@@ -204,6 +207,8 @@ export default function Cases() {
           options={(zones.data || []).map((z) => z.name)} />
         <Select className="cs-chan" value={f.channel} onChange={(e) => setParam('channel', e.target.value)} placeholder="Channel" aria-label="Channel"
           options={['phone', 'whatsapp', 'email', 'chat', 'walkin', 'referral'].map((c) => [c, CHANNEL_LABEL[c]])} />
+        <Select value={f.pending_with} onChange={(e) => setParam('pending_with', e.target.value)} placeholder="Pending with" aria-label="Pending with"
+          options={[['agent', 'Agent'], ['investigator', 'Investigator'], ['bmm', 'Book My Medicare'], ['doctor', 'Doctor'], ['field', 'Field Staff']]} />
         <label className="cs-date"><span className="tiny muted">From</span><Input type="date" value={f.from} onChange={(e) => setParam('from', e.target.value)} /></label>
         <label className="cs-date"><span className="tiny muted">To</span><Input type="date" value={f.to} onChange={(e) => setParam('to', e.target.value)} /></label>
       </div>
@@ -226,7 +231,7 @@ export default function Cases() {
               <div className="table-wrap cs-table">
                 <table className="t">
                   <thead><tr>
-                    <th>Case</th><th>Patient</th><th>Services · provider</th><th>Stage</th><th>Branch · zone</th><th>SLA · next deadline</th><th className="num">Total</th><th>Owner</th><th>Created</th>
+                    <th>Case</th><th>Patient</th><th>Services · provider</th><th>Stage</th><th>Pending with</th><th>Branch · zone</th><th>SLA · next deadline</th><th className="num">Total</th><th>Owner</th><th>Created</th>
                   </tr></thead>
                   <tbody>{rows.map((r) => (
                     <tr key={r.id} className="click" onClick={() => nav(`/cases/${r.id}`)}>
@@ -238,6 +243,14 @@ export default function Cases() {
                       <td style={{ maxWidth: 210 }}><div className="truncate small" title={r.service_names || r.services_requested || ''}>{r.service_names || r.services_requested || <span className="faint">–</span>}</div>
                         {r.provider_names && <div className="tiny muted truncate">{r.provider_names}</div>}</td>
                       <td><div className="row wrap gap-4"><StageBadge stage={r.stage} /><PriorityBadge p={r.priority} />{r.needs_investigator && <Badge kind="warn">No investigator</Badge>}{r.quote_status === 'pending_approval' && <Badge kind="warn" title="Discount awaiting approval">Approval</Badge>}{r.review_outcome === 'recheck_with_patient' && <Badge kind="warn" title="Re-check with patient callback pending">Re-check with patient</Badge>}</div></td>
+                      <td className="nowrap">
+                        {r.pending_with && (
+                          <span className="row gap-4 items-center">
+                            <span className="badge outline">{HOLDER_LABEL[r.pending_with] || r.pending_with}</span>
+                            {r.pending_manual && <Badge kind="warn" size="xs">manual</Badge>}
+                          </span>
+                        )}
+                      </td>
                       <td className="nowrap">
                         {r.branch && <div className="small">{r.branch}</div>}
                         {r.hospital_ward ? (
@@ -294,6 +307,13 @@ function CaseCard({ r, now, onOpen }) {
         <span className="mono small">{inr(r.total)}</span>
       </div>
       <div className="tiny muted mt-4">{r.zone_name || 'Zone not mapped'} · {r.owner_code || r.owner_name || 'Unassigned'}</div>
+      {r.pending_with && (
+        <div className="row gap-4 items-center mt-4 tiny">
+          <span className="muted">Pending with</span>
+          <span className="badge outline">{HOLDER_LABEL[r.pending_with] || r.pending_with}</span>
+          {r.pending_manual && <Badge kind="warn" size="xs">manual</Badge>}
+        </div>
+      )}
     </div>
   );
 }

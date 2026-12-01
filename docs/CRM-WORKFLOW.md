@@ -168,3 +168,88 @@ Priority order (first match wins):
 - **Payment guard**: blocked while `case_amount_due(case) > 0`; settled payment or investigator `override_payment_guard` unblocks renewal.
 - **Renewal pricing & routing**: creates new time-based `case_items` rows starting `(old.service_end_on + 1)` for `p_days`, preserving the chosen vendor at today's active `vendor_offers` price and buying cost (`case_item_costs`), recalculating SQL totals (`recalc_case`), and keeping existing provider `case_referrals` carrying on.
 - **Renewal callbacks (`Callbacks.jsx`, `callback_close`)**: closing a `'renewal'` callback as `'renewing'` notifies owner/investigator and opens the case; `'not_renewing'` sets `return_required = true` and `pickup_requested_at` on open equipment `partner_deployments`, notifying the equipment provider Desk and investigator through the existing returns step.
+
+---
+
+## Ship 8 – Stage vs Task (Sub-steps and "Pending with")
+
+### Problem
+Previously, `case_stage` enum included task values (`agent_task`, `investigator_task`, `bmm_task`, `doctor_task`, `field_task`). This conflated lifecycle stages with sub-steps and holder roles, breaking stage gates, visibility, and audit.
+
+### Solution
+**Stage** = lifecycle (7 values: `enquiry`, `pricing`, `booking`, `deployment`, `completion`, `payment`, `closure` + `closed`, `cancelled`).
+**Task/Sub-step** = granular step inside a stage with a **holder role** (`agent`, `investigator`, `bmm`, `doctor`, `field`).
+
+### Sub-step Table (derived by `case_step_of()`)
+
+| Stage | Sub-step | Code | Holder | Trigger |
+|-------|----------|------|--------|---------|
+| **Enquiry** | Created, with agent | E1 | agent | `create_enquiry` |
+| Enquiry | Forwarded to investigator | E2 | investigator | `assign_case_investigator` |
+| Enquiry | Review complete, back to agent | E3_done | agent | `investigator_complete_review` |
+| **Pricing** | Requirements + services ready | P1 | agent | address, services, items added |
+| Pricing | Discount requested | P2 | investigator | `set_discount` > band |
+| Pricing | Discount approved/rejected | P3 | investigator | `decide_approval` |
+| Pricing | Quote sent / awaiting response | P4 | agent | `send_quote` |
+| Pricing | Customer accepted | P5_done | agent | `record_quote_response('accepted')` → advances to booking |
+| **Booking** | Lead routed, awaiting vendor | B1 | field | `route_case` not run |
+| Booking | Vendor chosen, awaiting person | B2 | field | `choose_item_vendor` |
+| Booking | Person assigned, awaiting confirm | B3 | agent | `partner_deployments` insert |
+| Booking | Person confirmed | B3_done | agent | `confirm_assigned_person` |
+| **Deployment** | Assigned person, awaiting reach | D1 | field | `advance_case('to deployment')` |
+| Deployment | Vendor marked reached | D2 | field | `provider_mark_reached` |
+| Deployment | Arrival confirmed | D3 | agent | `confirm_reached_patient` |
+| **Completion** | Service active | C1 | agent | `advance_case('to completion')` |
+| Completion | Service ending, payment check | C2 | agent | `service_end_scan` |
+| **Payment** | Payment pending | Y1 | agent | `advance_case('to payment')` |
+| Payment | Payment received | Y1_done | agent | `record_payment` |
+| **Closure** | Feedback pending | Z1 | agent | `advance_case('to closure')` |
+| Closure | Feedback received | Z2 | agent | `callback_close` with `experience` |
+| Closure | Ready to close | Z3 | agent | all done |
+
+### New Columns on `cases`
+
+| Column | Type | Purpose |
+|--------|------|---------|
+| `current_step` | `text` | Derived sub-step code (E1, P2, B3_done, etc.) |
+| `pending_with` | `text` | Holder role: `agent`, `investigator`, `bmm`, `doctor`, `field` |
+| `pending_with_user` | `uuid` | Specific user (for manual hand-off visibility) |
+| `pending_since` | `timestamptz` | When the hand-off occurred |
+| `pending_manual` | `boolean` | True if set via `set_case_task` (manual) vs derived |
+
+### Key Changes
+
+1. **`case_step_of(p_case)`** – SQL function returning `{step, holder, holder_user}` derived from existing data (stage, items, deployments, referrals, approvals, callbacks). Recomputed by triggers on relevant table changes and `cron_minute`.
+
+2. **`set_case_task(p_case, p_task, p_note)`** – Rewritten to **never touch `cases.stage`**. Only sets `pending_with`, `pending_with_user`, `pending_since`, `pending_manual = true`, and logs to `case_handoffs`. The case's lifecycle stage stays exactly where it is.
+
+3. **Stage Guard** – `CHECK (stage NOT IN ('agent_task','investigator_task','bmm_task','doctor_task','field_task'))` prevents any write from setting stage to a task value again.
+
+4. **`can_see_case()` / RLS** – Restored to normal role rules + `pending_with_user` clause. Manual hand-off to a specific user gives only that user extra visibility; **no role-wide widening**.
+
+5. **Data Repair** – Migration includes a one-time `DO` block that finds all cases with task stages, restores the last real stage, sets `pending_with` from the task holder, and logs the repair in `case_stage_history`.
+
+6. **Cases List (`Cases.jsx`)** – Table gains "Pending with" column (role badge + manual tag), filter select by `pending_with`, and quick-view button "Pending with me" (filters `pending_with_user = me`).
+
+7. **Case Detail (`CaseDetail.jsx`)** – Header shows sub-step badge + "Pending with <Role> · <person>" + "(manual)" badge. "Change task" replaced with "Hand off to…" button opening a modal (holder dropdown + person picker + note). Stepper shows 7 stages only; current stage expands to sub-steps with holder chips.
+
+8. **Removed** – `/task` route, `Task.jsx`, `TaskBoard.jsx` (redirect to Cases list with `pending_with` filter).
+
+### Frontend
+
+| File | Change |
+|------|--------|
+| `src/lib/fmt.js` | `STAGES` = 7 lifecycle stages; added `HOLDER_LABEL`, `STEP_LABEL` maps |
+| `src/pages/CaseDetail.jsx` | Sub-step badge, "Pending with", HandOffModal, 7-stage stepper with expanded sub-steps |
+| `src/pages/Cases.jsx` | "Pending with" column, filter, quick view; Board card shows pending badge |
+| `src/App.jsx` | Removed `/task` route and preload |
+
+### Tests
+
+`cloudflare/test/ship8-stage-vs-task.test.mjs` covers:
+- New enquiry flow through all stages → sub-steps
+- `set_case_task` leaves `stage` unchanged
+- Stage guard rejects task value writes
+- Data repair restores real stage + `pending_with`
+- `can_see_case` with `pending_with_user`
+- Cases list filter by `pending_with`

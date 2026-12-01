@@ -1,14 +1,14 @@
 // Every public function pins its search_path (Supabase advisor 0011), except the four inlined RLS helpers.
 // Catches a later `create or replace function` that drops the `set search_path` again.
 import { test, expect } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
+import { createTestDb } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 const INLINED = ['app_claim_role', 'app_uid', 'is_ops', 'is_service'];
 
 test('public functions have a fixed search_path, except the inlined RLS helpers', async () => {
-  const db = new PGlite();
+  const db = await createTestDb();
   try {
     const dir = join(import.meta.dirname, '../../supabase/migrations');
     for (const f of readdirSync(dir).filter(f => f.endsWith('.sql')).sort()) await db.exec(readFileSync(join(dir, f), 'utf8'));

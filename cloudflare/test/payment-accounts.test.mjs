@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
+import { createTestDb } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -7,7 +7,7 @@ const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
 const migration = '20261019120000_payment_destination_accounts.sql';
 
 test('payment destinations: upgrade, compatibility, validation, audit and scoped MIS', async () => {
-  const db = new PGlite();
+  const db = await createTestDb();
   try {
     for (const f of readdirSync(dir).filter(f => f.endsWith('.sql') && f < migration).sort()) {
       await db.exec(readFileSync(join(dir, f), 'utf8'));

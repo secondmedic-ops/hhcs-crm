@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
+import { createTestDb } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -14,7 +14,7 @@ const ist = (d) => {
 };
 
 test('staff clash: assign and reassign report the other case and the clashing time; supervisor override', async () => {
-  const db = await PGlite.create();
+  const db = await createTestDb();
   for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
     await db.exec(readFileSync(join(dir, f), 'utf8'));
   }

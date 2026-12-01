@@ -4,12 +4,12 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { PGlite } from '@electric-sql/pglite';
+import { createTestDb } from './pglite.mjs';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 
 export async function startLocalDb({ root, port = 54330, demoData = false }) {
   const normRoot = typeof root === 'string' ? root.replace(/^\/([A-Za-z]:)/, '$1') : root;
-  const db = await PGlite.create();
+  const db = await createTestDb();
   await db.exec(`create schema if not exists auth;
     create table if not exists auth.users (id uuid primary key, email text, aud text, role text,
       created_at timestamptz default now(), last_sign_in_at timestamptz);`);

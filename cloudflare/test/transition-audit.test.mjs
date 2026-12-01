@@ -1,11 +1,11 @@
 import { test, expect } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
+import { createTestDb } from './pglite.mjs';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 test('Audit requirements 3-7: intake, call wrap-up, hospital validation, commercial routing, central SPOC, provider fulfilment', async () => {
 
-  const db = new PGlite();
+  const db = await createTestDb();
   const dir = join(import.meta.dirname, '../../supabase/migrations');
   for (const f of readdirSync(dir).filter(f => f.endsWith('.sql')).sort()) {
     await db.exec(readFileSync(join(dir, f), 'utf8'));

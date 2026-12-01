@@ -56,11 +56,23 @@ export function countdown(due, now = Date.now()) {
   return { text: (s < 0 ? '−' : '') + body, overdue: s < 0, seconds: s };
 }
 
-export const STAGES = ['enquiry', 'pricing', 'booking', 'deployment', 'completion', 'payment', 'closure', 'agent_task', 'investigator_task', 'bmm_task', 'doctor_task', 'field_task'];
+export const STAGES = ['enquiry', 'pricing', 'booking', 'deployment', 'completion', 'payment', 'closure'];
 export const STAGE_LABEL = {
   enquiry: 'Enquiry', pricing: 'Pricing', booking: 'Booking', deployment: 'Deployment', completion: 'Completion',
   payment: 'Payment', closure: 'Closure', closed: 'Closed', cancelled: 'Cancelled',
-  agent_task: 'Agent Task', investigator_task: 'Investigator Task', bmm_task: 'BMM Task', doctor_task: 'Doctor Task', field_task: 'Field Task',
+};
+export const HOLDER_LABEL = {
+  agent: 'Agent', investigator: 'Investigator', bmm: 'Book My Medicare', doctor: 'Doctor', field: 'Field Staff',
+};
+export const STEP_LABEL = {
+  E1: 'Enquiry created', E2: 'Investigator assignment', E3: 'Bedside review',
+  P1: 'Rate card & vendor', P2: 'Discount approval', P3: 'Sent back to investigator', P4: 'Quote sent', P5: 'Patient decision',
+  B1: 'Leads routed', B2: 'Vendor accepts & assigns', B3: 'Confirm assigned person',
+  D1: 'Visit / deliver equipment', D2: 'Vendor marks reached', D3: 'Agent confirms arrival',
+  C1: 'Service running & renewals',
+  Y1: 'Collect payment', Y2: 'Payment override',
+  Z1: 'Equipment pickup', Z2: 'Final payment', Z3: 'Feedback & close',
+  E3_done: 'Review complete', P5_done: 'Quote accepted', B3_done: 'Booking confirmed', Y1_done: 'Payment collected',
 };
 export const SLA_LABEL = {
   call_answer: 'Call answer', missed_callback: 'Missed-call callback', ack: 'Acknowledgement', quote: 'Quote shared', provider_accept: 'Provider accepts lead',

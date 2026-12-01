@@ -1,13 +1,13 @@
 // Test suite for hospital doctor requests from the ward (role ward_doctor)
 import { test, expect } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
+import { createTestDb } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
 
 test('ward doctor requests: intake, notifications, scoping, validations, note and move', async () => {
-  const db = new PGlite();
+  const db = await createTestDb();
   for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
     await db.exec(readFileSync(join(dir, f), 'utf8'));
   }

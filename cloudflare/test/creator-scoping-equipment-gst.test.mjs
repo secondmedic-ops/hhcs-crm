@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
+import { createTestDb } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { generateQuotationPdfBytes } from '../../src/lib/pdf.js';
@@ -7,7 +7,7 @@ import { generateQuotationPdfBytes } from '../../src/lib/pdf.js';
 const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
 
 test('creator access, scoped dashboard, other relation, equipment surcharge and 18% GST', async () => {
-  const db = new PGlite();
+  const db = await createTestDb();
   for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
     await db.exec(readFileSync(join(dir, f), 'utf8'));
   }

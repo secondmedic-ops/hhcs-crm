@@ -1,10 +1,10 @@
 import { test, expect } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
+import { createTestDb } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 test('home X-ray options retain prices, units, routing and existing case snapshots', async () => {
-  const db = new PGlite();
+  const db = await createTestDb();
   try {
     const dir = join(import.meta.dirname, '../../supabase/migrations');
     for (const file of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) await db.exec(readFileSync(join(dir, file), 'utf8'));

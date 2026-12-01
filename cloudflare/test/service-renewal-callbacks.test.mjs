@@ -2,14 +2,14 @@
 // the callback queue, renewal_call_days_before (default 2) days before the inclusive end date: an 8-day service is
 // called on day 6. Once per case and end date; products, unbooked and finished cases never.
 import { test, expect } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
+import { createTestDb } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
 
 test('renewal callbacks: N days before the service end, once per end date, to the investigator', async () => {
-  const db = await PGlite.create();
+  const db = await createTestDb();
   try {
     for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) await db.exec(readFileSync(join(dir, f), 'utf8'));
     const rows = async (sql, params = []) => (await db.query(sql, params)).rows;

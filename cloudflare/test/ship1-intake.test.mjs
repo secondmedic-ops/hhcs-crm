@@ -2,14 +2,14 @@
 // Tests role checks, investigator routing priority, review & hand-back, claim,
 // stage gates, discount approval, payment override, and notification rerouting on real migrations.
 import { test, expect } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
+import { createTestDb } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
 
 test('ship1: intake investigator workflow, routing priority, review hand-back, and role checks', { timeout: 120000 }, async () => {
-  const db = new PGlite();
+  const db = await createTestDb();
   try {
     for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
       await db.exec(readFileSync(join(dir, f), 'utf8'));

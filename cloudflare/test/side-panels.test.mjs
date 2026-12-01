@@ -2,14 +2,14 @@
 // panels or a role preset; a login cannot give itself panels back; Settings is never hidden.
 // Real migrations on PGlite, requests as caredesk_app with the user id set.
 import { test, expect } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
+import { createTestDb } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
 
 test('side panels: admin sets them, a login cannot, presets keep other settings', async () => {
-  const db = new PGlite();
+  const db = await createTestDb();
   try {
     for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) await db.exec(readFileSync(join(dir, f), 'utf8'));
     const ws = (await db.query(`select id from workspaces where code='HHC'`)).rows[0].id;

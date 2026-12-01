@@ -1,12 +1,12 @@
 import { test, expect } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
+import { createTestDb } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
 
 test('probe', { timeout: 300_000 }, async () => {
-  const db = new PGlite();
+  const db = await createTestDb();
   for (const f of readdirSync(dir).filter((x) => x.endsWith('.sql')).sort()) {
     try { await db.exec(readFileSync(join(dir, f), 'utf8')); }
     catch (e) { console.log('FAILED in', f, '\n', String(e.message).slice(0, 2000)); throw e; }

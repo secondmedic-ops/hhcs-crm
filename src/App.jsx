@@ -57,7 +57,6 @@ export const routeLoaders = {
   '/ward': () => import('./pages/WardRequests.jsx'),
   '/activated-cases': () => import('./pages/ActivatedCasesDashboard.jsx'),
   '/business': () => import('./pages/BusinessDashboard.jsx'),
-  '/task': () => import('./pages/Task.jsx'),
 };
 
 export function preloadRoute(path) {
@@ -66,8 +65,7 @@ export function preloadRoute(path) {
   const loader = routeLoaders[p]
     || (p.startsWith('/cases/') ? routeLoaders['cases-detail'] : null)
     || (p.startsWith('/patients/') ? routeLoaders['patients-detail'] : null)
-    || (p.startsWith('/invoice/') ? routeLoaders['/invoice'] : null)
-    || (p.startsWith('/task/') ? routeLoaders['/task'] : null);
+    || (p.startsWith('/invoice/') ? routeLoaders['/invoice'] : null);
   if (loader) loader().catch(() => {});   // a hover preload never reloads the page; opening the screen does
 }
 

@@ -1,10 +1,10 @@
 import { test, expect } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
+import { createTestDb } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 test('live popup feed enforces roles, tenancy, masking, terminal states and separate queue limits', { timeout: 120000 }, async () => {
-  const db = new PGlite();
+  const db = await createTestDb();
   try {
     const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
     for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) await db.exec(readFileSync(join(dir, f), 'utf8'));

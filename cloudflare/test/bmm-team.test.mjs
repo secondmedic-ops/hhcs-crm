@@ -2,7 +2,7 @@ import { test, expect, vi } from 'vitest';
 vi.mock('cloudflare:workers', () => ({
   DurableObject: class {},
 }));
-import { PGlite } from '@electric-sql/pglite';
+import { createTestDb } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createUser } from '../src/services/admin.ts';
@@ -10,7 +10,7 @@ import { createUser } from '../src/services/admin.ts';
 const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
 
 test('BMM supervisor team creation & role locking', { timeout: 30000 }, async () => {
-  const db = new PGlite();
+  const db = await createTestDb();
   for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
     await db.exec(readFileSync(join(dir, f), 'utf8'));
   }

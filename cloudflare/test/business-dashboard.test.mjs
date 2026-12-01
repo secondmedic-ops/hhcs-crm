@@ -1,13 +1,13 @@
 // Business dashboard (20261130170000_business_dashboard.sql): who may open it, who may switch it on, and its numbers.
 import { test, expect } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
+import { createTestDb } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
 
 test('business dashboard: admin switch, role gate, Hinduja share and totals', { timeout: 120000 }, async () => {
-  const db = new PGlite();
+  const db = await createTestDb();
   try {
     for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) await db.exec(readFileSync(join(dir, f), 'utf8'));
 

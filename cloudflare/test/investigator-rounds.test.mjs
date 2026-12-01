@@ -1,13 +1,13 @@
 // investigator review rounds and limits test suite.
 import { test, expect } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
+import { createTestDb } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
 
 test('investigator review rounds: send back, limits, supervisor override, and quote gating', { timeout: 120000 }, async () => {
-  const db = new PGlite();
+  const db = await createTestDb();
   try {
     for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
       await db.exec(readFileSync(join(dir, f), 'utf8'));

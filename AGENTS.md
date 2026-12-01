@@ -32,6 +32,11 @@ Read `PROJECT.md` first (values, roles, how this project differs from the sb-spr
 - Migrations: `YYYYMMDDHHMMSS_snake_name.sql`, idempotent, expand first, `[contract]` for drops.
 - Deploy (every AI agent, every change): `node scripts/deploy-fast.mjs "what changed" --push` (= `DEPLOY-FAST.bat`, ~1-2 min). It commits, refuses if the live site runs a commit you don't have (then `git pull --rebase origin main` and retry), runs lint + `check-api` + both typechecks, builds with the production Supabase settings, applies new migrations (needs `SUPABASE_DB_URL` or asks hidden), `wrangler deploy`s, smoke-tests and pushes to main (GitHub then runs the full pipeline as a backstop). Add `--full` to also run `npm test` + `npm run rehearse` first: do that when the change has a migration, an RPC, `services/data.ts` or `routes.ts` change. `--dry-run` checks and bundles without deploying. Never wait on or watch the GitHub run. `SHIP.bat` / `ship.mjs` (the ~10 min GitHub path) only when wrangler can't log in to the SecondMedic Cloudflare account or the user asks for it.
 - Local test fixtures that seed managed work orders need transaction-local `app.provider_job` set to the seeded job ID. Production writes use the fulfilment RPCs.
+<<<<<<< Updated upstream
 - Deployment: When done with any task, deploy immediately without asking (`node scripts/deploy-fast.mjs "what changed" --push`, see above).
+=======
+- PGlite tests use `createTestDb()` from `cloudflare/test/pglite.mjs`; tests and browser demo bootstrap Supabase's `service_role` as NOLOGIN, without superuser or RLS-bypass privileges, before migrations. Production roles are managed by Supabase.
+- Deployment: When done with any task, deploy immediately without asking (`node scripts/ship.mjs "what changed"` or `SHIP.bat`).
+>>>>>>> Stashed changes
 - UI: follow `docs/DEVGUIDE.md` and the no-vibe-coded rules (no gradients, shadows, rounded cards, lucide icons, emojis, em dashes; skeleton loaders; Terms and Privacy linked).
 - Login photos show Hinduja's Care@Home service and hospital, bundled in `public/images/`, never hotlinked. Official sources and captions are recorded in `docs/LOGIN-PHOTOS.md`.

@@ -3,9 +3,9 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 test('multi-service billing, freetext locations, and activated cases dashboard', { timeout: 120000 }, async () => {
-  const { PGlite } = await import('@electric-sql/pglite');
+  const { createTestDb } = await import('./pglite.mjs');
   const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
-  const db = new PGlite();
+  const db = await createTestDb();
 
   for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
     await db.exec(readFileSync(join(dir, f), 'utf8'));

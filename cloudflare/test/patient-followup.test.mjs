@@ -2,13 +2,13 @@ import { test, expect, vi } from 'vitest';
 vi.mock('cloudflare:workers', () => ({
   DurableObject: class {},
 }));
-import { PGlite } from '@electric-sql/pglite';
+import { createTestDb } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { deliverPatientFollowup } from '../src/services/patient-followup';
 
 test('post-service 3-day patient follow-up scheduling, claim, callback, and cron integration', async () => {
-  const db = new PGlite();
+  const db = await createTestDb();
   try {
     const dir = join(import.meta.dirname, '../../supabase/migrations');
     for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {

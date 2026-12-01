@@ -1,12 +1,12 @@
 // Supabase's public Data API (anon / authenticated) must not execute any CareDesk function: only caredesk_app
 // (Worker requests) and the owner do. A role with no grants of its own sees exactly what PUBLIC sees.
 import { test, expect } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
+import { createTestDb } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 test('no public function is executable through PUBLIC, now or for functions added later', async () => {
-  const db = new PGlite();
+  const db = await createTestDb();
   try {
     const dir = join(import.meta.dirname, '../../supabase/migrations');
     for (const f of readdirSync(dir).filter(f => f.endsWith('.sql')).sort()) await db.exec(readFileSync(join(dir, f), 'utf8'));

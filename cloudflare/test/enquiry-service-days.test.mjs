@@ -2,7 +2,7 @@
 // by time, create_enquiry stores them as case_items.period_days and SQL works out qty, line total and dates.
 // Real migrations on PGlite, requests as caredesk_app with the user id set.
 import { test, expect } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
+import { createTestDb } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { isTimed, daySpan, unitKey } from '../../src/lib/fmt.js';
@@ -25,7 +25,7 @@ test('screen helpers: time-charged products and the requested date span', () => 
 test('create_enquiry stores service days as the line period', async () => {
   const problems = [];
   const check = (cond, m) => { if (!cond) problems.push(m); };
-  const db = new PGlite();
+  const db = await createTestDb();
   for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) await db.exec(readFileSync(join(dir, f), 'utf8'));
 
   const ws = (await db.query(`select id from workspaces where code='HHC'`)).rows[0].id;

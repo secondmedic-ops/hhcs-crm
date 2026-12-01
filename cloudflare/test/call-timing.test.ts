@@ -1,6 +1,6 @@
 // Issue 3: one source of truth for call timing (Worker) and the database repair / guard / averages.
 import { expect, test, vi } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
+import { createTestDb } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { settleTiming, toIso } from '../src/services/myoperator';
@@ -54,7 +54,7 @@ test('settleTiming: provider times win, started <= answered <= ended, talk alway
 });
 
 test('repair migration, inverted-timestamp guard and averages that skip unknown durations', async () => {
-  const db = new PGlite();
+  const db = await createTestDb();
   try {
     const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
     const files = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort();

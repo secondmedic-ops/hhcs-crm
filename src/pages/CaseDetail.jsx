@@ -9,7 +9,7 @@ import { useAuth } from '../lib/auth.jsx';
 import { sendQuote, sendMessage, sendWhatsAppChat, aiBrief, aiRephrase, recordingUrl, confirmAssignedPerson } from '../lib/api.js';
 import { useDial } from '../lib/useDial.js';
 import {
-  inr, ago, time, date, dateTime, dur, STAGES, STAGE_LABEL, SLA_LABEL, CHANNEL_LABEL, toLocalInput, fromLocalInput, dayStr, dayLong, isDay, REFERRAL_SOURCES,
+  inr, ago, time, date, dateTime, dur, STAGES, STAGE_LABEL, HOLDER_LABEL, STEP_LABEL, SLA_LABEL, CHANNEL_LABEL, toLocalInput, fromLocalInput, dayStr, dayLong, isDay, REFERRAL_SOURCES,
   daysToServiceEnd, endsInLabel, isTimed, unitKey, isProduct, quoteSplit, istDateStr,
 } from '../lib/fmt.js';
 import Icon, { channelIcon } from '../components/icons.jsx';
@@ -36,12 +36,12 @@ const QUOTE_KIND = { draft: ['', 'Draft'], pending_approval: ['warn', 'Awaiting 
 const PAY_KIND = { unpaid: ['', 'Unpaid'], partial: ['warn', 'Part paid'], paid: ['accent', 'Paid, not reconciled'], reconciled: ['ok', 'Reconciled'], refund: ['danger', 'Refund'], waived: ['info', 'Waived'] };
 const ASG_KIND = { assigned: 'info', en_route: 'warn', started: 'warn', checked_in: 'accent', reached: 'accent', collected: 'accent', handed_to_lab: 'ok', completed: 'ok', cancelled: '', reassigned: '' };
 const ASG_LABEL = { assigned: 'Assigned', en_route: 'En route', started: 'Started', checked_in: 'Checked in', reached: 'Reached', collected: 'Collected', handed_to_lab: 'Handed to lab', completed: 'Completed', cancelled: 'Cancelled', reassigned: 'Reassigned' };
-const TASK_STAGES = [
-  ['agent_task', 'Agent Task'],
-  ['investigator_task', 'Investigator Task'],
-  ['bmm_task', 'BMM Task'],
-  ['doctor_task', 'Doctor Task'],
-  ['field_task', 'Field Task'],
+const HANDOFF_ROLES = [
+  ['agent', 'Agent'],
+  ['investigator', 'Investigator'],
+  ['bmm', 'Book My Medicare'],
+  ['doctor', 'Doctor'],
+  ['field', 'Field Staff'],
 ];
 const TASK_LABEL = {
   visit: 'Visit',
@@ -84,6 +84,15 @@ const HOPS = [
   ['collected_at', 'Collected'], ['handover_at', 'Handover'], ['dispatched_at', 'Dispatched'], ['transport_temp_c', 'Temp'],
   ['received_at', 'Received at lab'], ['accessioned_at', 'Accessioned'], ['report_released_at', 'Report released'], ['delivered_at', 'Delivered'],
 ];
+const SUB_STEPS = {
+  enquiry: ['E1', 'E2', 'E3'],
+  pricing: ['P1', 'P2', 'P3', 'P4', 'P5'],
+  booking: ['B1', 'B2', 'B3'],
+  deployment: ['D1', 'D2', 'D3'],
+  completion: ['C1'],
+  payment: ['Y1', 'Y2'],
+  closure: ['Z1', 'Z2', 'Z3'],
+};
 const ESC_TYPES = [
   ['clinical', 'Clinical'], ['emergency', 'Emergency'], ['delay', 'Delay'],
   ['complaint', 'Complaint'], ['privacy', 'Privacy'],
@@ -227,6 +236,23 @@ export default function CaseDetail() {
             <span><span className="muted">investigator</span> {c.investigator_name || DASH}{can('supervisor', 'investigator') && open && <Button size="xs" kind="ghost" icon="edit" onClick={() => setModal({ k: 'investigator' })} style={{ marginLeft: 4 }} title="Assign Care investigator SPOC" />}{['enquiry', 'pricing'].includes(c.stage) && open && (c.intake_agent_id === profile?.id || c.owner_id === profile?.id || c.investigator_id === profile?.id || can('supervisor', 'admin', 'administrator')) && <Button size="xs" kind="ghost" icon="edit" onClick={() => setModal({ k: 'change_investigator' })} style={{ marginLeft: 4 }} title="Change Care investigator" />}</span>
             <span className="muted" title={dateTime(c.created_at)}>Created {dateTime(c.created_at)} · {ago(c.created_at, now)} · via {CHANNEL_LABEL[c.source_channel] || c.source_channel}{c.source_channel === 'referral' && c.referral_subtype ? ` (${c.referral_subtype})` : ''}</span>
           </div>
+          {/* Sub-step + Pending with */}
+          {open && c.current_step && (
+            <div className="cd-substep row wrap gap-8 mt-8" style={{ fontSize: '0.875rem' }}>
+              <span className="badge outline">{STEP_LABEL[c.current_step] || c.current_step}</span>
+              <span className="row gap-4 items-center">
+                <span className="muted">Pending with</span>
+                <span className="strong">{HOLDER_LABEL[c.pending_with] || c.pending_with}</span>
+                {c.pending_with_user && (
+                  <>
+                    <span className="muted">·</span>
+                    <span className="mono muted">{(c.pending_with_user_name || '').trim() || 'Assigned user'}</span>
+                  </>
+                )}
+                {c.pending_manual && <Badge kind="warn" size="xs">manual</Badge>}
+              </span>
+            </div>
+          )}
         </div>
         <div className="row wrap cd-actions">
           {canDial && open && <Button kind="call" icon="phone" disabled={busy || onCall} onClick={() => run(async () => { const r = await doDial({ case_id: id }, c.patient_mobile || c.caller_mobile_display); toast.ok(r?.mobile ? 'Opening your phone dialer' : 'Dialling through MyOperator · your phone rings first'); })}>Call patient</Button>}
@@ -256,17 +282,7 @@ export default function CaseDetail() {
           {canAct && open && <Button kind="ghost" icon="x" onClick={() => setModal({ k: 'cancel' })}>Cancel case</Button>}
           {canReopen && !open && <Button icon="return" onClick={() => setModal({ k: 'reopen' })}>Reopen</Button>}
           {canAct && open && (
-            <div className="cd-menu-wrap">
-              <Select value="" onChange={async (e) => {
-                const toTask = e.target.value;
-                if (!toTask) return;
-                if (!window.confirm(`Move case to ${STAGE_LABEL[toTask] || toTask}?`)) { e.target.value = ''; return; }
-                try {
-                  await run(() => rpc('set_case_task', { p_case: id, p_task: toTask, p_note: `Moved to ${STAGE_LABEL[toTask] || toTask} from ${STAGE_LABEL[c.stage] || c.stage}` }), `Moved to ${STAGE_LABEL[toTask] || toTask}`);
-                } catch (err) { /* toast handled by useAction / rpc error bubble */ }
-              }} placeholder="Change task" aria-label="Change case task"
-                options={TASK_STAGES.filter(([t]) => t !== c.stage).map(([t, l]) => [t, l])} disabled={busy} />
-            </div>
+            <Button icon="share" onClick={() => setModal({ k: 'handoff' })}>Hand off to…</Button>
           )}
         </div>
       </div>
@@ -397,6 +413,16 @@ export default function CaseDetail() {
             setModal(null);
           }} busy={busy} />
       )}
+      {modal?.k === 'handoff' && (
+        <HandOffModal c={c} people={people.data || []} onClose={() => setModal(null)}
+          onSave={async (role, personId, note) => {
+            const p_task = role + '_task';
+            await run(() => rpc('set_case_task', { p_case: id, p_task, p_note: note }), `Handed off to ${HOLDER_LABEL[role] || role}`);
+            cs.reload();
+            handoffs.reload();
+            setModal(null);
+          }} busy={busy} />
+      )}
       {modal?.k === 'pay' && (
         <RecordPaymentModal c={c} outstanding={Number(c.amount_due || Math.max(0, Number(c.total || 0) - Number(c.amount_collected || 0)))} allowCash={!!workspace?.settings?.allow_cash} onClose={() => { setModal(null); cs.reload(); pays.reload(); }} />
       )}
@@ -483,6 +509,31 @@ function RenewServiceModal({ c, timedItems, busy, onClose, onSave }) {
   );
 }
 
+function HandOffModal({ c, people, onClose, onSave, busy }) {
+  const [role, setRole] = useState('');
+  const [personId, setPersonId] = useState('');
+  const [note, setNote] = useState('');
+  const roles = HANDOFF_ROLES;
+  const persons = useMemo(() => (people || []).filter((p) => p.role === role), [people, role]);
+  return (
+    <Modal title={`Hand off case · ${c.case_no}`} onClose={onClose}
+      footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={!role || !note.trim() || busy} onClick={() => onSave(role, personId || null, note)}>Hand off</Button></>}>
+      <Field label="Hand off to role" hint="Required">
+        <Select value={role} onChange={(e) => { setRole(e.target.value); setPersonId(''); }} placeholder="Choose role"
+          options={roles.map(([r, l]) => [r, l])} />
+      </Field>
+      <Field label="Specific person (optional)" hint="Leave blank to notify the whole role" className="mt-8">
+        <Select value={personId} onChange={(e) => setPersonId(e.target.value)} placeholder="Choose person"
+          options={persons.map((p) => [p.id, p.full_name])} disabled={!role} />
+      </Field>
+      <Field label="Note" hint="Required" className="mt-8">
+        <Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Reason for hand-off" maxLength={2000} />
+      </Field>
+      <p className="small muted mt-8">This creates a manual hand-off. The case stage does not change. Automatic workflow will resume when the sub-step completes.</p>
+    </Modal>
+  );
+}
+
 function InvestigatorReviewPanel({ c, calls, profile, open, fix, onDone, assessmentsData }) {
   const [clinicalNotes, setClinicalNotes] = useState(c.review_note || c.clinical_notes || '');
   const [assessmentDiagnosis, setAssessmentDiagnosis] = useState(c.assessment_diagnosis || '');
@@ -545,7 +596,7 @@ function InvestigatorReviewPanel({ c, calls, profile, open, fix, onDone, assessm
                 ? `${calls.length} call${calls.length === 1 ? '' : 's'} logged on this case. Fill the patient assessment below, then complete the review.`
                 : 'Log a call or an on-site assessment visit before completing the review.'}
             </div>
-            {isCoord && open && (
+            {isCoord && open ? (
               <>
                 <PatientAssessment
                   caseId={c.id}
@@ -628,6 +679,10 @@ function DetailSkeleton() {
 function Stepper({ c, hist, loading, cancelledFrom }) {
   const reached = c.stage === 'closed' ? STAGES.length : c.stage === 'cancelled' ? stageIndex(cancelledFrom) : stageIndex(c.stage);
   const stamp = (s) => [...hist].reverse().find((h) => h.to_stage === s)?.changed_at;
+  const subStepsFor = (stage) => SUB_STEPS[stage] || [];
+  const currentStepCode = c.current_step || '';
+  const currentStageSubSteps = subStepsFor(c.stage);
+  const currentSubStepIdx = currentStageSubSteps.indexOf(currentStepCode);
   return (
     <div className="stepper mt-12 cd-stepper" aria-label="Case stages">
       {STAGES.map((s, i) => {
@@ -635,11 +690,41 @@ function Stepper({ c, hist, loading, cancelledFrom }) {
         const cur = i === reached && c.stage !== 'closed';
         const x = cur && c.stage === 'cancelled';
         const ts = stamp(s);
+        const subSteps = subStepsFor(s);
+        const isPastStage = done && !cur;
         return (
           <div key={s} className={`step ${done ? 'done' : ''} ${cur && !x ? 'cur' : ''} ${x ? 'x' : ''}`} aria-current={cur ? 'step' : undefined}>
             <div className="row between"><span className="n">{String(i + 1).padStart(2, '0')}</span>{done && <Icon name="check" size={12} />}{x && <Icon name="x" size={12} />}</div>
             <div className="lbl">{STAGE_LABEL[s]}</div>
             <div className="ts">{loading ? ' ' : ts && (done || cur) ? `${date(ts)} ${time(ts)}` : x ? 'Cancelled' : DASH}</div>
+            {/* Sub-steps for current stage */}
+            {cur && subSteps.length > 0 && (
+              <div className="substeps mt-4 ml-16" style={{ borderLeft: '1px solid var(--line-2)', paddingLeft: 8 }}>
+                {subSteps.map((ss, si) => {
+                  const ssDone = si < currentSubStepIdx;
+                  const ssCur = si === currentSubStepIdx && currentSubStepIdx >= 0;
+                  const ssPending = si > currentSubStepIdx;
+                  const holder = (() => {
+                    if (s === 'enquiry') return ss === 'E1' ? 'agent' : 'investigator';
+                    if (s === 'pricing') return ss === 'P2' || ss === 'P3' ? 'investigator' : 'agent';
+                    if (s === 'booking') return ss === 'B2' ? (c.provider_names?.includes('Book My Medicare') ? 'bmm' : 'field') : 'agent';
+                    if (s === 'deployment') return ss === 'D1' ? (c.service_names?.includes('Doctor') ? 'doctor' : 'field') : (ss === 'D2' ? (c.provider_names?.includes('Book My Medicare') ? 'bmm' : 'field') : 'agent');
+                    if (s === 'completion') return 'agent';
+                    if (s === 'payment') return ss === 'Y2' ? 'investigator' : 'agent';
+                    if (s === 'closure') return ss === 'Z1' ? (c.provider_names?.includes('Book My Medicare') ? 'bmm' : 'field') : 'agent';
+                    return 'agent';
+                  })();
+                  return (
+                    <div key={ss} className={`substep row gap-8 items-center ${ssDone ? 'done' : ''} ${ssCur ? 'cur' : ''} ${ssPending ? 'pending' : ''}`} style={{ padding: '4px 0', fontSize: '0.8rem' }}>
+                      <span className={`n ${ssDone ? 'done' : ''} ${ssCur ? 'cur' : ''}`} style={{ width: 24 }}>{ssDone ? <Icon name="check" size={10} /> : String(si + 1)}</span>
+                      <span className="lbl grow">{STEP_LABEL[ss] || ss}</span>
+                      <span className={`holder-chip ${holder}`}>{HOLDER_LABEL[holder] || holder}</span>
+                      {ssCur && c.pending_manual && <Badge kind="warn" size="xs">manual</Badge>}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         );
       })}

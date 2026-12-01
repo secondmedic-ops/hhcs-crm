@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
+import { createTestDb } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterCallTalkSeconds, ringFallback } from '../src/services/myoperator';
@@ -61,7 +61,7 @@ test('ring fallback computes epoch difference and clamps safely between 0 and 12
 });
 
 test('historical repair is conservative, preserves summaries and is idempotent', async () => {
-  const db = new PGlite();
+  const db = await createTestDb();
   try {
     const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
     const filename = '20261014120000_repair_legacy_call_duration.sql';

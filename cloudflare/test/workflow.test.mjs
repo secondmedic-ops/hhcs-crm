@@ -2,7 +2,7 @@
 // field visit, payment reconciliation, critical-value escalation, row-level visibility per role, audit, SLA scan, MIS.
 // Runs in pipeline step 3b (vitest). Requests run as caredesk_app with the user id set, exactly like the Worker does.
 import { test, expect } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
+import { createTestDb } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { generateQuotationPdfBytes } from '../../src/lib/pdf.js';
@@ -13,7 +13,7 @@ test('case workflow, permissions and reporting on the real migrations', async ()
 const problems = [];
 const ok = () => {};
 const fail = (m) => problems.push(m);
-const db = new PGlite();
+const db = await createTestDb();
 for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) await db.exec(readFileSync(join(dir, f), 'utf8'));
 
 const ws = (await db.query(`select id from workspaces where code='HHC'`)).rows[0].id;

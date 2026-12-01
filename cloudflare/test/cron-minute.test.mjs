@@ -1,12 +1,12 @@
 // Free-plan query budget (21 Oct 2026): change notes only for rows really changed (20261021100000_live_change_rows)
 // and the minute cron in one statement (20261021100100_cron_minute).
 import { test, expect } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
+import { createTestDb } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 test('live change notes per row, cron_minute runs every step once and is system only', async () => {
-  const db = new PGlite();
+  const db = await createTestDb();
   try {
     const dir = join(import.meta.dirname, '../../supabase/migrations');
     for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) await db.exec(readFileSync(join(dir, f), 'utf8'));

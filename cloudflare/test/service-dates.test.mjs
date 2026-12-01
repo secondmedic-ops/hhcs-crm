@@ -2,7 +2,7 @@
 // captured at enquiry, shown and corrected on the case, independent of callbacks, the preferred / booked slot and each
 // other, never advancing the case. Real migrations on PGlite, requests as caredesk_app with the user id set.
 import { test, expect } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
+import { createTestDb } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { dayStr, dayLong, isDay } from '../../src/lib/fmt.js';
@@ -27,7 +27,7 @@ test('screen date helpers keep the calendar day', () => {
 test('expected discharge and requested service start: persistence and independence', async () => {
   const problems = [];
   const check = (cond, m) => { if (!cond) problems.push(m); };
-  const db = new PGlite();
+  const db = await createTestDb();
   for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) await db.exec(readFileSync(join(dir, f), 'utf8'));
 
   const ws = (await db.query(`select id from workspaces where code='HHC'`)).rows[0].id;

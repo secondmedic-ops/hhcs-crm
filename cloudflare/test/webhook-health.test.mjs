@@ -1,6 +1,6 @@
 // Issue 4: webhook silence alert (working hours, configurable N, once per silence) and the masked error text.
 import { test, expect, vi } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
+import { createTestDb } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { maskDigits } from '../src/services/admin';
@@ -10,7 +10,7 @@ vi.mock('../src/services/live', () => ({ notifyLive: vi.fn() }));
 const ist = (s) => new Date(s + '+05:30').toISOString();
 
 test('webhook silence alert: 09:00-21:00 IST, after N hours, once per silence, sync does not count', async () => {
-  const db = new PGlite();
+  const db = await createTestDb();
   try {
     const dir = join(import.meta.dirname, '../../supabase/migrations');
     for (const f of readdirSync(dir).filter(f => f.endsWith('.sql')).sort()) await db.exec(readFileSync(join(dir,f),'utf8'));

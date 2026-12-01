@@ -1,14 +1,14 @@
 // Service ending reminders (20261028150000): a time-based service line reminds the case's Care investigator before its
 // inclusive end date (default 3 days, 1 day and the last day), once per lead and end date; products never do.
 import { test, expect } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
+import { createTestDb } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
 
 test('service ending reminders: services only, once per lead, grouped per case, to the investigator', async () => {
-  const db = await PGlite.create();
+  const db = await createTestDb();
   try {
     for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) await db.exec(readFileSync(join(dir, f), 'utf8'));
     const rows = async (sql, params = []) => (await db.query(sql, params)).rows;

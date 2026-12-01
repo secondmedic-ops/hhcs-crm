@@ -2,7 +2,7 @@
 // staff read all, a provider login only its provider's categories (20261021100200), only supervisor / admin edit and
 // import, blank import cells keep saved text.
 import { test, expect } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
+import { createTestDb } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -11,7 +11,7 @@ const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
 test('product knowledge: seed, read access, edit and import rules', async () => {
   const problems = [];
   const check = (cond, m) => { if (!cond) problems.push(m); };
-  const db = new PGlite();
+  const db = await createTestDb();
   for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) await db.exec(readFileSync(join(dir, f), 'utf8'));
 
   const ws = (await db.query(`select id from workspaces where code='HHC'`)).rows[0].id;

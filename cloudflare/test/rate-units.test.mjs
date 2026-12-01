@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
+import { createTestDb } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -145,7 +145,7 @@ test('rate import auto unit-detection and code auto-generation unit tests', () =
 });
 
 test('end-to-end: re-importing the 48-line file auto-detects units and codes without mass errors', async () => {
-  const db = new PGlite();
+  const db = await createTestDb();
   const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
   for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
     await db.exec(readFileSync(join(dir, f), 'utf8'));

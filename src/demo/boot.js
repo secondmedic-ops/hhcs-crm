@@ -1,6 +1,7 @@
 // Boots DEMO mode: an in-browser Postgres (PGlite) running the real migrations + a week of sample data.
 import { PGlite } from '@electric-sql/pglite';
 import { buildSeedSql } from './seed.js';
+import { STANDALONE_ROLES } from './pg-roles.js';
 
 // The production migrations, in file-name order (same files the pipeline applies to Supabase).
 const MIGRATIONS = Object.entries(import.meta.glob('../../supabase/migrations/*.sql', { query: '?raw', import: 'default', eager: true }))
@@ -10,6 +11,7 @@ const DB_VERSION = 'caredesk-demo-v13';
 
 export async function seedDatabase(pg, onStep = () => {}) {
   onStep('Creating schema');
+  await pg.exec(STANDALONE_ROLES);
   for (const m of MIGRATIONS) await pg.exec(m);
   onStep('Loading a week of sample operations');
   const ws = (await pg.query(`select id from workspaces where code = 'HHC'`)).rows[0].id;

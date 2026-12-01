@@ -1,7 +1,7 @@
 // Referring source on a Referral enquiry (20261015200000 + 20261015210000_referral_source_options):
 // ICU, Doctor, Nursing Team or Other; kept only when the channel is Referral; corrected on the case page.
 import { test, expect } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
+import { createTestDb } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { REFERRAL_SOURCES } from '../../src/lib/fmt.js';
@@ -11,7 +11,7 @@ const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
 test('referring source: the four options, saved with a referral only, editable', async () => {
   const problems = [];
   const check = (cond, m) => { if (!cond) problems.push(m); };
-  const db = new PGlite();
+  const db = await createTestDb();
   for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) await db.exec(readFileSync(join(dir, f), 'utf8'));
   const ws = (await db.query(`select id from workspaces where code='HHC'`)).rows[0].id;
   const agent = 'c1111111-1111-4111-8111-111111111111';

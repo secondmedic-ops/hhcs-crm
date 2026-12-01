@@ -1,7 +1,7 @@
 // Buying rates, rate-sheet import, booking snapshots and gross margins on the real migrations (PGlite, in memory).
 // Requests run as caredesk_app with the user id set, like the Worker. Amounts here are test values, not the HHCS rate card.
 import { test, expect } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
+import { createTestDb } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -13,7 +13,7 @@ let checks = 0;
 const ok = () => { checks++; };
 const fail = (m) => problems.push(m);
 const check = (cond, name, extra) => (cond ? ok(name) : fail(name + (extra !== undefined ? ' -> ' + JSON.stringify(extra) : '')));
-const db = new PGlite();
+const db = await createTestDb();
 for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) await db.exec(readFileSync(join(dir, f), 'utf8'));
 
 const ws = (await db.query(`select id from workspaces where code='HHC'`)).rows[0].id;

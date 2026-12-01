@@ -6,7 +6,7 @@ import { test, expect, vi } from 'vitest';
 vi.mock('cloudflare:workers', () => ({
   DurableObject: class {},
 }));
-import { PGlite } from '@electric-sql/pglite';
+import { createTestDb } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { match } from '../src/api/routes';
@@ -16,7 +16,7 @@ import { allows } from '../src/api/auth';
 const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
 
 test('Role health check: 6-role RLS verification, phone masking and 403 assertion', { timeout: 60000 }, async () => {
-  const db = new PGlite();
+  const db = await createTestDb();
   for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
     await db.exec(readFileSync(join(dir, f), 'utf8'));
   }

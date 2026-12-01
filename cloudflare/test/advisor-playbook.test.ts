@@ -1,7 +1,7 @@
 // AI care advisor playbook (services/advisor-playbook.ts): every kind of call has a test call, the test calls can pass
 // on the real rate card and scripts, and the scoring used by Settings > AI care advisor check is right.
 import { expect, test } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
+import { createTestDb } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { ADVICE_CASES, CALL_TYPES, CALL_TYPE, areaStatus, checkAdvice } from '../src/services/advisor-playbook';
@@ -22,7 +22,7 @@ test('every kind of call has a test call, and every test call names real call ty
 });
 
 test('expected products are on the rate card and the scripts are approved (database built from the migrations)', async () => {
-  const db = new PGlite();
+  const db = await createTestDb();
   try {
     const dir = join(import.meta.dirname, '../../supabase/migrations');
     for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) await db.exec(readFileSync(join(dir, f), 'utf8'));
