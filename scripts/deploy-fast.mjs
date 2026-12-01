@@ -133,7 +133,12 @@ else {
       await askHidden("Supabase DB connection string (Supabase > Connect > Session pooler URI with password; hidden): ");
     if (!/^postgres(ql)?:\/\//.test(url)) die("that is not a postgresql:// connection string.");
     // On Windows `supabase` is a .cmd shim that can't be started without a shell (which would mangle the password).
-    const exe = [`${process.env.APPDATA}/npm/node_modules/supabase/bin/supabase.exe`, "node_modules/supabase/bin/supabase.exe"].find((p) => existsSync(p));
+    const exe = [
+      `${process.env.APPDATA}/npm/node_modules/supabase/dist/supabase.js`,
+      "node_modules/supabase/dist/supabase.js",
+      `${process.env.APPDATA}/npm/node_modules/supabase/bin/supabase.exe`,
+      "node_modules/supabase/bin/supabase.exe"
+    ].find((p) => existsSync(p));
     if (win && !exe) die("Supabase CLI not found. Install it once:  npm install -g supabase");
     sh("node", ["scripts/migrate.mjs"], { env: { ...process.env, SUPABASE_DB_URL: url, ...(exe ? { SUPABASE_BIN: exe } : {}) }, why: "migrations failed (production Worker unchanged)." });
   }
