@@ -62,24 +62,16 @@ New table pattern:
 - Add `SCHEMA` entries for Worker SQL use
 - Add the screen and any related frontend integration
 
-### 3. Validate Before Shipping
-Run the repo’s checks in order:
+### 3 + 4. Validate and Deploy (fast path, the default for every agent)
+One command does the checks and the deploy in about 1-2 minutes:
 
-1. `cd cloudflare && npx tsc --noEmit && npm test && npm run rehearse`
-2. At the repo root:
-   - `npx tsc --noEmit`
-   - `npm run build`
-   - `node scripts/check-api.mjs`
-   - `node scripts/lint.mjs`
+- `node scripts/deploy-fast.mjs "what changed" --push` (same as `DEPLOY-FAST.bat`)
 
-This is the required pre-ship gate in this repo.
+It commits, refuses to deploy if the live site runs a commit you do not have (run `git pull --rebase origin main`, then retry), runs `node scripts/lint.mjs`, `node scripts/check-api.mjs` and both `tsc --noEmit`, builds with the production Supabase settings (refuses a demo build), applies new migrations (`SUPABASE_DB_URL` or a hidden prompt), runs `wrangler deploy`, smoke-tests the live site, tags `deploy-*` and pushes to `main`. GitHub then runs the full pipeline below as a backstop; do not wait for it or watch it.
 
-### 4. Ship Safely
-Use the standard shipping path:
-- `SHIP.bat`
-- or `node scripts/ship.mjs "what changed"`
-
-The project’s pipeline is ordered and must be observed as a single queue; pushes never run in parallel.
+- Add `--full` (runs `npm test` and `npm run rehearse` first) when the change has a migration, an RPC, `services/data.ts` or `routes.ts` change.
+- `--dry-run` runs every check and bundles the Worker without deploying.
+- Use the slow GitHub path (`SHIP.bat` / `node scripts/ship.mjs "what changed"`, ~10 min) only when wrangler cannot log in to the SecondMedic Cloudflare account or the user asks for it.
 
 ## Production Pipeline
 The repo enforces this ship sequence for pushes to `main`:

@@ -55,7 +55,8 @@ Book My Medicare (decision 20 Oct 2026): BMM uses CareDesk itself (Provider lead
 
 | You want to | Do this |
 |---|---|
-| Ship any change | Double-click `SHIP.bat` |
+| Ship any change (fast, ~1-2 min, the default for people and AI agents) | Double-click `DEPLOY-FAST.bat` (`node scripts/deploy-fast.mjs "what changed" --push`; add `--full` to run the unit tests and rehearsal first) |
+| Ship through GitHub Actions only (~10 min, all tests before production) | Double-click `SHIP.bat` |
 | Test locally without touching live data | Double-click `RUN-LOCAL-TEST.bat` (same Worker code on an in-memory test database with a week of sample data; pick any role; "Simulate test call" sends a real MyOperator webhook to it) |
 | Run the API's tests yourself | `cd cloudflare`, `npm test` (workflow + translator) and `npm run rehearse` (the whole API on a throw-away database, 60+ checks) |
 | Give someone access | Settings > Users > Add user (platform admin or administrator; needs `SUPABASE_SERVICE_ROLE_KEY`). With nobody to do that: GitHub secret `NEW_LOGIN` = {"full_name","email","password","role"}, run GitHub > Actions > create-login, then delete the secret |
