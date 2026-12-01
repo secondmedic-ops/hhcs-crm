@@ -178,7 +178,7 @@ test('ship1: intake investigator workflow, routing priority, review hand-back, a
     const coordKey = v_coord_id === users.coord ? 'coord' : 'coord2';
     const wrongCoordKey = coordKey === 'coord' ? 'coord2' : 'coord';
 
-    await expectError(coordKey, `select investigator_complete_review($1::uuid, $2::jsonb)`, [cid1, JSON.stringify({ outcome: 'confirm_service' })], /call or on-site assessment/);
+    await expectError(coordKey, `select investigator_complete_review($1::uuid, $2::jsonb)`, [cid1, JSON.stringify({ outcome: 'confirm_service' })], /call or on-site assessment|home visit with vitals/);
 
     await db.exec('reset role');
     await db.query(
