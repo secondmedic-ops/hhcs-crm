@@ -1183,6 +1183,7 @@ textarea.input { height: auto; padding: 8px 9px; resize: vertical; min-height: 6
 .login-photos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; margin: 24px 0 20px; }
 .login-photos figure { margin: 0; min-width: 0; }
 .login-photos img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; background: var(--side); }
+.login-photos .login-photo-home { object-position: right center; }
 .login-photos .login-photo-ipd { object-position: 22% center; }
 .login-photos figcaption { margin-top: 7px; font-size: 11px; line-height: 1.4; color: var(--side-ink); }
 .login-photo-credit { grid-column: 1 / -1; justify-self: start; font-size: 10px; color: var(--side-muted); }

@@ -34,4 +34,4 @@ Read `PROJECT.md` first (values, roles, how this project differs from the sb-spr
 - Local test fixtures that seed managed work orders need transaction-local `app.provider_job` set to the seeded job ID. Production writes use the fulfilment RPCs.
 - Deployment: When done with any task, deploy immediately without asking (`node scripts/ship.mjs "what changed"` or `SHIP.bat`).
 - UI: follow `docs/DEVGUIDE.md` and the no-vibe-coded rules (no gradients, shadows, rounded cards, lucide icons, emojis, em dashes; skeleton loaders; Terms and Privacy linked).
-- Login building photos are bundled in `public/images/`, never hotlinked. Official sources and captions are recorded in `docs/LOGIN-PHOTOS.md`.
+- Login photos show Hinduja's Care@Home service and hospital, bundled in `public/images/`, never hotlinked. Official sources and captions are recorded in `docs/LOGIN-PHOTOS.md`.

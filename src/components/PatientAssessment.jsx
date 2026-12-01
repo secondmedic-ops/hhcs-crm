@@ -105,6 +105,7 @@ export default function PatientAssessment({ caseId, patientId, caseData, assessm
   const [primaryDiag, setPrimaryDiag] = useState('');
   const [secondaryDiags, setSecondaryDiags] = useState(['']);
   const [comorbidities, setComorbidities] = useState('');
+  const [allergies, setAllergies] = useState('');
   const [diagNotes, setDiagNotes] = useState('');
 
   // ---- Section 3: Relation ----
@@ -153,6 +154,7 @@ export default function PatientAssessment({ caseId, patientId, caseData, assessm
     if (d.primary) setPrimaryDiag(d.primary);
     if (Array.isArray(d.secondary) && d.secondary.length > 0) setSecondaryDiags(d.secondary);
     if (d.comorbidities) setComorbidities(d.comorbidities);
+    if (d.allergies) setAllergies(d.allergies);
     if (d.notes) setDiagNotes(d.notes);
     const ex = latestAssessment.exam || {};
     if (ex.bp_sys) setBpSys(String(ex.bp_sys));
@@ -216,12 +218,13 @@ export default function PatientAssessment({ caseId, patientId, caseData, assessm
           city: city.trim() || null,
         },
         ...(diagHasData ? {
-          diagnosis: {
-            primary: primaryDiag.trim() || null,
-            secondary: secondaryDiags.map((s) => s.trim()).filter(Boolean),
-            comorbidities: comorbidities.trim() || null,
-            notes: diagNotes.trim() || null,
-          },
+           diagnosis: {
+             primary: primaryDiag.trim() || null,
+             secondary: secondaryDiags.map((s) => s.trim()).filter(Boolean),
+             comorbidities: comorbidities.trim() || null,
+             allergies: allergies.trim() || null,
+             notes: diagNotes.trim() || null,
+           },
         } : {}),
         ...(callerRel || dmRel ? {
           relation: {
@@ -310,6 +313,16 @@ export default function PatientAssessment({ caseId, patientId, caseData, assessm
               value={comorbidities}
               onChange={setComorbidities}
               placeholder="Diabetes, Hypertension, etc."
+              rows={2}
+              maxLength={1000}
+            />
+          </Field>
+          <Field label="Allergies">
+            <AIRephraseTextarea
+              caseId={caseId}
+              value={allergies}
+              onChange={setAllergies}
+              placeholder="Drug / food allergies"
               rows={2}
               maxLength={1000}
             />

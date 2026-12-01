@@ -331,7 +331,7 @@ export default function CaseDetail() {
         <div className="col gap-12 cd-main">
           {!can('provider') && <GateCard c={c} gates={gates} canAct={canAct} fixes={gateFixes} onFix={onGateFix} onRaiseException={() => setModal({ k: 'esc', type: 'operational', text: 'Closure exception: Pending service or payment justification for supervisor approval.' })} />}
           {!can('provider') && (c.stage === 'enquiry' || c.requirements_reviewed_at) && (
-            <investigatorReviewPanel c={c} calls={calls.data || []} profile={profile} open={open} fix={gateFix} onDone={() => { cs.reload(); gates.reload(); assessments.reload(); }} assessmentsData={assessments.data} />
+            <InvestigatorReviewPanel c={c} calls={calls.data || []} profile={profile} open={open} fix={gateFix} onDone={() => { cs.reload(); gates.reload(); assessments.reload(); }} assessmentsData={assessments.data} />
           )}
           {!can('provider') && <TransitionPanel c={c} services={services.data || []} people={people.data || []} items={items.data || []} canAct={canAct && open} can={can} profile={profile} templates={tpl} fix={gateFix} />}
           <ServicesQuote c={c} items={items} services={services.data || []} templates={tpl} approvals={appr.data || []} canAct={canAct} band={workspace?.discount_band_pct} workspace={workspace} />
@@ -482,7 +482,7 @@ function RenewServiceModal({ c, timedItems, busy, onClose, onSave }) {
   );
 }
 
-function investigatorReviewPanel({ c, calls, profile, open, fix, onDone, assessmentsData }) {
+function InvestigatorReviewPanel({ c, calls, profile, open, fix, onDone, assessmentsData }) {
   const [clinicalNotes, setClinicalNotes] = useState(c.review_note || c.clinical_notes || '');
   const [assessmentDiagnosis, setAssessmentDiagnosis] = useState(c.assessment_diagnosis || '');
   const [outcome, setOutcome] = useState('recheck_with_patient');
@@ -493,7 +493,13 @@ function investigatorReviewPanel({ c, calls, profile, open, fix, onDone, assessm
   const needsClaim = !c.investigator_id;
 
   useEffect(() => {
-    if (fix?.k === 'review') box.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (fix?.k === 'review') {
+      box.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      setTimeout(() => {
+        const ta = box.current?.querySelector('textarea[placeholder="Assessment and diagnosis..."]');
+        ta?.focus();
+      }, 300);
+    }
   }, [fix]);
 
   const complete = () => run(async () => {
@@ -560,7 +566,7 @@ function investigatorReviewPanel({ c, calls, profile, open, fix, onDone, assessm
                   />
                 </Field>
 
-                <Field label="Assessment & diagnosis (max 2000 chars)" hint="Free text assessment and diagnosis of the patient">
+                <Field label="Assessment & diagnosis (max 2000 chars)" hint="Free text assessment and diagnosis of the patient" required>
                   <AIRephraseTextarea
                     caseId={c.id}
                     value={assessmentDiagnosis}
@@ -583,13 +589,18 @@ function investigatorReviewPanel({ c, calls, profile, open, fix, onDone, assessm
                 </Field>
 
                 {err && <div className="danger-text small mt-8">{err}</div>}
+                {outcome === 'confirm_service' && !assessmentDiagnosis.trim() && (
+                  <div className="small muted mt-8">Missing: Assessment & diagnosis</div>
+                )}
 
                 <div className="row mt-12">
-                  <Button kind="primary" icon="check" disabled={busy} onClick={complete}>
+                  <Button kind="primary" icon="check" disabled={busy || (outcome === 'confirm_service' && !assessmentDiagnosis.trim())} onClick={complete}>
                     Complete review {outcome === 'recheck_with_patient' ? 'and create re-check callback' : 'and send back to agent'}
                   </Button>
                 </div>
               </>
+            ) : (
+              <div className="small muted">This case is owned by {c.investigator_name || 'another investigator'}.</div>
             )}
           </div>
         )}

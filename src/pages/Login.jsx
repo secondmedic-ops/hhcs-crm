@@ -273,19 +273,19 @@ function HospitalMark() {
   );
 }
 
-// Official Mahim building photos, bundled locally; sources are in docs/LOGIN-PHOTOS.md.
+// Official home-care and Mahim photos, bundled locally; sources are in docs/LOGIN-PHOTOS.md.
 function HospitalPhotos() {
   return (
     <div className="login-photos">
       <figure>
-        <img className="login-photo-ipd" src="/images/hinduja-mahim-ipd.png" width="719" height="333" alt="P. D. Hinduja Hospital's inpatient building beside the Mahim waterfront at dusk" fetchPriority="high" />
-        <figcaption>Mahim · Inpatient building</figcaption>
+        <img className="login-photo-home" src="/images/hinduja-care-at-home.jpg" width="2880" height="526" alt="P. D. Hinduja Hospital's Care@Home team at a home's doorway" fetchPriority="high" />
+        <figcaption>Care@Home · Home health team</figcaption>
       </figure>
       <figure>
-        <img src="/images/hinduja-mahim-opd.png" width="719" height="333" alt="Exterior of P. D. Hinduja Hospital's outpatient building in Mahim" />
-        <figcaption>Mahim · Outpatient building</figcaption>
+        <img className="login-photo-ipd" src="/images/hinduja-mahim-ipd.png" width="719" height="333" alt="P. D. Hinduja Hospital's inpatient building beside the Mahim waterfront at dusk" />
+        <figcaption>Hinduja Hospital · Mahim</figcaption>
       </figure>
-      <a className="login-photo-credit" href="https://www.hindujahospital.com/locate-us/" target="_blank" rel="noopener noreferrer">Photos: P. D. Hinduja Hospital</a>
+      <a className="login-photo-credit" href="https://www.hindujahospital.com/care-home/" target="_blank" rel="noopener noreferrer">Photos: P. D. Hinduja Hospital</a>
     </div>
   );
 }
