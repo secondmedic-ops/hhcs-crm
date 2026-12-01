@@ -2,6 +2,9 @@
 -- Recreate v_cases so it exposes every cases column (c.*: review_outcome, send_back_reason,
 -- investigator_rounds, extra_rounds, deliver_by, has_equipment, quote_response, service_location,
 -- requirements_reviewed_at/by, review_note, ...) plus the derived / joined columns the screens use.
+-- Ensure the underlying cases columns exist (defensive, idempotent) before the view references them.
+alter table cases add column if not exists review_outcome text;
+alter table cases add column if not exists send_back_reason text;
 
 drop view if exists v_cases;
 
