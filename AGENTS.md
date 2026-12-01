@@ -40,3 +40,5 @@ Read `PROJECT.md` first (values, roles, how this project differs from the sb-spr
 - Windows deploy commands run native Git and Node directly; only npm/npx use a shell, so commit messages with spaces remain intact.
 
 - Production migration history has a version/name collision at 20261201230000 and comment-only entries. Preserve published files; use forward repairs as documented in docs/MIGRATION-HISTORY.md.
+
+- Production case_step_of(uuid) returns JSONB with step/holder/user keys. Keep its return type compatible; new typed calculation callers use case_step_fields(uuid). Fresh standalone databases may retain the historical row-returning adapter.
