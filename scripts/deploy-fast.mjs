@@ -68,8 +68,8 @@ else if (tryOut("git status --porcelain")) {
     (/(^|\/)\.env(\..+)?$/.test(f) && !/\.env\.example$/.test(f)) || /(^|\/)(secrets\.json|MY-SETUP-DETAILS\.json)$/.test(f));
   if (secret.length) { sh("git", ["reset", "-q", "--", ...secret]); die("refused to commit secret files: " + secret.join(", ")); }
   sh("git", ["commit", "-q", "-m", msg, "-m", "Shipped-With: ship"]);
-  console.log("Committed: " + out("git log -1 --format=%h %s"));
-} else console.log("Nothing new to commit; deploying " + out("git log -1 --format=%h %s"));
+  console.log("Committed: " + out('git log -1 --format="%h %s"'));
+} else console.log("Nothing new to commit; deploying " + out('git log -1 --format="%h %s"'));
 const sha = out("git rev-parse HEAD");
 
 // ---------------------------------------------------------------- 2. safety
