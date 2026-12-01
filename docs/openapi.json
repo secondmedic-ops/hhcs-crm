@@ -3248,6 +3248,9 @@
       "eldercare_attendant",
       "delivery_executive",
       "doctor"
+    ],
+    "purge_case": [
+      "administrator"
     ]
   }
 }
