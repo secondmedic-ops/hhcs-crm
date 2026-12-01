@@ -9,3 +9,5 @@ Production migration metadata was checked on 1 December 2026. No patient data wa
 - New arrival-field dependencies let fresh databases compile the existing scan functions. Existing timestamp values and workspace settings remain intact.
 
 Published migration files stay unchanged. Future corrections belong in new forward migrations.
+
+The existing production case_step_of(uuid) returns JSONB, while the old local migration returns rows. The forward repair preserves the installed return type with an adapter and moves typed calculations to case_step_fields(uuid). The JSONB response keeps its step, holder and user keys. The compatibility test covers production JSONB and repeat application; the existing stage workflow covers the historical row adapter. No function is dropped.

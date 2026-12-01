@@ -17,7 +17,7 @@ alter table partner_deployments
   add column if not exists reached_patient_at timestamptz,
   add column if not exists confirmed_arrival_at timestamptz;
 
-comment on column cases.current_step is 'Current sub-step code (e.g. E3, P2, B2, D1, C1, Y1, Z1) derived by case_step_of().';
+comment on column cases.current_step is 'Current sub-step code (e.g. E3, P2, B2, D1, C1, Y1, Z1) derived by case_step_fields().';
 comment on column cases.pending_with is 'Holder role for the current sub-step: agent, investigator, bmm, doctor, field.';
 comment on column cases.pending_with_user is 'Specific user the sub-step is pending with (optional, for manual hand-offs).';
 comment on column cases.pending_since is 'When the current pending_with value was set (auto or manual).';
@@ -106,9 +106,8 @@ left join profiles rb on rb.id = c.requirements_reviewed_by;
 
 grant select on v_cases to caredesk_app;
 
--- 3. case_step_of(): pure derivation of (step, holder, holder_user) from existing data
-drop function if exists case_step_of(uuid);
-create or replace function case_step_of(p_case uuid)
+-- 3. case_step_fields(): pure derivation of (step, holder, holder_user) from existing data
+create or replace function case_step_fields(p_case uuid)
 returns table (step text, holder text, holder_user uuid)
 language plpgsql stable security definer set search_path = public as $$
 declare
@@ -341,7 +340,39 @@ begin
   return query select v_step, v_holder, v_holder_user;
 end $$;
 
-grant execute on function case_step_of(uuid) to caredesk_app;
+grant execute on function case_step_fields(uuid) to caredesk_app;
+
+-- Keep the published case_step_of return type. Production exposes JSONB;
+-- older standalone migrations expose rows. New internals use case_step_fields.
+do $compat$
+declare v_result oid;
+begin
+  select p.prorettype into v_result
+  from pg_proc p where p.oid = to_regprocedure('public.case_step_of(uuid)');
+  if v_result = 'jsonb'::regtype then
+    execute $definition$
+      create or replace function public.case_step_of(p_case uuid) returns jsonb
+      language sql stable security definer set search_path = public as $body$
+        select coalesce(
+          (select jsonb_build_object('step', s.step, 'holder', s.holder, 'user', s.holder_user)
+           from public.case_step_fields(p_case) s),
+          jsonb_build_object('step', null, 'holder', null, 'user', null))
+      $body$;
+    $definition$;
+  elsif v_result = 'record'::regtype or v_result is null then
+    execute $definition$
+      create or replace function public.case_step_of(p_case uuid)
+      returns table (step text, holder text, holder_user uuid)
+      language sql stable security definer set search_path = public as $body$
+        select s.step, s.holder, s.holder_user from public.case_step_fields(p_case) s
+      $body$;
+    $definition$;
+  else
+    raise exception 'Unsupported case_step_of return type: %', v_result::regtype;
+  end if;
+end $compat$;
+grant execute on function public.case_step_of(uuid) to caredesk_app;
+
 
 -- 4. Trigger to recompute current_step/pending_with on relevant changes
 create or replace function trg_case_step_recompute() returns trigger
@@ -364,7 +395,7 @@ begin
 
   -- Get derived values
   select step, holder, holder_user into v_step, v_holder, v_holder_user
-  from case_step_of(new.id);
+  from case_step_fields(new.id);
 
   -- If manual hand-off is active, keep it unless the derived holder changed (workflow progressed)
   if v_old_manual and v_old_holder = v_holder then
@@ -616,7 +647,7 @@ begin
   end loop;
 end $$;
 
--- 7. Backfill current_step/pending_with for ALL open cases from case_step_of()
+-- 7. Backfill current_step/pending_with for ALL open cases from case_step_fields()
 do $$
 declare
   c record;
@@ -626,7 +657,7 @@ declare
 begin
   for c in select id from cases where stage not in ('closed','cancelled') loop
     select step, holder, holder_user into v_step, v_holder, v_holder_user
-    from case_step_of(c.id);
+    from case_step_fields(c.id);
 
     update cases set
       current_step = v_step,
