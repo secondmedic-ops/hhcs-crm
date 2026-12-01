@@ -39,7 +39,7 @@ const step = (n, t) => console.log(`\n=== ${n}. ${t}  (${secs()})`);
 const die = (m) => { console.error(`\nSTOPPED: ${m}\nNothing after this step was changed in production.`); process.exit(1); };
 /** Runs a command with its output on screen; stops on failure. */
 function sh(cmd, a, opts = {}) {
-  const r = spawnSync(cmd, a, { stdio: "inherit", shell: win, ...opts });
+  const r = spawnSync(cmd, a, { stdio: "inherit", shell: win && /^(npm|npx)$/.test(cmd), ...opts });
   if (r.status !== 0) die(opts.why || `${cmd} ${a.join(" ")} failed.`);
 }
 function ask(q) {
