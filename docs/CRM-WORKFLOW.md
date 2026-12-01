@@ -254,4 +254,5 @@ Previously, `case_stage` enum included task values (`agent_task`, `investigator_
 - `can_see_case` with `pending_with_user`
 - Cases list filter by `pending_with`
    
+    
  
