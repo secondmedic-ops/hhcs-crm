@@ -484,11 +484,13 @@ function RenewServiceModal({ c, timedItems, busy, onClose, onSave }) {
 
 function investigatorReviewPanel({ c, calls, profile, open, fix, onDone, assessmentsData }) {
   const [clinicalNotes, setClinicalNotes] = useState(c.review_note || c.clinical_notes || '');
+  const [assessmentDiagnosis, setAssessmentDiagnosis] = useState(c.assessment_diagnosis || '');
   const [outcome, setOutcome] = useState('confirm_service');
   const [run, busy] = useAction();
   const [err, setErr] = useState(null);
   const box = useRef(null);
   const isCoord = profile?.role === 'investigator' && (c.investigator_id === profile?.id || !c.investigator_id);
+  const needsClaim = !c.investigator_id;
 
   useEffect(() => {
     if (fix?.k === 'review') box.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -497,9 +499,12 @@ function investigatorReviewPanel({ c, calls, profile, open, fix, onDone, assessm
   const complete = () => run(async () => {
     setErr(null);
     try {
+      if (needsClaim) {
+        await rpc('claim_case_investigator', { p_case: c.id });
+      }
       await rpc('investigator_complete_review', {
         p_case: c.id,
-        p: { note: clinicalNotes.trim() || null, outcome }
+        p: { note: clinicalNotes.trim() || null, outcome, assessment_diagnosis: assessmentDiagnosis.trim() || null }
       });
       onDone?.();
     } catch (e) {
@@ -524,6 +529,7 @@ function investigatorReviewPanel({ c, calls, profile, open, fix, onDone, assessm
             </Badge></dd>
             <dt>Intake agent</dt><dd>{c.intake_agent_name || DASH}</dd>
             {c.review_note && <><dt>Clinical notes</dt><dd className="small">{c.review_note}</dd></>}
+            {c.assessment_diagnosis && <><dt>Assessment & diagnosis</dt><dd className="small">{c.assessment_diagnosis}</dd></>}
           </dl>
         ) : (
           <div className="col gap-12">
@@ -549,6 +555,17 @@ function investigatorReviewPanel({ c, calls, profile, open, fix, onDone, assessm
                     value={clinicalNotes}
                     onChange={setClinicalNotes}
                     placeholder="Review note..."
+                    rows={3}
+                    maxLength={2000}
+                  />
+                </Field>
+
+                <Field label="Assessment & diagnosis (max 2000 chars)" hint="Free text assessment and diagnosis of the patient">
+                  <AIRephraseTextarea
+                    caseId={c.id}
+                    value={assessmentDiagnosis}
+                    onChange={setAssessmentDiagnosis}
+                    placeholder="Assessment and diagnosis..."
                     rows={3}
                     maxLength={2000}
                   />
