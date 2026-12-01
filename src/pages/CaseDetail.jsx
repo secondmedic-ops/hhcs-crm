@@ -485,7 +485,7 @@ function RenewServiceModal({ c, timedItems, busy, onClose, onSave }) {
 function investigatorReviewPanel({ c, calls, profile, open, fix, onDone, assessmentsData }) {
   const [clinicalNotes, setClinicalNotes] = useState(c.review_note || c.clinical_notes || '');
   const [assessmentDiagnosis, setAssessmentDiagnosis] = useState(c.assessment_diagnosis || '');
-  const [outcome, setOutcome] = useState('confirm_service');
+  const [outcome, setOutcome] = useState('recheck_with_patient');
   const [run, busy] = useAction();
   const [err, setErr] = useState(null);
   const box = useRef(null);
@@ -525,7 +525,7 @@ function investigatorReviewPanel({ c, calls, profile, open, fix, onDone, assessm
             <dt>Reviewed by</dt><dd>{c.requirements_reviewed_by_name || c.investigator_name || DASH}</dd>
             <dt>Reviewed at</dt><dd>{dateTime(c.requirements_reviewed_at)}</dd>
             <dt>Outcome</dt><dd><Badge kind={c.review_outcome === 'recheck_with_patient' ? 'warn' : 'ok'}>
-              {c.review_outcome === 'recheck_with_patient' ? 'Re-check with patient' : 'Confirm service'}
+              {c.review_outcome === 'recheck_with_patient' ? 'Check with patient again' : 'Confirmed, provide service'}
             </Badge></dd>
             <dt>Intake agent</dt><dd>{c.intake_agent_name || DASH}</dd>
             {c.review_note && <><dt>Clinical notes</dt><dd className="small">{c.review_note}</dd></>}
@@ -576,8 +576,8 @@ function investigatorReviewPanel({ c, calls, profile, open, fix, onDone, assessm
                     value={outcome}
                     onChange={setOutcome}
                     options={[
-                      ['confirm_service', 'Confirm service · send back to agent for pricing'],
-                      ['recheck_with_patient', 'Re-check with patient · create high-priority callback for agent'],
+                      ['recheck_with_patient', 'Check with patient again · create high-priority callback for agent'],
+                      ['confirm_service', 'Confirmed, provide service · send back to agent for pricing'],
                     ]}
                   />
                 </Field>

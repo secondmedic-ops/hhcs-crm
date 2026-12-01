@@ -17,6 +17,7 @@
     "wrangler": "^4.140.0"
   },
   "dependencies": {
+    "dotenv": "^18.0.10",
     "jose": "^6.2.12",
     "postal-mime": "^2.3.2",
     "postgres": "^3.4.9"

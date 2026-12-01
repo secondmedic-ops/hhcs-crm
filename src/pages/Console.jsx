@@ -193,6 +193,7 @@ export default function Console() {
   const formRef = useRef(null);
   const submittingRef = useRef(false);
   const [submitting, setSubmitting] = useState(false);
+  const [additionalInfoOpen, setAdditionalInfoOpen] = useState(false);
 
   const useKnown = !!known.data && mode === 'known';
 
@@ -253,7 +254,7 @@ export default function Console() {
   const cls = (k) => (aiKeys[k] ? 'ai-filled' : '');
 
   // fresh form per call
-  useEffect(() => { setF(BLANK); setAiKeys({}); setMode('known'); setServiceCategory(''); setServicePick(''); setPickStaffCount(1); setPickDays(null); setQuick(''); }, [linkedId]);
+  useEffect(() => { setF(BLANK); setAiKeys({}); setMode('known'); setServiceCategory(''); setServicePick(''); setPickStaffCount(1); setPickDays(null); setQuick(''); setAdditionalInfoOpen(false); }, [linkedId]);
   // visit address defaults to the address on file
   useEffect(() => {
     const p = known.data;
@@ -1018,7 +1019,12 @@ export default function Console() {
                       <div className="tiny faint mt-8">Optional. Saving this books nothing and starts nothing. Callbacks are scheduled in the callback queue; the preferred slot is the visit time.</div>
                     </div>
                     <Field label="Clinical notes" hint="symptoms, prescriptions, mobility, fasting" className="span2"><Textarea rows={2} value={f.clinical_notes} onChange={set('clinical_notes')} /></Field>
-                    <Field label="Additional information" hint="customer requirements, timings, preferences: shared with the provider" className="span2"><Textarea rows={2} value={f.additional_info} onChange={set('additional_info')} /></Field>
+                    {(additionalInfoOpen || f.additional_info.trim()) && (
+                      <Field label="Additional information" hint="customer requirements, timings, preferences: shared with the provider" className="span2"><Textarea rows={2} value={f.additional_info} onChange={set('additional_info')} /></Field>
+                    )}
+                    {!additionalInfoOpen && !f.additional_info.trim() && (
+                      <Button size="xs" kind="ghost" onClick={() => setAdditionalInfoOpen(true)} className="span2" style={{ marginTop: 2 }}>+ Add additional information</Button>
+                    )}
                   </div>
                 </section>
 
