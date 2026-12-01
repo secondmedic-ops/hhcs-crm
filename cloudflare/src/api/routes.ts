@@ -49,7 +49,7 @@ export const routes: Route[] = [
   { method: 'GET', path: '/api/version', access: 'public', summary: 'Deployed commit' },
   { method: 'GET', path: '/api/actuator/health', access: 'public', summary: 'Health with database check' },
   { method: 'GET', path: '/api/actuator/health/liveness', access: 'public', summary: 'Worker is up' },
-  { method: 'GET', path: '/api/v1/debug/jwt', access: 'public', handler: async (c) => {
+  { method: 'GET', path: '/api/v1/debug/jwt', access: 'login', handler: async (c) => {
     const auth = c.req.headers.get('Authorization') || '';
     const m = auth.match(/^Bearer\s+(.+)$/i);
     if (!m) return { error: 'No Bearer token provided' };
