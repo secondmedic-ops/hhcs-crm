@@ -419,6 +419,7 @@
 | send_back_reason | text | YES |
 | deliver_by | timestamp with time zone | YES |
 | has_equipment | boolean | NO |
+| assessment_diagnosis | text | YES |
 
 ## complaints
 | column | type | nullable |

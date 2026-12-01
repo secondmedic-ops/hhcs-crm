@@ -113,6 +113,17 @@
         "security": []
       }
     },
+    "/api/v1/debug/jwt": {
+      "get": {
+        "summary": "Debug JWT verification",
+        "x-access": "login",
+        "security": [
+          {
+            "supabase": []
+          }
+        ]
+      }
+    },
     "/api/v1/me": {
       "get": {
         "summary": "Signed-in user, role and workspace",
