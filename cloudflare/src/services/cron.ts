@@ -162,6 +162,11 @@ export async function runScheduled(cron: string, env: Env, exec: ExecutionContex
       await quick; // before the connection closes below
       return;
     }
+    // log retention: record changes and the access log keep the last 30 days (migration audit_slim_and_case_purge)
+    try {
+      const r = await asSystem(sql, (tx) => tx`select prune_old_logs(30) as r`);
+      console.log('log retention', JSON.stringify(r.result[0]?.r));
+    } catch (e) { console.log('log retention', (e as Error).message); }
     const today = new Date(Date.now() + 5.5 * 3600e3);
     const jobs: [string, string, string][] = [['daily', istDate(-1), istDate(-1)]];
     if (today.getUTCDay() === 1) jobs.push(['weekly', istDate(-7), istDate(-1)]);

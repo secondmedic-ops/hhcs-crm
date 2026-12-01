@@ -67,7 +67,8 @@ else if (tryOut("git status --porcelain")) {
   const secret = out("git diff --cached --name-only").split(/\r?\n/).filter((f) =>
     (/(^|\/)\.env(\..+)?$/.test(f) && !/\.env\.example$/.test(f)) || /(^|\/)(secrets\.json|MY-SETUP-DETAILS\.json)$/.test(f));
   if (secret.length) { sh("git", ["reset", "-q", "--", ...secret]); die("refused to commit secret files: " + secret.join(", ")); }
-  sh("git", ["commit", "-q", "-m", msg, "-m", "Shipped-With: ship"]);
+  // no shell: on Windows it would split a message with spaces into pathspecs
+  sh("git", ["commit", "-q", "-m", msg, "-m", "Shipped-With: ship"], { shell: false });
   console.log("Committed: " + out('git log -1 --format="%h %s"'));
 } else console.log("Nothing new to commit; deploying " + out('git log -1 --format="%h %s"'));
 const sha = out("git rev-parse HEAD");

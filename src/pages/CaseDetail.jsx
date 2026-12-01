@@ -118,6 +118,7 @@ export default function CaseDetail() {
   const [modal, setModal] = useState(null);
   const [menu, setMenu] = useState(false);
   const [gateFix, setGateFix] = useState(null); // { k, n }: a stage gate Add / Edit asked a panel to open its editor
+  const navigate = useNavigate();
 
   useEffect(() => { rpc('log_access', { p_action: 'view_case', p_entity: 'case', p_entity_id: id, p_meta: {} }).catch(() => {}); }, [id]);
 
@@ -281,6 +282,7 @@ export default function CaseDetail() {
           {canAct && open && <Button kind="danger" icon="alert" onClick={() => setModal({ k: 'emergency' })}>Emergency</Button>}
           {canAct && open && <Button kind="ghost" icon="x" onClick={() => setModal({ k: 'cancel' })}>Cancel case</Button>}
           {canReopen && !open && <Button icon="return" onClick={() => setModal({ k: 'reopen' })}>Reopen</Button>}
+          {profile?.role === 'administrator' && <Button kind="danger" icon="x" onClick={() => setModal({ k: 'purge' })}>Delete permanently</Button>}
           {canAct && open && (
             <Button icon="share" onClick={() => setModal({ k: 'handoff' })}>Hand off to…</Button>
           )}
@@ -384,6 +386,15 @@ export default function CaseDetail() {
         <Confirm title={`Cancel ${c.case_no}?`} danger needReason reasonLabel="Cancellation reason" confirmLabel="Cancel case" busy={busy} onClose={() => setModal(null)}
           onConfirm={async (reason) => { await run(() => rpc('cancel_case', { p_case: id, p_reason: reason }), 'Case cancelled'); setModal(null); }}>
           <p className="small">Open field visits are cancelled and SLA timers stop. The case can be reopened by a investigator or supervisor.</p>
+        </Confirm>
+      )}
+      {modal?.k === 'purge' && (
+        <Confirm title={`Delete ${c.case_no} permanently?`} danger needReason reasonLabel="Reason for deleting" confirmLabel="Delete permanently" busy={busy} onClose={() => setModal(null)}
+          onConfirm={async (reason) => {
+            const r = await run(() => rpc('purge_case', { p_case: id, p_reason: reason }), `${c.case_no} deleted permanently`);
+            if (r !== undefined) { setModal(null); navigate('/cases'); }
+          }}>
+          <p className="small">This removes the case, its calls, timeline, payments, visits, referrals and history, and every audit and access log entry about them. If the patient has no other case, the patient record goes too. <strong>It cannot be undone.</strong></p>
         </Confirm>
       )}
       {modal?.k === 'reopen' && (
