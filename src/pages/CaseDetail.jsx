@@ -260,6 +260,7 @@ export default function CaseDetail() {
               <Select value="" onChange={async (e) => {
                 const toTask = e.target.value;
                 if (!toTask) return;
+                if (!window.confirm(`Move case to ${STAGE_LABEL[toTask] || toTask}?`)) { e.target.value = ''; return; }
                 try {
                   await run(() => rpc('set_case_task', { p_case: id, p_task: toTask, p_note: `Moved to ${STAGE_LABEL[toTask] || toTask} from ${STAGE_LABEL[c.stage] || c.stage}` }), `Moved to ${STAGE_LABEL[toTask] || toTask}`);
                 } catch (err) { /* toast handled by useAction / rpc error bubble */ }
