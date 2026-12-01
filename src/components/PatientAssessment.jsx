@@ -22,7 +22,6 @@ const useIsMobile = () => {
   return mobile;
 };
 
-const RELATION_CHIPS = ['Son', 'Daughter', 'Spouse', 'Parent', 'Sibling', 'Self', 'Other'];
 const GENDER_CHIPS = [['M', 'Male'], ['F', 'Female'], ['O', 'Other']];
 const CONSCIOUSNESS_CHIPS = [['alert', 'Alert'], ['drowsy', 'Drowsy'], ['unresponsive', 'Unresponsive']];
 const MOBILITY_CHIPS = [['independent', 'Independent'], ['assisted', 'Assisted'], ['bedbound', 'Bedbound']];
@@ -86,7 +85,7 @@ export default function PatientAssessment({ caseId, patientId, caseData, assessm
   const canWrite = can('investigator', 'supervisor', 'medical_desk');
 
   // Section open state (mobile: only one open)
-  const SECTIONS = ['details', 'diagnosis', 'relation', 'observations', 'exam'];
+  const SECTIONS = ['details', 'diagnosis', 'observations', 'exam'];
   const [openSection, setOpenSection] = useState(mobile ? 'details' : null);
   const toggleSection = (k) => setOpenSection((prev) => (prev === k ? null : k));
   const isOpen = (k) => !mobile || openSection === k;
@@ -104,15 +103,7 @@ export default function PatientAssessment({ caseId, patientId, caseData, assessm
   // ---- Section 2: Diagnosis ----
   const [primaryDiag, setPrimaryDiag] = useState('');
   const [secondaryDiags, setSecondaryDiags] = useState(['']);
-  const [comorbidities, setComorbidities] = useState('');
-  const [allergies, setAllergies] = useState('');
   const [diagNotes, setDiagNotes] = useState('');
-
-  // ---- Section 3: Relation ----
-  const [callerRelation, setCallerRelation] = useState(c.caller_relation || '');
-  const [callerRelationOther, setCallerRelationOther] = useState('');
-  const [dmRelation, setDmRelation] = useState(c.decision_maker_relation || '');
-  const [dmRelationOther, setDmRelationOther] = useState('');
 
   // ---- Section 4: Observations ----
   const [obsNote, setObsNote] = useState('');
@@ -153,8 +144,6 @@ export default function PatientAssessment({ caseId, patientId, caseData, assessm
     const d = latestAssessment.diagnosis || {};
     if (d.primary) setPrimaryDiag(d.primary);
     if (Array.isArray(d.secondary) && d.secondary.length > 0) setSecondaryDiags(d.secondary);
-    if (d.comorbidities) setComorbidities(d.comorbidities);
-    if (d.allergies) setAllergies(d.allergies);
     if (d.notes) setDiagNotes(d.notes);
     const ex = latestAssessment.exam || {};
     if (ex.bp_sys) setBpSys(String(ex.bp_sys));
@@ -179,9 +168,6 @@ export default function PatientAssessment({ caseId, patientId, caseData, assessm
   const removeSecondary = (idx) => setSecondaryDiags(secondaryDiags.filter((_, i) => i !== idx));
   const updateSecondary = (idx, val) => { const next = [...secondaryDiags]; next[idx] = val; setSecondaryDiags(next); };
 
-  const relVal = (chip, other) => (chip === 'Other' ? (other.trim() || 'Other') : chip) || '';
-  const hasRelOther = (v) => v && !RELATION_CHIPS.slice(0, -1).includes(v);
-
   const save = async () => {
     setErr(null);
     setBusy(true);
@@ -199,12 +185,9 @@ export default function PatientAssessment({ caseId, patientId, caseData, assessm
       if (pressureSores) exam.pressure_sores = pressureSores;
       if (pressureSoreNote.trim()) exam.pressure_sore_note = pressureSoreNote.trim();
       if (lines.length > 0) exam.lines = lines;
-      if (examNotes.trim()) exam.notes = examNotes.trim();
+if (examNotes.trim()) exam.notes = examNotes.trim();
 
-      const callerRel = relVal(callerRelation, callerRelationOther);
-      const dmRel = relVal(dmRelation, dmRelationOther);
-
-      const diagHasData = primaryDiag.trim() || secondaryDiags.some((s) => s.trim()) || comorbidities.trim() || diagNotes.trim();
+      const diagHasData = primaryDiag.trim() || secondaryDiags.some((s) => s.trim()) || diagNotes.trim();
       const examHasData = Object.keys(exam).length > 0;
 
       const p = {
@@ -219,17 +202,9 @@ export default function PatientAssessment({ caseId, patientId, caseData, assessm
         },
         ...(diagHasData ? {
            diagnosis: {
-             primary: primaryDiag.trim() || null,
-             secondary: secondaryDiags.map((s) => s.trim()).filter(Boolean),
-             comorbidities: comorbidities.trim() || null,
-             allergies: allergies.trim() || null,
-             notes: diagNotes.trim() || null,
-           },
-        } : {}),
-        ...(callerRel || dmRel ? {
-          relation: {
-            caller_relation: callerRel || null,
-            decision_maker_relation: dmRel || null,
+            primary: primaryDiag.trim() || null,
+            secondary: secondaryDiags.map((s) => s.trim()).filter(Boolean),
+            notes: diagNotes.trim() || null,
           },
         } : {}),
         ...(examHasData ? { exam } : {}),
@@ -251,7 +226,6 @@ export default function PatientAssessment({ caseId, patientId, caseData, assessm
   // Filled markers
   const detailsFilled = !!(fullName.trim() || age || gender);
   const diagFilled = !!(primaryDiag.trim() || secondaryDiags.some((s) => s.trim()));
-  const relationFilled = !!(callerRelation || dmRelation);
   const obsFilled = !!(obsNote.trim() || (observations.data || []).length > 0);
   const examFilled = !!(bpSys || pulse || spo2 || tempF || consciousness || mobility);
 
@@ -307,26 +281,6 @@ export default function PatientAssessment({ caseId, patientId, caseData, assessm
               <div><Button size="xs" kind="ghost" onClick={addSecondary}>Add secondary</Button></div>
             </div>
           </Field>
-          <Field label="Co-morbidities">
-            <AIRephraseTextarea
-              caseId={caseId}
-              value={comorbidities}
-              onChange={setComorbidities}
-              placeholder="Diabetes, Hypertension, etc."
-              rows={2}
-              maxLength={1000}
-            />
-          </Field>
-          <Field label="Allergies">
-            <AIRephraseTextarea
-              caseId={caseId}
-              value={allergies}
-              onChange={setAllergies}
-              placeholder="Drug / food allergies"
-              rows={2}
-              maxLength={1000}
-            />
-          </Field>
           <Field label="Notes">
             <AIRephraseTextarea
               caseId={caseId}
@@ -336,31 +290,6 @@ export default function PatientAssessment({ caseId, patientId, caseData, assessm
               rows={3}
               maxLength={2000}
             />
-          </Field>
-        </div>
-      </div>
-
-      {/* Section 3: Relation to patient */}
-      <SectionHeader title="Relation to patient" filled={relationFilled} open={isOpen('relation')} onClick={() => toggleSection('relation')} mobile={mobile} />
-      <div className={contentCls('relation')}>
-        <div className="col gap-12">
-          <Field label="Caller relation">
-            <Chips options={RELATION_CHIPS.map((r) => [r, r])} value={callerRelation} onChange={setCallerRelation} />
-            {callerRelation === 'Other' && (
-              <Input className="mt-6" value={callerRelationOther} onChange={(e) => setCallerRelationOther(e.target.value)} placeholder="Specify relation" />
-            )}
-            {hasRelOther(c.caller_relation) && !callerRelation && (
-              <div className="tiny muted mt-4">Existing: {c.caller_relation}</div>
-            )}
-          </Field>
-          <Field label="Decision-maker relation">
-            <Chips options={RELATION_CHIPS.map((r) => [r, r])} value={dmRelation} onChange={setDmRelation} />
-            {dmRelation === 'Other' && (
-              <Input className="mt-6" value={dmRelationOther} onChange={(e) => setDmRelationOther(e.target.value)} placeholder="Specify relation" />
-            )}
-            {hasRelOther(c.decision_maker_relation) && !dmRelation && (
-              <div className="tiny muted mt-4">Existing: {c.decision_maker_relation}</div>
-            )}
           </Field>
         </div>
       </div>
