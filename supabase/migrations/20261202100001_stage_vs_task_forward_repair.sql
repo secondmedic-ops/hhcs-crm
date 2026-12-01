@@ -107,6 +107,7 @@ left join profiles rb on rb.id = c.requirements_reviewed_by;
 grant select on v_cases to caredesk_app;
 
 -- 3. case_step_of(): pure derivation of (step, holder, holder_user) from existing data
+drop function if exists case_step_of(uuid);
 create or replace function case_step_of(p_case uuid)
 returns table (step text, holder text, holder_user uuid)
 language plpgsql stable security definer set search_path = public as $$
