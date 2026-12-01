@@ -1,0 +1,1 @@
+-- applied directly via the Supabase connector; see supabase/migrations/20261202090000_audit_slim_and_case_purge.sql

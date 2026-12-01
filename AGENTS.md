@@ -38,3 +38,5 @@ Read `PROJECT.md` first (values, roles, how this project differs from the sb-spr
 - Login photos show Hinduja's Care@Home service and hospital, bundled in `public/images/`, never hotlinked. Official sources and captions are recorded in `docs/LOGIN-PHOTOS.md`.
 
 - Windows deploy commands run native Git and Node directly; only npm/npx use a shell, so commit messages with spaces remain intact.
+
+- Production migration history has a version/name collision at 20261201230000 and comment-only entries. Preserve published files; use forward repairs as documented in docs/MIGRATION-HISTORY.md.

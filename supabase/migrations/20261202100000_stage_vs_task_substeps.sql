@@ -1,0 +1,1 @@
+-- applied directly via the Supabase connector; see supabase/migrations/20261202100000_stage_vs_task_substeps.sql
