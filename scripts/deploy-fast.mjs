@@ -6,7 +6,8 @@
 //  2. safety: the live site must be running a commit you already have, so you never roll back someone else's deploy
 //  3. quick checks: lint, frontend API calls vs the Worker, both typechecks   (--full adds unit tests + rehearsal, ~7 min)
 //  4. production build with the real Supabase settings (refuses a build that would show the in-browser demo)
-//  5. new migrations since the live commit -> production Supabase (asks for the DB connection string, hidden)
+//  5. new migrations since the live commit -> production Supabase (asks for the DB connection string, hidden;
+//     --skip-db skips this step when the migrations were already applied another way, e.g. the Supabase connector)
 //  6. wrangler deploy (frontend + API, one Worker; existing Worker secrets stay)  7. live smoke test  8. local deploy-* tag
 //
 // It does NOT push to GitHub unless you add --push. Until it is pushed, the next SHIP.bat / AI Studio push from anyone
@@ -122,7 +123,8 @@ step(5, "Database migrations");
 const newMigrations = base
   ? tryOut(`git diff --name-only --diff-filter=A ${base} HEAD -- supabase/migrations`).split(/\r?\n/).filter(Boolean)
   : null;
-if (newMigrations && newMigrations.length === 0) console.log("No new migrations since the live commit.");
+if (flag("--skip-db")) console.log("--skip-db: migrations not applied here" + (newMigrations?.length ? " (new: " + newMigrations.join(", ") + ")" : "") + ". They must already be in production.");
+else if (newMigrations && newMigrations.length === 0) console.log("No new migrations since the live commit.");
 else {
   console.log(newMigrations ? "New migrations:\n  " + newMigrations.join("\n  ") : "Can't tell which migrations are new; supabase db push will apply any missing ones.");
   if (DRY) console.log("(dry run: not applied)");
