@@ -422,6 +422,11 @@
 | has_equipment | boolean | NO |
 | assessment_diagnosis | text | YES |
 | equipment_escalated_at | timestamp with time zone | YES |
+| current_step | text | YES |
+| pending_with | text | YES |
+| pending_with_user | uuid | YES |
+| pending_since | timestamp with time zone | YES |
+| pending_manual | boolean | NO |
 
 ## complaints
 | column | type | nullable |
@@ -687,6 +692,7 @@
 | reached_confirmed_at | timestamp with time zone | YES |
 | reached_confirmed_by | uuid | YES |
 | pickup_requested_at | timestamp with time zone | YES |
+| confirmed_arrival_at | timestamp with time zone | YES |
 
 ## patient_assessments
 | column | type | nullable |
@@ -1466,6 +1472,11 @@
 | requirements_reviewed_by | uuid | YES |
 | review_note | text | YES |
 | intake_agent_id | uuid | YES |
+| current_step | text | YES |
+| pending_with | text | YES |
+| pending_with_user | uuid | YES |
+| pending_since | timestamp with time zone | YES |
+| pending_manual | boolean | YES |
 | patient_name | text | YES |
 | patient_age | integer | YES |
 | patient_gender | text | YES |
