@@ -85,5 +85,11 @@ end $$;
 revoke all on function public.cron_minute(boolean) from public;
 revoke all on function public.late_arrival_scan() from public;
 revoke all on function public.equipment_escalation_scan() from public;
-grant execute on function public.late_arrival_scan() to service_role;
-grant execute on function public.equipment_escalation_scan() to service_role;
+-- service_role exists on Supabase (production, CI) but not in the PGlite test databases; guarded so tests can build.
+-- Already applied in production on 1 Dec 2026 with the plain grants; the result there is the same.
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'service_role') then
+    grant execute on function public.late_arrival_scan() to service_role;
+    grant execute on function public.equipment_escalation_scan() to service_role;
+  end if;
+end $$;
