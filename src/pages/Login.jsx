@@ -105,12 +105,14 @@ export default function Login({ next }) {
           </div>
         </div>
         <div>
-          <div className="login-eyebrow">Home Health Care Services</div>
-          <h1 style={{ fontSize: 28, lineHeight: 1.2, color: '#fff', maxWidth: 460, marginTop: 10 }}>Hospital care, continued at home.</h1>
-          <p style={{ color: 'var(--side-muted)', maxWidth: 440, marginTop: 12 }}>
-            The hospital's home care desk for discharge planning, ward doctor requests, nursing, ICU at home and medical equipment. Every patient enquiry is tracked from the ward to the last home visit.
-          </p>
-          <HospitalArt />
+          <div className="login-copy">
+            <div className="login-eyebrow">Home Health Care Services</div>
+            <h1 style={{ fontSize: 28, lineHeight: 1.2, color: '#fff', maxWidth: 460, marginTop: 10 }}>Hospital care, continued at home.</h1>
+            <p style={{ color: 'var(--side-muted)', maxWidth: 440, marginTop: 12 }}>
+              The hospital's home care desk for discharge planning, ward doctor requests, nursing, ICU at home and medical equipment. Every patient enquiry is tracked from the ward to the last home visit.
+            </p>
+          </div>
+          <HospitalPhotos />
           <ul className="login-services">
             {['Ward and discharge requests', 'Nursing and attendants at home', 'ICU and ventilator care at home', 'Physiotherapy and doctor visits', 'Medical equipment and beds', 'Lab sample collection'].map((s) => <li key={s}>{s}</li>)}
           </ul>
@@ -271,26 +273,19 @@ function HospitalMark() {
   );
 }
 
-// Line drawing of a hospital block with a cross on the roof
-function HospitalArt() {
-  const win = [];
-  for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) {
-    win.push(<rect key={`l${r}${c}`} x={22 + c * 18} y={58 + r * 22} width="10" height="12" />);
-    win.push(<rect key={`r${r}${c}`} x={234 + c * 18} y={58 + r * 22} width="10" height="12" />);
-  }
+// Official Mahim building photos, bundled locally; sources are in docs/LOGIN-PHOTOS.md.
+function HospitalPhotos() {
   return (
-    <svg className="login-art" viewBox="0 0 320 150" role="img" aria-label="Hospital building">
-      <g fill="none" stroke="currentColor" strokeWidth="1.2">
-        <path d="M4 146h312" />
-        <rect x="12" y="46" width="88" height="100" />
-        <rect x="220" y="46" width="88" height="100" />
-        <rect x="100" y="16" width="120" height="130" />
-        <path d="M144 146v-30h32v30M160 116v30" />
-        {win}
-        <rect x="114" y="78" width="14" height="16" /><rect x="192" y="78" width="14" height="16" />
-        <rect x="114" y="50" width="14" height="16" /><rect x="192" y="50" width="14" height="16" />
-      </g>
-      <path d="M154 30h12v10h10v12h-10v10h-12V52h-10V40h10z" fill="currentColor" />
-    </svg>
+    <div className="login-photos">
+      <figure>
+        <img className="login-photo-ipd" src="/images/hinduja-mahim-ipd.png" width="719" height="333" alt="P. D. Hinduja Hospital's inpatient building beside the Mahim waterfront at dusk" fetchPriority="high" />
+        <figcaption>Mahim · Inpatient building</figcaption>
+      </figure>
+      <figure>
+        <img src="/images/hinduja-mahim-opd.png" width="719" height="333" alt="Exterior of P. D. Hinduja Hospital's outpatient building in Mahim" />
+        <figcaption>Mahim · Outpatient building</figcaption>
+      </figure>
+      <a className="login-photo-credit" href="https://www.hindujahospital.com/locate-us/" target="_blank" rel="noopener noreferrer">Photos: P. D. Hinduja Hospital</a>
+    </div>
   );
 }
