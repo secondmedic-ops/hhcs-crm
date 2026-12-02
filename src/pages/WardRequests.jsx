@@ -428,6 +428,7 @@ function NewRequestForm({ onSubmitted }) {
         service_id: id,
         staff_count: serviceStaffCounts[id] || 1,
         period_days: serviceDays[id] || (isTimed(servicesById[id]) ? 7 : null),
+        visit_time: null,
       })),
       requirements: trimmedOther || null,
       expected_discharge_on: expDischarge || null,

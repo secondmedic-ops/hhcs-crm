@@ -461,6 +461,12 @@ export default function Console() {
       };
     });
   };
+  const updateItemVisitTime = (entryId, time) => {
+    setF((x) => ({
+      ...x,
+      items: toBaseItems(x).map((it) => it.entry_id === entryId ? { ...it, visit_time: time || null } : it),
+    }));
+  };
   const updateItemDutyLocation = (entryId, location) => setF((x) => {
     const base = toBaseItems(x);
     const item = base.find((it) => it.entry_id === entryId);
@@ -683,6 +689,7 @@ export default function Console() {
             staff_count: it.staff_count || 1,
             period_days: it.period_days || null,
             qty: it.qty || 1,
+            visit_time: it.visit_time || null,
             duty_location: it.duty_location || null,
             pickup_hospital_location_id: it.pickup_hospital_location_id || null,
             pickup_ward: it.pickup_ward || null,
@@ -1086,6 +1093,19 @@ export default function Console() {
                                               decLabel="Decrease days"
                                               incLabel="Increase days"
                                               suffix="d"
+                                            />
+                                          </div>
+                                        )}
+                                        {(isManpowerLine || isTimed(s)) && !quantityLine && item.period_days && (
+                                          <div className="row gap-4 items-center" title="Visit time (clock time for daily visits)">
+                                            <span className="tiny muted">Visit time:</span>
+                                            <Input
+                                              type="time"
+                                              value={item.visit_time || ''}
+                                              onChange={(v) => updateItemVisitTime(item.entry_id, v)}
+                                              placeholder="HH:MM"
+                                              aria-label={`Visit time for ${s.name}`}
+                                              style={{ width: 120 }}
                                             />
                                           </div>
                                         )}
