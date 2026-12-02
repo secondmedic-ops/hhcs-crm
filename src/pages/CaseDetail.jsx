@@ -1108,12 +1108,13 @@ function ItemPeriodModal({ item, caseRecord, busy, onClose, onSave }) {
   const [cover, setCover] = useState(item.cover_per_day || 1);
   const [shift, setShift] = useState(item.shift || (isNursing ? 'day' : ''));
   const [staffCount, setStaffCount] = useState(item.staff_count || 1);
+  const [visitTime, setVisitTime] = useState(item.visit_time ? item.visit_time.slice(0, 5) : '');
 
   const effectiveDays = choice === 'custom' ? Number(customDays) : Number(choice);
 
   const handleSave = () => {
     if (!effectiveDays || effectiveDays < 1 || effectiveDays > 365) return;
-    onSave(effectiveDays, start || null, isShift ? Number(cover) : null, shift || null, Number(staffCount) || 1);
+    onSave(effectiveDays, start || null, isShift ? Number(cover) : null, shift || null, Number(staffCount) || 1, visitTime || null);
   };
 
   const handleClear = () => {
@@ -1153,6 +1154,11 @@ function ItemPeriodModal({ item, caseRecord, busy, onClose, onSave }) {
         {isShift && (
           <Field label="Cover">
             <Select value={cover} onChange={(e) => setCover(Number(e.target.value))} options={[[1, '12-hour (1 shift a day)'], [2, '24-hour (2 shifts a day)']]} />
+          </Field>
+        )}
+        {(isNursing || isTimed(item)) && item.period_days && (
+          <Field label="Visit time (daily)" hint="Clock time for daily visits">
+            <Input type="time" value={visitTime} onChange={(e) => setVisitTime(e.target.value)} />
           </Field>
         )}
         {isMonth && effectiveDays > 0 && (
@@ -1309,6 +1315,7 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
         p_cover: r.cover_per_day,
         p_shift: r.shift,
         p_staff_count: cnt,
+        p_visit_time: r.visit_time,
       }), 'Staff quantity updated');
     } else {
       await run(() => q(db.from('case_items').update({ qty: cnt, staff_count: cnt }).eq('id', r.id)), 'Quantity updated');
@@ -1323,6 +1330,7 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
       p_cover: r.cover_per_day,
       p_shift: r.shift,
       p_staff_count: r.staff_count || 1,
+      p_visit_time: r.visit_time,
     }), 'Service days updated');
   };
 
@@ -1646,8 +1654,8 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
             caseRecord={c}
             busy={busy}
             onClose={() => setEditPeriod(null)}
-            onSave={async (p_days, p_start, p_cover, p_shift, p_staff_count) => {
-              const r = await run(() => rpc('set_item_period', { p_item: editPeriod.id, p_days, p_start, p_cover, p_shift, p_staff_count }), 'Service period updated');
+            onSave={async (p_days, p_start, p_cover, p_shift, p_staff_count, p_visit_time) => {
+              const r = await run(() => rpc('set_item_period', { p_item: editPeriod.id, p_days, p_start, p_cover, p_shift, p_staff_count, p_visit_time }), 'Service period updated');
               if (r !== undefined) setEditPeriod(null);
             }}
           />
