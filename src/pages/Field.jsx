@@ -70,7 +70,7 @@ const neededTasks = (cats) => [...new Set(String(cats || '').split(',').map((c) 
 export default function Field() {
   const nav = useNavigate();
   const { profile, can } = useAuth();
-  const canAssign = can('investigator', 'supervisor');
+  const canAssign = can('agent', 'supervisor'); // the agent assigns field staff after booking, not the investigator
   const now = useNow(30000);
   const [from, to] = istDayRange(0);
   const [assignFor, setAssignFor] = useState(null);

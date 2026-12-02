@@ -91,7 +91,7 @@ await as('agent', `select record_quote_response($1, 'accepted', null, 'Family ac
 await expectError('agent', `select advance_case($1, null)`, [cid], 'Stage gate not met');
 await as('coord', `select confirm_booking($1, now() + interval '2 hours', $2)`, [cid, users.coord]);
 await as('coord', `select advance_case($1, null)`, [cid]); ok('booking → deployment');
-const [{ assign_staff: asg }] = await as('coord', `select assign_staff($1,$2,'phlebotomy', now() + interval '100 minutes')`, [cid, users.field]);
+const [{ assign_staff: asg }] = await as('agent', `select assign_staff($1,$2,'phlebotomy', now() + interval '100 minutes')`, [cid, users.field]);
 const fieldSees = await as('field', `select case_no from v_cases where id=$1`, [cid]);
 fieldSees.length === 1 ? ok('field staff sees assigned visit') : fail('field cannot see');
 const [{ n: fieldOther }] = await as('field', `select count(*)::int n from v_patients`);
@@ -129,7 +129,7 @@ await as('agent', `select send_quote($1,$2)`, [cidOvr, tpl]);
 await as('agent', `select record_quote_response($1, 'accepted', null, 'Customer agreed')`, [cidOvr]); // pricing -> booking
 await as('coord', `select confirm_booking($1, now() + interval '10 hours', $2)`, [cidOvr, users.coord]);
 await as('coord', `select advance_case($1, null)`, [cidOvr]); // booking -> deployment
-const [{ assign_staff: asgOvr }] = await as('coord', `select assign_staff($1,$2,'visit', now() + interval '10 hours')`, [cidOvr, users.field]);
+const [{ assign_staff: asgOvr }] = await as('agent', `select assign_staff($1,$2,'visit', now() + interval '10 hours')`, [cidOvr, users.field]);
 await as('field', `select field_update($1,'checkin','{"lat":19.1366,"lng":72.8299}'::jsonb)`, [asgOvr]);
 await as('coord', `select advance_case($1, null)`, [cidOvr]); // deployment -> completion
 await expectError('field', `select field_update($1,'complete','{"signoff":true,"checklist":{"consent":true,"id_check":true,"procedure":true}}'::jsonb)`, [asgOvr], 'Payment pending');

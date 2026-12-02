@@ -15,12 +15,11 @@ export const ROLES = [
 ] as const;
 export type Role = (typeof ROLES)[number];
 
-/** Same rule as has_role() in the database: an administrator may do anything a senior role may (supervisor, Hinduja
- *  management or clinical, investigator, medical desk) and anything the platform admin may (logins, configuration). Lists
- *  of only agent / field staff / partner roles stay closed to it: those are scoped to one person's own work. */
-const SENIOR: readonly string[] = ['supervisor', 'client_manager', 'client_clinical', 'investigator', 'medical_desk', 'admin'];
+/** The administrator (SecondMedic administrator) has every access (user decision 2 Dec 2026): it passes every route's
+ *  role list. The database still applies has_role() / RLS inside each request as the second wall. The platform admin
+ *  ('admin') is not widened: it sees no patient data (DPDP). */
 export const allows = (roles: readonly string[] | undefined, role: Role | null | undefined): boolean =>
-  !!role && !!roles && (roles.includes(role) || (role === 'administrator' && roles.some((r) => SENIOR.includes(r))));
+  !!role && !!roles && (roles.includes(role) || role === 'administrator');
 
 export interface User {
   id: string;

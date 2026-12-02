@@ -164,7 +164,7 @@ export default function CaseDetail() {
   }
 
   const canAct = isOps;                                   // agents, investigators, supervisors, medical desk
-  const canDispatch = can('agent', 'investigator', 'supervisor');
+  const canDispatch = can('agent', 'supervisor'); // the agent assigns field staff after booking, not the investigator
   const canReopen = can('investigator', 'supervisor');
   const canDial = can('agent', 'investigator', 'supervisor', 'medical_desk');
   const roundLimit = (Number(workspace?.settings?.investigator_round_limit) || 3) + (Number(extra.data?.extra_rounds) || 0);
@@ -1045,7 +1045,7 @@ function SlaPanel({ timers }) {
               : t.status === 'breached' ? <Badge kind="danger">Breached{t.met_at ? `, met ${time(t.met_at)}` : ''}</Badge>
                 : <Badge>Stopped</Badge>}
         </div>
-      ))}
+      )) : <Empty title="No SLA timers yet">Timers start at pricing, quote, booking and dispatch.</Empty>}
     </Panel>
   );
 }

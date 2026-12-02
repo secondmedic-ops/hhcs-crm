@@ -25,7 +25,7 @@ test('staff clash: assign and reassign report the other case and the clashing ti
   const staffA = '44444444-4444-4444-4444-444444444441';
   const staffB = '44444444-4444-4444-4444-444444444442';
   const staffC = '44444444-4444-4444-4444-444444444443';
-  await db.query(`insert into profiles(id, workspace_id, full_name, role) values ($1, $2, 'Farhan investigator', 'investigator')`, [coord, ws]);
+  await db.query(`insert into profiles(id, workspace_id, full_name, role) values ($1, $2, 'Farhan investigator', 'agent')`, [coord, ws]);
   await db.query(`insert into profiles(id, workspace_id, full_name, role) values ($1, $2, 'Meera Supervisor', 'supervisor')`, [supervisor, ws]);
   await db.query(`insert into profiles(id, workspace_id, full_name, role) values ($1, $2, 'Pritesh Sonawane', 'field_staff')`, [staffA, ws]);
   await db.query(`insert into profiles(id, workspace_id, full_name, role) values ($1, $2, 'Deepak Pawar', 'field_staff')`, [staffB, ws]);

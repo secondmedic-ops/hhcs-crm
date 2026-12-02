@@ -48,11 +48,9 @@ export const NAV_GROUPS = [
   ['Configure', ['/settings']],
 ];
 
-/** Same rule as the server and has_role() in the database: an administrator passes any list that names a senior role
- *  (supervisor, Hinduja management or clinical, investigator, medical desk) or the platform admin. Lists of only agent /
- *  field staff / partner roles stay closed to it. */
-const SENIOR = ['supervisor', 'client_manager', 'client_clinical', 'investigator', 'medical_desk', 'admin'];
-export const roleAllows = (roles, role) => !!role && (roles.includes(role) || ['administrator', 'admin'].includes(role));
+/** Same rule as the server (allows() in cloudflare/src/api/auth.ts): the administrator (SecondMedic administrator) has
+ *  every access, so it passes every role list. The platform admin ('admin') does not: it sees no patient data (DPDP). */
+export const roleAllows = (roles, role) => !!role && (roles.includes(role) || role === 'administrator');
 
 const FIELD_ROLES = ['field_staff', 'phlebotomist', 'nurse', 'physiotherapist', 'icu_nurse', 'eldercare_attendant', 'delivery_executive', 'doctor'];
 export const homeFor = (role, providerId) => (role === 'field_staff' && providerId ? '/bmm' : FIELD_ROLES.includes(role) ? '/my-visits' : ({ agent: '/console', telecaller: '/console', admin: '/settings', provider: '/bmm', accounts: '/cases', lab_staff: '/cases', ward_doctor: '/ward' }[role] || '/'));

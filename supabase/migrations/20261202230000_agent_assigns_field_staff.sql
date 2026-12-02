@@ -1,6 +1,6 @@
 -- Field visit: the Agent assigns field staff after booking (not only the Investigator).
 -- Also lets the Agent edit the provider-assigned person on a deployment (Assigned person & arrival panel).
--- assign_staff / reassign_staff: add 'agent' to the role gate (was coordinator/supervisor only).
+-- assign_staff / reassign_staff: agent or supervisor assign field staff after booking; the investigator no longer does (user, 2 Dec 2026).
 -- New set_assigned_person(): agent (case owner) / investigator / supervisor / provider (own) can edit
 -- assigned_person_name / phone / role / start on a partner_deployment.
 
@@ -26,12 +26,13 @@ declare
   v_window_start timestamptz;
   v_window_end timestamptz;
 begin
-  if not has_role('coordinator','supervisor','agent') then
-    raise exception 'Only coordinators, supervisors or agents assign field staff';
+  if not has_role('agent','supervisor') then
+    raise exception 'Only agents or supervisors assign field staff';
   end if;
 
   select * into c from cases where id = p_case for update;
   if not found then raise exception 'Case not found'; end if;
+  if not can_see_case(p_case) then raise exception 'Case not found'; end if;
 
   select * into s from profiles where id = p_staff
     and role::text in ('field_staff', 'phlebotomist', 'nurse', 'physiotherapist', 'icu_nurse', 'eldercare_attendant', 'delivery_executive', 'doctor');
@@ -217,8 +218,8 @@ declare
   v_window_end timestamptz;
   v_reason_label text;
 begin
-  if not has_role('coordinator','supervisor','agent') then
-    raise exception 'Only coordinators, supervisors or agents assign field staff';
+  if not has_role('agent','supervisor') then
+    raise exception 'Only agents or supervisors assign field staff';
   end if;
 
   if coalesce(trim(p_reason), '') = '' then
@@ -231,6 +232,7 @@ begin
 
   select * into c from cases where id = p_case for update;
   if not found then raise exception 'Case not found'; end if;
+  if not can_see_case(p_case) then raise exception 'Case not found'; end if;
 
   select * into v_old from assignments
   where id = p_assignment and case_id = p_case

@@ -326,7 +326,7 @@ test('Role health check: 6-role RLS verification, phone masking and 403 assertio
     assertApiForbidden(checkRpcCall('agent', 'margin_report'), 'Agent MIS margin report');
     assertApiForbidden(checkRpcCall('agent', 'reconcile_payment'), 'Agent payment reconciliation');
     assertApiForbidden(checkRpcCall('agent', 'decide_approval'), 'Agent discount approval decision');
-    assertApiForbidden(checkRpcCall('agent', 'assign_staff'), 'Agent field staff assignment');
+    expect(checkRpcCall('agent', 'assign_staff').status).toBe(200); // agent assigns field staff after booking
     assertApiForbidden(checkRpcCall('agent', 'import_cases'), 'Agent bulk case import');
 
     testReport.push({
@@ -359,7 +359,7 @@ test('Role health check: 6-role RLS verification, phone masking and 403 assertio
 
     // C. Booking actions allowed
     expect(checkRpcCall('investigator', 'confirm_booking').status).toBe(200);
-    expect(checkRpcCall('investigator', 'assign_staff').status).toBe(200);
+    assertApiForbidden(checkRpcCall('investigator', 'assign_staff'), 'Investigator assign staff (agent does it)');
     expect(checkApiEndpoint('investigator', 'GET', `/api/v1/calls/${call1Id}/recording`).status).toBe(200);
 
     // D. No margin view / rate management restrictions:

@@ -19,7 +19,7 @@ test('field assignment guard: duplicate prevention, reassignment, backups, concu
   const staffC = '44444444-4444-4444-4444-444444444443';
   const accountsUser = '55555555-5555-5555-5555-555555555555';
 
-  await db.query(`insert into profiles(id, workspace_id, full_name, role) values ($1, $2, 'Farhan investigator', 'investigator')`, [coord, ws]);
+  await db.query(`insert into profiles(id, workspace_id, full_name, role) values ($1, $2, 'Farhan investigator', 'agent')`, [coord, ws]);
   await db.query(`insert into profiles(id, workspace_id, full_name, role) values ($1, $2, 'Meera Supervisor', 'supervisor')`, [supervisor, ws]);
   await db.query(`insert into profiles(id, workspace_id, full_name, role, skills) values ($1, $2, 'Pritesh Sonawane', 'phlebotomist', array['phlebotomy']::text[])`, [staffA, ws]);
   await db.query(`insert into profiles(id, workspace_id, full_name, role, skills) values ($1, $2, 'Deepak Pawar', 'phlebotomist', array['phlebotomy']::text[])`, [staffB, ws]);
@@ -164,7 +164,7 @@ test('field assignment guard: duplicate prevention, reassignment, backups, concu
     await as(accountsUser, `select assign_staff($1, $2, 'phlebotomy', $3)`, [caseId1, staffA, slot1]);
   } catch (err) {
     accountsBlocked = true;
-    expect(err.message).toMatch(/only investigators assign field staff/i);
+    expect(err.message).toMatch(/only agents or supervisors assign field staff/i);
   }
   expect(accountsBlocked).toBe(true);
 }, 45000);
