@@ -1568,7 +1568,6 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
                 const s = avail.find((x) => x.id === pick);
                 if (!s) return null;
                 const isShiftSvc = s.category === 'nursing' || unitKey(s.unit) === 'shift' || ['12 hours', '24 hours'].includes(unitKey(s.unit));
-                const showSplitBtn = isShiftSvc && addStaffCount >= 2 && addShift !== '24h' && isTimed(s);
                 return (
                   <>
                     {isShiftSvc && (
@@ -1592,6 +1591,11 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
                           <Button size="xs" kind="ghost" disabled={Number(customDays) <= 1} onClick={() => { setPeriodChoice('custom'); setCustomDays(String(Math.max(1, Number(customDays) - 1))); }}>−</Button>
                           <span className="mono small font-bold">{customDays}d</span>
                           <Button size="xs" kind="ghost" disabled={Number(customDays) >= 365} onClick={() => { setPeriodChoice('custom'); setCustomDays(String(Math.min(365, Number(customDays) + 1))); }}>+</Button>
+                          {isShiftSvc && addStaffCount >= 2 && addShift !== '24h' && (
+                            <Button size="sm" kind="outline" icon="split" disabled={busy} onClick={addSplitDayNight} title="Create one Day shift and one Night shift entry">
+                              Split Day / Night
+                            </Button>
+                          )}
                         </div>
                         <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} aria-label="Start date" placeholder="Start date" />
                         {unitKey(s.unit) === 'shift' && (
@@ -1603,11 +1607,6 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
                         <span className="tiny muted">Qty:</span>
                         <Input type="number" min="1" style={{ width: 80 }} value={qty} onChange={(e) => setQty(e.target.value)} aria-label="Quantity" />
                       </div>
-                    )}
-                    {showSplitBtn && (
-                      <Button size="sm" kind="outline" icon="split" disabled={busy} onClick={addSplitDayNight} title="Create one Day shift and one Night shift entry">
-                        Split Day / Night
-                      </Button>
                     )}
                   </>
                 );
