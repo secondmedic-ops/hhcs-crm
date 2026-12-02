@@ -242,7 +242,7 @@ export default function Cases() {
                       </td>
                       <td style={{ maxWidth: 210 }}><div className="truncate small" title={r.service_names || r.services_requested || ''}>{r.service_names || r.services_requested || <span className="faint">–</span>}</div>
                         {r.provider_names && <div className="tiny muted truncate">{r.provider_names}</div>}</td>
-                      <td><div className="row wrap gap-4"><StageBadge stage={r.stage} /><PriorityBadge p={r.priority} />{r.needs_investigator && <Badge kind="warn">No investigator</Badge>}{r.quote_status === 'pending_approval' && <Badge kind="warn" title="Discount awaiting approval">Approval</Badge>}{r.review_outcome === 'recheck_with_patient' && <Badge kind="warn" title="Re-check with patient callback pending">Re-check with patient</Badge>}</div></td>
+                      <td><div className="row wrap gap-4"><StageBadge stage={r.stage} /><PriorityBadge p={r.priority} />{r.needs_investigator && <Badge kind="warn">No investigator</Badge>}{r.quote_status === 'pending_approval' && <Badge kind="warn" title="Discount awaiting approval">Approval</Badge>}{r.review_outcome === 'recheck_with_patient' && ['enquiry', 'pricing'].includes(r.stage) && <Badge kind="warn" title="Re-check with patient callback pending">Re-check with patient</Badge>}</div></td>
                       <td className="nowrap">
                         {r.pending_with && (
                           <span className="row gap-4 items-center">

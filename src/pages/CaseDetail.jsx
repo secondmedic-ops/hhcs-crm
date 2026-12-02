@@ -548,7 +548,7 @@ function HandOffModal({ c, people, onClose, onSave, busy }) {
 function InvestigatorReviewPanel({ c, calls, profile, open, fix, onDone, assessmentsData }) {
   const [clinicalNotes, setClinicalNotes] = useState(c.review_note || c.clinical_notes || '');
   const [assessmentDiagnosis, setAssessmentDiagnosis] = useState(c.assessment_diagnosis || '');
-  const [outcome, setOutcome] = useState('recheck_with_patient');
+  const [outcome, setOutcome] = useState('confirm_service');
   const [run, busy] = useAction();
   const [err, setErr] = useState(null);
   const box = useRef(null);
