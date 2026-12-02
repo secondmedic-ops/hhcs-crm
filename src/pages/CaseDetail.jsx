@@ -1880,6 +1880,7 @@ function AssignedPersonPanel({ c, deps, profile, onDone }) {
           {rows.map((d) => {
             const name = d.assigned_person_name || d.staff_name || 'Pending assignment';
             const hasName = Boolean(d.assigned_person_name || d.staff_name);
+            const isHospitalDuty = d.duty_location === 'hospital';
             return (
               <div key={d.id} className="panel" style={{ padding: 10 }}>
                 <div className="row between wrap gap-8 items-center">
@@ -1887,10 +1888,15 @@ function AssignedPersonPanel({ c, deps, profile, onDone }) {
                     <strong className="small">{name}</strong>
                     {d.assigned_person_role && <span className="small muted"> · {d.assigned_person_role}</span>}
                     {d.service_name && <span className="tiny muted"> · {d.service_name}</span>}
+                    {isHospitalDuty && <Badge kind="info" size="xs">Hospital duty</Badge>}
                   </div>
                   <div className="row gap-6 wrap">
                     {d.assigned_confirmed_at ? <Badge kind="ok">Person confirmed</Badge> : <Badge kind="warn">Awaiting confirmation</Badge>}
                     {d.reached_patient_at && (d.reached_confirmed_at ? <Badge kind="ok">Arrival confirmed</Badge> : <Badge kind="info">Reached patient</Badge>)}
+                    {isHospitalDuty && d.security_mail_sent_at && (
+                      <Badge kind="ok" title={d.security_mail_to ? `Sent to ${d.security_mail_to}` : 'Sent'}>Security mail sent</Badge>
+                    )}
+                    {isHospitalDuty && !d.security_mail_sent_at && <Badge kind="warn">Security mail pending</Badge>}
                   </div>
                 </div>
                 <div className="tiny muted mt-4">
@@ -1899,6 +1905,8 @@ function AssignedPersonPanel({ c, deps, profile, onDone }) {
                     d.assigned_person_phone && `Phone: ${d.assigned_person_phone}`,
                     d.assigned_person_start && `Start: ${dayLong(d.assigned_person_start)}`,
                     d.reached_patient_at && `Reached: ${dateTime(d.reached_patient_at)}`,
+                    isHospitalDuty && d.security_mail_sent_at && `Security mail: ${dateTime(d.security_mail_sent_at)}`,
+                    isHospitalDuty && d.security_mail_to && `To: ${d.security_mail_to}`,
                   ].filter(Boolean).join(' · ') || 'Waiting for provider details'}
                 </div>
                 {canConfirm && (
@@ -1927,6 +1935,16 @@ function AssignedPersonPanel({ c, deps, profile, onDone }) {
                           toast.ok('Confirmed arrival with family');
                         })}>
                         Confirm reached with family
+                      </Button>
+                    )}
+                    {isHospitalDuty && d.assigned_confirmed_at && (
+                      <Button size="xs" kind="ghost" icon="mail" disabled={busy}
+                        onClick={() => run(async () => {
+                          await rpc('resend_security_mail', { p_deployment: d.id });
+                          onDone?.();
+                          toast.ok('Security mail resent');
+                        })}>
+                        Resend security mail
                       </Button>
                     )}
                   </div>

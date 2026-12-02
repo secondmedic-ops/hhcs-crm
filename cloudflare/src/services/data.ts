@@ -67,6 +67,8 @@ export const READ: Record<string, readonly Role[]> = {
 /** Who may write which table, by operation. Everything else changes only through RPCs (stage gates, pricing ...). */
 export const WRITE: Record<string, Partial<Record<'insert' | 'update' | 'upsert' | 'delete', readonly Role[]>>> = {
   case_items: { insert: OPS, update: OPS, delete: OPS },
+  partner_deployments: { update: ['agent', 'investigator', 'supervisor', 'provider'] },
+  security_mail_log: { insert: ['agent', 'investigator', 'supervisor', 'admin'] },
   complaints: { insert: [...OPS, 'client_manager'], update: ['supervisor', 'investigator', 'client_manager'] },
   escalations: { insert: [...OPS, ...FIELD_ROLES, 'client_manager', 'client_clinical', 'provider'], update: ['supervisor', 'investigator', 'medical_desk', 'client_manager', 'client_clinical'] },
   escalation_matrix: { update: ['admin', 'supervisor', 'client_manager'], insert: ['admin', 'supervisor', 'client_manager'] },
@@ -161,6 +163,7 @@ export const RPC: Record<string, readonly Role[]> = {
   set_assigned_person: ['agent', 'investigator', 'supervisor', 'provider'],
   provider_mark_reached: ['provider', 'investigator', 'supervisor'],
   confirm_reached_patient: ['agent', 'investigator'],
+  resend_security_mail: ['agent', 'investigator', 'supervisor'],
   save_patient_assessment: ['investigator', 'supervisor', 'medical_desk'],
   investigator_directory: ALL,
   agent_reassign_investigator: ['agent', 'telecaller', 'investigator', 'supervisor', 'admin', 'administrator', 'medical_desk'],
@@ -398,6 +401,9 @@ async function enforceRateImportRules(tx: Tx, fn: string, args: Record<string, u
   }
 }
 
+// Security mail for hospital-pickup caretaker on Home cases
+import { sendSecurityMail } from './security-mail.js';
+
 export async function rpc(c: Ctx, fn: string, args: Record<string, unknown>) {
   if (!allowed(RPC[fn], c.user.role)) throw deny(`"${fn}"`);
   if (fn === 'rate_import_check') {
@@ -420,5 +426,17 @@ export async function rpc(c: Ctx, fn: string, args: Record<string, unknown>) {
     return { body: { data: result }, changed: [] as string[] };
   }
   const { result, changed } = await asUser(c.sql, c.user.id, (tx) => runRpc(tx, fn, args ?? {})).catch(wrap);
+
+  // Trigger security mail for hospital-pickup caretaker assignments
+  if ((fn === 'confirm_assigned_person' || fn === 'set_assigned_person' || fn === 'resend_security_mail') && result?.data) {
+    const deploymentId = args?.p_deployment || args?.p?.deployment_id;
+    if (deploymentId) {
+      // Fire and forget - don't block the RPC response
+      sendSecurityMail(c.env, String(deploymentId)).catch((e) => {
+        console.error('Security mail send failed:', e);
+      });
+    }
+  }
+
   return { body: { data: result }, changed };
 }

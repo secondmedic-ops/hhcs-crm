@@ -12,6 +12,7 @@ import type { Env } from '../env';
 import { missingCallingSettings, moEnv, wabaConfiguration } from './myoperator-config';
 import { dbMessage } from './data';
 import { mailEnv, isAddress, safeSmtpError, sendMail, smtpReady, SmtpError } from './smtp';
+import { sendSecurityMail } from './security-mail.js';
 
 type J = Record<string, any>;
 const wrap = (e: unknown): never => { throw dbMessage(e) ?? e; };
@@ -231,6 +232,11 @@ export async function confirmDeploymentPerson(c: Ctx, body: J) {
   }).catch(wrap);
   c.changed.push(...changed);
 
+  // Trigger security mail for hospital-pickup caretaker assignments
+  sendSecurityMail(c.env, depId).catch((e) => {
+    console.error('Security mail send failed:', e);
+  });
+
   const [tpl] = await asSystem(c.sql, (tx) =>
     tx`select id, code, title, body, provider_template_name
        from templates
@@ -315,6 +321,12 @@ export async function setDeploymentPerson(c: Ctx, body: J) {
     return row.r as J;
   }).catch(wrap);
   c.changed.push(...changed);
+
+  // Trigger security mail for hospital-pickup caretaker assignments
+  sendSecurityMail(c.env, depId).catch((e) => {
+    console.error('Security mail send failed:', e);
+  });
+
   return res;
 }
 
