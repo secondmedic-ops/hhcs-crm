@@ -24,6 +24,7 @@ import VendorSelection from '../components/VendorSelection.jsx';
 import ServiceSelect from '../components/ServiceSelect.jsx';
 import { serviceGroup } from '../lib/service-groups.js';
 import PatientAssessment from '../components/PatientAssessment.jsx';
+import AssessmentEntry from '../components/AssessmentEntry.jsx';
 import {
   Panel, Button, Badge, StageBadge, SlaBadge, PriorityBadge, Countdown, AiTag, Tabs, Modal, Field, Input, Select, Textarea,
   Segmented, Confirm, Empty, TableSkeleton, Skeleton, ErrorNote, useToast, useAction,
@@ -353,6 +354,7 @@ export default function CaseDetail() {
           {!can('provider') && (c.stage === 'enquiry' || c.requirements_reviewed_at) && (
             <InvestigatorReviewPanel c={c} calls={calls.data || []} profile={profile} open={open} fix={gateFix} onDone={() => { cs.reload(); gates.reload(); assessments.reload(); }} assessmentsData={assessments.data} />
           )}
+          {!can('provider') && <AssessmentHistory assessments={assessments} />}
           {!can('provider') && <TransitionPanel c={c} services={services.data || []} people={people.data || []} items={items.data || []} canAct={canAct && open} can={can} profile={profile} templates={tpl} fix={gateFix} />}
           <ServicesQuote c={c} items={items} services={services.data || []} templates={tpl} approvals={appr.data || []} canAct={canAct} band={workspace?.discount_band_pct} workspace={workspace} />
           {can('supervisor', 'investigator') && (items.data || []).length > 0 && <CaseMargins c={c} />}
@@ -675,6 +677,26 @@ function InvestigatorReviewPanel({ c, calls, profile, open, fix, onDone, assessm
         )}
       </Panel>
     </div>
+  );
+}
+
+function AssessmentHistory({ assessments }) {
+  const rows = assessments.data || [];
+  const ids = [...new Set(rows.map((a) => a.created_by))];
+  const authors = useLoad(() => ids.length ? q(db.from('profiles').select('id,full_name').in('id', ids)) : [], [ids.join(',')], ['profiles']);
+  const name = Object.fromEntries((authors.data || []).map((a) => [a.id, a.full_name]));
+  return (
+    <Panel title="Assessment history" sub="Bedside assessments and investigator reviews on this case, newest first"
+      actions={rows.length > 0 && <Badge>{rows.length}</Badge>}>
+      <ErrorNote error={assessments.error} />
+      {assessments.loading && !assessments.data ? <Skeleton lines={3} />
+        : rows.length === 0 ? <Empty title="No assessment recorded yet" />
+          : <div className="col gap-12">{rows.map((r) => (
+            <div key={r.id}>
+              <AssessmentEntry r={r} author={name[r.created_by]} extra={<> · {dateTime(r.created_at)}</>} />
+            </div>
+          ))}</div>}
+    </Panel>
   );
 }
 

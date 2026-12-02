@@ -9,6 +9,7 @@ import { useAuth } from '../lib/auth.jsx';
 import { dateTime } from '../lib/fmt.js';
 import { Field, Input, Select, Textarea, Button, Empty, Skeleton, ErrorNote } from './ui.jsx';
 import { AIRephraseTextarea } from './AIRephraseTextarea.jsx';
+import { isReviewAssessment } from './AssessmentEntry.jsx';
 
 const isNative = () => { try { return !!window.Capacitor?.isNativePlatform?.(); } catch { return false; } };
 const useIsMobile = () => {
@@ -135,8 +136,8 @@ const PatientAssessment = forwardRef(function PatientAssessment({ caseId, patien
   const [lines, setLines] = useState([]);
   const [examNotes, setExamNotes] = useState('');
 
-  // Seed from latest assessment
-  const latestAssessment = (assessmentsData || [])[0];
+  // Seed from the latest bedside assessment (review rows carry no structured diagnosis/exam)
+  const latestAssessment = (assessmentsData || []).find((a) => !isReviewAssessment(a));
   const seeded = useRef(false);
   useEffect(() => {
     if (seeded.current || !latestAssessment) return;
