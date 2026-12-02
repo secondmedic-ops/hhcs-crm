@@ -1,50 +1,38 @@
 // Security mail for hospital-pickup caretaker on Home cases
-import { connect, asSystem, type Sql } from '../db';
+import { connect, type Sql } from '../db';
 import { sendMail, smtpReady } from './smtp';
 import type { Env } from '../env';
 
-interface DeploymentData {
+interface DeploymentRow {
   id: string;
   case_id: string;
   case_item_id: string;
   staff_name: string | null;
   staff_ref: string | null;
   shift: string | null;
-  case_items: CaseItemData | null;
-  case_referrals: CaseReferralData | null;
-  cases: CaseData | null;
-}
-
-interface CaseItemData {
-  id: string;
-  case_id: string;
-  service_id: string;
-  duty_location: string | null;
-  pickup_hospital_location_id: string | null;
-  pickup_ward: string | null;
-  pickup_room: string | null;
-  pickup_bed: string | null;
-  discharge_at: string | null;
-  services: { name: string } | null;
-}
-
-interface CaseReferralData {
-  provider_id: string;
-  providers: { name: string | null; email: string | null } | null;
-}
-
-interface CaseData {
-  case_no: string;
-  patient_id: string;
-  patients: { full_name: string; uhid: string | null } | null;
-  workspace_id: string;
+  ci_duty_location: string | null;
+  ci_pickup_hospital_location_id: string | null;
+  ci_pickup_ward: string | null;
+  ci_pickup_room: string | null;
+  ci_pickup_bed: string | null;
+  ci_discharge_at: string | null;
+  ci_service_name: string | null;
+  cr_provider_id: string | null;
+  p_name: string | null;
+  p_email: string | null;
+  c_case_no: string | null;
+  c_patient_id: string | null;
+  pt_full_name: string | null;
+  pt_uhid: string | null;
+  c_workspace_id: string | null;
+  pd_security_mail_sent_at: string | null;
 }
 
 export async function sendSecurityMail(env: Env, deploymentId: string) {
   const sql = connect(env);
 
   // Get deployment with case_item and hospital location
-  const dep = await sql<DeploymentData[]>`
+  const rows = await sql<DeploymentRow[]>`
     select
       pd.id,
       pd.case_id,
@@ -52,24 +40,22 @@ export async function sendSecurityMail(env: Env, deploymentId: string) {
       pd.staff_name,
       pd.staff_ref,
       pd.shift,
-      ci.id as ci_id,
-      ci.case_id as ci_case_id,
-      ci.service_id,
-      ci.duty_location,
-      ci.pickup_hospital_location_id,
-      ci.pickup_ward,
-      ci.pickup_room,
-      ci.pickup_bed,
-      ci.discharge_at,
-      s.name as service_name,
-      cr.provider_id,
-      p.name as provider_name,
-      p.email as provider_email,
-      c.case_no,
-      c.patient_id,
-      pt.full_name as patient_name,
-      pt.uhid,
-      c.workspace_id
+      pd.security_mail_sent_at,
+      ci.duty_location as ci_duty_location,
+      ci.pickup_hospital_location_id as ci_pickup_hospital_location_id,
+      ci.pickup_ward as ci_pickup_ward,
+      ci.pickup_room as ci_pickup_room,
+      ci.pickup_bed as ci_pickup_bed,
+      ci.discharge_at as ci_discharge_at,
+      s.name as ci_service_name,
+      cr.provider_id as cr_provider_id,
+      p.name as p_name,
+      p.email as p_email,
+      c.case_no as c_case_no,
+      c.patient_id as c_patient_id,
+      pt.full_name as pt_full_name,
+      pt.uhid as pt_uhid,
+      c.workspace_id as c_workspace_id
     from partner_deployments pd
     join case_items ci on ci.id = pd.case_item_id
     join services s on s.id = ci.service_id
@@ -80,20 +66,19 @@ export async function sendSecurityMail(env: Env, deploymentId: string) {
     where pd.id = ${deploymentId}::uuid
   `;
 
-  if (!dep.length) {
+  if (!rows.length) {
     console.error('Deployment not found:', deploymentId);
     return { ok: false, error: 'Deployment not found' };
   }
 
-  const d = dep[0];
-  const item = d;
+  const d = rows[0];
 
-  if (!item || item.duty_location !== 'hospital') {
+  if (!d.ci_duty_location || d.ci_duty_location !== 'hospital') {
     // Not a hospital-pickup duty, nothing to do
     return { ok: true, skipped: true };
   }
 
-  if (d.security_mail_sent_at) {
+  if (d.pd_security_mail_sent_at) {
     // Already sent
     return { ok: true, skipped: true };
   }
@@ -101,15 +86,15 @@ export async function sendSecurityMail(env: Env, deploymentId: string) {
   // Determine recipient
   let toAddress: string | null = null;
   let hospitalName: string | null = null;
-  let ward = item.pickup_ward || '';
-  let room = item.pickup_room || '';
-  let bed = item.pickup_bed || '';
+  let ward = d.ci_pickup_ward || '';
+  let room = d.ci_pickup_room || '';
+  let bed = d.ci_pickup_bed || '';
 
-  if (item.pickup_hospital_location_id) {
+  if (d.ci_pickup_hospital_location_id) {
     const locs = await sql<{ security_email: string | null; branch: string; building: string; floor: string; ward: string }[]>`
       select security_email, branch, building, floor, ward
       from hospital_locations
-      where id = ${item.pickup_hospital_location_id}::uuid
+      where id = ${d.ci_pickup_hospital_location_id}::uuid
     `;
     const loc = locs[0];
     if (loc?.security_email) {
@@ -122,7 +107,7 @@ export async function sendSecurityMail(env: Env, deploymentId: string) {
   // Fallback to workspace setting
   if (!toAddress) {
     const wss = await sql<{ settings: Record<string, unknown> }[]>`
-      select settings from workspaces where id = ${d.workspace_id}::uuid
+      select settings from workspaces where id = ${d.c_workspace_id}::uuid
     `;
     const ws = wss[0];
     toAddress = ws?.settings?.security_mail_to as string || null;
@@ -131,7 +116,7 @@ export async function sendSecurityMail(env: Env, deploymentId: string) {
   if (!toAddress) {
     // No recipient configured
     await logSecurityMail(sql, {
-      workspace_id: d.workspace_id,
+      workspace_id: d.c_workspace_id,
       case_id: d.case_id,
       deployment_id: deploymentId,
       to_address: 'none',
@@ -144,21 +129,22 @@ export async function sendSecurityMail(env: Env, deploymentId: string) {
   }
 
   // Build mail content
-  const patient = { full_name: d.patient_name, uhid: d.uhid };
-  const caseNo = d.case_no;
+  const patientName = d.pt_full_name || 'Unknown';
+  const patientUhid = d.pt_uhid || 'N/A';
+  const caseNo = d.c_case_no || 'Unknown';
   const staffName = d.staff_name || 'Caretaker';
   const staffMobile = d.staff_ref || '';
-  const shift = item.shift || 'day';
-  const providerName = d.provider_name || '';
-  const providerEmail = d.provider_email;
-  const dischargeAt = item.discharge_at ? new Date(item.discharge_at).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Kolkata' }) : 'TBD';
+  const shift = d.shift || 'day';
+  const providerName = d.p_name || '';
+  const providerEmail = d.p_email;
+  const dischargeAt = d.ci_discharge_at ? new Date(d.ci_discharge_at).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Kolkata' }) : 'TBD';
 
-  const subject = `Security pass: caretaker for patient ${patient.full_name} (${caseNo})`;
+  const subject = `Security pass: caretaker for patient ${patientName} (${caseNo})`;
 
   const body = `Security Pass for Hospital Handover
 
 Case: ${caseNo}
-Patient: ${patient.full_name} (UHID: ${patient.uhid || 'N/A'})
+Patient: ${patientName} (UHID: ${patientUhid})
 Hospital: ${hospitalName || 'Not specified'}
 Ward: ${ward}
 Room: ${room}
@@ -178,7 +164,7 @@ This pass authorizes the named caretaker to enter the hospital premises for pati
 
   if (!smtpReady(env)) {
     await logSecurityMail(sql, {
-      workspace_id: d.workspace_id,
+      workspace_id: d.c_workspace_id,
       case_id: d.case_id,
       deployment_id: deploymentId,
       to_address: toAddress,
@@ -208,7 +194,7 @@ This pass authorizes the named caretaker to enter the hospital premises for pati
     `;
 
     await logSecurityMail(sql, {
-      workspace_id: d.workspace_id,
+      workspace_id: d.c_workspace_id,
       case_id: d.case_id,
       deployment_id: deploymentId,
       to_address: toAddress,
@@ -231,7 +217,7 @@ This pass authorizes the named caretaker to enter the hospital premises for pati
   } catch (err: unknown) {
     const errMsg = err instanceof Error ? err.message : String(err);
     await logSecurityMail(sql, {
-      workspace_id: d.workspace_id,
+      workspace_id: d.c_workspace_id,
       case_id: d.case_id,
       deployment_id: deploymentId,
       to_address: toAddress,
@@ -246,14 +232,18 @@ This pass authorizes the named caretaker to enter the hospital premises for pati
 
 async function logSecurityMail(sql: Sql, payload: Record<string, unknown>) {
   await sql`
-    insert into security_mail_log ${sql.unsafe('(' + Object.keys(payload).join(',') + ')')}
-    values ${sql.unsafe('(' + Object.keys(payload).map((_, i) => `$${i + 1}`).join(',') + ')')}
-    ${sql.unsafe('') /* placeholder for postgres.js to use the payload values */}
+    insert into security_mail_log (workspace_id, case_id, deployment_id, to_address, subject, body, status, error)
+    values (
+      ${payload.workspace_id as string}::uuid,
+      ${payload.case_id as string}::uuid,
+      ${payload.deployment_id as string}::uuid,
+      ${payload.to_address as string},
+      ${payload.subject as string},
+      ${payload.body as string},
+      ${payload.status as string},
+      ${payload.error as string}
+    )
   `;
-  // Note: The above is a simplified approach; in practice we'd use proper parameter binding
-  // For now, let's use a simpler approach:
-  await sql`insert into security_mail_log (workspace_id, case_id, deployment_id, to_address, subject, body, status, error)
-    values (${payload.workspace_id}::uuid, ${payload.case_id}::uuid, ${payload.deployment_id}::uuid, ${payload.to_address as string}, ${payload.subject as string}, ${payload.body as string}, ${payload.status as string}, ${payload.error as string})`;
 }
 
 export async function resendSecurityMail(env: Env, deploymentId: string) {

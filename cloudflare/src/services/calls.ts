@@ -233,7 +233,7 @@ export async function confirmDeploymentPerson(c: Ctx, body: J) {
   c.changed.push(...changed);
 
   // Trigger security mail for hospital-pickup caretaker assignments
-  sendSecurityMail(c.env, depId).catch((e) => {
+  sendSecurityMail(c.env, c.sql, depId).catch((e) => {
     console.error('Security mail send failed:', e);
   });
 
@@ -323,7 +323,7 @@ export async function setDeploymentPerson(c: Ctx, body: J) {
   c.changed.push(...changed);
 
   // Trigger security mail for hospital-pickup caretaker assignments
-  sendSecurityMail(c.env, depId).catch((e) => {
+  sendSecurityMail(c.env, c.sql, depId).catch((e) => {
     console.error('Security mail send failed:', e);
   });
 
