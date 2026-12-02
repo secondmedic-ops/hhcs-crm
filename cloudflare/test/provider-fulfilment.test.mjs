@@ -21,6 +21,8 @@ test('provider field fulfilment is scoped, versioned and completes every unit be
    try{return (await db.transaction((tx)=>tx.query(sql,args))).rows;}finally{await db.exec('reset role');}
   };
   const fn=async(who,sql,args=[])=>(await as(who,sql,args))[0]?.v;
+  // leads reach providers only at the Assigned-person / Vendor stage (booking+), 20261202220000
+  const toBooking=(id)=>db.query(`do $$ begin perform rpc_on(); update cases set stage='booking' where id='${id}'; perform route_case('${id}'); end $$`);
   const services=(await db.query("select id,code,category from services where category in ('nursing','beds') order by code")).rows;
   const nurse=services.find((s)=>s.category==='nursing'),bed=services.find((s)=>s.category==='beds');
   const enquiry=await fn('agent','select create_enquiry($1::jsonb) v',[JSON.stringify({patient:{full_name:'Synthetic portal recipient',mobile:'9899003344',address:'Synthetic destination',pincode:'400058'},consent:true,service_ids:[nurse.id,bed.id]})]);
@@ -28,6 +30,9 @@ test('provider field fulfilment is scoped, versioned and completes every unit be
   await db.exec("select set_config('request.jwt.claim.role','service_role',false);select rpc_on();");
   await db.query('update cases set investigator_id=$1 where id=$2',[ids.coord,cid]);
   await db.query('update case_items set qty=2 where case_id=$1 and service_id=$2',[cid,nurse.id]);
+  // leads reach providers only at the Assigned-person / Vendor stage (booking+), 20261202220000
+  await db.query("update cases set stage='booking' where id=$1",[cid]);
+  await db.query('select route_case($1)',[cid]);
   const ref=(await db.query('select id from case_referrals where case_id=$1 and provider_id=$2',[cid,pv.BMM])).rows[0].id;
   const items=(await db.query('select id,service_id from case_items where case_id=$1',[cid])).rows;
   const ni=items.find((i)=>i.service_id===nurse.id).id,bi=items.find((i)=>i.service_id===bed.id).id;
@@ -92,6 +97,7 @@ test('provider field fulfilment is scoped, versioned and completes every unit be
   // A managed BMM lead completing must not close mixed SecondMedic work.
   const sm=(await db.query("select id from services where category='ecg' and active limit 1")).rows[0].id;
   const mixed=await fn('agent','select create_enquiry($1::jsonb) v',[JSON.stringify({patient:{full_name:'Synthetic mixed case',mobile:'9899003355',address:'Synthetic destination',pincode:'400058'},consent:true,service_ids:[nurse.id,sm]})]);
+  await toBooking(mixed.case_id);
   const mr=(await db.query('select id from case_referrals where case_id=$1 and provider_id=$2',[mixed.case_id,pv.BMM])).rows[0].id;
   const mi=(await db.query('select id from case_items where case_id=$1 and service_id=$2',[mixed.case_id,nurse.id])).rows[0].id;
   await fn('provider',"select update_referral($1,'accepted') v",[mr]);
@@ -101,6 +107,7 @@ test('provider field fulfilment is scoped, versioned and completes every unit be
 
   // A product without setup or collection does not fabricate an installation event.
   const product=await fn('agent','select create_enquiry($1::jsonb) v',[JSON.stringify({patient:{full_name:'Synthetic product',mobile:'9899003366',address:'Synthetic destination',pincode:'400058'},consent:true,service_ids:[bed.id]})]);
+  await toBooking(product.case_id);
   const productRef=(await db.query('select id from case_referrals where case_id=$1 and provider_id=$2',[product.case_id,pv.BMM])).rows[0].id;
   const productItem=(await db.query('select id from case_items where case_id=$1',[product.case_id])).rows[0].id;
   await fn('provider','select accept_provider_lead($1) v',[productRef]);
@@ -117,6 +124,7 @@ test('provider field fulfilment is scoped, versioned and completes every unit be
 
   // Withdrawal of post-discharge sign-off blocks dispatch but still permits cancellation.
   const held=await fn('agent','select create_enquiry($1::jsonb) v',[JSON.stringify({patient:{full_name:'Synthetic held',mobile:'9899003377',address:'Synthetic destination',pincode:'400058'},consent:true,service_ids:[nurse.id]})]);
+  await toBooking(held.case_id);
   const heldRef=(await db.query('select id from case_referrals where case_id=$1 and provider_id=$2',[held.case_id,pv.BMM])).rows[0].id;
   const heldItem=(await db.query('select id from case_items where case_id=$1',[held.case_id])).rows[0].id;
   await fn('provider','select accept_provider_lead($1) v',[heldRef]);

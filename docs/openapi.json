@@ -2661,11 +2661,11 @@
       "supervisor"
     ],
     "assign_staff": [
-      "investigator",
+      "agent",
       "supervisor"
     ],
     "reassign_staff": [
-      "investigator",
+      "agent",
       "supervisor"
     ],
     "field_update": [
@@ -2787,11 +2787,7 @@
     ],
     "refer_case": [
       "agent",
-      "telecaller",
-      "investigator",
-      "supervisor",
-      "medical_desk",
-      "client_manager"
+      "supervisor"
     ],
     "import_cases": [
       "supervisor",
@@ -3145,17 +3141,11 @@
     ],
     "choose_item_vendor": [
       "agent",
-      "telecaller",
-      "investigator",
-      "supervisor",
-      "medical_desk"
+      "supervisor"
     ],
     "clear_item_vendor": [
       "agent",
-      "telecaller",
-      "investigator",
-      "supervisor",
-      "medical_desk"
+      "supervisor"
     ],
     "case_vendor_matrix": [
       "agent",
@@ -3187,6 +3177,12 @@
     "confirm_assigned_person": [
       "agent",
       "investigator"
+    ],
+    "set_assigned_person": [
+      "agent",
+      "investigator",
+      "supervisor",
+      "provider"
     ],
     "provider_mark_reached": [
       "provider",

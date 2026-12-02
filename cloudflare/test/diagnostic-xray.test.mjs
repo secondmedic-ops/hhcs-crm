@@ -28,8 +28,12 @@ test('home X-ray options retain prices, units, routing and existing case snapsho
     const lines = (await db.query('select s.code, ci.unit, ci.unit_price::text from case_items ci join services s on s.id=ci.service_id where ci.case_id=$1 order by s.code', [r.case_id])).rows;
     expect(lines.map((v) => [v.code, v.unit_price, v.unit])).toEqual(rows.map((v) => [v.code, v.price, v.unit]));
     expect((await db.query('select total::text from cases where id=$1', [r.case_id])).rows[0].total).toBe('3422.00');
-    expect((await db.query("select p.code from case_referrals cr join providers p on p.id=cr.provider_id where cr.case_id=$1", [r.case_id])).rows.map((v) => v.code)).toEqual(['SM']);
+    const routed = async () => (await db.query("select p.code from case_referrals cr join providers p on p.id=cr.provider_id where cr.case_id=$1", [r.case_id])).rows.map((v) => v.code);
+    // leads reach providers only at the Assigned-person / Vendor stage (booking+), 20261202220000
+    expect(await routed()).toEqual([]);
     await db.exec('reset role');
+    await db.query(`do $$ begin perform rpc_on(); update cases set stage = 'booking' where id = '${r.case_id}'; perform route_case('${r.case_id}'); end $$`);
+    expect(await routed()).toEqual(['SM']);
     await db.exec("update services set price=2100, version=version+1 where code='XR-HOME'");
     await db.exec(readFileSync(join(dir, '20261016130000_diagnostic_xray_home.sql'), 'utf8'));
     expect((await db.query("select price::text from services where code='XR-HOME'")).rows[0].price).toBe('2100.00');

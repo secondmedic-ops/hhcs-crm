@@ -306,11 +306,10 @@ const bm = await mk({ patient: { full_name: 'Nurse Patient', mobile: '9811100001
 const mix = await mk({ patient: { full_name: 'Mixed Patient', mobile: '9811100002', address: 'Mahim', pincode: '400016' }, branch: 'Mahim',
   services_requested: 'ECG and nursing', service_ids: [svc['ECG-12'], svc['NURS-HOME']] });
 const txt = await mk({ patient: { full_name: 'Text Patient', mobile: '9811100003', address: 'Dadar', pincode: '400028' }, services_requested: 'Needs a hospital bed and an attendant' });
-// route_case skips enquiry/pricing stages; add manual referrals so provider visibility works
-await db.query(`insert into case_referrals(workspace_id, case_id, provider_id, categories, status, auto, created_by) values ($1, $2, $3, '{"physio"}', 'new', true, $4) on conflict (case_id, provider_id) do nothing`, [ws, bm.case_id, prov.BMM, users.agent]);
-await db.query(`insert into case_referrals(workspace_id, case_id, provider_id, categories, status, auto, created_by) values ($1, $2, $3, '{"nursing"}', 'new', true, $4) on conflict (case_id, provider_id) do nothing`, [ws, mix.case_id, prov.BMM, users.agent]);
-await db.query(`insert into case_referrals(workspace_id, case_id, provider_id, categories, status, auto, created_by) values ($1, $2, $3, '{"lab"}', 'new', true, $4) on conflict (case_id, provider_id) do nothing`, [ws, mix.case_id, prov.SM, users.agent]);
-await db.query(`insert into case_referrals(workspace_id, case_id, provider_id, categories, status, auto, created_by) values ($1, $2, $3, '{"beds"}', 'new', true, $4) on conflict (case_id, provider_id) do nothing`, [ws, txt.case_id, prov.BMM, users.agent]);
+// leads reach providers only at the Assigned-person / Vendor stage (booking+), 20261202220000: move the three
+// enquiries to booking and let route_case route them (by item category, or by free text when there are no items)
+await db.query(`do $$ begin perform rpc_on(); update cases set stage = 'booking' where id in ('${bm.case_id}', '${mix.case_id}', '${txt.case_id}');
+  perform route_case('${bm.case_id}'); perform route_case('${mix.case_id}'); perform route_case('${txt.case_id}'); end $$`);
 await db.query(`insert into case_referrals(workspace_id, case_id, provider_id, categories, status, auto, created_by) values ($1, $2, $3, '{"lab"}', 'new', true, $4) on conflict (case_id, provider_id) do nothing`, [ws, cid, prov.SM, users.agent]);
 
 const refs = async (caseId) => (await db.query(`select pv.code, r.status, r.categories from case_referrals r join providers pv on pv.id = r.provider_id where r.case_id = $1 order by pv.code`, [caseId])).rows;
@@ -512,7 +511,7 @@ for (const [code, price] of Object.entries({ 'NURSE-12H': 1500, 'ATTEND-12H': 90
   await db.query(`update services set price = $2 where code = $1`, [code, price]);
 const pd = await mk({ patient: { full_name: 'Discharge Patient', mobile: '9811100009', address: 'Bandra W', pincode: '400050' }, branch: 'Mahim',
   services_requested: 'Two 12-hr nurses, two attendants, HF machine, ICU bed, samples and X-ray at home' });
-(await refs(pd.case_id)).some((r) => r.status === 'new') ? ok('enquiry text routed at once (standard behaviour)') : fail('no text routing');
+(await refs(pd.case_id)).length === 0 ? ok('enquiry: no provider lead before booking (20261202220000)') : fail('early text routing ' + JSON.stringify(await refs(pd.case_id)));
 await expectError('agent', `select set_intake($1, $2::jsonb)`, [pd.case_id, JSON.stringify({ care_type: 'post_discharge', intake_disposition: 'requirement_captured' })], 'who you spoke with');
 await as('agent', `select set_intake($1, $2::jsonb)`, [pd.case_id, JSON.stringify({ care_type: 'post_discharge', intake_disposition: 'requirement_captured',
   spoke_with: 'decision_maker', decision_maker_name: 'Son', expected_discharge_on: '2026-10-20', hospital_name: 'P. D. Hinduja Hospital, Mahim', hospital_ward: 'ICU 4' })]);
@@ -561,11 +560,7 @@ Number(sc.subtotal) === 219900 && Number(sc.items_recommended) === 12 && Number(
 await expectError('coord', `select record_signoff($1, $2::jsonb)`, [pd.case_id, JSON.stringify({ mode: 'in_person' })], 'decision-maker');
 await as('coord', `select send_quote($1, $2)`, [pd.case_id, tpl]);
 const [{ r: so }] = await as('coord', `select record_signoff($1, $2::jsonb) r`, [pd.case_id, JSON.stringify({ signed_by: 'A. Mehta (son)', mode: 'in_person', plan_days: 30 })]);
-const split = await refs(pd.case_id);
-const smR = split.find((r) => r.code === 'SM'); const bmR = split.find((r) => r.code === 'BMM');
-so.signoff_at && smR?.status === 'new' && bmR?.status === 'new' && smR.categories.sort().join() === 'lab,xray'
-  && ['beds', 'caretaker_attendant', 'equipment', 'icu', 'nursing'].every((c) => bmR.categories.includes(c)) && !bmR.categories.includes('lab')
-  ? ok('sign-off → diagnostics to SecondMedic, manpower + equipment to Book My Medicare') : fail(JSON.stringify(split));
+(await refs(pd.case_id)).length === 0 ? ok('no lead goes to a provider before booking') : fail('early leads ' + JSON.stringify(await refs(pd.case_id)));
 const [{ g: g1 }] = await as('coord', `select case_gates($1) g`, [pd.case_id]);
 !g1.ready && g1.checks.filter((x) => !x.ok).map((x) => x.label).join(',') === 'Customer accepted'
   ? ok('pricing gate met except Customer accepted: quote sent + family sign-off')
@@ -575,6 +570,14 @@ const [{ s: reset }] = await as('coord', `select signoff_at s from cases where i
 reset === null ? ok('scope change after sign-off clears the sign-off') : fail('signoff kept ' + reset);
 await as('coord', `select set_item_scope($1, true)`, [await itemId('MONITOR')]);
 await as('coord', `select record_signoff($1, $2::jsonb)`, [pd.case_id, JSON.stringify({ signed_by: 'A. Mehta (son)', mode: 'whatsapp' })]);
+await expectError('coord', `select set_item_scope($1, false, 'x', null, 'made_up')`, [await itemId('SUCTION')], 'Unknown reason category');
+// leads reach providers only at the Assigned-person / Vendor stage (booking+), 20261202220000
+await db.query(`do $$ begin perform rpc_on(); update cases set stage = 'booking' where id = '${pd.case_id}'; perform route_case('${pd.case_id}'); end $$`);
+const split = await refs(pd.case_id);
+const smR = split.find((r) => r.code === 'SM'); const bmR = split.find((r) => r.code === 'BMM');
+so.signoff_at && smR?.status === 'new' && bmR?.status === 'new' && smR.categories.sort().join() === 'lab,xray'
+  && ['beds', 'caretaker_attendant', 'equipment', 'icu', 'nursing'].every((c) => bmR.categories.includes(c)) && !bmR.categories.includes('lab')
+  ? ok('sign-off → diagnostics to SecondMedic, manpower + equipment to Book My Medicare') : fail(JSON.stringify(split));
 const [{ r: sync }] = await as('bmm', `select import_referral_updates($1::jsonb) r`, [JSON.stringify([
   { case_no: pd.case_no, status: 'Accepted' }, { case_no: 'HHC-000000-99999', status: 'accepted' }, { case_no: pd.case_no, status: 'Accepted' }])]);
 sync.updated === 1 && sync.skipped === 1 && sync.errors.length === 1 ? ok('partner Excel sync: 1 updated, 1 unchanged, 1 unknown case reported') : fail(JSON.stringify(sync));
@@ -604,7 +607,6 @@ piiAudit === 0 ? ok('decision-maker name kept out of the audit log') : fail('nam
 
 console.log('\nDischarge data model: drop categories, partner work orders, payment schedule, journey states');
 tm.drop_categories?.arranged_elsewhere === 1 && tm.drop_categories?.other === 1 ? ok('drop reasons by category (arranged elsewhere, other)') : fail(JSON.stringify(tm.drop_categories));
-await expectError('coord', `select set_item_scope($1, false, 'x', null, 'made_up')`, [await itemId('SUCTION')], 'Unknown reason category');
 const bmmLead = (await db.query(`select r.id from case_referrals r join providers p on p.id = r.provider_id where r.case_id = $1 and p.code = 'BMM'`, [pd.case_id])).rows[0].id;
 const smLead = (await db.query(`select r.id from case_referrals r join providers p on p.id = r.provider_id where r.case_id = $1 and p.code = 'SM'`, [pd.case_id])).rows[0].id;
 await expectError('bmm', `select log_deployment($1, $2::jsonb)`, [bmmLead, JSON.stringify({ resource_type: 'staff', staff_name: 'Nurse Rekha' })], 'staff ID');

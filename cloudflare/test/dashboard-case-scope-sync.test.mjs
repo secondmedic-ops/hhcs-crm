@@ -105,9 +105,9 @@ test('dashboard case scope sync: a case created by user A, owned/coordinated by 
   expect(bCanSeeCase1?.ok).toBe(true);
   expect(bCanSeeCase2?.ok).toBe(true);
 
-  // For investigator C, RLS filters out the row entirely
+  // Investigator C may see the row (investigators see every SecondMedic case, can_see_case), but it is not C's case
   const cRows = await as(coordC, `select is_my_case(c) as ok from cases c where c.id = $1`, [case1Id]);
-  expect(cRows.length).toBe(0);
+  expect(cRows.every((r) => r.ok === false)).toBe(true);
 
   // 5. Activate both cases so they appear in activated_cases_dashboard
   await db.transaction(async (tx) => {

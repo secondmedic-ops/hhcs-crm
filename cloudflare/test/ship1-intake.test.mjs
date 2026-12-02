@@ -287,6 +287,8 @@ test('ship1: intake investigator workflow, routing priority, review hand-back, a
       `insert into case_referrals(workspace_id, case_id, provider_id, categories, status, auto, created_by) values ($1, $2, $3, '{"nursing"}', 'new', true, $4) on conflict (case_id, provider_id) do nothing`,
       [ws, cidBmm, bmmProv, users.agent]
     );
+    // Providers only see a case once it reaches the Assigned-person / Vendor stage (booking+), 20261202220000
+    await db.query(`do $$ begin perform rpc_on(); update cases set stage = 'booking' where id = '${cidBmm}'; end $$`);
     await db.exec('reset role');
     const prov1Items = await as('prov1', `select service_code from case_items where case_id=$1`, [cidBmm]);
     expect(prov1Items.some((r) => r.service_code === 'NURSE-12H')).toBe(true);

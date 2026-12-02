@@ -619,6 +619,8 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
     patient: { full_name: 'Provider Patient', mobile: '9811177001', address: 'Mahim W', pincode: '400016' }, services_requested: 'Nursing', service_ids: [nurse] } });
   const pcid = pe.body?.data?.case_id;
   check(pe.status === 200 && pcid, 'agent registers a nursing case with branch', JSON.stringify(pe.body));
+  // leads reach providers only at the Assigned-person / Vendor stage (booking+), 20261202220000
+  if (pcid) await sql.unsafe(`do $$ begin perform rpc_on(); update cases set stage = 'booking' where id = '${pcid}'; perform route_case('${pcid}'); end $$`);
   const me = await call('bmm', 'GET', '/api/v1/me');
   check(me.status === 200 && me.body?.role === 'provider', 'Book My Medicare login works', JSON.stringify(me.body));
   const leads = await batch('bmm', [sel('v_referrals', { cols: 'id,case_no,patient_mobile,status,provider_code,branch,additional_info' }), sel('v_cases', { cols: 'id' })]);

@@ -138,6 +138,9 @@ test('service ending reminders: services only, once per lead, grouped per case, 
       try { return (await db.query(sql, params)).rows; } finally { await db.exec('reset role'); }
     }
     expect((await as(coord, `select count(*)::int n from service_end_reminders where case_id = $1`, [A.id]))[0].n).toBe(4);
+    // investigators see every SecondMedic case (can_see_case); make A a partner (BMM) lead so only its own investigator sees it
+    await rows(`insert into case_referrals(workspace_id, case_id, provider_id, categories, status, auto)
+      select $1, $2, id, '{nursing}', 'accepted', true from providers where code = 'BMM' and workspace_id = $1`, [ws, A.id]);
     expect((await as(coord2, `select count(*)::int n from service_end_reminders where case_id = $1`, [A.id]))[0].n).toBe(0);
   } finally {
     await db.close();

@@ -10,6 +10,8 @@ export async function providerFulfilmentApiTests({call,sql,check,U,ws,token,base
  const fieldToken=await token(created.body.id,'portal.field@rehearsal.test');
  const [{id:service}]=await sql.unsafe("select id::text from services where category='nursing' and active limit 1");
  const enquiry=await rpc('agent','create_enquiry',{p:{patient:{full_name:'Synthetic fulfilment API',mobile:'9899006677',address:'Synthetic only',pincode:'400058'},consent:true,service_ids:[service]}});
+ // leads reach providers only at the Assigned-person / Vendor stage (booking+), 20261202220000
+ await sql.unsafe(`do $$ begin perform rpc_on(); update cases set stage='booking' where id='${enquiry.body.data.case_id}'; perform route_case('${enquiry.body.data.case_id}'); end $$`);
  const [{id:ref}]=await sql.unsafe('select id::text from case_referrals where case_id=$1 and provider_id=$2',[enquiry.body.data.case_id,provider]);
  const [{id:item}]=await sql.unsafe('select id::text from case_items where case_id=$1 and service_id=$2',[enquiry.body.data.case_id,service]);
  await rpc('bmm','accept_provider_lead',{p_id:ref});

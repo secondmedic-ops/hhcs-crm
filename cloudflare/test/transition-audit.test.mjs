@@ -345,10 +345,16 @@ test('Audit requirements 3-7: intake, call wrap-up, hospital validation, commerc
   const [caseAfterRenewedSignoff] = (await db.query('select signoff_at from cases where id = $1', [caseId])).rows;
   expect(caseAfterRenewedSignoff.signoff_at).not.toBeNull();
 
-  // Verify SM referral cancelled because all SM items were excluded
+  // Verify SM referral cancelled because all SM items were excluded. Routing (which also cancels a lead whose
+  // items are all gone) runs only at the Assigned-person / Vendor stage (booking+), 20261202220000.
+  await setCase("update cases set stage = 'booking' where id = $1", [caseId]);
+  await setCase('select route_case($1)', [caseId]);
   const referralsAfterSecondSignoff = (await db.query('select provider_id, categories, status from case_referrals where case_id = $1', [caseId])).rows;
   const smRef2 = referralsAfterSecondSignoff.find(r => r.provider_id === pv.SM);
   expect(smRef2.status).toBe('cancelled');
+
+  // Leads reach providers only at the Assigned-person / Vendor stage (booking+), 20261202220000
+  const toBooking = async (id) => { await setCase("update cases set stage = 'booking' where id = $1", [id]); await setCase('select route_case($1)', [id]); };
 
   // Multi-case routing tests:
   // Case A: SecondMedic-only case (diagnostics only)
@@ -361,6 +367,7 @@ test('Audit requirements 3-7: intake, call wrap-up, hospital validation, commerc
   const smCaseId = smOnlyEnq.case_id;
   await setCase("update cases set validation_status = 'done', stage = 'pricing', quote_status = 'approved' where id = $1", [smCaseId]);
   await fn('agent', 'select record_signoff($1, $2::jsonb) v', [smCaseId, JSON.stringify({ signed_by: 'Anil Desai', mode: 'phone' })]);
+  await toBooking(smCaseId);
   const smOnlyRefs = (await db.query('select provider_id, status from case_referrals where case_id = $1', [smCaseId])).rows;
   expect(smOnlyRefs.map(r => r.provider_id)).toEqual([pv.SM]);
 
@@ -374,6 +381,7 @@ test('Audit requirements 3-7: intake, call wrap-up, hospital validation, commerc
   const bmmCaseId = bmmOnlyEnq.case_id;
   await setCase("update cases set investigator_id = null, owner_id = created_by, validation_status = 'done', stage = 'pricing', quote_status = 'approved' where id = $1", [bmmCaseId]);
   await fn('agent', 'select record_signoff($1, $2::jsonb) v', [bmmCaseId, JSON.stringify({ signed_by: 'Suresh Patel', mode: 'phone' })]);
+  await toBooking(bmmCaseId);
   const bmmOnlyRefs = (await db.query('select provider_id, status from case_referrals where case_id = $1', [bmmCaseId])).rows;
   expect(bmmOnlyRefs.map(r => r.provider_id)).toEqual([pv.BMM]);
 
@@ -387,6 +395,7 @@ test('Audit requirements 3-7: intake, call wrap-up, hospital validation, commerc
   const mixedCaseId = mixedEnq.case_id;
   await setCase("update cases set validation_status = 'done', stage = 'pricing', quote_status = 'approved' where id = $1", [mixedCaseId]);
   await fn('agent', 'select record_signoff($1, $2::jsonb) v', [mixedCaseId, JSON.stringify({ signed_by: 'Meena Kothari', mode: 'phone' })]);
+  await toBooking(mixedCaseId);
   const mixedRefs = (await db.query('select provider_id, status from case_referrals where case_id = $1', [mixedCaseId])).rows;
   expect(mixedRefs.map(r => r.provider_id).sort()).toEqual([pv.SM, pv.BMM].sort());
 
