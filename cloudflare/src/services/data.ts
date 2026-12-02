@@ -429,7 +429,7 @@ export async function rpc(c: Ctx, fn: string, args: Record<string, unknown>) {
 
   // Trigger security mail for hospital-pickup caretaker assignments
   if ((fn === 'confirm_assigned_person' || fn === 'set_assigned_person' || fn === 'resend_security_mail') && result?.data) {
-    const deploymentId = args?.p_deployment || args?.p?.deployment_id;
+    const deploymentId = (args?.p_deployment as string) || (args?.p as Record<string, unknown>)?.deployment_id;
     if (deploymentId) {
       // Fire and forget - don't block the RPC response
       sendSecurityMail(c.env, String(deploymentId)).catch((e) => {

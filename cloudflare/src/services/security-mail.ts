@@ -1,9 +1,9 @@
 // Security mail for hospital-pickup caretaker on Home cases
-import { createClient } from '../db.js';
-import { asSystem } from '../db.js';
+import { connect, asSystem, type Sql } from '../db';
+import type { Env } from '../env';
 
-export async function sendSecurityMail(env, deploymentId) {
-  const sql = createClient(env);
+export async function sendSecurityMail(env: Env, deploymentId: string) {
+  const sql = connect(env);
   const sys = asSystem(sql);
 
   // Get deployment with case_item and hospital location
@@ -92,7 +92,7 @@ export async function sendSecurityMail(env, deploymentId) {
 
   if (!toAddress) {
     // No recipient configured
-    await logSecurityMail(sql, {
+    await logSecurityMail(sys, {
       workspace_id: dep.cases.workspace_id,
       case_id: dep.case_id,
       deployment_id: deploymentId,
@@ -129,7 +129,7 @@ Expected discharge: ${dischargeAt}
 
 Caretaker: ${staffName}
 Caretaker mobile: ${staffMobile}
-Caretaker ID ref: ${staffRef || 'N/A'}
+Caretaker ID ref: ${dep.staff_ref || 'N/A'}
 Shift: ${shift === 'day' ? 'Day Shift (12h)' : shift === 'night' ? 'Night Shift (12h)' : shift}
 Provider: ${providerName}
 
@@ -142,7 +142,7 @@ This pass authorizes the named caretaker to enter the hospital premises for pati
   const { sendMail } = await import('./smtp.js');
   const smtpReady = (await import('./smtp.js')).smtpReady;
   if (!smtpReady(env)) {
-    await logSecurityMail(sql, {
+    await logSecurityMail(sys, {
       workspace_id: dep.cases.workspace_id,
       case_id: dep.case_id,
       deployment_id: deploymentId,
@@ -175,7 +175,7 @@ This pass authorizes the named caretaker to enter the hospital premises for pati
       })
       .eq('id', deploymentId);
 
-    await logSecurityMail(sql, {
+    await logSecurityMail(sys, {
       workspace_id: dep.cases.workspace_id,
       case_id: dep.case_id,
       deployment_id: deploymentId,
@@ -197,8 +197,9 @@ This pass authorizes the named caretaker to enter the hospital premises for pati
     });
 
     return { ok: true };
-  } catch (err) {
-    await logSecurityMail(sql, {
+  } catch (err: unknown) {
+    const errMsg = err instanceof Error ? err.message : String(err);
+    await logSecurityMail(sys, {
       workspace_id: dep.cases.workspace_id,
       case_id: dep.case_id,
       deployment_id: deploymentId,
@@ -206,18 +207,18 @@ This pass authorizes the named caretaker to enter the hospital premises for pati
       subject,
       body,
       status: 'failed',
-      error: err.message,
+      error: errMsg,
     });
-    return { ok: false, error: err.message };
+    return { ok: false, error: errMsg };
   }
 }
 
-async function logSecurityMail(sql, payload) {
-  await sql.from('security_mail_log').insert(payload);
+async function logSecurityMail(sys: Sql, payload: Record<string, unknown>) {
+  await sys.from('security_mail_log').insert(payload);
 }
 
-export async function resendSecurityMail(env, deploymentId) {
-  const sql = createClient(env);
+export async function resendSecurityMail(env: Env, deploymentId: string) {
+  const sql = connect(env);
   const sys = asSystem(sql);
 
   // Reset the sent flag to allow resend
@@ -229,8 +230,8 @@ export async function resendSecurityMail(env, deploymentId) {
   return sendSecurityMail(env, deploymentId);
 }
 
-export async function sendUpdatedSecurityMail(env, deploymentId) {
-  const sql = createClient(env);
+export async function sendUpdatedSecurityMail(env: Env, deploymentId: string) {
+  const sql = connect(env);
   const sys = asSystem(sql);
 
   const { data: dep } = await sys
@@ -272,7 +273,6 @@ export async function sendUpdatedSecurityMail(env, deploymentId) {
   }
 
   // Similar to sendSecurityMail but with "UPDATED:" prefix in subject
-  // ... implementation similar to above but with updated subject
   // For now, just call sendSecurityMail which will send a new mail
   return sendSecurityMail(env, deploymentId);
 }
