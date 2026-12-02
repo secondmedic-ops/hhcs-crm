@@ -679,7 +679,7 @@ export default function Console() {
                         <Input inputMode="tel" value={f.caller_mobile} onChange={set('caller_mobile')} placeholder={`On the call record (${c.customer_number})`} />
                       )}
                     </Field>
-                    {!c && <Field label="Source channel"><Select value={f.source_channel} onChange={set('source_channel')} options={CHANNELS} /></Field>}
+                    {!c && <Field label="Source of Lead"><Select value={f.source_channel} onChange={set('source_channel')} options={CHANNELS} /></Field>}
                     {!c && f.source_channel === 'referral' && (
                       <Field label="Referring source" hint="needed for a referral" required={req.referral_subtype}>
                         <Select value={f.referral_subtype} onChange={set('referral_subtype')} options={REFERRAL_SOURCES} placeholder="Select" />
