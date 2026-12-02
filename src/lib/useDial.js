@@ -4,7 +4,7 @@
 import { useCallback } from 'react';
 import { useAuth } from './auth.jsx';
 import { dial } from './api.js';
-import { db } from './db.js';
+import { db, q } from './db.js';
 
 const telHref = (number) => {
   let d = String(number || '').replace(/\D/g, '');
@@ -20,7 +20,7 @@ export function useDial() {
       const href = telHref(number);
       if (!href) throw new Error('No phone number on this case to dial');
       if (target?.case_id || target?.patient_id) {
-        db.from('interactions').insert({
+        await q(db.from('interactions').insert({
           workspace_id: profile.workspace_id,
           case_id: target.case_id || null,
           patient_id: target.patient_id || null,
@@ -30,7 +30,7 @@ export function useDial() {
           actor_label: profile.agent_code || profile.full_name || null,
           summary: 'Outbound call attempt via phone dialer',
           meta: { dial_method: 'mobile' },
-        }).catch(() => {});
+        })).catch(() => {});
       }
       window.location.href = href;
       return { mobile: true };

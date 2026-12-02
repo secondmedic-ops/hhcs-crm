@@ -552,6 +552,7 @@ function InvestigatorReviewPanel({ c, calls, profile, open, fix, onDone, assessm
   const [run, busy] = useAction();
   const [err, setErr] = useState(null);
   const box = useRef(null);
+  const paRef = useRef(null);
   const isCoord = profile?.role === 'investigator' && (c.investigator_id === profile?.id || !c.investigator_id);
   const needsClaim = !c.investigator_id;
 
@@ -610,6 +611,7 @@ function InvestigatorReviewPanel({ c, calls, profile, open, fix, onDone, assessm
             {isCoord && open ? (
               <>
                 <PatientAssessment
+                  ref={paRef}
                   caseId={c.id}
                   patientId={c.patient_id}
                   caseData={c}
@@ -657,6 +659,9 @@ function InvestigatorReviewPanel({ c, calls, profile, open, fix, onDone, assessm
                 )}
 
                 <div className="row mt-12">
+                  <Button kind="ghost" icon="check" disabled={busy || !paRef?.current} onClick={() => paRef.current?.save()}>
+                    Went on site to the patient · save assessment
+                  </Button>
                   <Button kind="primary" icon="check" disabled={busy || (outcome === 'confirm_service' && !assessmentDiagnosis.trim())} onClick={complete}>
                     Complete review {outcome === 'recheck_with_patient' ? 'and create re-check callback' : 'and send back to agent'}
                   </Button>

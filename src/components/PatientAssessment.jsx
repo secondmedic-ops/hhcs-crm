@@ -2,7 +2,7 @@
 // Used on the investigator review panel (CaseDetail) and PatientDetail.
 // Mobile (<768 px or Capacitor native): collapsible sections, one open at a time, fixed Save bar.
 // Desktop (>=768 px): all sections open, two-column where they fit.
-import { useEffect, useRef, useState } from 'react';
+import { forwardRef, useEffect, useRef, useState, useImperativeHandle } from 'react';
 import { db, q, rpc } from '../lib/db.js';
 import { useLoad } from '../lib/hooks.js';
 import { useAuth } from '../lib/auth.jsx';
@@ -79,7 +79,7 @@ function anyFilled(obj) {
   });
 }
 
-export default function PatientAssessment({ caseId, patientId, caseData, assessmentsData, onSaved }) {
+const PatientAssessment = forwardRef(function PatientAssessment({ caseId, patientId, caseData, assessmentsData, onSaved }, ref) {
   const { profile, can } = useAuth();
   const mobile = useIsMobile();
   const canWrite = can('investigator', 'supervisor', 'medical_desk');
@@ -222,6 +222,8 @@ if (examNotes.trim()) exam.notes = examNotes.trim();
       setBusy(false);
     }
   };
+
+  useImperativeHandle(ref, () => ({ save }));
 
   // Filled markers
   const detailsFilled = !!(fullName.trim() || age || gender);
@@ -403,4 +405,6 @@ if (examNotes.trim()) exam.notes = examNotes.trim();
       )}
     </div>
   );
-}
+});
+
+export default PatientAssessment;
