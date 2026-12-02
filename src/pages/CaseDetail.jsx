@@ -6,7 +6,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { db, q, rpc } from '../lib/db.js';
 import { useLoad, useNow } from '../lib/hooks.js';
 import { useAuth } from '../lib/auth.jsx';
-import { sendQuote, sendMessage, sendWhatsAppChat, aiBrief, aiRephrase, recordingUrl, confirmAssignedPerson } from '../lib/api.js';
+import { sendQuote, sendMessage, sendWhatsAppChat, aiBrief, aiRephrase, recordingUrl, confirmAssignedPerson, setAssignedPerson } from '../lib/api.js';
 import { useDial } from '../lib/useDial.js';
 import {
   inr, ago, time, date, dateTime, dur, STAGES, STAGE_LABEL, HOLDER_LABEL, STEP_LABEL, SLA_LABEL, CHANNEL_LABEL, toLocalInput, fromLocalInput, dayStr, dayLong, isDay, REFERRAL_SOURCES,
@@ -228,6 +228,7 @@ export default function CaseDetail() {
               </span>
             )}
             <span><strong>{c.patient_name}</strong>{ageGender(c) && <span className="muted"> · {ageGender(c)}</span>}</span>
+            {(c.decision_maker_name || c.caller_name) && <span><span className="muted"> · Relative</span> {c.decision_maker_name || c.caller_name}{c.decision_maker_relation || c.caller_relation ? <span className="muted muted-small">({c.decision_maker_relation || c.caller_relation})</span> : null}</span>}
             {c.branch && <span><span className="muted">Branch</span> {c.branch}</span>}
             {c.expected_discharge_on && <span><span className="muted">Discharge expected</span> {dayLong(c.expected_discharge_on)}</span>}
             {c.requested_service_start_on && <span><span className="muted">Service start requested</span> {dayLong(c.requested_service_start_on)}</span>}
@@ -1797,9 +1798,11 @@ function Booking({ c, investigators, templates, canAct, me }) {
 function AssignedPersonPanel({ c, deps, profile, onDone }) {
   const toast = useToast();
   const [run, busy] = useAction();
+  const [edit, setEdit] = useState(null);
   const rows = (deps.data || []).filter((d) => d.status !== 'cancelled');
   const canConfirm = (profile?.role === 'investigator' && (c.investigator_id === profile?.id || c.owner_id === profile?.id))
-    || (profile?.role === 'agent' && c.owner_id === profile?.id);
+    || (profile?.role === 'agent' && c.owner_id === profile?.id)
+    || profile?.role === 'supervisor';
 
   if (!rows.length && !deps.loading) return null;
 
@@ -1843,6 +1846,11 @@ function AssignedPersonPanel({ c, deps, profile, onDone }) {
                           else toast.ok('Assigned person confirmed');
                         })}>
                         Confirm assigned person
+                      </Button>
+                    )}
+                    {!['returned', 'cancelled'].includes(d.status) && (
+                      <Button size="xs" kind="outline" icon="edit" disabled={busy} onClick={() => setEdit(d)}>
+                        Edit person
                       </Button>
                     )}
                     {d.reached_patient_at && !d.reached_confirmed_at && (

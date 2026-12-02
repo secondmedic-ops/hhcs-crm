@@ -73,6 +73,7 @@ export const routes: Route[] = [
   { method: 'POST', path: '/api/v1/cases/{id}/quote', access: OPS, handler: (c, b) => sendQuote(c, b ?? {}), summary: 'Send the quote on an approved template' },
   { method: 'POST', path: '/api/v1/cases/{id}/message', access: OPS, handler: (c, b) => sendMessage(c, b ?? {}), summary: 'Send an approved template message' },
   { method: 'POST', path: '/api/v1/deployments/{id}/confirm-person', access: ['agent', 'investigator'], handler: (c, b) => confirmDeploymentPerson(c, b ?? {}), summary: 'Confirm assigned provider person and send WhatsApp caregiver_assigned template if configured' },
+  { method: 'POST', path: '/api/v1/deployments/{id}/set-person', access: ['agent', 'investigator', 'supervisor', 'provider'], handler: (c, b) => setDeploymentPerson(c, b ?? {}), summary: 'Edit the assigned person name / phone / role / start on a work order' },
   { method: 'GET', path: '/api/v1/whatsapp/session', access: ALL, handler: (c) => whatsappSession(c), summary: 'WhatsApp Business API configuration status' },
   { method: 'POST', path: '/api/v1/whatsapp/session', access: WA_OPS, handler: (c, b) => whatsappSessionAction(c, b ?? {}), summary: 'QR sessions disabled for enterprise compliance' },
   { method: 'POST', path: '/api/v1/whatsapp/send', access: WA_OPS, handler: (c, b) => sendWhatsAppChat(c, b ?? {}), summary: 'Send a WhatsApp reply or approved template' },

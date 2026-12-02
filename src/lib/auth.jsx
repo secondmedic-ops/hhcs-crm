@@ -52,7 +52,7 @@ export const NAV_GROUPS = [
  *  (supervisor, Hinduja management or clinical, investigator, medical desk) or the platform admin. Lists of only agent /
  *  field staff / partner roles stay closed to it. */
 const SENIOR = ['supervisor', 'client_manager', 'client_clinical', 'investigator', 'medical_desk', 'admin'];
-export const roleAllows = (roles, role) => !!role && (roles.includes(role) || (role === 'administrator' && roles.some((r) => SENIOR.includes(r))));
+export const roleAllows = (roles, role) => !!role && (roles.includes(role) || ['administrator', 'admin'].includes(role));
 
 const FIELD_ROLES = ['field_staff', 'phlebotomist', 'nurse', 'physiotherapist', 'icu_nurse', 'eldercare_attendant', 'delivery_executive', 'doctor'];
 export const homeFor = (role, providerId) => (role === 'field_staff' && providerId ? '/bmm' : FIELD_ROLES.includes(role) ? '/my-visits' : ({ agent: '/console', telecaller: '/console', admin: '/settings', provider: '/bmm', accounts: '/cases', lab_staff: '/cases', ward_doctor: '/ward' }[role] || '/'));
