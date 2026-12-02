@@ -465,6 +465,71 @@ export default function Console() {
     };
   });
 
+  const splitItem = (entryId) => setF((x) => {
+    const base = toBaseItems(x);
+    const idx = base.findIndex((it) => it.entry_id === entryId);
+    if (idx === -1) return x;
+    const item = base[idx];
+    const s = svcById[item.service_id];
+    if (!isManpowerPick(s) && !isShiftService(s)) return x;
+    const staff = item.staff_count || 1;
+    if (staff < 2) return x;
+    const dayStaff = Math.ceil(staff / 2);
+    const nightStaff = Math.floor(staff / 2);
+    const groupId = `split-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const dayItem = {
+      ...item,
+      entry_id: `${item.service_id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      shift: 'day',
+      staff_count: dayStaff,
+      split_group: groupId,
+    };
+    const nightItem = {
+      ...item,
+      entry_id: `${item.service_id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      shift: 'night',
+      staff_count: nightStaff,
+      split_group: groupId,
+    };
+    const nextItems = [
+      ...base.slice(0, idx),
+      dayItem,
+      nightItem,
+      ...base.slice(idx + 1),
+    ];
+    return {
+      ...x,
+      items: nextItems,
+      service_ids: nextItems.map((i) => i.service_id),
+    };
+  });
+
+  const undoSplit = (entryId) => setF((x) => {
+    const base = toBaseItems(x);
+    const item = base.find((it) => it.entry_id === entryId);
+    if (!item?.split_group) return x;
+    const groupId = item.split_group;
+    const pair = base.filter((it) => it.split_group === groupId);
+    if (pair.length !== 2) return x;
+    const dayItem = pair.find((it) => it.shift === 'day');
+    const nightItem = pair.find((it) => it.shift === 'night');
+    const mergedStaff = (dayItem?.staff_count || 1) + (nightItem?.staff_count || 1);
+    const mergedItem = {
+      ...dayItem || nightItem,
+      entry_id: `${(dayItem || nightItem).service_id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      shift: x.nursing_shift || 'day',
+      staff_count: mergedStaff,
+      split_group: null,
+    };
+    const nextItems = base.filter((it) => it.split_group !== groupId);
+    nextItems.splice(base.indexOf(pair[0]), 0, mergedItem);
+    return {
+      ...x,
+      items: nextItems,
+      service_ids: nextItems.map((i) => i.service_id),
+    };
+  });
+
   const scriptVars = (body) => body
     .replaceAll('{{brand}}', workspace?.brand_name || 'Hinduja Home Care Services')
     .replaceAll('{{agent_name}}', (profile.full_name || '').split(' ')[0])
@@ -961,6 +1026,20 @@ export default function Console() {
                                               incLabel="Increase days"
                                               suffix="d"
                                             />
+                                          </div>
+                                        )}
+                                        {isManpowerLine && !quantityLine && (
+                                          <div className="row gap-4 items-center ml-auto flex-wrap" style={{ minWidth: 0 }} title="Split shifts">
+                                            {!item.split_group && (item.staff_count || 1) >= 2 && (!item.shift || item.shift === f.nursing_shift || item.shift === '24h') && (
+                                              <Button size="xs" kind="outline" className="nowrap" onClick={() => splitItem(item.entry_id)} aria-label={`Split ${s.name} into day and night shifts`} title="Creates one Day shift row and one Night shift row">
+                                                Day + Night
+                                              </Button>
+                                            )}
+                                            {item.split_group && (
+                                              <Button size="xs" kind="outline" className="nowrap" onClick={() => undoSplit(item.entry_id)} aria-label={`Undo split for ${s.name}`} title="Merges the Day and Night rows back into one">
+                                                Undo split
+                                              </Button>
+                                            )}
                                           </div>
                                         )}
                                       </div>
