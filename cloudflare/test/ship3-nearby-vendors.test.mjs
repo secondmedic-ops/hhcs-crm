@@ -29,6 +29,7 @@ test('ship3: provider_zones, pincode zone_id mapping, nearby-first vendor matrix
     coord: uid(2),
     admin: uid(3),
     provBmm: uid(4),
+    sup: uid(5),
   };
 
   await db.query(
@@ -36,8 +37,9 @@ test('ship3: provider_zones, pincode zone_id mapping, nearby-first vendor matrix
       ($1, $5, 'agent', 'Agent One', 'a1@example.com', null, true),
       ($2, $5, 'investigator', 'Coord One', 'c1@example.com', null, true),
       ($3, $5, 'admin', 'Admin One', 'adm@example.com', null, true),
-      ($4, $5, 'provider', 'BMM Desk', 'bmm@example.com', $6, true)`,
-    [users.agent, users.coord, users.admin, users.provBmm, ws, prov.BMM]
+      ($4, $5, 'provider', 'BMM Desk', 'bmm@example.com', $6, true),
+      ($7, $5, 'supervisor', 'Sup One', 'sup@example.com', null, true)`,
+    [users.agent, users.coord, users.admin, users.provBmm, ws, prov.BMM, users.sup]
   );
 
   async function as(who, sql, params = []) {
@@ -107,11 +109,13 @@ test('ship3: provider_zones, pincode zone_id mapping, nearby-first vendor matrix
   expect(offers[1].provider_id).toBe(prov.BMM);
   expect(offers[1].serves_area).toBe(false);
 
-  // 5. choose_item_vendor refuses outside-zone BMM for agent, allows SM for agent, allows BMM override for investigator
+  // 5. choose_item_vendor refuses outside-zone BMM for agent, allows SM for agent; only the agent selects vendors
+  //    (investigator refused), a supervisor approves the outside-zone vendor
   const itemId = matrix.lines[0].item_id;
   await expectErr('agent', `select choose_item_vendor($1, $2, null)`, [itemId, offBmm], /does not service this case zone/i);
   await as('agent', `select choose_item_vendor($1, $2, null)`, [itemId, offSm]);
-  await as('coord', `select choose_item_vendor($1, $2, 'investigator override')`, [itemId, offBmm]);
+  await expectErr('coord', `select choose_item_vendor($1, $2, 'investigator override')`, [itemId, offBmm], /only the agent selects vendors/i);
+  await as('sup', `select choose_item_vendor($1, $2, 'supervisor override')`, [itemId, offBmm]);
 
   // 6. Updating pincode to pinB flips zone_id to zoneB cleanly
   await as('agent', `select set_case_requirements($1, $2::jsonb)`, [cid, JSON.stringify({ service_location: 'home', address: '99 Bandra', pincode: pinB })]);

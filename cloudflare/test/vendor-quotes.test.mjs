@@ -363,6 +363,10 @@ test('multi-vendor quotation flow: Phase 3 vendor selection & quote gate', { tim
 
   await expectError('coord', `
     select choose_item_vendor($1::uuid, $2::uuid)
+  `, [item1Id, offerSmNurse], 'Only the agent selects vendors');
+
+  await expectError('agent', `
+    select choose_item_vendor($1::uuid, $2::uuid)
   `, [item1Id, offerSmNurse], 'Prices on this booking are agreed: only a supervisor can amend the vendor');
 
   await expectError('sup', `

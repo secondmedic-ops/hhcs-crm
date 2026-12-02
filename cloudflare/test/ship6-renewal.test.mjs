@@ -102,13 +102,13 @@ test('ship6: renew_service payment guard, vendor pricing, lead continuity, renew
   )).rows;
 
   // investigator picks vendor for nurse & equipment (BMM / SM)
-  await as(users.coord1, `select choose_item_vendor($1, $2, 'Initial vendor')`, [nurseItem, offerId]);
+  await as(users.agent1, `select choose_item_vendor($1, $2, 'Initial vendor')`, [nurseItem, offerId]);
   const [{ id: smEqpOffer }] = (await db.query(
     `insert into vendor_offers (workspace_id, provider_id, service_id, unit, price, tax_basis, status, effective_from)
      values ($1, $2, $3, $4, 3000, 'incl_gst', 'active', $5) returning id`,
     [ws, prov.SM, eqpSvc.id, eqpSvc.unit, today]
   )).rows;
-  await as(users.coord1, `select choose_item_vendor($1, $2, 'SM equipment')`, [eqpItem, smEqpOffer]);
+  await as(users.agent1, `select choose_item_vendor($1, $2, 'SM equipment')`, [eqpItem, smEqpOffer]);
 
   // A separate partner equipment line exercises the managed pickup workflow.
   const [{ id: bmmEqpItem }] = (await db.query(
@@ -120,7 +120,7 @@ test('ship6: renew_service payment guard, vendor pricing, lead continuity, renew
      values ($1, $2, $3, $4, 2800, 'incl_gst', 'active', $5) returning id`,
     [ws, prov.BMM, eqpSvc.id, eqpSvc.unit, today]
   )).rows;
-  await as(users.coord1, `select choose_item_vendor($1, $2, 'Partner equipment')`, [bmmEqpItem, bmmEqpOffer]);
+  await as(users.agent1, `select choose_item_vendor($1, $2, 'Partner equipment')`, [bmmEqpItem, bmmEqpOffer]);
 
   // Move Enquiry -> Pricing, then quote & accept -> Booking -> provider accepts referral
   await as(users.agent1, `select advance_case($1, 'Requirements reviewed')`, [cid]);

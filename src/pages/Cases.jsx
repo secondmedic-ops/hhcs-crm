@@ -48,7 +48,7 @@ function applyFilters(query, f, view, me) {
   if (view === 'open') x = x.not('stage', 'in', OPEN);
   if (view === 'mine') x = x.eq('owner_id', me).not('stage', 'in', OPEN);
   if (view === 'with_coord') x = x.eq('intake_agent_id', me).is('requirements_reviewed_at', null).not('investigator_id', 'is', null).not('stage', 'in', OPEN);
-  if (view === 'back_with_me') x = x.eq('intake_agent_id', me).eq('owner_id', me).not('requirements_reviewed_at', 'is', null).not('stage', 'in', OPEN);
+  if (view === 'back_with_me') x = x.eq('owner_id', me).not('requirements_reviewed_at', 'is', null).not('stage', 'in', OPEN); // reviewed and owned by me, whoever took the intake
   if (view === 'awaiting_review') x = x.eq('investigator_id', me).is('requirements_reviewed_at', null).not('stage', 'in', OPEN);
   if (view === 'needs_coord') x = x.is('investigator_id', null).not('stage', 'in', OPEN);
   if (view === 'ward') x = x.not('referring_doctor_id', 'is', null);

@@ -115,7 +115,7 @@ export const RPC: Record<string, readonly Role[]> = {
   request_rate_change: ['admin', 'supervisor'],
   submit_template: ['admin', 'supervisor'],
   update_referral: ['provider', 'supervisor', 'client_manager', 'investigator'],
-  refer_case: [...OPS, 'client_manager'],
+  refer_case: ['agent', 'supervisor'], // only the agent selects vendors
   import_cases: ['supervisor', 'client_manager'],
   set_intake: OPS, set_item_scope: OPS, set_item_period: OPS, set_item_schedule: OPS, record_signoff: OPS, set_case_requirements: OPS, wrap_up_call: OPS, my_pending_wrapup: OPS, assign_investigator: ['investigator', 'supervisor'],
   schedule_validation: ['investigator', 'supervisor', 'medical_desk'],
@@ -149,8 +149,8 @@ export const RPC: Record<string, readonly Role[]> = {
   email_intake_settings_set: ['admin', 'client_manager'],
   set_vendor_offer: ['investigator', 'supervisor', 'admin'],
   vendor_offers_for: WITH_PROVIDER,
-  choose_item_vendor: OPS,
-  clear_item_vendor: OPS,
+  choose_item_vendor: ['agent', 'supervisor'], // only the agent selects vendors (supervisor: amendments / outside-zone approval)
+  clear_item_vendor: ['agent', 'supervisor'],
   case_vendor_matrix: OPS,
   assign_case_investigator: ['investigator', 'supervisor', 'admin'],
   claim_case_investigator: ['investigator'],
