@@ -450,7 +450,6 @@ export function buildSeedSql({ ws, services, templates, zones, now = new Date() 
     { id: uuid(r), workspace_id: ws, user_id: null, role: 'supervisor', kind: 'danger', title: 'Escalation L1 · delay', body: 'Technician running late, slot at risk', link: '/escalations', read_at: null, created_at: min(now, -18) },
   );
   access.push(...[U.neha, U.mehta, U.meera].flatMap((u, i) => [
-    { workspace_id: ws, user_id: u.id, action: 'login', entity: null, entity_id: null, meta: {}, at: min(istMidnight(0), (8.5 + i) * 60) },
     { workspace_id: ws, user_id: u.id, action: 'view_case', entity: 'case', entity_id: cases[i * 3].id, meta: {}, at: min(istMidnight(0), (9 + i) * 60) },
   ]), { workspace_id: ws, user_id: U.neha.id, action: 'export', entity: 'mis', entity_id: 'daily', meta: { format: 'xlsx' }, at: min(istMidnight(0), 10.3 * 60) });
 

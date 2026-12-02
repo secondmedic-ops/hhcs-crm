@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, useCallback } from 'react';
-import { db, isDemo, isLocal, supabase, demoSession, q, rpc } from './db.js';
+import { db, isDemo, isLocal, supabase, demoSession, q } from './db.js';
 import { setQueryCacheIdentity } from './hooks.js';
 import { DEMO_USERS } from '../demo/seed.js';
 import { api, setStaffSession as saveStaffSession } from '../api.ts';
@@ -116,7 +116,6 @@ export function AuthProvider({ children }) {
       let ws = null;
       try { ws = await q(db.from('workspaces').select('*').eq('id', p.workspace_id).maybeSingle()); } catch {}
       setWorkspace(ws || { id: p.workspace_id, name: 'Hinduja Hospital', settings: {} });
-      rpc('log_access', { p_action: 'login', p_entity: null, p_entity_id: null, p_meta: {} }).catch(() => {});
     }
   }, []);
 

@@ -12,7 +12,7 @@ import Icon from '../components/icons.jsx';
 const TABLES = ['cases', 'patients', 'payments', 'assignments', 'samples', 'approvals', 'escalations', 'complaints', 'services', 'templates', 'sla_policies', 'escalation_matrix', 'profiles', 'zones'];
 const TABLE_LABEL = { cases: 'Cases', patients: 'Patients', payments: 'Payments', assignments: 'Field assignments', samples: 'Samples', approvals: 'Approvals', escalations: 'Escalations',
   complaints: 'Complaints', services: 'Rate card', templates: 'Templates', sla_policies: 'SLA policies', escalation_matrix: 'Escalation matrix', profiles: 'Users', zones: 'Zones' };
-const ACCESS_ACTIONS = [['login', 'Login'], ['view_case', 'Viewed case'], ['view_patient', 'Viewed patient'], ['play_recording', 'Played recording'], ['export', 'Export'], ['archive', 'Archived logs']];
+const ACCESS_ACTIONS = [['view_case', 'Viewed case'], ['view_patient', 'Viewed patient'], ['play_recording', 'Played recording'], ['export', 'Export'], ['archive', 'Archived logs']];
 const ACCESS_LABEL = Object.fromEntries(ACCESS_ACTIONS);
 const CHANGE_KIND = { insert: 'ok', update: 'info', delete: 'danger' };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -239,7 +239,7 @@ function Access({ rows, nav }) {
           <tr key={r.id}>
             <td className="nowrap small mono">{dateTime(r.at)}</td>
             <td className="nowrap"><div className="small">{r.user_name || '–'}</div><div className="tiny muted">{ROLE_LABEL[r.user_role] || ''}</div></td>
-            <td><Badge kind={r.action === 'export' ? 'warn' : r.action === 'play_recording' ? 'plum' : r.action === 'login' ? '' : 'info'}>{ACCESS_LABEL[r.action] || r.action}</Badge></td>
+            <td><Badge kind={r.action === 'export' ? 'warn' : r.action === 'play_recording' ? 'plum' : 'info'}>{ACCESS_LABEL[r.action] || r.action}</Badge></td>
             <td className="small">{r.entity || '–'}</td>
             <td>{link(r)}</td>
             <td className="small mono muted">{meta.length ? meta.map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ') : '–'}</td>
