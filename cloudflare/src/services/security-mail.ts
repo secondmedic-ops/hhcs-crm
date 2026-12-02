@@ -180,7 +180,7 @@ This pass authorizes the named caretaker to enter the hospital premises for pati
 
   try {
     await sendMail(env, {
-      to: toAddress,
+      to: [toAddress],
       cc,
       subject,
       text: body,

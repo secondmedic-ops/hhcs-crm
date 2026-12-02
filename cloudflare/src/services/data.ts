@@ -432,7 +432,7 @@ export async function rpc(c: Ctx, fn: string, args: Record<string, unknown>) {
     const deploymentId = (args?.p_deployment as string) || (args?.p as Record<string, unknown>)?.deployment_id;
     if (deploymentId) {
       // Fire and forget - don't block the RPC response
-      sendSecurityMail(c.env, String(deploymentId)).catch((e) => {
+      sendSecurityMail(c.env, c.sql, String(deploymentId)).catch((e) => {
         console.error('Security mail send failed:', e);
       });
     }
