@@ -2038,7 +2038,7 @@ function AssignModal({ c, staff, teamStaffIds = new Set(), activePrimaryByTask =
       });
   }, [staff, task, requiredSkill, teamStaffIds]);
 
-  const [eta, setEta] = useState(toLocalInput(c.booked_slot || new Date(Date.now() + 3600e3).toISOString()));
+  const [eta, setEta] = useState(toLocalInput(c.preferred_slot || c.booked_slot || new Date(Date.now() + 3600e3).toISOString()));
   const [who, setWho] = useState(() => {
     const freeMyTeam = fit.find((s) => teamStaffIds.has(s.id) && !findStaffClash(s.id, fromLocalInput(eta), activeBookings, c.id));
     const firstMyTeam = fit.find((s) => teamStaffIds.has(s.id));
@@ -2138,7 +2138,7 @@ function ReassignModal({ c, staff, teamStaffIds = new Set(), assignment, activeB
       });
   }, [staff, assignment.staff_id, task, requiredSkill, teamStaffIds]);
 
-  const [eta, setEta] = useState(toLocalInput(assignment.eta || c.booked_slot || new Date().toISOString()));
+  const [eta, setEta] = useState(toLocalInput(assignment.eta || c.preferred_slot || c.booked_slot || new Date().toISOString()));
   const [who, setWho] = useState(() => {
     const freeMyTeam = fit.find((s) => teamStaffIds.has(s.id) && !findStaffClash(s.id, fromLocalInput(eta), activeBookings, c.id));
     const firstMyTeam = fit.find((s) => teamStaffIds.has(s.id));
@@ -2252,7 +2252,7 @@ function BackupModal({ c, staff, teamStaffIds = new Set(), assignment, activeBoo
       });
   }, [staff, assignment.staff_id, task, requiredSkill, teamStaffIds]);
 
-  const [eta, setEta] = useState(toLocalInput(assignment.eta || c.booked_slot || new Date().toISOString()));
+  const [eta, setEta] = useState(toLocalInput(assignment.eta || c.preferred_slot || c.booked_slot || new Date().toISOString()));
   const [who, setWho] = useState(() => {
     const freeMyTeam = fit.find((s) => teamStaffIds.has(s.id) && !findStaffClash(s.id, fromLocalInput(eta), activeBookings, c.id));
     const firstMyTeam = fit.find((s) => teamStaffIds.has(s.id));
