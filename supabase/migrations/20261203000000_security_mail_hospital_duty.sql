@@ -57,7 +57,7 @@ grant select, insert on security_mail_log to caredesk_app;
 -- Track changes for live updates
 do $$ begin
   if exists (select 1 from pg_proc where proname = 'track_changes') then
-    perform track_changes('security_mail_log');
+    perform track_changes();
   end if;
 end $$;
 
