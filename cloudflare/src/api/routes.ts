@@ -6,7 +6,7 @@ import { ivrSettings, saveIvrSettings } from '../services/ivr';
 import type { Role } from './auth';
 import { staffDirectory, startStaffSession, endStaffSession } from '../services/staff-session';
 import { batch, rpc, write, READ, WRITE, RPC } from '../services/data';
-import { confirmDeploymentPerson, dial, recording, sendMessage, sendQuote, sendWhatsAppChat } from '../services/calls';
+import { confirmDeploymentPerson, dial, recording, sendMessage, sendQuote, sendWhatsAppChat, setDeploymentPerson } from '../services/calls';
 import { sendEmailChat, syncEmailChat } from '../services/emailChat';
 import { issueFeedbackLink } from '../services/feedback';
 import { whatsappSession, whatsappSessionAction, testWaba } from '../services/myoperator';
