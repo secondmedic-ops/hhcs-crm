@@ -660,7 +660,7 @@ function InvestigatorReviewPanel({ c, calls, profile, open, fix, onDone, assessm
 
                 <div className="row mt-12">
                   <Button kind="ghost" icon="check" disabled={busy || !paRef?.current} onClick={() => paRef.current?.save()}>
-                    Went on site to the patient · save assessment
+                    Went to the patient's bedside · save assessment
                   </Button>
                   <Button kind="primary" icon="check" disabled={busy || (outcome === 'confirm_service' && !assessmentDiagnosis.trim())} onClick={complete}>
                     Complete review {outcome === 'recheck_with_patient' ? 'and create re-check callback' : 'and send back to agent'}
