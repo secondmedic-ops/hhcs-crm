@@ -164,6 +164,7 @@ const PatientAssessment = forwardRef(function PatientAssessment({ caseId, patien
 
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
+  const [diagSaved, setDiagSaved] = useState(false);
 
   const addSecondary = () => setSecondaryDiags([...secondaryDiags, '']);
   const removeSecondary = (idx) => setSecondaryDiags(secondaryDiags.filter((_, i) => i !== idx));
@@ -215,6 +216,7 @@ if (examNotes.trim()) exam.notes = examNotes.trim();
       await rpc('save_patient_assessment', { p_case: caseId, p });
       setObsNote('');
       observations.reload();
+      setDiagSaved(true);
       onSaved?.();
     } catch (e) {
       setErr(e.message || String(e));
@@ -288,10 +290,11 @@ if (examNotes.trim()) exam.notes = examNotes.trim();
             <AIRephraseTextarea
               caseId={caseId}
               value={diagNotes}
-              onChange={setDiagNotes}
+              onChange={(v) => { setDiagNotes(v); setDiagSaved(false); }}
               placeholder="Clinical assessment notes..."
               rows={3}
               maxLength={2000}
+              saved={diagSaved}
             />
           </Field>
         </div>

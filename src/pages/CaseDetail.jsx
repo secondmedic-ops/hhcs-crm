@@ -552,6 +552,7 @@ function InvestigatorReviewPanel({ c, calls, profile, open, fix, onDone, assessm
   const [clinicalNotes, setClinicalNotes] = useState(c.review_note || c.clinical_notes || '');
   const [assessmentDiagnosis, setAssessmentDiagnosis] = useState(c.assessment_diagnosis || '');
   const [outcome, setOutcome] = useState('confirm_service');
+  const [diagnosisSaved, setDiagnosisSaved] = useState(false);
   const [run, busy] = useAction();
   const [err, setErr] = useState(null);
   const box = useRef(null);
@@ -579,6 +580,7 @@ function InvestigatorReviewPanel({ c, calls, profile, open, fix, onDone, assessm
         p_case: c.id,
         p: { note: clinicalNotes.trim() || null, outcome, assessment_diagnosis: assessmentDiagnosis.trim() || null }
       });
+      setDiagnosisSaved(true);
       onDone?.();
     } catch (e) {
       setErr(e.message || String(e));
@@ -638,10 +640,11 @@ function InvestigatorReviewPanel({ c, calls, profile, open, fix, onDone, assessm
                   <AIRephraseTextarea
                     caseId={c.id}
                     value={assessmentDiagnosis}
-                    onChange={setAssessmentDiagnosis}
+                    onChange={(v) => { setAssessmentDiagnosis(v); setDiagnosisSaved(false); }}
                     placeholder="Assessment and diagnosis..."
                     rows={3}
                     maxLength={2000}
+                    saved={diagnosisSaved}
                   />
                 </Field>
 
