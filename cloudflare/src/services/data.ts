@@ -158,6 +158,7 @@ export const RPC: Record<string, readonly Role[]> = {
   record_quote_response: ['agent', 'investigator'],
   set_provider_zones: ['admin', 'investigator', 'supervisor'],
   confirm_assigned_person: ['agent', 'investigator'],
+  set_assigned_person: ['agent', 'investigator', 'supervisor', 'provider'],
   provider_mark_reached: ['provider', 'investigator', 'supervisor'],
   confirm_reached_patient: ['agent', 'investigator'],
   save_patient_assessment: ['investigator', 'supervisor', 'medical_desk'],

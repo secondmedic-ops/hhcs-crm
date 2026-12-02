@@ -78,7 +78,7 @@ export default function Field() {
   const live = ['assignments', 'cases', 'escalations', 'staff_locations', 'staff_reporting'];
 
   const board = useLoad(async () => {
-    const cols = 'id,visit_id,case_id,order_id,staff_id,staff_name,task,status,role,assignment_role,eta,checkin_at,actual_arrival_at,eta_vs_ata_variance_min,checkin_distance_m,checkout_at,delay_reason,backup_for,backup_staff_name,backup_status,backup_eta,case_no,booked_slot,priority,stage,order_status,patient_name,zone_name,patient_lat,patient_lng,service_names,pincode,latest_log_text';
+    const cols = 'id,visit_id,case_id,order_id,staff_id,staff_name,task,status,role,eta,checkin_at,actual_arrival_at,eta_vs_ata_variance_min,checkin_distance_m,checkout_at,delay_reason,backup_for,backup_staff_name,backup_status,backup_eta,case_no,booked_slot,priority,stage,order_status,patient_name,zone_name,patient_lat,patient_lng,service_names,pincode,latest_log_text';
     const [today, active] = await Promise.all([
       q(db.from('v_assignments').select(cols).gte('booked_slot', from).lt('booked_slot', to).limit(400)),
       q(db.from('v_assignments').select(cols).in('status', ACTIVE).limit(400)),
@@ -100,13 +100,13 @@ export default function Field() {
     const cases = await q(db.from('v_cases').select('id,case_no,patient_name,patient_age,patient_gender,zone_name,booked_slot,priority,stage,order_status,service_names,service_categories,pincode')
       .in('stage', ['booking', 'deployment']).not('booking_confirmed_at', 'is', null).order('booked_slot', { ascending: true }).limit(200));
     if (!cases.length) return [];
-    const asg = await q(db.from('v_assignments').select('id,visit_id,case_id,task,status,role,assignment_role').in('case_id', cases.map((c) => c.id)).not('status', 'in', '(cancelled,reassigned)'));
+    const asg = await q(db.from('v_assignments').select('id,visit_id,case_id,task,status,role').in('case_id', cases.map((c) => c.id)).not('status', 'in', '(cancelled,reassigned)'));
     return cases.map((c) => {
       const activeAsg = asg.filter((a) => a.case_id === c.id);
       const have = new Set(activeAsg.map((a) => a.task));
       const req = neededTasks(c.service_categories);
       const missing = req.length ? req.filter((t) => !have.has(t)) : (have.size ? [] : ['visit']);
-      const hasActive = activeAsg.some((a) => (a.role || a.assignment_role) === 'primary' || (!a.role && !a.assignment_role));
+      const hasActive = activeAsg.some((a) => a.role === 'primary' || !a.role);
       return { ...c, missing, hasActive };
     }).filter((c) => c.missing.length && c.order_status !== 'assigned');
   }, [], live);
@@ -189,28 +189,43 @@ export default function Field() {
           </Panel>
 
           <Panel title="Field teams" sub="Today's visits by technician, earliest slot first" tight>
-            {!loaded ? <div className="panel-body"><Skeleton lines={8} /></div> : byStaff.length ? byStaff.map((s) => (
-              <div key={s.id} className="fd-staff">
-                <div className="row between wrap">
-                  <div className="row">
-                    <Avatar name={s.full_name} />
-                    <div className="col" style={{ gap: 0 }}>
-                      <span className="strong">{s.full_name}</span>
-                      <span className="tiny muted">{(s.skills || []).map((x) => TASK_LABEL[x] || x).join(' · ') || 'No skills set'}</span>
+            {!loaded ? <div className="panel-body"><Skeleton lines={8} /></div> : byStaff.length ? byStaff.map((s) => {
+              const loc = locByStaff[s.id];
+              const activeVisit = s.visits.find((a) => ['assigned', 'en_route', 'checked_in'].includes(a.status));
+              return (
+                <div key={s.id} className="fd-staff">
+                  <div className="row between wrap">
+                    <div className="row">
+                      <Avatar name={s.full_name} />
+                      <div className="col" style={{ gap: 0 }}>
+                        <span className="strong">{s.full_name}</span>
+                        <span className="tiny muted">{(s.skills || []).map((x) => TASK_LABEL[x] || x).join(' · ') || 'No skills set'}</span>
+                      </div>
                     </div>
+                    <div className="row small muted">
+                      <span className="mono">{s.visits.length}</span> today
+                      {s.visits.some((a) => isLate(a, now)) && <Badge kind="danger">Running late</Badge>}
+                    </div>
+                    {loc && activeVisit && (
+                      <div className="row small wrap gap-6">
+                        <span className="mono">{activeVisit.case_no}</span>
+                        {loc.distance_to_patient_m != null && <span>{loc.distance_to_patient_m}m to patient</span>}
+                        {loc.lat != null && loc.lng != null && (
+                          <a className="btn xs ghost" href={`https://www.google.com/maps?q=${loc.lat},${loc.lng}`} target="_blank" rel="noreferrer" title="Open staff live GPS in Google Maps" style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                            <Icon name="pin" /> Live location
+                          </a>
+                        )}
+                      </div>
+                    )}
                   </div>
-                  <div className="row small muted">
-                    <span className="mono">{s.visits.length}</span> today
-                    {s.visits.some((a) => isLate(a, now)) && <Badge kind="danger">Running late</Badge>}
-                  </div>
+                  {s.visits.length ? (
+                    <div className="fd-cards">
+                      {s.visits.map((a) => <VisitCard key={a.id} a={a} now={now} loc={locByStaff[s.id]} canAssign={canAssign} onBackup={() => setBackupFor(a)} onOpen={() => nav(`/cases/${a.case_id}`)} />)}
+                    </div>
+                  ) : <div className="tiny faint mt-8">No visits today · available for assignment</div>}
                 </div>
-                {s.visits.length ? (
-                  <div className="fd-cards">
-                    {s.visits.map((a) => <VisitCard key={a.id} a={a} now={now} loc={locByStaff[s.id]} canAssign={canAssign} onBackup={() => setBackupFor(a)} onOpen={() => nav(`/cases/${a.case_id}`)} />)}
-                  </div>
-                ) : <div className="tiny faint mt-8">No visits today · available for assignment</div>}
-              </div>
-            )) : <Empty title="No field staff set up">Add field staff with skills in Settings.</Empty>}
+              );
+            }) : <Empty title="No field staff set up">Add field staff with skills in Settings.</Empty>}
           </Panel>
         </div>
 
@@ -260,7 +275,7 @@ function VisitCard({ a, now, loc, canAssign, onBackup, onOpen }) {
   const ata = a.actual_arrival_at || a.checkin_at;
   const dist = a.checkin_distance_m;
   const liveDist = a.status === 'en_route' && loc?.distance_to_patient_m != null ? loc.distance_to_patient_m : null;
-  const isBackup = a.role === 'backup' || a.assignment_role === 'backup' || !!a.backup_for;
+  const isBackup = a.role === 'backup' || !!a.backup_for;
   return (
     <div className={`fd-card ${late ? 'late' : ''} ${a.status === 'completed' ? 'done' : ''}`}>
       <div className="row between wrap gap-4">

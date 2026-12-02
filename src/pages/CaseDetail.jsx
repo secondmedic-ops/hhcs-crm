@@ -164,7 +164,7 @@ export default function CaseDetail() {
   }
 
   const canAct = isOps;                                   // agents, investigators, supervisors, medical desk
-  const canDispatch = can('investigator', 'supervisor');
+  const canDispatch = can('agent', 'investigator', 'supervisor');
   const canReopen = can('investigator', 'supervisor');
   const canDial = can('agent', 'investigator', 'supervisor', 'medical_desk');
   const roundLimit = (Number(workspace?.settings?.investigator_round_limit) || 3) + (Number(extra.data?.extra_rounds) || 0);
@@ -1982,7 +1982,7 @@ function FieldPanel({ c, items, asg, staff, teamStaffIds = new Set(), activeBook
             )}
           </div>
         );
-      }) : <Empty title="No field staff assigned">{canDispatch ? `Assign a ${TASK_LABEL[defTask].toLowerCase()} technician once the slot is confirmed.` : 'The investigator assigns field staff after booking.'}</Empty>}
+      }) : <Empty title="No field staff assigned">{canDispatch ? `Assign a ${TASK_LABEL[defTask].toLowerCase()} technician once the slot is confirmed.` : 'The agent assigns field staff after booking.'}</Empty>}
 
       {modal?.mode === 'assign' && (
         <AssignModal

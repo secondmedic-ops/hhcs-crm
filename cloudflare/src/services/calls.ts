@@ -308,6 +308,16 @@ export async function confirmDeploymentPerson(c: Ctx, body: J) {
   return { ...res, whatsapp };
 }
 
+export async function setDeploymentPerson(c: Ctx, body: J) {
+  const depId = c.params.id;
+  const { result: res, changed } = await asUser(c.sql, c.user.id, async (tx) => {
+    const [row] = await tx`select set_assigned_person(${depId}, ${tx.json(body ?? {})}) as r`;
+    return row.r as J;
+  }).catch(wrap);
+  c.changed.push(...changed);
+  return res;
+}
+
 export async function sendWhatsAppChat(c: Ctx, body: J) {
   const reqCaseId = body.case_id ? String(body.case_id) : null;
   let reqPatientId = body.patient_id ? String(body.patient_id) : null;
