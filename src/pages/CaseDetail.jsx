@@ -606,7 +606,7 @@ function InvestigatorReviewPanel({ c, calls, profile, open, fix, onDone, assessm
             <div className="small muted">
               {calls.length > 0
                 ? `${calls.length} call${calls.length === 1 ? '' : 's'} logged on this case. Fill the patient assessment below, then complete the review.`
-                : 'Log a call or an on-site assessment visit before completing the review.'}
+                : 'Review the patient assessment below, then complete the review to send the case back to the intake agent.'}
             </div>
             {isCoord && open ? (
               <>

@@ -178,8 +178,8 @@ test('ship1: intake investigator workflow, routing priority, review hand-back, a
     const coordKey = v_coord_id === users.coord ? 'coord' : 'coord2';
     const wrongCoordKey = coordKey === 'coord' ? 'coord2' : 'coord';
 
-    await expectError(coordKey, `select investigator_complete_review($1::uuid, $2::jsonb)`, [cid1, JSON.stringify({ outcome: 'confirm_service' })], /call or on-site assessment|bedside visit with vitals/);
-
+    // Investigator review no longer requires a call or on-site assessment before completing;
+    // clicking "Complete review" moves the case to the next bucket.
     await db.exec('reset role');
     await db.query(
       `insert into calls(workspace_id, direction, customer_number, status, case_id) values ($1,'inbound','+919800100001','completed',$2)`,
