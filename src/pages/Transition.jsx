@@ -137,7 +137,8 @@ function IntakeForm({ c, onDone }) {
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e?.target ? e.target.value : e }));
   const pd = f.care_type === 'post_discharge';
   const needs = pd && f.intake_disposition === 'requirement_captured';
-  const ok = f.intake_disposition && (!needs || (f.spoke_with && f.expected_discharge_on));
+  const atHospital = c.service_location === 'hospital'; // service given at the hospital: no discharge date needed
+  const ok = f.intake_disposition && (!needs || (f.spoke_with && (atHospital || f.expected_discharge_on)));
   const save = () => run(async () => {
     await rpc('set_intake', { p_case: c.id, p: { ...f, plan_days: f.plan_days ? Number(f.plan_days) : null } });
     onDone();
@@ -164,7 +165,7 @@ function IntakeForm({ c, onDone }) {
           <Field label="Room"><Input value={f.hospital_room} onChange={set('hospital_room')} placeholder="Room 512" /></Field>
           <Field label="Bed number"><Input value={f.hospital_bed} onChange={set('hospital_bed')} placeholder="Bed 2" /></Field>
           <Field label="Treating doctor"><Input value={f.treating_doctor} onChange={set('treating_doctor')} /></Field>
-          <Field label="Expected discharge date"><Input type="date" value={f.expected_discharge_on} onChange={set('expected_discharge_on')} /></Field>
+          <Field label="Expected discharge date" hint={atHospital ? 'optional: service is at the hospital' : undefined}><Input type="date" value={f.expected_discharge_on} onChange={set('expected_discharge_on')} /></Field>
           <Field label="Plan length" hint="days, for the cost estimate"><Input type="number" min="1" max="365" value={f.plan_days} onChange={set('plan_days')} /></Field>
         </>}
       </div>

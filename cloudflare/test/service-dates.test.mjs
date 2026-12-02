@@ -107,8 +107,13 @@ test('expected discharge and requested service start: persistence and independen
   // a requested start before the expected discharge is kept as entered (no ordering rule decided)
   await setReq('agent', a.case_id, { requested_service_start_on: '2026-10-17' });
   check((await dates(a.case_id)).s === '2026-10-17', 'no ordering rule: earlier start refused');
-  // the post-discharge rule (discharge date needed once the requirement is captured) still holds
-  await refused('agent', `select set_case_requirements($1, $2::jsonb)`, [a.case_id, JSON.stringify({ expected_discharge_on: null })], 'Enter the expected discharge date');
+  // the post-discharge rule (discharge date needed once the requirement is captured) still holds for a home service
+  await refused('agent', `select set_case_requirements($1, $2::jsonb)`, [a.case_id, JSON.stringify({ expected_discharge_on: null, service_location: 'home' })], 'Enter the expected discharge date');
+  // ...but not when the service is given at the hospital (this case's branch makes it a hospital case)
+  check((await as('agent', `select service_location from v_cases where id = $1`, [a.case_id]))[0].service_location === 'hospital', 'A: hospital case');
+  await setReq('agent', a.case_id, { expected_discharge_on: null });
+  check((await dates(a.case_id)).d === null, 'hospital: discharge date not required');
+  await setReq('agent', a.case_id, { expected_discharge_on: '2026-10-24' });
 
   // E. authorised staff correct the dates; the change is audited and on the timeline
   await setReq('coord', a.case_id, { expected_discharge_on: '2026-10-18', requested_service_start_on: '2026-10-20' });
