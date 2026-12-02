@@ -1373,6 +1373,48 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
       if (r !== undefined) { setPick(''); setQty('1'); setAddStaffCount(1); }
     }
   };
+
+  const addSplitDayNight = async () => {
+    if (!pick) return;
+    const s = avail.find((x) => x.id === pick);
+    const isShiftService = s?.category === 'nursing' || unitKey(s?.unit) === 'shift' || ['12 hours', '24 hours'].includes(unitKey(s?.unit));
+    if (!isShiftService || addStaffCount < 2 || addShift === '24h') return;
+
+    const days = periodChoice === 'custom' ? Number(customDays) : Number(periodChoice);
+    if (!days || days < 1 || days > 365) {
+      toast('Service period must be 1 to 365 days', 'error');
+      return;
+    }
+
+    const basePayload = {
+      case_id: c.id,
+      service_id: pick,
+      period_days: days,
+      cover_per_day: unitKey(s?.unit) === 'shift' ? (Number(coverPerDay) || 1) : 1,
+      staff_count: 1,
+    };
+    if (startDate) {
+      if (!isDay(startDate)) {
+        toast('Enter a valid start date (YYYY-MM-DD)', 'error');
+        return;
+      }
+      basePayload.service_start_on = startDate;
+    }
+
+    const dayPayload = { ...basePayload, shift: 'day' };
+    const nightPayload = { ...basePayload, shift: 'night' };
+
+    const r = await run(() => q(db.from('case_items').insert([dayPayload, nightPayload])), 'Day & Night shifts added');
+    if (r !== undefined) {
+      setPick('');
+      setPeriodChoice(String(defaultPeriod));
+      setCustomDays(String(defaultPeriod));
+      setStartDate(defaultStart);
+      setCoverPerDay(1);
+      setAddStaffCount(1);
+      setAddShift('day');
+    }
+  };
   const send = async () => {
     const r = await run(() => sendQuote(c.id, tid));
     if (r) toast.ok(`Quote sent on ${CHANNEL_LABEL[r.channel] || r.channel} using ${r.template}${r.delivery?.note ? ` · ${r.delivery.note}` : ''}`);
@@ -1526,6 +1568,7 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
                 const s = avail.find((x) => x.id === pick);
                 if (!s) return null;
                 const isShiftSvc = s.category === 'nursing' || unitKey(s.unit) === 'shift' || ['12 hours', '24 hours'].includes(unitKey(s.unit));
+                const showSplitBtn = isShiftSvc && addStaffCount >= 2 && addShift !== '24h' && isTimed(s);
                 return (
                   <>
                     {isShiftSvc && (
@@ -1560,6 +1603,11 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
                         <span className="tiny muted">Qty:</span>
                         <Input type="number" min="1" style={{ width: 80 }} value={qty} onChange={(e) => setQty(e.target.value)} aria-label="Quantity" />
                       </div>
+                    )}
+                    {showSplitBtn && (
+                      <Button size="sm" kind="outline" icon="split" disabled={busy} onClick={addSplitDayNight} title="Create one Day shift and one Night shift entry">
+                        Split Day / Night
+                      </Button>
                     )}
                   </>
                 );
