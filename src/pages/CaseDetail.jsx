@@ -308,7 +308,7 @@ export default function CaseDetail() {
       {c.has_equipment && c.deliver_by && open && (new Date(c.deliver_by) < new Date(Date.now() + 2 * 3600e3)) && (
         <div className="cd-banner danger mt-8">
           <Icon name="alert" size={14} />
-          <div className="grow small"><strong>Equipment delivery {new Date(c.deliver_by) < new Date() ? 'overdue' : 'due soon'}</strong> · Deliver by {dateTime(c.deliver_by)} IST (10 hours before discharge). Equipment must reach the patient before discharge.</div>
+          <div className="grow small"><strong>Equipment delivery {new Date(c.deliver_by) < new Date() ? 'overdue' : 'due soon'}</strong> · Deliver by {dateTime(c.deliver_by)} IST (6 hours before discharge). Equipment must reach the patient before discharge.</div>
         </div>
       )}
       {(() => {
@@ -435,7 +435,7 @@ export default function CaseDetail() {
           }} busy={busy} />
       )}
       {modal?.k === 'pay' && (
-        <RecordPaymentModal c={c} outstanding={Number(c.amount_due || Math.max(0, Number(c.total || 0) - Number(c.amount_collected || 0)))} allowCash={!!workspace?.settings?.allow_cash} onClose={() => { setModal(null); cs.reload(); pays.reload(); }} />
+        <PayModal c={c} outstanding={Number(c.amount_due || Math.max(0, Number(c.total || 0) - Number(c.amount_collected || 0)))} allowCash={!!workspace?.settings?.allow_cash} onClose={() => { setModal(null); cs.reload(); pays.reload(); }} />
       )}
       {modal?.k === 'pay_override' && (
         <Confirm title={`Override payment guard · ${c.case_no}`} needReason reasonLabel="Override reason" confirmLabel="Override guard" busy={busy} onClose={() => setModal(null)}

@@ -1005,7 +1005,7 @@ export default function Console() {
                         const s = svcById[it.service_id];
                         return s && ['equipment', 'beds', 'consumables', 'icu', 'homecare'].includes(s.category);
                       }) && (() => {
-                        const deliverBy = new Date(new Date(f.expected_discharge_on + 'T00:00:00Z').getTime() - 10 * 3600000);
+                        const deliverBy = new Date(new Date(f.expected_discharge_on + 'T00:00:00Z').getTime() - 6 * 3600000);
                         const isPast = deliverBy < new Date();
                         const isSoon = deliverBy < new Date(Date.now() + 2 * 3600000);
                         return (
