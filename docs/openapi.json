@@ -436,6 +436,22 @@
         ]
       }
     },
+    "/api/v1/deployments/{id}/set-person": {
+      "post": {
+        "summary": "Edit the assigned person name / phone / role / start on a work order",
+        "x-access": [
+          "agent",
+          "investigator",
+          "supervisor",
+          "provider"
+        ],
+        "security": [
+          {
+            "supabase": []
+          }
+        ]
+      }
+    },
     "/api/v1/whatsapp/session": {
       "get": {
         "summary": "WhatsApp Business API configuration status",

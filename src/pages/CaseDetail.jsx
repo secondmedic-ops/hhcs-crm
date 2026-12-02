@@ -1045,7 +1045,7 @@ function SlaPanel({ timers }) {
               : t.status === 'breached' ? <Badge kind="danger">Breached{t.met_at ? `, met ${time(t.met_at)}` : ''}</Badge>
                 : <Badge>Stopped</Badge>}
         </div>
-      )) : <Empty title="No SLA timers yet">Timers start at pricing, quote, booking and dispatch.</Empty>}
+      ))}
     </Panel>
   );
 }
@@ -1870,7 +1870,50 @@ function AssignedPersonPanel({ c, deps, profile, onDone }) {
           })}
         </div>
       )}
+      {edit && (
+        <EditAssignedPersonModal
+          d={edit}
+          busy={busy}
+          onClose={() => setEdit(null)}
+          onSave={async (p) => {
+            await setAssignedPerson(edit.id, p);
+            onDone?.();
+            setEdit(null);
+            toast.ok('Assigned person updated');
+          }}
+        />
+      )}
     </Panel>
+  );
+}
+
+function EditAssignedPersonModal({ d, busy, onClose, onSave }) {
+  const [f, setF] = useState({
+    assigned_person_name: d.assigned_person_name || d.staff_name || '',
+    assigned_person_phone: d.assigned_person_phone || '',
+    assigned_person_role: d.assigned_person_role || '',
+    assigned_person_start: d.assigned_person_start || '',
+  });
+  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
+  const ok = f.assigned_person_name.trim();
+  return (
+    <Modal title="Edit assigned person" onClose={onClose}
+      footer={<>
+        <Button kind="ghost" onClick={onClose}>Cancel</Button>
+        <Button kind="primary" icon="check" disabled={busy || !ok} onClick={() => onSave({
+          assigned_person_name: f.assigned_person_name.trim(),
+          assigned_person_phone: f.assigned_person_phone.trim() || null,
+          assigned_person_role: f.assigned_person_role.trim() || null,
+          assigned_person_start: f.assigned_person_start || null,
+        })}>Save</Button>
+      </>}>
+      <div className="form-grid">
+        <Field label="Assigned person name" required><Input value={f.assigned_person_name} onChange={set('assigned_person_name')} placeholder="Full name" /></Field>
+        <Field label="Phone number"><Input value={f.assigned_person_phone} onChange={set('assigned_person_phone')} placeholder="Mobile number" /></Field>
+        <Field label="Role / qualification"><Input value={f.assigned_person_role} onChange={set('assigned_person_role')} placeholder="e.g. GNM Nurse" /></Field>
+        <Field label="Start date"><Input type="date" value={f.assigned_person_start} onChange={set('assigned_person_start')} /></Field>
+      </div>
+    </Modal>
   );
 }
 
