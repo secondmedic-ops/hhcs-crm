@@ -18,7 +18,7 @@ test('create_enquiry regression: visit_time, coordinator assignment, consent, du
   await db.query(`select set_config('request.jwt.claim.sub', $1, false), set_config('request.jwt.claim.role', 'authenticated', false)`, [uid]);
   await db.exec('set role caredesk_app');
 
-  const svc = (await db.query(`select id from services where workspace_id = $1 and category not in ('equipment','beds') and active and price > 0 limit 1`, [ws])).rows[0].id;
+  const svc = (await db.query(`select id from services where workspace_id = $1 and category = 'nursing' and active and price > 0 limit 1`, [ws])).rows[0].id;
 
   // 1. Home case with visit_time
   const resHome = (await db.query('select create_enquiry($1::jsonb) as res', [JSON.stringify({

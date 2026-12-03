@@ -65,6 +65,7 @@
 | override_reason | text | YES |
 | reassign_reason | text | YES |
 | reassign_note | text | YES |
+| visit_time | time without time zone | YES |
 
 ## audit_log
 | column | type | nullable |
@@ -267,6 +268,13 @@
 | vendor_chosen_by | uuid | YES |
 | scheduled_at | timestamp with time zone | YES |
 | late_arrival_notified_at | timestamp with time zone | YES |
+| duty_location | text | YES |
+| pickup_hospital_location_id | uuid | YES |
+| pickup_ward | text | YES |
+| pickup_room | text | YES |
+| pickup_bed | text | YES |
+| discharge_at | timestamp with time zone | YES |
+| visit_time | time without time zone | YES |
 
 ## case_journey_history
 | column | type | nullable |
@@ -334,7 +342,7 @@
 | pincode | text | YES |
 | zone_id | uuid | YES |
 | owner_id | uuid | YES |
-| investigator_id | uuid | YES |
+| coordinator_id | uuid | YES |
 | subtotal | numeric | NO |
 | discount_pct | numeric | NO |
 | discount_amount | numeric | NO |
@@ -414,7 +422,7 @@
 | quote_response_by | uuid | YES |
 | quote_decline_reason | text | YES |
 | persuade_count | integer | NO |
-| investigator_rounds | integer | NO |
+| coordinator_rounds | integer | NO |
 | extra_rounds | integer | NO |
 | review_outcome | text | YES |
 | send_back_reason | text | YES |
@@ -427,6 +435,7 @@
 | pending_with_user | uuid | YES |
 | pending_since | timestamp with time zone | YES |
 | pending_manual | boolean | NO |
+| on_hold | boolean | NO |
 
 ## complaints
 | column | type | nullable |
@@ -568,7 +577,8 @@
 | sort_order | integer | NO |
 | active | boolean | NO |
 | created_at | timestamp with time zone | NO |
-| investigator_id | uuid | YES |
+| coordinator_id | uuid | YES |
+| security_email | text | YES |
 
 ## inbound_emails
 | column | type | nullable |
@@ -693,6 +703,8 @@
 | reached_confirmed_by | uuid | YES |
 | pickup_requested_at | timestamp with time zone | YES |
 | confirmed_arrival_at | timestamp with time zone | YES |
+| security_mail_sent_at | timestamp with time zone | YES |
+| security_mail_to | text | YES |
 
 ## patient_assessments
 | column | type | nullable |
@@ -931,6 +943,20 @@
 | critical_flag | boolean | NO |
 | critical_note | text | YES |
 | file_url | text | YES |
+
+## security_mail_log
+| column | type | nullable |
+|---|---|---|
+| id | uuid | NO |
+| workspace_id | uuid | NO |
+| case_id | uuid | NO |
+| deployment_id | uuid | NO |
+| to_address | text | NO |
+| subject | text | NO |
+| body | text | NO |
+| status | text | NO |
+| error | text | YES |
+| created_at | timestamp with time zone | NO |
 
 ## service_end_reminders
 | column | type | nullable |
@@ -1396,7 +1422,7 @@
 | pincode | text | YES |
 | zone_id | uuid | YES |
 | owner_id | uuid | YES |
-| investigator_id | uuid | YES |
+| coordinator_id | uuid | YES |
 | subtotal | numeric | YES |
 | discount_pct | numeric | YES |
 | discount_amount | numeric | YES |
@@ -1462,7 +1488,7 @@
 | referring_doctor_id | uuid | YES |
 | review_outcome | text | YES |
 | send_back_reason | text | YES |
-| investigator_rounds | integer | YES |
+| coordinator_rounds | integer | YES |
 | extra_rounds | integer | YES |
 | deliver_by | timestamp with time zone | YES |
 | has_equipment | boolean | YES |
@@ -1472,6 +1498,7 @@
 | requirements_reviewed_by | uuid | YES |
 | review_note | text | YES |
 | intake_agent_id | uuid | YES |
+| on_hold | boolean | YES |
 | current_step | text | YES |
 | pending_with | text | YES |
 | pending_with_user | uuid | YES |
@@ -1491,7 +1518,7 @@
 | zone_name | text | YES |
 | owner_name | text | YES |
 | owner_code | text | YES |
-| investigator_name | text | YES |
+| coordinator_name | text | YES |
 | service_names | text | YES |
 | service_categories | text | YES |
 | next_sla_due | timestamp with time zone | YES |
@@ -1508,7 +1535,7 @@
 | referring_doctor_name | text | YES |
 | intake_agent_name | text | YES |
 | requirements_reviewed_by_name | text | YES |
-| needs_investigator | boolean | YES |
+| needs_coordinator | boolean | YES |
 | amount_due | numeric | YES |
 
 ## v_complaints

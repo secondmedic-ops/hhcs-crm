@@ -1,6 +1,13 @@
 -- Migration: 20261203050000_comprehensive_repair.sql
 -- Comprehensive forward repair restoring full logic for create_enquiry, trg_item_price,
--- set_item_period, v_cases, and set_case_task (fixing the return(text) expression bug and coordinator task mapping).
+-- set_item_period, v_cases, set_case_task, and case_handoffs_kind_check.
+
+-- =========================================================
+-- 0. case_handoffs_kind_check: allow manual_hand_off
+-- =========================================================
+alter table public.case_handoffs drop constraint if exists case_handoffs_kind_check;
+alter table public.case_handoffs add constraint case_handoffs_kind_check
+  check (kind in ('coordinator_changed', 'review_done', 'sent_back', 'extra_round', 'review_outcome', 'manual_hand_off'));
 
 -- =========================================================
 -- 1. v_cases view (including sub-step / pending_with columns)
