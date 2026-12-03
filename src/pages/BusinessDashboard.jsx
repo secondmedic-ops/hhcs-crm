@@ -91,10 +91,10 @@ export default function BusinessDashboard() {
         <Tile tone="total" label="Total cases" value={c && num(c.total)} detail={c && `${num(c.closed)} closed in period`} onClick={() => go('bd-cases')} />
         <Tile tone="ongoing" label="Ongoing cases" value={c && num(c.ongoing)} detail={c && `${pct(c.total ? (100 * c.ongoing) / c.total : null)} of all cases`} onClick={() => go('bd-cases')} />
         <Tile tone="stopped" label="Stopped cases" value={c && num(c.stopped)} detail={c && `${num(c.cancelled)} cancelled · ${num(c.declined)} declined quote`} onClick={() => go('bd-cases')} />
-        <Tile tone="margin" label="Margin" value={m && inr0(m.margin)} detail={m && (m.margin_pct != null ? `${pct(m.margin_pct, 1)} of B2C billing` : 'No costed bookings yet')} onClick={() => go('bd-margin')} />
         <Tile tone="collection" label="Collection" value={col && inr0(col.amount)} detail={col && `${num(col.payments)} payments`} onClick={() => go('bd-money')} />
         <Tile tone="outstanding" label="Outstanding" value={out && inr0(out.amount)} detail={out && `${num(out.cases)} cases still owe`} onClick={() => go('bd-money')} />
         <Tile text tone="services" label="Top service" value={d && (d.top_services[0]?.service || 'None yet')} detail={d?.top_services[0] && `${inr0(d.top_services[0].revenue)} · ${num(d.top_services[0].bookings)} bookings`} onClick={() => go('bd-services')} />
+        <Tile tone="margin" label="Margin" value={m && inr0(m.margin)} detail={m && (m.margin_pct != null ? `${pct(m.margin_pct, 1)} of B2C billing` : 'No costed bookings yet')} onClick={() => go('bd-margin')} />
       </div>
 
       <div id="bd-cases" className="bd-grid-3 mt-16">
@@ -110,62 +110,6 @@ export default function BusinessDashboard() {
           {d ? (d.stop_reasons.length
             ? <HBars data={d.stop_reasons.map((r) => ({ ...r, reason: label(DECLINE_LABEL, r.reason) }))} label="reason" value="n" color={TONE.stopped} format={num} />
             : <Empty title="No stopped cases" />) : <Skeleton lines={5} />}
-        </Section>
-      </div>
-
-      <div id="bd-margin" className="mt-12">
-        <Section tone="margin" title="Margin" sub="Bookings confirmed in the period. Gross margin = patient billing after discount minus vendor cost; not cash received.">
-          {!d ? <TableSkeleton rows={5} cols={5} /> : (
-            <div className="bd-margin">
-              <div className="bd-margin-col">
-                <div className="bd-head">B2C · patient billing</div>
-                <div className="bd-stats">
-                  <Stat l="Billed to patients" v={inr0(m.b2c_net_selling)} tone="margin" />
-                  <Stat l="Bookings" v={num(m.bookings)} />
-                  <Stat l="Vendor cost (B2B)" v={inr0(m.b2b_buying)} />
-                  <Stat l="Gross margin" v={m.margin_pct != null ? pct(m.margin_pct, 1) : '–'} tone="margin" />
-                </div>
-                {(m.incomplete_lines > 0 || m.assumed_lines > 0) && (
-                  <div className="tiny muted mt-8">
-                    {m.incomplete_lines > 0 && <>{num(m.incomplete_lines)} service lines left out (cost, unit or GST basis not settled). </>}
-                    {m.assumed_lines > 0 && <>{num(m.assumed_lines)} lines use the assumed SecondMedic share (no vendor rate yet).</>}
-                  </div>
-                )}
-              </div>
-
-              <div className="bd-margin-col">
-                <div className="bd-head">B2B · Hinduja Hospitals (client)</div>
-                <div className="bd-stats">
-                  <Stat l={shareSet ? `Hinduja share · ${pct(m.hinduja_share_pct, 0)} of margin` : 'Hinduja share not set'} v={shareSet ? inr(m.hinduja_margin) : '–'} tone="total" />
-                </div>
-                {shareSet ? (
-                  <table className="t bd-table mt-8"><thead><tr><th>Vendor</th><th className="right">Hinduja share</th></tr></thead>
-                    <tbody>{vendors.map((v) => <tr key={v.vendor_id || 'none'}><td>{v.vendor}</td><td className="right mono">{inr(v.hinduja_margin)}</td></tr>)}</tbody>
-                  </table>
-                ) : <div className="tiny muted mt-8">The platform admin sets Hinduja's agreed share in Settings &gt; Side panels &gt; Business dashboard. Until then the whole margin shows under SecondMedic.</div>}
-              </div>
-
-              <div className="bd-margin-col bd-wide">
-                <div className="bd-head">B2B · SecondMedic, margin per vendor</div>
-                <div className="bd-stats"><Stat l="SecondMedic margin" v={inr0(m.sm_margin)} tone="collection" /></div>
-                {vendors.length ? (
-                  <div className="table-wrap"><table className="t bd-table mt-8">
-                    <thead><tr><th>Vendor</th><th className="right">Bookings</th><th className="right">Billed</th><th className="right">Vendor cost</th><th className="right">SecondMedic margin</th><th className="right">Margin %</th></tr></thead>
-                    <tbody>{vendors.map((v) => (
-                      <tr key={v.vendor_id || 'none'}>
-                        <td>{v.vendor}{v.assumed_lines > 0 && <> <Badge kind="warn" title="Some lines are costed at the assumed SecondMedic share">Assumed</Badge></>}</td>
-                        <td className="right mono">{num(v.bookings)}</td>
-                        <td className="right mono">{inr(v.net_selling)}</td>
-                        <td className="right mono">{inr(v.buying)}</td>
-                        <td className="right mono">{inr(v.sm_margin)}</td>
-                        <td className="right mono">{pct(v.margin_pct, 1)}</td>
-                      </tr>
-                    ))}</tbody>
-                  </table></div>
-                ) : <Empty title="No bookings confirmed in this period" />}
-              </div>
-            </div>
-          )}
         </Section>
       </div>
 
@@ -226,6 +170,62 @@ export default function BusinessDashboard() {
               </table></div>
             </div>
           ) : <Empty title="No bookings confirmed in this period" />}
+        </Section>
+      </div>
+
+      <div id="bd-margin" className="mt-12">
+        <Section tone="margin" title="Margin" sub="Bookings confirmed in the period. Gross margin = patient billing after discount minus vendor cost; not cash received.">
+          {!d ? <TableSkeleton rows={5} cols={5} /> : (
+            <div className="bd-margin">
+              <div className="bd-margin-col">
+                <div className="bd-head">B2C · patient billing</div>
+                <div className="bd-stats">
+                  <Stat l="Billed to patients" v={inr0(m.b2c_net_selling)} tone="margin" />
+                  <Stat l="Bookings" v={num(m.bookings)} />
+                  <Stat l="Vendor cost (B2B)" v={inr0(m.b2b_buying)} />
+                  <Stat l="Gross margin" v={m.margin_pct != null ? pct(m.margin_pct, 1) : '–'} tone="margin" />
+                </div>
+                {(m.incomplete_lines > 0 || m.assumed_lines > 0) && (
+                  <div className="tiny muted mt-8">
+                    {m.incomplete_lines > 0 && <>{num(m.incomplete_lines)} service lines left out (cost, unit or GST basis not settled). </>}
+                    {m.assumed_lines > 0 && <>{num(m.assumed_lines)} lines use the assumed SecondMedic share (no vendor rate yet).</>}
+                  </div>
+                )}
+              </div>
+
+              <div className="bd-margin-col">
+                <div className="bd-head">B2B · Hinduja Hospitals (client)</div>
+                <div className="bd-stats">
+                  <Stat l={shareSet ? `Hinduja share · ${pct(m.hinduja_share_pct, 0)} of margin` : 'Hinduja share not set'} v={shareSet ? inr(m.hinduja_margin) : '–'} tone="total" />
+                </div>
+                {shareSet ? (
+                  <table className="t bd-table mt-8"><thead><tr><th>Vendor</th><th className="right">Hinduja share</th></tr></thead>
+                    <tbody>{vendors.map((v) => <tr key={v.vendor_id || 'none'}><td>{v.vendor}</td><td className="right mono">{inr(v.hinduja_margin)}</td></tr>)}</tbody>
+                  </table>
+                ) : <div className="tiny muted mt-8">The platform admin sets Hinduja's agreed share in Settings &gt; Side panels &gt; Business dashboard. Until then the whole margin shows under SecondMedic.</div>}
+              </div>
+
+              <div className="bd-margin-col bd-wide">
+                <div className="bd-head">B2B · SecondMedic, margin per vendor</div>
+                <div className="bd-stats"><Stat l="SecondMedic margin" v={inr0(m.sm_margin)} tone="collection" /></div>
+                {vendors.length ? (
+                  <div className="table-wrap"><table className="t bd-table mt-8">
+                    <thead><tr><th>Vendor</th><th className="right">Bookings</th><th className="right">Billed</th><th className="right">Vendor cost</th><th className="right">SecondMedic margin</th><th className="right">Margin %</th></tr></thead>
+                    <tbody>{vendors.map((v) => (
+                      <tr key={v.vendor_id || 'none'}>
+                        <td>{v.vendor}{v.assumed_lines > 0 && <> <Badge kind="warn" title="Some lines are costed at the assumed SecondMedic share">Assumed</Badge></>}</td>
+                        <td className="right mono">{num(v.bookings)}</td>
+                        <td className="right mono">{inr(v.net_selling)}</td>
+                        <td className="right mono">{inr(v.buying)}</td>
+                        <td className="right mono">{inr(v.sm_margin)}</td>
+                        <td className="right mono">{pct(v.margin_pct, 1)}</td>
+                      </tr>
+                    ))}</tbody>
+                  </table></div>
+                ) : <Empty title="No bookings confirmed in this period" />}
+              </div>
+            </div>
+          )}
         </Section>
       </div>
       <div className="small faint mt-12">Times and dates in IST. Updates live as cases and payments change.</div>
