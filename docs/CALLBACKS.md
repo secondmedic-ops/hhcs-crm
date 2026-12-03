@@ -8,7 +8,7 @@ Initial delay: the first eligible time is calculated from the ORIGINAL missed/ab
 
 ## Agent and connection rules
 
-Automatic selection retains the existing operational roles: agent, investigator, supervisor. The account must be active, in the callback workspace, marked Available, have a nonblank MyOperator link and have no ringing/answered call or outstanding callback reservation. The least recently auto-dialled eligible agent is selected first. Manual calls share the profile reservation lock with automatic calls. A long answered call never becomes free merely because 30 minutes passed.
+Automatic selection retains the existing operational roles: agent, coordinator, supervisor. The account must be active, in the callback workspace, marked Available, have a nonblank MyOperator link and have no ringing/answered call or outstanding callback reservation. The least recently auto-dialled eligible agent is selected first. Manual calls share the profile reservation lock with automatic calls. A long answered call never becomes free merely because 30 minutes passed.
 
 Calling remains in the CRM backend through the existing peer-to-peer user-dial API. The linked MyOperator campaign must be configured to ring the agent first and bridge the customer after the agent answers. The CRM cannot verify that campaign setting or reliable live vendor busy state from the existing integration. CRM Available is a routing preference, separate from vendor availability. A rejected or busy request is handled safely without a browser extension or number reveal.
 

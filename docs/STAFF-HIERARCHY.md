@@ -2,9 +2,9 @@
 
 ## 1. Structure
 CareDesk CRM enforces a clear workspace staff hierarchy:
-- **Supervisor** (or Administrator) oversees investigators.
-- **investigator** manages Field Staff (including Nurses, Phlebotomists, Physiotherapists, ICU Nurses, Eldercare Attendants, Delivery Executives, and Doctors).
-- **Field Staff** deliver services and report to their investigator.
+- **Supervisor** (or Administrator) oversees coordinators.
+- **coordinator** manages Field Staff (including Nurses, Phlebotomists, Physiotherapists, ICU Nurses, Eldercare Attendants, Delivery Executives, and Doctors).
+- **Field Staff** deliver services and report to their coordinator.
 
 ## 2. Data Model: `staff_reporting`
 Relationships are effective-dated:
@@ -16,12 +16,12 @@ Relationships are effective-dated:
 - History of previous reporting lines is retained with `ended_reason` and `ended_by`.
 
 ## 3. Rules & Invariants Enforced in SQL
-0. **Admins set any line** (`20261124190000_admin_free_reporting_lines`): Admin and Administrator logins can make any role report to any role (agents to a supervisor, medical desk to a supervisor, a hospital doctor to a investigator, supervisors to an administrator, and so on). The role constraints below apply to supervisors only. For everyone, rules 2-4 still apply and partner (provider) logins are never part of the hierarchy. Settings > Team draws every line as one tree, whatever the roles; the Unassigned list holds everyone with no manager and no reports.
+0. **Admins set any line** (`20261124190000_admin_free_reporting_lines`): Admin and Administrator logins can make any role report to any role (agents to a supervisor, medical desk to a supervisor, a hospital doctor to a coordinator, supervisors to an administrator, and so on). The role constraints below apply to supervisors only. For everyone, rules 2-4 still apply and partner (provider) logins are never part of the hierarchy. Settings > Team draws every line as one tree, whatever the roles; the Unassigned list holds everyone with no manager and no reports.
 1. **Role Constraints** (supervisors):
-   - investigators report to Supervisors or Administrators.
-   - Field roles report to investigators (or Supervisors/Administrators).
+   - coordinators report to Supervisors or Administrators.
+   - Field roles report to coordinators (or Supervisors/Administrators).
    - Field staff cannot manage other staff.
-   - investigators cannot manage other investigators.
+   - coordinators cannot manage other coordinators.
 2. **Cycle Prevention**:
    - The validation trigger traverses upward from `manager_id` to prevent cyclic hierarchies ($A \rightarrow B \rightarrow A$).
    - A staff member cannot report to themselves (`staff_id <> manager_id`).
@@ -46,13 +46,13 @@ Relationships are effective-dated:
   - Audited to `audit_log`.
 
 ## 5a. Reports to, on the login form
-- Settings > Users > Add staff (admin) has a **Reports to** field: the new login and its reporting line are saved in one transaction (`POST /api/v1/admin/users` with `manager_id`, which calls `assign_reporting` as the signed-in admin, so the line is audited and the admin rules above apply). Example: a investigator (Sandesh) reports to a Supervisor (Dhananjay); a CRM agent reports to their team lead (Shankar).
+- Settings > Users > Add staff (admin) has a **Reports to** field: the new login and its reporting line are saved in one transaction (`POST /api/v1/admin/users` with `manager_id`, which calls `assign_reporting` as the signed-in admin, so the line is audited and the admin rules above apply). Example: a coordinator (Sandesh) reports to a Supervisor (Dhananjay); a CRM agent reports to their team lead (Shankar).
 - Edit user changes or clears the line (`assign_reporting` / `unassign_reporting`). Partner (provider) logins have no Reports to field.
 - The Users list shows each login's current manager (admins and supervisors).
 
 ## 6. Access & Visibility (RLS)
 - `v_staff_hierarchy`:
   - Supervisors and administrators see all active/historical reporting lines in their workspace.
-  - investigators see only their own team (themselves and their reports).
+  - coordinators see only their own team (themselves and their reports).
   - Field staff see their direct manager.
   - Provider logins have no access to internal staff hierarchy.

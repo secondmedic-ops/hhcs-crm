@@ -310,7 +310,7 @@ textarea.input { height: auto; padding: 8px 9px; resize: vertical; min-height: 6
 .cd-stepper .substep .lbl { font-weight: 500; color: var(--ink-2); }
 .cd-stepper .substep .holder-chip { flex: none; padding: 1px 6px; font-size: 11px; font-weight: 600; border-radius: 2px; white-space: nowrap; }
 .cd-stepper .substep .holder-chip.agent { background: var(--accent-soft); color: var(--accent); }
-.cd-stepper .substep .holder-chip.investigator { background: var(--info-soft); color: var(--info); }
+.cd-stepper .substep .holder-chip.coordinator { background: var(--info-soft); color: var(--info); }
 .cd-stepper .substep .holder-chip.bmm { background: var(--plum-soft); color: var(--plum); }
 .cd-stepper .substep .holder-chip.doctor { background: var(--ok-soft); color: var(--ok); }
 .cd-stepper .substep .holder-chip.field { background: var(--warn-soft); color: var(--warn); }

@@ -12,7 +12,7 @@ import { useCatalogue, matches, KnowledgeBody, KB_FIELDS, CAT_LABEL, kbBadge, pr
 
 // Standard interaction reasons (cases.intake_disposition) with when to use each, for agent training.
 const DISPOSITION_GUIDE = [
-  ['Requirement captured', 'The caller needs a service and you recorded patient, need, dates and decision maker. The case moves to the investigator.'],
+  ['Requirement captured', 'The caller needs a service and you recorded patient, need, dates and decision maker. The case moves to the coordinator.'],
   ['Information only', 'The caller only wanted information (timings, process, what a service includes). No booking now.'],
   ['Price enquiry', 'The caller asked prices only. Share the rate-card price; offer a quote on WhatsApp.'],
   ['Follow-up requested', 'The caller will decide later or asked to be called back. Set the follow-up time.'],

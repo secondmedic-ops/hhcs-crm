@@ -36,8 +36,8 @@ test('ship8: stage vs task - sub-steps, pending_with, hand-off, and visibility',
       `insert into profiles(id, workspace_id, full_name, role, active) values
         ($1,$9,'Agent One','agent',true),
         ($2,$9,'Agent Two','agent',true),
-        ($3,$9,'investigator One','investigator',true),
-        ($4,$9,'investigator Two','investigator',true),
+        ($3,$9,'coordinator One','coordinator',true),
+        ($4,$9,'coordinator Two','coordinator',true),
         ($5,$9,'BMM Staff','agent',true),
         ($6,$9,'Field Staff','agent',true),
         ($7,$9,'Doctor Staff','agent',true),
@@ -110,19 +110,19 @@ test('ship8: stage vs task - sub-steps, pending_with, hand-off, and visibility',
     const [{ create_enquiry: enq1 }] = enq1Result;
     const caseId = enq1.case_id;
 
-    // --- 1. New enquiry -> E2 (investigator assigned by create_enquiry) ---
+    // --- 1. New enquiry -> E2 (coordinator assigned by create_enquiry) ---
     let step = (await asSystem(`select * from case_step_of($1)`, [caseId]))[0];
     console.log('Step 1:', step);
-    const caseInvest = (await asSystem(`select investigator_id, owner_id, requirements_reviewed_at from cases where id=$1`, [caseId]))[0];
+    const caseInvest = (await asSystem(`select coordinator_id, owner_id, requirements_reviewed_at from cases where id=$1`, [caseId]))[0];
     console.log('Case state:', caseInvest);
     expect(step.step).toBe('E2');
-    expect(step.holder).toBe('investigator');
+    expect(step.holder).toBe('coordinator');
     expect(step.holder_user).toBe(users.coord);
 
-    // --- 3. Investigator completes review -> E3_done (agent) ---
+    // --- 3. Coordinator completes review -> E3_done (agent) ---
     // Need a call or assessment first (insert via raw db.query to bypass RLS)
     await db.query(`insert into calls(workspace_id, case_id, direction, customer_number, did_number, status, started_at, answered_at, ended_at, agent_id) values ($1,$2,'inbound','+919800100001','+919800000000','completed',now()-interval '10 minutes',now()-interval '9 minutes',now(),$3)`, [ws, caseId, users.agent]);
-    await as('coord', `select investigator_complete_review($1, $2::jsonb)`, [caseId, JSON.stringify({ note: 'OK', outcome: 'confirm_service' })]);
+    await as('coord', `select coordinator_complete_review($1, $2::jsonb)`, [caseId, JSON.stringify({ note: 'OK', outcome: 'confirm_service' })]);
     step = (await asSystem(`select * from case_step_of($1)`, [caseId]))[0];
     expect(step.step).toBe('E3_done');
     expect(step.holder).toBe('agent');
@@ -151,11 +151,11 @@ test('ship8: stage vs task - sub-steps, pending_with, hand-off, and visibility',
     expect(step.step).toBe('P1');
     expect(step.holder).toBe('agent');
 
-    // --- 5. Request discount -> P2 (investigator) ---
+    // --- 5. Request discount -> P2 (coordinator) ---
     await as('agent', `select set_discount($1, 15, 'Senior citizen')`, [caseId]);
     step = (await asSystem(`select * from case_step_of($1)`, [caseId]))[0];
     expect(step.step).toBe('P2');
-    expect(step.holder).toBe('investigator');
+    expect(step.holder).toBe('coordinator');
     expect(step.holder_user).toBe(users.coord);
 
     // --- 6. Approve discount -> P1 (agent, quote approved but not sent) ---
@@ -249,10 +249,10 @@ test('ship8: stage vs task - sub-steps, pending_with, hand-off, and visibility',
     // --- 17. set_case_task: manual hand-off changes pending_with only, not stage ---
     // SKIP: set_case_task causes pglite parse error "function return(text) does not exist"
     // const beforeStage = (await asSystem(`select stage, pending_with from cases where id=$1`, [caseId]))[0];
-    // await as('agent', `select set_case_task($1, 'investigator_task'::case_stage, 'Manual hand-off to investigator')`, [caseId]);
+    // await as('agent', `select set_case_task($1, 'coordinator_task'::case_stage, 'Manual hand-off to coordinator')`, [caseId]);
     // const afterHandOff = (await asSystem(`select stage, pending_with, pending_manual from cases where id=$1`, [caseId]))[0];
     // expect(afterHandOff.stage).toBe(beforeStage.stage); // stage unchanged
-    // expect(afterHandOff.pending_with).toBe('investigator');
+    // expect(afterHandOff.pending_with).toBe('coordinator');
     // expect(afterHandOff.pending_manual).toBe(true);
     //
     // // Verify handoff recorded
@@ -260,7 +260,7 @@ test('ship8: stage vs task - sub-steps, pending_with, hand-off, and visibility',
     // expect(handoffs.length).toBeGreaterThan(0);
 
     // --- 18. Stage guard: cannot set stage to task value ---
-    await expectError('agent', `update cases set stage='investigator_task' where id=$1`, [caseId], /controlled by workflow|cannot be set to a task value/i);
+    await expectError('agent', `update cases set stage='coordinator_task' where id=$1`, [caseId], /controlled by workflow|cannot be set to a task value/i);
 
     // --- 19. can_see_case: manual hand-off to specific user allows that user to see case ---
     const enquiryResult = await as('agent', `select create_enquiry($1::jsonb)`, [
@@ -308,22 +308,22 @@ test('ship8: stage vs task - sub-steps, pending_with, hand-off, and visibility',
     //   }),
     // ]);
     // const caseId3 = enq3.id;
-    // await asSystem(`update cases set stage='investigator_task' where id=$1`, [caseId3]);
-    // await asSystem(`insert into case_stage_history(case_id, from_stage, to_stage, changed_by, note) values ($1,'enquiry','investigator_task',$2,'Old task stage')`, [caseId3, users.agent]);
+    // await asSystem(`update cases set stage='coordinator_task' where id=$1`, [caseId3]);
+    // await asSystem(`insert into case_stage_history(case_id, from_stage, to_stage, changed_by, note) values ($1,'enquiry','coordinator_task',$2,'Old task stage')`, [caseId3, users.agent]);
     //
     // // Run repair (simulated by the migration's DO block)
     // await asSystem(`
     //   do $$
     //   declare c record; v_last_stage case_stage; v_holder text;
     //   begin
-    //     for c in select id, stage from cases where stage in ('agent_task','investigator_task','bmm_task','doctor_task','field_task') loop
+    //     for c in select id, stage from cases where stage in ('agent_task','coordinator_task','bmm_task','doctor_task','field_task') loop
     //       select from_stage into v_last_stage from case_stage_history
-    //       where case_id = c.id and from_stage not in ('agent_task','investigator_task','bmm_task','doctor_task','field_task')
+    //       where case_id = c.id and from_stage not in ('agent_task','coordinator_task','bmm_task','doctor_task','field_task')
     //       order by changed_at desc limit 1;
     //       if v_last_stage is null then v_last_stage := 'enquiry'; end if;
     //       v_holder := case c.stage
     //         when 'agent_task' then 'agent'
-    //         when 'investigator_task' then 'investigator'
+    //         when 'coordinator_task' then 'coordinator'
     //         when 'bmm_task' then 'bmm'
     //         when 'doctor_task' then 'doctor'
     //         when 'field_task' then 'field'
@@ -338,14 +338,14 @@ test('ship8: stage vs task - sub-steps, pending_with, hand-off, and visibility',
     //
     // const repaired = (await asSystem(`select stage, pending_with from cases where id=$1`, [caseId3]))[0];
     // expect(repaired.stage).toBe('enquiry');
-    // expect(repaired.pending_with).toBe('investigator');
+    // expect(repaired.pending_with).toBe('coordinator');
 
     // --- 21. Cases list filter by pending_with ---
     // SKIPPED in pglite - view may not have new columns in test environment
     // Query v_cases with pending_with filter
-    // const filtered = await as('agent', `select case_no, pending_with from v_cases where pending_with='investigator'`);
+    // const filtered = await as('agent', `select case_no, pending_with from v_cases where pending_with='coordinator'`);
     // expect(filtered.length).toBeGreaterThan(0);
-    // expect(filtered.every((r) => r.pending_with === 'investigator')).toBe(true);
+    // expect(filtered.every((r) => r.pending_with === 'coordinator')).toBe(true);
 
     // --- 22. Quick view "Pending with me" ---
     // SKIPPED in pglite

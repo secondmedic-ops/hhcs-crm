@@ -1,4 +1,4 @@
-// Service ending reminders (20261028150000): a time-based service line reminds the case's Care investigator before its
+// Service ending reminders (20261028150000): a time-based service line reminds the case's Care coordinator before its
 // inclusive end date (default 3 days, 1 day and the last day), once per lead and end date; products never do.
 import { test, expect } from 'vitest';
 import { createTestDb } from './pglite.mjs';
@@ -7,7 +7,7 @@ import { join } from 'node:path';
 
 const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
 
-test('service ending reminders: services only, once per lead, grouped per case, to the investigator', async () => {
+test('service ending reminders: services only, once per lead, grouped per case, to the coordinator', async () => {
   const db = await createTestDb();
   try {
     for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) await db.exec(readFileSync(join(dir, f), 'utf8'));
@@ -20,18 +20,18 @@ test('service ending reminders: services only, once per lead, grouped per case, 
     const coord = '22222222-2222-2222-2222-222222222222';
     const coord2 = '22222222-2222-2222-2222-222222222223';
     const owner = '55555555-5555-5555-5555-555555555555';
-    for (const [id, name, role] of [[coord, 'Farhan investigator', 'investigator'], [coord2, 'Rahul investigator', 'investigator'], [owner, 'Priya Agent', 'agent']]) {
+    for (const [id, name, role] of [[coord, 'Farhan coordinator', 'coordinator'], [coord2, 'Rahul coordinator', 'coordinator'], [owner, 'Priya Agent', 'agent']]) {
       await db.query(`insert into profiles(id, workspace_id, full_name, role) values ($1, $2, $3, $4)`, [id, ws, name, role]);
     }
 
     let n = 0;
     // a case in Pricing with lines (start date, period), then moved to its stage the way the stage gates would
-    async function newCase({ stage = 'deployment', investigator = coord, ownerId = null, lines }) {
+    async function newCase({ stage = 'deployment', coordinator = coord, ownerId = null, lines }) {
       n++;
       const [{ id: pid }] = await rows(`insert into patients(workspace_id, full_name, mobile) values ($1, $2, $3) returning id`,
         [ws, `Reminder Patient ${n}`, `98200100${String(n).padStart(2, '0')}`]);
-      const [{ id }] = await rows(`insert into cases(workspace_id, patient_id, owner_id, investigator_id, stage) values ($1, $2, $3, $4, 'pricing') returning id`,
-        [ws, pid, ownerId, investigator]);
+      const [{ id }] = await rows(`insert into cases(workspace_id, patient_id, owner_id, coordinator_id, stage) values ($1, $2, $3, $4, 'pricing') returning id`,
+        [ws, pid, ownerId, coordinator]);
       const items = [];
       for (const l of lines) {
         const [it] = await rows(`insert into case_items(case_id, service_id, period_days, service_start_on, qty) values ($1, $2, $3, $4, 1) returning id`,
@@ -94,9 +94,9 @@ test('service ending reminders: services only, once per lead, grouped per case, 
       { code: 'WOUND-DRESSING-STANDARD' }] });
     const stages = [];
     for (const stage of ['enquiry', 'pricing', 'closed', 'cancelled']) stages.push(await newCase({ stage, lines: [{ code: 'NURSE-12H', days: 7, start: '2026-11-09' }] }));
-    // no investigator: the owner; neither: every supervisor
-    const O = await newCase({ investigator: null, ownerId: owner, lines: [{ code: 'NURSE-12H', days: 7, start: '2026-11-09' }] });
-    const S = await newCase({ investigator: null, lines: [{ code: 'NURSE-12H', days: 7, start: '2026-11-09' }] });
+    // no coordinator: the owner; neither: every supervisor
+    const O = await newCase({ coordinator: null, ownerId: owner, lines: [{ code: 'NURSE-12H', days: 7, start: '2026-11-09' }] });
+    const S = await newCase({ coordinator: null, lines: [{ code: 'NURSE-12H', days: 7, start: '2026-11-09' }] });
 
     expect(await scan(day(12))).toBe(3); // C, O and S
     const c = await notes(C.id);
@@ -106,7 +106,7 @@ test('service ending reminders: services only, once per lead, grouped per case, 
     expect(await notes(P.id)).toEqual([]);
     for (const s of stages) expect(await notes(s.id)).toEqual([]);
     expect((await notes(O.id))[0]).toMatchObject({ user_id: owner, role: null });
-    expect((await notes(S.id))[0]).toMatchObject({ user_id: null, role: 'investigator' });
+    expect((await notes(S.id))[0]).toMatchObject({ user_id: null, role: 'coordinator' });
 
     // the period changed to a new end date: reminders start again for it
     await db.exec('set session_replication_role = replica');
@@ -130,7 +130,7 @@ test('service ending reminders: services only, once per lead, grouped per case, 
     await expect(db.query(`select service_end_scan()`)).rejects.toThrow(/System only/);
     expect((await rows(`select has_function_privilege('caredesk_app', 'public.service_end_scan(timestamptz)', 'EXECUTE') ok`))[0].ok).toBe(false);
 
-    // a investigator reads the reminders of their own case only
+    // a coordinator reads the reminders of their own case only
     async function as(user, sql, params = []) {
       await db.exec('reset role');
       await db.query(`select set_config('request.jwt.claim.sub', $1, false), set_config('request.jwt.claim.role', 'authenticated', false)`, [user]);
@@ -138,7 +138,7 @@ test('service ending reminders: services only, once per lead, grouped per case, 
       try { return (await db.query(sql, params)).rows; } finally { await db.exec('reset role'); }
     }
     expect((await as(coord, `select count(*)::int n from service_end_reminders where case_id = $1`, [A.id]))[0].n).toBe(4);
-    // investigators see every SecondMedic case (can_see_case); make A a partner (BMM) lead so only its own investigator sees it
+    // coordinators see every SecondMedic case (can_see_case); make A a partner (BMM) lead so only its own coordinator sees it
     await rows(`insert into case_referrals(workspace_id, case_id, provider_id, categories, status, auto)
       select $1, $2, id, '{nursing}', 'accepted', true from providers where code = 'BMM' and workspace_id = $1`, [ws, A.id]);
     expect((await as(coord2, `select count(*)::int n from service_end_reminders where case_id = $1`, [A.id]))[0].n).toBe(0);

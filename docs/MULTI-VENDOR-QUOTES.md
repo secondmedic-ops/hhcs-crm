@@ -11,8 +11,8 @@ CareDesk CRM supports multi-vendor quotation and fulfillment across home healthc
 - **R4. Mandatory Vendor Selection Gate**: The agent picks the vendor per service line during Enquiry / Pricing. Quotations cannot be sent until every active line has an assigned vendor.
 - **R5. Automated Split Routing**: When the patient accepts and the case moves to Booking, `route_case` creates separate `case_referrals` for each chosen vendor containing only their respective service categories.
 - **R6. Strict Commercial Confidentiality & Provider Isolation**:
-  - B2B buying rates (`provider_rates`, `case_item_costs`, margins) remain confidential to SecondMedic supervisors and investigators.
-  - Vendor selling prices (`vendor_offers`) are visible to agents, investigators, and supervisors.
+  - B2B buying rates (`provider_rates`, `case_item_costs`, margins) remain confidential to SecondMedic supervisors and coordinators.
+  - Vendor selling prices (`vendor_offers`) are visible to agents, coordinators, and supervisors.
   - A provider login can only view the cases, referrals, and item lines assigned to their organization (`items_read` RLS). They never see another vendor's lines or pricing.
 
 ---

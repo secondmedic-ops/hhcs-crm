@@ -27,7 +27,7 @@ const users = {
   agent2: '77777777-7777-7777-7777-777777777777',
   administrator: 'adadadad-adad-4dad-8dad-adadadadadad',
 };
-const roles = { agent: 'agent', coord: 'investigator', sup: 'supervisor', field: 'field_staff', client: 'client_manager', admin: 'admin', agent2: 'agent', administrator: 'administrator' };
+const roles = { agent: 'agent', coord: 'coordinator', sup: 'supervisor', field: 'field_staff', client: 'client_manager', admin: 'admin', agent2: 'agent', administrator: 'administrator' };
 for (const [k, id] of Object.entries(users)) {
   await db.query(`insert into profiles(id, workspace_id, full_name, role, agent_code) values ($1,$2,$3,$4,$5)`,
     [id, ws, k.toUpperCase() + ' user', roles[k], k.startsWith('agent') ? 'A-0' + (k === 'agent' ? 7 : 8) : null]);
@@ -73,7 +73,7 @@ Number(it.unit_price) === 150 ? ok('client-supplied price ignored (₹150 from r
 await setSched(cid);
 
 await db.query(`insert into calls(workspace_id, direction, customer_number, status, case_id) values ($1,'inbound','+919820012012','completed',$2)`, [ws, cid]);
-await as('coord', `select investigator_complete_review($1, $2::jsonb)`, [cid, JSON.stringify({ outcome: 'confirm_service' })]);
+await as('coord', `select coordinator_complete_review($1, $2::jsonb)`, [cid, JSON.stringify({ outcome: 'confirm_service' })]);
 await as('agent', `select advance_case($1, null)`, [cid]); ok('enquiry → pricing');
 const [d1] = await as('agent', `select set_discount($1, 15, 'Senior citizen') r`, [cid]);
 d1.r.status === 'pending_approval' ? ok('15% > 10% band → approval requested') : fail(JSON.stringify(d1));
@@ -81,9 +81,9 @@ const tpl = (await db.query(`select id from templates where code='T-03'`)).rows[
 await expectError('agent', `select send_quote($1,$2)`, [cid, tpl], 'approval needed');
 await expectError('agent', `select decide_approval(id, true, 'x') from approvals where case_id=$1`, [cid], 'client approver');
 const [{ n: notifs }] = await as('coord', `select count(*)::int n from notifications where user_id=$1 and title like 'Discount approval%'`, [users.coord]);
-notifs === 1 ? ok('investigator notified for discount') : fail('notifs ' + notifs);
+notifs === 1 ? ok('coordinator notified for discount') : fail('notifs ' + notifs);
 await as('coord', `select decide_approval(id, true, 'OK for senior') from approvals where case_id=$1 and status='pending'`, [cid]);
-ok('investigator approved discount');
+ok('coordinator approved discount');
 const [q] = await as('agent', `select send_quote($1,$2) r`, [cid, tpl]);
 q.r.text.includes('Total payable: ₹3861.55') ? ok('quote rendered: ' + q.r.text.split('\n')[4]) : fail(q.r.text);
 await expectError('agent', `select advance_case($1, null)`, [cid], 'Customer accepted');
@@ -110,11 +110,11 @@ await as('field', `select record_payment($1, 1000.00, 'upi', 'UPI-PART1')`, [cid
 await expectError('field', `select field_update($1,'complete','{"signoff":true,"checklist":{"consent":true,"id_check":true,"procedure":true}}'::jsonb)`, [asg], 'Payment pending: Rs 2861.55 due');
 ok('partial payment still refused');
 
-// 3. Non-supervisor/non-investigator override is refused
-await expectError('field', `select override_payment_guard($1, 'Field reason')`, [cid], 'Only supervisors and investigators');
-ok('non-supervisor/non-investigator override is refused');
+// 3. Non-supervisor/non-coordinator override is refused
+await expectError('field', `select override_payment_guard($1, 'Field reason')`, [cid], 'Only supervisors and coordinators');
+ok('non-supervisor/non-coordinator override is refused');
 
-// 4. Test investigator & supervisor override on a secondary visit/case to prove override works and is audited
+// 4. Test coordinator & supervisor override on a secondary visit/case to prove override works and is audited
 const [{ create_enquiry: enqOvr }] = await as('agent', `select create_enquiry($1::jsonb)`, [JSON.stringify({
   patient: { full_name: 'Override Patient', mobile: '9820011122', address: '14 Hill Rd', pincode: '400050' },
   caller_name: 'Test Family', caller_mobile: '9820011122', services_requested: 'Visit',
@@ -123,7 +123,7 @@ const [{ create_enquiry: enqOvr }] = await as('agent', `select create_enquiry($1
 const cidOvr = enqOvr.case_id;
 await setSched(cidOvr);
 await db.query(`insert into calls(workspace_id, direction, customer_number, status, case_id) values ($1,'inbound','+919820011122','completed',$2)`, [ws, cidOvr]);
-await as('coord', `select investigator_complete_review($1, $2::jsonb)`, [cidOvr, JSON.stringify({ outcome: 'confirm_service' })]);
+await as('coord', `select coordinator_complete_review($1, $2::jsonb)`, [cidOvr, JSON.stringify({ outcome: 'confirm_service' })]);
 await as('agent', `select advance_case($1, null)`, [cidOvr]); // enquiry -> pricing
 await as('agent', `select send_quote($1,$2)`, [cidOvr, tpl]);
 await as('agent', `select record_quote_response($1, 'accepted', null, 'Customer agreed')`, [cidOvr]); // pricing -> booking
@@ -170,29 +170,29 @@ const [k] = await as('client', `select dashboard_kpis(now() - interval '1 day', 
 ok('dashboard KPIs: funnel ' + JSON.stringify(k.k.funnel));
 const [m] = await as('sup', `select mis_report(current_date - 1, current_date) m`);
 ok('MIS: revenue ' + JSON.stringify(m.m.revenue) + ', collections ' + m.m.collections.collected);
-console.log('\nChange B (Slice 1): Staff hierarchy (Supervisor -> investigators -> Field staff)');
+console.log('\nChange B (Slice 1): Staff hierarchy (Supervisor -> coordinators -> Field staff)');
 
-// 1. investigator reports to supervisor
-await as('sup', 'select assign_reporting($1, $2, $3)', [users.coord, users.sup, 'Primary care team investigator']);
-ok('investigator assigned to supervisor');
+// 1. coordinator reports to supervisor
+await as('sup', 'select assign_reporting($1, $2, $3)', [users.coord, users.sup, 'Primary care team coordinator']);
+ok('coordinator assigned to supervisor');
 
-// 2. Field staff reports to investigator
+// 2. Field staff reports to coordinator
 await as('sup', 'select assign_reporting($1, $2, $3)', [users.field, users.coord, 'Field collection staff']);
-ok('field staff assigned to investigator');
+ok('field staff assigned to coordinator');
 
-// 3. Nurse reports to investigator
+// 3. Nurse reports to coordinator
 const nurseId = '44444444-4444-4444-4444-444444444445';
 await db.query("insert into profiles(id, workspace_id, full_name, role) values ($1, $2, 'NURSE user', 'nurse')", [nurseId, ws]);
 await as('sup', 'select assign_reporting($1, $2, $3)', [nurseId, users.coord, 'Nursing staff']);
-ok('nurse assigned to investigator');
+ok('nurse assigned to coordinator');
 
 // 4. Role violations:
 // Field staff cannot manage anyone
 await expectError('sup', 'select assign_reporting($1, $2)', [users.coord, users.field], 'Field staff cannot manage other staff');
-// investigator cannot report to investigator
+// coordinator cannot report to coordinator
 const coord2Id = '22222222-2222-2222-2222-222222222223';
-await db.query("insert into profiles(id, workspace_id, full_name, role) values ($1, $2, 'COORD2 user', 'investigator')", [coord2Id, ws]);
-await expectError('sup', 'select assign_reporting($1, $2)', [coord2Id, users.coord], 'A investigator must report to a supervisor or administrator');
+await db.query("insert into profiles(id, workspace_id, full_name, role) values ($1, $2, 'COORD2 user', 'coordinator')", [coord2Id, ws]);
+await expectError('sup', 'select assign_reporting($1, $2)', [coord2Id, users.coord], 'A coordinator must report to a supervisor or administrator');
 // Field staff cannot report to field staff
 await expectError('sup', 'select assign_reporting($1, $2)', [nurseId, users.field], 'Field staff cannot manage other staff');
 // Cannot report to self
@@ -202,25 +202,25 @@ await expectError('coord', 'select assign_reporting($1, $2)', [users.field, user
 await expectError('field', 'select assign_reporting($1, $2)', [users.field, users.coord], 'Only supervisors and administrators');
 
 // 5. Cycle prevention:
-// If supervisor tries to report to investigator who already reports to supervisor
+// If supervisor tries to report to coordinator who already reports to supervisor
 await expectError('sup', 'select assign_reporting($1, $2)', [users.sup, users.coord], 'Hierarchy cycle detected');
-ok('cycle prevented: supervisor cannot report to junior investigator');
+ok('cycle prevented: supervisor cannot report to junior coordinator');
 
 // 6. Cross-workspace refusal:
 const ws2 = (await db.query("insert into workspaces(code, name, brand_name) values ('WS2', 'Other Workspace', 'Brand 2') returning id")).rows[0].id;
 const otherUser = '99999999-9999-9999-9999-999999999999';
-await db.query("insert into profiles(id, workspace_id, full_name, role) values ($1, $2, 'Other WS User', 'investigator')", [otherUser, ws2]);
+await db.query("insert into profiles(id, workspace_id, full_name, role) values ($1, $2, 'Other WS User', 'coordinator')", [otherUser, ws2]);
 await expectError('sup', 'select assign_reporting($1, $2)', [otherUser, users.sup], 'Cross-workspace reporting is not allowed');
 ok('cross-workspace assignment blocked');
 
 // 7. my_team() helper:
-// Supervisor's team includes investigator (level 1), field staff (level 2), nurse (level 2)
+// Supervisor's team includes coordinator (level 1), field staff (level 2), nurse (level 2)
 const supTeam = await as('sup', 'select staff_id, role, level from my_team($1) order by level, staff_id', [users.sup]);
 supTeam.length === 3 && supTeam[0].staff_id === users.coord && supTeam[0].level === 1
-  ? ok('my_team(sup) returns 3 members with investigator at level 1 and field staff at level 2')
+  ? ok('my_team(sup) returns 3 members with coordinator at level 1 and field staff at level 2')
   : fail('my_team(sup) unexpected: ' + JSON.stringify(supTeam));
 
-// investigator's team includes only field staff and nurse (both level 1)
+// coordinator's team includes only field staff and nurse (both level 1)
 const coordTeam = await as('coord', 'select staff_id, role, level from my_team($1) order by staff_id', [users.coord]);
 coordTeam.length === 2 && coordTeam.every(x => x.level === 1)
   ? ok('my_team(coord) returns 2 direct juniors at level 1')
@@ -231,15 +231,15 @@ const fieldTeam = await as('field', 'select * from my_team($1)', [users.field]);
 fieldTeam.length === 0 ? ok('my_team(field) is empty') : fail('my_team(field) has members');
 
 // 8. Visibility / RLS:
-// investigator sees their own reporting row + their direct reports in v_staff_hierarchy
+// coordinator sees their own reporting row + their direct reports in v_staff_hierarchy
 const coordView = await as('coord', 'select staff_id from v_staff_hierarchy where effective_to is null');
 coordView.length === 3 && coordView.some(x => x.staff_id === users.coord) && coordView.some(x => x.staff_id === users.field) && coordView.some(x => x.staff_id === nurseId)
-  ? ok('investigator sees their own reporting row + their team in v_staff_hierarchy')
+  ? ok('coordinator sees their own reporting row + their team in v_staff_hierarchy')
   : fail('coord sees: ' + JSON.stringify(coordView));
 
 const coordReports = await as('coord', 'select staff_id from v_staff_hierarchy where manager_id = $1 and effective_to is null', [users.coord]);
 coordReports.length === 2 && coordReports.every(x => [users.field, nurseId].includes(x.staff_id))
-  ? ok('investigator sees only their direct reports when filtering by manager')
+  ? ok('coordinator sees only their direct reports when filtering by manager')
   : fail('coord reports: ' + JSON.stringify(coordReports));
 
 // Supervisor sees full hierarchy in workspace
@@ -256,10 +256,10 @@ unassigned[0]?.effective_to && unassigned[0]?.ended_reason === 'Shifted departme
 const auditEntries = await as('client', "select action, record_id from audit_log where table_name='staff_reporting' and action in ('insert', 'update')");
 auditEntries.length >= 4 ? ok('staff_reporting changes audited to audit_log') : fail('missing audit log entries');
 
-// 10. investigator assignment picker team query:
+// 10. coordinator assignment picker team query:
 const coordPickerTeam = await as('coord', 'select staff_id, full_name from my_team()');
 coordPickerTeam.length === 1 && coordPickerTeam[0].staff_id === users.field
-  ? ok('investigator assignment picker team query prioritizes active junior')
+  ? ok('coordinator assignment picker team query prioritizes active junior')
   : fail('coord assignment picker team: ' + JSON.stringify(coordPickerTeam));
 
 // 11. Admins set any reporting line (any role to any role); supervisors keep the role rules
@@ -335,7 +335,7 @@ for (const t of ['approvals', 'payments', 'callbacks', 'complaints', 'assignment
   n === 0 ? ok('provider reads nothing from ' + t) : fail(`provider sees ${n} rows of ${t}`);
 }
 const coordSees = (await as('coord', `select id from v_cases where id = any($1::uuid[])`, [[bm.case_id, mix.case_id, cid]])).map((r) => r.id);
-!coordSees.includes(bm.case_id) && coordSees.includes(mix.case_id) && coordSees.includes(cid) ? ok('SecondMedic investigator sees SecondMedic leads only') : fail('coord sees ' + coordSees.length);
+!coordSees.includes(bm.case_id) && coordSees.includes(mix.case_id) && coordSees.includes(cid) ? ok('SecondMedic coordinator sees SecondMedic leads only') : fail('coord sees ' + coordSees.length);
 const [{ n: supAll }] = await as('sup', `select count(*)::int n from v_cases where id = any($1::uuid[])`, [[bm.case_id, mix.case_id, txt.case_id]]);
 supAll === 3 ? ok('supervisor sees every lead') : fail('sup ' + supAll);
 await expectError('bmm', `select advance_case($1, null)`, [bm.case_id], 'Not allowed');
@@ -521,7 +521,7 @@ const [{ g: g0 }] = await as('agent', `select case_gates($1) g`, [pd.case_id]);
 !g0.ready && g0.checks.some((c) => c.label.startsWith('On-site validation') && !c.ok) ? ok('enquiry gate waits for the hospital validation') : fail(JSON.stringify(g0));
 await expectError('agent', `select schedule_validation($1, $2, now() + interval '2 hours')`, [pd.case_id, users.field], 'Not allowed');
 await as('coord', `select schedule_validation($1, $2, now() + interval '2 hours')`, [pd.case_id, users.field]);
-ok('investigator schedules the nurse visit at Hinduja');
+ok('coordinator schedules the nurse visit at Hinduja');
 const items12 = [['NURSE-12H', 60], ['ATTEND-12H', 60], ['BED-ICU', 30], ['HFNC', 30], ['MINI-ICU', 1], ['MONITOR', 30], ['SUCTION', 30], ['OXY-CONC', 30], ['AIRBED', 30], ['LAB-CBC', 4], ['LAB-KFT', 4], ['XR-CHEST', 2]]
   .map(([c, qty]) => ({ service_id: svc[c], qty }));
 await expectError('field', `select record_validation($1, $2::jsonb)`, [pd.case_id, JSON.stringify({ readiness: 'ready', met_family: true, items: items12 })], 'treating doctor');
@@ -544,10 +544,10 @@ const [{ r: valHome }] = await as('field', `select record_validation($1, $2::jso
 valHome.validation_status === 'done' ? ok('home assessment records discharge ready with family met and no treating doctor') : fail(JSON.stringify(valHome));
 await db.query(`delete from cases where id = $1`, [pdHome.case_id]);
 
-const [{ investigator_id: pdCoord }] = (await db.query(`select investigator_id from cases where id = $1`, [pd.case_id])).rows;
+const [{ coordinator_id: pdCoord }] = (await db.query(`select coordinator_id from cases where id = $1`, [pd.case_id])).rows;
 await db.query(`select set_config('request.jwt.claim.sub', $1, false), set_config('request.jwt.claim.role', 'authenticated', false)`, [pdCoord]);
 await db.exec('set role caredesk_app');
-await db.query(`select investigator_complete_review($1, $2::jsonb)`, [pd.case_id, JSON.stringify({ outcome: 'confirm_service' })]);
+await db.query(`select coordinator_complete_review($1, $2::jsonb)`, [pd.case_id, JSON.stringify({ outcome: 'confirm_service' })]);
 await db.exec('reset role');
 await as('coord', `select advance_case($1, null)`, [pd.case_id]); ok('enquiry → pricing after validation');
 await setSched(pd.case_id);
@@ -624,7 +624,7 @@ const [{ j: jActive }] = await as('coord', `select journey_state j from cases wh
 jActive === 'active_care' ? ok('nurse on duty (staff ID BMM-N-114) -> Active care') : fail('journey ' + jActive);
 const [{ n: depSeen }] = await as('bmm', `select count(*)::int n from v_deployments where case_id = $1`, [pd.case_id]);
 const [{ n: depSeenCoord }] = await as('coord', `select count(*)::int n from v_deployments where equipment_serial = 'AV2-0091'`);
-depSeen === 2 && depSeenCoord === 1 ? ok('work orders visible to the partner and the investigator') : fail(JSON.stringify({ depSeen, depSeenCoord }));
+depSeen === 2 && depSeenCoord === 1 ? ok('work orders visible to the partner and the coordinator') : fail(JSON.stringify({ depSeen, depSeenCoord }));
 const hist2 = (await db.query(`select to_state from case_journey_history where case_id = $1 order by id`, [pd.case_id])).rows.map((r) => r.to_state);
 const want = ['onsite_assessed', 'commercial_approved', 'partner_dispatched', 'setup_installed', 'active_care'];
 let at = 0; for (const st of hist2) if (st === want[at]) at++;
@@ -739,7 +739,7 @@ await expectError('agent', `select advance_stage($1, null)`, [clId],
 
 await db.query(`update cases set report_status = 'delivered', feedback_rating = 5 where id = $1`, [clId]);
 
-// The investigator raises and resolves the exception: not a waiver (it needs a senior resolver who did not raise it).
+// The coordinator raises and resolves the exception: not a waiver (it needs a senior resolver who did not raise it).
 const [{ id: escId }] = await as('coord', `insert into escalations (workspace_id, case_id, type, level, trigger_text, raised_by)
   values ($1, $2, 'operational', 1, 'Client requested early discharge before full plan completion', $3) returning id`, [ws, clId, users.sup]);
 await as('coord', `update escalations set status = 'resolved', resolution_notes = 'Remaining visits waived', outcome = 'Remaining visits waived' where id = $1`, [escId]);
@@ -749,7 +749,7 @@ escRow.raised_by === users.coord && escRow.resolved_by === users.coord
   ? ok('raised_by / resolved_by come from the signed-in user, not the screen')
   : fail('escalation people: ' + JSON.stringify(escRow));
 !clGatesSelf.ready && !clGatesSelf.checks.find((x) => x.label === 'Pending payment/service documented & supervisor approved').ok
-  ? ok('investigator-resolved exception does not waive payment / service')
+  ? ok('coordinator-resolved exception does not waive payment / service')
   : fail('self-resolved exception waived closure: ' + JSON.stringify(clGatesSelf));
 
 // The supervisor approves it by confirming the resolution text.
@@ -853,19 +853,19 @@ Number(e2eCasePriced.subtotal) === 52500 && Number(e2eCasePriced.total) === 6195
   ? ok('server-side subtotal computation: ₹52,500 across all 4 items, with 18% GST total ₹61,950')
   : fail('subtotal mismatch: ' + JSON.stringify(e2eCasePriced));
 
-// investigator review & advance to pricing stage
+// coordinator review & advance to pricing stage
 await db.query(`insert into calls(workspace_id, direction, customer_number, status, case_id) values ($1,'inbound','+919820055566','completed',$2)`, [ws, e2eCid]);
-const [{ investigator_id: e2eCoord }] = (await db.query(`select investigator_id from cases where id = $1`, [e2eCid])).rows;
+const [{ coordinator_id: e2eCoord }] = (await db.query(`select coordinator_id from cases where id = $1`, [e2eCid])).rows;
 await db.query(`select set_config('request.jwt.claim.sub', $1, false), set_config('request.jwt.claim.role', 'authenticated', false)`, [e2eCoord]);
 await db.exec('set role caredesk_app');
-await db.query(`select investigator_complete_review($1, $2::jsonb)`, [e2eCid, JSON.stringify({ outcome: 'confirm_service' })]);
+await db.query(`select coordinator_complete_review($1, $2::jsonb)`, [e2eCid, JSON.stringify({ outcome: 'confirm_service' })]);
 await db.exec('reset role');
 await as('agent', `select advance_case($1, null)`, [e2eCid]);
 const [e2eStagePricing] = await as('agent', `select stage from cases where id = $1`, [e2eCid]);
 e2eStagePricing.stage === 'pricing' ? ok('enquiry advanced to pricing stage') : fail('stage: ' + e2eStagePricing.stage);
 
 // 3. Calculate care plan sheet and verify server-side price computation
-await db.query(`update cases set plan_days = 30, investigator_id = $1 where id = $2`, [users.coord, e2eCid]);
+await db.query(`update cases set plan_days = 30, coordinator_id = $1 where id = $2`, [users.coord, e2eCid]);
 const [{ s: e2eCps }] = await as('coord', `select care_plan_sheet($1, 30) s`, [e2eCid]);
 const cpsCase = e2eCps?.case;
 const cpsNurseOpt = e2eCps?.options?.find((o) => o.code === 'NURSING-ICU-12H' && o.cover === '12-hour');
@@ -919,9 +919,9 @@ e2eCaseBlocked.quote_status === 'pending_approval'
 await expectError('agent', `select send_quote($1, $2)`, [e2eCid, tpl], 'approval needed');
 // - Cannot advance case to booking
 await expectError('agent', `select advance_case($1, null)`, [e2eCid], 'Stage gate not met');
-// - Unauthorized role (agent) cannot approve discount; investigator approves
+// - Unauthorized role (agent) cannot approve discount; coordinator approves
 await expectError('agent', `select decide_approval($1, true, 'self approval')`, [e2eDiscReq.r.approval_id], 'client approver');
-await as('coord', `select decide_approval($1, true, 'Approved by investigator')`, [e2eDiscReq.r.approval_id]);
+await as('coord', `select decide_approval($1, true, 'Approved by coordinator')`, [e2eDiscReq.r.approval_id]);
 const [e2eCaseApproved] = await as('agent', `select quote_status from cases where id = $1`, [e2eCid]);
 e2eCaseApproved.quote_status === 'approved' ? ok('client manager approved discount; quote_status -> approved') : fail('approval status: ' + e2eCaseApproved.quote_status);
 

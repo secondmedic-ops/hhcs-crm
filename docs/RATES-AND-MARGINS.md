@@ -16,7 +16,7 @@ Migration `20261015130000_buying_rates_margins.sql`. Screens: `src/pages/RateCar
 | | Selling rates | Buying rates | Import rates | Booking costs and margins | MIS > Margins |
 |---|---|---|---|---|---|
 | supervisor (SecondMedic) | read, request change | read, set, end | yes | read; amend after agreement (with reason) | yes |
-| investigator (SecondMedic) | read | read | no | read (cases they can see); choose provider on drafts | yes |
+| coordinator (SecondMedic) | read | read | no | read (cases they can see); choose provider on drafts | yes |
 | admin (platform) | read, request change | read, set, end | yes | **no** (no patient data) | no |
 | administrator | as supervisor | as supervisor | yes | as supervisor | yes |
 | client_manager (Hinduja) | read; **approves** selling changes | no | no | no | no |
@@ -62,7 +62,7 @@ State in `rate_imports`: `buy_status` none / applied; `sell_status` none / await
 ## Booking snapshots
 
 - When a line is added (or its service changes), `case_items` copies the selling price, `price_version`, `unit`, `price_tax_basis` and `priced_at`. Quantity changes and drop / keep reuse the snapshot. A later rate-card change never rewrites a line. Previously, any update of a line re-read today's price.
-- `case_item_costs` holds the line's provider, `provider_rate_id`, unit, buying rate and GST basis. They are copied automatically when exactly one active provider has a rate in force for that service and unit. With several providers, a investigator or supervisor chooses on the case page. With none, the cost is missing (never zero).
+- `case_item_costs` holds the line's provider, `provider_rate_id`, unit, buying rate and GST basis. They are copied automatically when exactly one active provider has a rate in force for that service and unit. With several providers, a coordinator or supervisor chooses on the case page. With none, the cost is missing (never zero).
 - *Refresh prices* (case page banner, `refresh_case_prices()`) works only on a draft quote (Enquiry or Pricing, not sent, not signed off). It takes today's selling prices and the chosen provider's buying rate, and writes the change in total on the timeline.
 - After agreement (signed off or past Pricing), only a supervisor can amend a buying cost, with a reason. The old and new values go to `case_item_cost_history`. Customer prices, totals and sign-off do not change. The existing sign-off invalidation (`recalc_case()` clears `signoff_at` when the total changes) is unchanged.
 - Lines made before this release have `priced_at` null and show **Cost not captured**. Costs are not backfilled from today's rates.

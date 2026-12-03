@@ -18,7 +18,7 @@ const U = {
   bmm: 'b0000000-0000-4000-8000-000000000011', administrator: 'b0000000-0000-4000-8000-000000000012',
   telecaller: 'b0c01100-0000-4000-8000-000000000001',
 };
-const ROLE = { agent: 'agent', agent2: 'agent', coord: 'investigator', sup: 'supervisor', field: 'field_staff', client: 'client_manager',
+const ROLE = { agent: 'agent', agent2: 'agent', coord: 'coordinator', sup: 'supervisor', field: 'field_staff', client: 'client_manager',
   clinical: 'client_clinical', admin: 'admin', medical: 'medical_desk', bmm: 'provider', administrator: 'administrator', telecaller: 'telecaller' };
 
 export async function runApiTests({ base, token, sql, wrongKey, obdCalls, geminiCalls = [], webhookKey }) {
@@ -153,7 +153,7 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   const ins = await data('agent', 'case_items', { op: 'insert', rows: [{ case_id: cid, service_id: svc['VISIT-STD'], unit_price: 1 }], returning: true });
   check(ins.status === 200 && Number(ins.body?.data?.[0]?.unit_price) === 150, 'price typed by the agent is replaced by the rate card', JSON.stringify(ins.body));
   await sql`insert into calls(workspace_id, direction, customer_number, status, case_id) values (${ws}, 'inbound', '+919820012012', 'completed', ${cid})`;
-  check((await rpc('coord', 'investigator_complete_review', { p_case: cid, p: { outcome: 'confirm_service' } })).status === 200, 'investigator completes review and hands back to agent');
+  check((await rpc('coord', 'coordinator_complete_review', { p_case: cid, p: { outcome: 'confirm_service' } })).status === 200, 'coordinator completes review and hands back to agent');
   check((await rpc('agent', 'advance_case', { p_case: cid, p_note: null })).status === 200, 'enquiry -> pricing');
   check((await rpc('agent', 'override_payment_guard', { p_case: cid, p_reason: 'test' })).status === 403, 'agent cannot override payment guard');
   check((await rpc('sup', 'override_payment_guard', { p_case: cid, p_reason: 'Supervisor override approved' })).status === 200, 'supervisor can override payment guard');
@@ -464,8 +464,8 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   // after-call, missed, JSON body with Basic auth -> callback queued
   await hookAs(JSON.stringify({ myoperator: JSON.stringify({ _ai: 'log-2', _cl: '+919876500002', _ev: 1, _su: 2, _st: t0, _et: t0 + 20, _ld: [] }) }), { auth: true });
   check((await one(`select status from callbacks where number = '+919876500002'`))?.status === 'pending', 'missed call from the after-call webhook goes to the callback queue (Basic auth key)');
-  // calls from the call log are routed: new caller -> agents, telecallers, investigators; existing -> case owner and
-  // investigator; every call -> supervisors and admins (platform admin without caller details); never medical desk
+  // calls from the call log are routed: new caller -> agents, telecallers, coordinators; existing -> case owner and
+  // coordinator; every call -> supervisors and admins (platform admin without caller details); never medical desk
   // a call's notifications are written in the transaction that marks it routed, so they share its timestamp
   const notesFor = async (where, v) => sql.unsafe(`select n.user_id::text u, n.title, n.body, n.link from notifications n
     join calls k on n.created_at = (k.raw->>'routed_at')::timestamptz and n.workspace_id = k.workspace_id
@@ -474,16 +474,16 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   const got = (k) => fresh.find((n) => n.u === U[k]);
   check(['agent', 'agent2', 'telecaller', 'coord'].every(got) && !got('sup') && !got('administrator') && !got('admin') && !got('medical') && !got('field') && !got('bmm')
     && /XXX XX/.test(got('agent').body) && got('coord').body.includes('+919876500002')
-    && /^Missed call/.test(got('coord').title), 'new caller from the call log: agents, telecallers and investigators told (masked for agents; never admin/administrator/supervisor)', JSON.stringify(fresh).slice(0, 600));
+    && /^Missed call/.test(got('coord').title), 'new caller from the call log: agents, telecallers and coordinators told (masked for agents; never admin/administrator/supervisor)', JSON.stringify(fresh).slice(0, 600));
   const [{ id: ownPat }] = await sql`insert into patients (workspace_id, full_name, mobile) values (${ws}, 'Routing Patient', '+919876500004') returning id::text`;
-  await sql`insert into cases (workspace_id, patient_id, owner_id, investigator_id, stage) values (${ws}, ${ownPat}, ${U.agent2}, ${U.coord}, 'enquiry')`;
+  await sql`insert into cases (workspace_id, patient_id, owner_id, coordinator_id, stage) values (${ws}, ${ownPat}, ${U.agent2}, ${U.coord}, 'enquiry')`;
   const t5 = Math.floor(Date.now() / 1000) - 60;
   await hookAs(JSON.stringify({ myoperator: JSON.stringify({ _ai: 'log-route-own', _cl: '+919876500004', _ev: 1, _su: 1, _st: t5, _et: t5 + 40, _dr: 40, _ld: [] }) }), { auth: true });
   const ownCall = await one(`select id::text from calls where session_id = 'log-route-own'`);
   const own = await notesFor('session_id', 'log-route-own');
   const ownTo = new Set(own.map((n) => n.u));
   check(ownCall && ownTo.has(U.agent2) && ownTo.has(U.coord) && !ownTo.has(U.sup) && !ownTo.has(U.administrator) && !ownTo.has(U.admin) && !ownTo.has(U.agent) && !ownTo.has(U.telecaller)
-    && own.some((n) => n.title === 'Answered call · Routing Patient'), 'existing caller: only the case owner and investigator are told', JSON.stringify(own));
+    && own.some((n) => n.title === 'Answered call · Routing Patient'), 'existing caller: only the case owner and coordinator are told', JSON.stringify(own));
   // without webhooks a CareDesk dial is matched to its call-log entry (same number, seconds later, even if logged as incoming)
   await sql`insert into calls (workspace_id, direction, customer_number, agent_id, agent_name, status, session_id, click_to_call_ref, started_at, ended_at)
     values (${ws}, 'outbound', '+919876500005', ${U.agent}, 'AGENT user', 'failed', 'crm-adopt-1', 'crm-adopt-1', now() - interval '40 seconds', now())`;
@@ -1012,7 +1012,7 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   const admSess = await call('administrator', 'POST', '/api/v1/staff-sessions/start', { staff_id: U.coord });
   const admH = { 'X-Staff-Session': admSess.body?.id };
   const admMe = await call('administrator', 'GET', '/api/v1/me', undefined, admH);
-  check(admSess.status === 200 && admMe.body?.role === 'investigator' && admMe.body.staffSession?.supervisorName === 'ADMINISTRATOR user',
+  check(admSess.status === 200 && admMe.body?.role === 'coordinator' && admMe.body.staffSession?.supervisorName === 'ADMINISTRATOR user',
     'administrator opens a staff workspace', JSON.stringify({ s: admSess.body, me: admMe.body }));
   await call('administrator', 'POST', '/api/v1/data/interactions', { table: 'interactions', op: 'insert', rows: [{ workspace_id: ws, case_id: cid, channel: 'note', direction: 'internal', actor_id: U.coord, summary: 'Administrator workspace test' }] }, admH);
   const [admNote] = await sql`select actor_label from interactions where summary = 'Administrator workspace test'`;

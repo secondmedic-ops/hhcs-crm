@@ -15,21 +15,21 @@ test('creator access, scoped dashboard, other relation, equipment surcharge and 
   const ws = (await db.query(`select id from workspaces where code='HHC'`)).rows[0].id;
 
   // Test users
-  const coordA = '11111111-aaaa-4000-8000-000000000001'; // Sandesh (investigator A)
-  const coordB = '22222222-bbbb-4000-8000-000000000002'; // investigator B
+  const coordA = '11111111-aaaa-4000-8000-000000000001'; // Sandesh (coordinator A)
+  const coordB = '22222222-bbbb-4000-8000-000000000002'; // coordinator B
   const sup = '33333333-cccc-4000-8000-000000000003';    // Supervisor
   const clientMgr = '44444444-dddd-4000-8000-000000000004'; // Client Manager
 
   await db.query(
     `insert into profiles (id, workspace_id, role, full_name, email, active) values
-      ($1, $5, 'investigator', 'Sandesh investigator', 'sandesh@example.com', true),
-      ($2, $5, 'investigator', 'Other investigator', 'othercoord@example.com', true),
+      ($1, $5, 'coordinator', 'Sandesh coordinator', 'sandesh@example.com', true),
+      ($2, $5, 'coordinator', 'Other coordinator', 'othercoord@example.com', true),
       ($3, $5, 'supervisor', 'Supervisor Jane', 'sup@example.com', true),
       ($4, $5, 'client_manager', 'Hinduja Admin', 'admin@hinduja.com', true)`,
     [coordA, coordB, sup, clientMgr, ws]
   );
   await db.query(
-    `update workspaces set settings = coalesce(settings, '{}'::jsonb) || jsonb_build_object('default_investigator_id', $1::text) where id = $2`,
+    `update workspaces set settings = coalesce(settings, '{}'::jsonb) || jsonb_build_object('default_coordinator_id', $1::text) where id = $2`,
     [coordA, ws]
   );
 
@@ -102,7 +102,7 @@ test('creator access, scoped dashboard, other relation, equipment surcharge and 
   expect(relCase.caller_relation).toBe('Neighbor');
 
   // ------------------------------------------------------------------------------------
-  // VERIFICATION 1: investigator A creates an enquiry; stored creator is A and A can open it
+  // VERIFICATION 1: coordinator A creates an enquiry; stored creator is A and A can open it
   // Even when an equipment item triggers external BMM referral routing!
   // ------------------------------------------------------------------------------------
   const [{ create_enquiry: enqA }] = await as(
@@ -123,23 +123,23 @@ test('creator access, scoped dashboard, other relation, equipment surcharge and 
   const bmmProvId = (await db.query(`select id from providers where workspace_id = $1 and code = 'BMM'`, [ws])).rows[0].id;
   await db.query(`insert into case_referrals(workspace_id, case_id, provider_id, categories, status, auto, created_by) values ($1, $2, $3, '{"equipment"}', 'new', true, $4) on conflict (case_id, provider_id) do nothing`, [ws, caseAId, bmmProvId, coordA]);
 
-  // Stored creator is investigator A
+  // Stored creator is coordinator A
   const [caseARow] = await db.query(`select created_by, stage from cases where id = $1`, [caseAId]).then(r => r.rows);
   expect(caseARow.created_by).toBe(coordA);
 
-  // investigator A can immediately query and open the case details via v_cases
+  // coordinator A can immediately query and open the case details via v_cases
   const coordAView = await as(coordA, `select id, case_no, caller_relation, subtotal, total from v_cases where id = $1`, [caseAId]);
   expect(coordAView.length).toBe(1);
   expect(coordAView[0].id).toBe(caseAId);
 
   // ------------------------------------------------------------------------------------
-  // VERIFICATION 2: investigator B isolation & direct access rejection
+  // VERIFICATION 2: coordinator B isolation & direct access rejection
   // ------------------------------------------------------------------------------------
-  // investigator B cannot see investigator A's case via v_cases
+  // coordinator B cannot see coordinator A's case via v_cases
   const coordBView = await as(coordB, `select id from v_cases where id = $1`, [caseAId]);
   expect(coordBView.length).toBe(0);
 
-  // can_see_case returns false for investigator B
+  // can_see_case returns false for coordinator B
   const [canSeeB] = await as(coordB, `select can_see_case($1) as ok`, [caseAId]);
   expect(canSeeB.ok).toBe(false);
 
@@ -302,7 +302,7 @@ test('creator access, scoped dashboard, other relation, equipment surcharge and 
   expect(pdfStr.startsWith('%PDF-1.4')).toBe(true);
 
   // ------------------------------------------------------------------------------------
-  // VERIFICATION 2 & 3: Scoped Live Dashboard & Activated Cases for investigator vs Supervisor
+  // VERIFICATION 2 & 3: Scoped Live Dashboard & Activated Cases for coordinator vs Supervisor
   // ------------------------------------------------------------------------------------
   // Move Case A into active care so it qualifies for activated cases
   await db.transaction(async (tx) => {
@@ -318,7 +318,7 @@ test('creator access, scoped dashboard, other relation, equipment surcharge and 
   const from = new Date(Date.now() - 7 * 86400e3).toISOString();
   const to = new Date(Date.now() + 7 * 86400e3).toISOString();
 
-  // investigator A sees Case A (which A created) in activated dashboard
+  // coordinator A sees Case A (which A created) in activated dashboard
   const [{ res: coordADash }] = await as(
     coordA,
     `select activated_cases_dashboard($1::timestamptz, $2::timestamptz, 'This Week') as res`,
@@ -327,7 +327,7 @@ test('creator access, scoped dashboard, other relation, equipment surcharge and 
   expect(coordADash.summary.total_activated).toBe(1);
   expect(coordADash.cases[0].id).toBe(caseAId);
 
-  // investigator B (who did not create Case A) sees 0 in activated dashboard
+  // coordinator B (who did not create Case A) sees 0 in activated dashboard
   const [{ res: coordBDash }] = await as(
     coordB,
     `select activated_cases_dashboard($1::timestamptz, $2::timestamptz, 'This Week') as res`,
@@ -349,9 +349,9 @@ test('creator access, scoped dashboard, other relation, equipment surcharge and 
   const [{ dashboard_kpis: kpiB }] = await as(coordB, `select dashboard_kpis($1::timestamptz, $2::timestamptz)`, [from, to]);
   const [{ dashboard_kpis: kpiSup }] = await as(sup, `select dashboard_kpis($1::timestamptz, $2::timestamptz)`, [from, to]);
 
-  // investigator A's KPIs reflect A's created cases
+  // coordinator A's KPIs reflect A's created cases
   expect(Number(kpiA.funnel.enquiries)).toBeGreaterThan(0);
-  // investigator B's KPIs reflect B's created cases (0 since B created none)
+  // coordinator B's KPIs reflect B's created cases (0 since B created none)
   expect(Number(kpiB.funnel.enquiries)).toBe(0);
   // Supervisor's KPIs reflect all cases
   expect(Number(kpiSup.funnel.enquiries)).toBeGreaterThanOrEqual(Number(kpiA.funnel.enquiries));

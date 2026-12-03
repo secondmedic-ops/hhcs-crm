@@ -7,7 +7,7 @@ import { databaseUrl, isLocalDb } from '../db';
 import type { Env } from '../env';
 
 export const ROLES = [
-  'agent', 'investigator', 'supervisor', 'field_staff', 'medical_desk',
+  'agent', 'coordinator', 'supervisor', 'field_staff', 'medical_desk',
   'client_manager', 'client_clinical', 'admin', 'provider', 'administrator',
   'phlebotomist', 'nurse', 'physiotherapist', 'icu_nurse', 'eldercare_attendant',
   'delivery_executive', 'doctor', 'telecaller', 'lab_staff', 'accounts',

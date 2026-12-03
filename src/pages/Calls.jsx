@@ -16,7 +16,7 @@ const RANGES = [['today', 'Today'], ['yesterday', 'Yesterday'], ['7d', '7 days']
 const rangeOf = (r) => ({ today: istDayRange(0), yesterday: istDayRange(-1), '7d': istDayRange(-6, 7) }[r]);
 const STATUS = { completed: ['Completed', 'ok'], answered: ['On call', 'accent'], ringing: ['Ringing', 'info'], missed: ['Missed', 'danger'], abandoned: ['Abandoned', 'warn'], failed: ['Failed', ''] };
 const SENTIMENT = { positive: 'ok', neutral: '', negative: 'danger', distressed: 'warn', mixed: 'warn' };
-const REC_ROLES = ['supervisor', 'investigator', 'client_manager', 'client_clinical', 'medical_desk'];
+const REC_ROLES = ['supervisor', 'coordinator', 'client_manager', 'client_clinical', 'medical_desk'];
 const QA_KEYS = [['greeting', 'Greeting'], ['consent', 'Consent'], ['price_accuracy', 'Price accuracy'], ['empathy', 'Empathy'], ['closure', 'Closure']];
 const COLS = 'id,direction,customer_number,patient_id,patient_name,agent_id,agent_label,status,started_at,answered_at,ring_seconds,talk_seconds,has_recording,ai_sentiment,ai_flags,ai_processed_at,qa_pct,case_id,case_no,line_label,disposition,needs_outcome';
 
@@ -192,7 +192,7 @@ function CallDrawer({ id, onClose }) {
 
   return (
     <Drawer title={c ? <span className="row"><Icon name={c.direction === 'inbound' ? 'callin' : 'callout'} />{c.direction === 'inbound' ? 'Inbound' : 'Outbound'} call · {time(c.started_at)}</span> : 'Call'} onClose={onClose}
-      footer={c && !c.case_id && can('agent', 'investigator', 'supervisor') ? <Button kind="primary" icon="plus" onClick={() => nav(`/console?call=${c.id}`)}>Create enquiry from this call</Button> : null}>
+      footer={c && !c.case_id && can('agent', 'coordinator', 'supervisor') ? <Button kind="primary" icon="plus" onClick={() => nav(`/console?call=${c.id}`)}>Create enquiry from this call</Button> : null}>
       {call.loading ? <Skeleton lines={10} /> : !c ? <Empty title="Call not found">It may be outside what your role can see.</Empty> : (
         <div className="col gap-16">
           <dl className="kv">
@@ -214,7 +214,7 @@ function CallDrawer({ id, onClose }) {
             <dt>Provider</dt><dd className="small muted">{c.provider} · {c.did_number ? `${c.line_label || 'Line'} · ${c.did_number}` : 'click-to-call'}</dd>
           </dl>
 
-          {can('agent', 'investigator', 'supervisor', 'medical_desk') && (
+          {can('agent', 'coordinator', 'supervisor', 'medical_desk') && (
             <section>
               <div className="row between mb-8">
                 <div className="section-title">Call wrap-up</div>

@@ -23,7 +23,7 @@ No Worker running (for example opening the built site on its own)? The app falls
 5. Do the browser steps it prints (Supabase JWT keys = ECC, sign-ups off, TOTP on, add your login).
 6. Double-click **`SHIP.bat`**. The pipeline checks everything (guard, lint, a fresh database from the migrations, typecheck, the case-workflow test, 60+ API checks on the real Worker, the frontend contract), then applies migrations, deploys the Worker, smoke-tests the live site and prints **LIVE**.
 7. Run the SQL it printed in Supabase > SQL Editor (makes you platform admin), log in, then:
-   - Settings > Users: add agents (with their **MyOperator user ID**), investigators, supervisors, field staff, and the Hinduja logins.
+   - Settings > Users: add agents (with their **MyOperator user ID**), coordinators, supervisors, field staff, and the Hinduja logins.
    - Settings > Telephony: MyOperator details, webhook key, link agents (section 3).
    - Settings > Rate card, Templates, SLAs, Escalation matrix: load Hinduja's approved values (Hinduja management approves changes in-app).
 

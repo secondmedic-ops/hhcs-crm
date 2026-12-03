@@ -29,8 +29,8 @@ test('ship6: renew_service payment guard, vendor pricing, lead continuity, renew
     `insert into profiles (id, workspace_id, role, full_name, email, provider_id, active) values
       ($1, $8, 'agent', 'Agent One', 'a1@example.com', null, true),
       ($2, $8, 'agent', 'Agent Two', 'a2@example.com', null, true),
-      ($3, $8, 'investigator', 'Coord One', 'c1@example.com', null, true),
-      ($4, $8, 'investigator', 'Coord Two', 'c2@example.com', null, true),
+      ($3, $8, 'coordinator', 'Coord One', 'c1@example.com', null, true),
+      ($4, $8, 'coordinator', 'Coord Two', 'c2@example.com', null, true),
       ($5, $8, 'provider', 'BMM Desk', 'bmm@example.com', $9, true),
       ($6, $8, 'provider', 'SM Desk', 'sm@example.com', $10, true),
       ($7, $8, 'admin', 'Admin One', 'adm@example.com', null, true)`,
@@ -38,7 +38,7 @@ test('ship6: renew_service payment guard, vendor pricing, lead continuity, renew
   );
 
   await db.query(
-    `update workspaces set settings = settings || jsonb_build_object('default_investigator_id', $1::text) where id = $2`,
+    `update workspaces set settings = settings || jsonb_build_object('default_coordinator_id', $1::text) where id = $2`,
     [users.coord1, ws]
   );
 
@@ -78,7 +78,7 @@ test('ship6: renew_service payment guard, vendor pricing, lead continuity, renew
     }
   };
 
-  // Build enquiry -> investigator review -> vendor selection -> customer accept -> booking
+  // Build enquiry -> coordinator review -> vendor selection -> customer accept -> booking
   const [{ create_enquiry: enq }] = await as(users.agent1, `select create_enquiry($1::jsonb)`, [JSON.stringify({
     patient: { full_name: 'Renewal Flow Patient', mobile: '9820099111', address: '55 Pali Hill', pincode: '400050' },
     caller_name: 'Meera Nair',
@@ -92,7 +92,7 @@ test('ship6: renew_service payment guard, vendor pricing, lead continuity, renew
 
   await db.query(`insert into calls (workspace_id, case_id, patient_id, agent_id, direction, status) values ($1, $2, $3, $4, 'outbound', 'answered')`,
     [ws, cid, enq.patient_id, users.coord1]);
-  await as(users.coord1, `select investigator_complete_review($1, $2::jsonb)`, [cid, JSON.stringify({ note: 'Verified', outcome: 'confirm_service' })]);
+  await as(users.coord1, `select coordinator_complete_review($1, $2::jsonb)`, [cid, JSON.stringify({ note: 'Verified', outcome: 'confirm_service' })]);
 
   // Add equipment rental line too and map zone/vendors
   const [{ id: nurseItem }] = (await db.query(`select id from case_items where case_id = $1 and service_id = $2`, [cid, nurseSvc.id])).rows;
@@ -101,7 +101,7 @@ test('ship6: renew_service payment guard, vendor pricing, lead continuity, renew
     [cid, eqpSvc.id]
   )).rows;
 
-  // investigator picks vendor for nurse & equipment (BMM / SM)
+  // coordinator picks vendor for nurse & equipment (BMM / SM)
   await as(users.agent1, `select choose_item_vendor($1, $2, 'Initial vendor')`, [nurseItem, offerId]);
   const [{ id: smEqpOffer }] = (await db.query(
     `insert into vendor_offers (workspace_id, provider_id, service_id, unit, price, tax_basis, status, effective_from)
@@ -148,7 +148,7 @@ test('ship6: renew_service payment guard, vendor pricing, lead continuity, renew
   await db.query(`update vendor_offers set price = 2400 where id = $1`, [offerId]);
   await db.query(`update provider_rates set rate = 1700 where provider_id = $1 and service_id = $2`, [prov.BMM, nurseSvc.id]);
 
-  // investigator overrides payment guard -> unblocks renewal!
+  // coordinator overrides payment guard -> unblocks renewal!
   await as(users.coord1, `select override_payment_guard($1, 'Approved credit renewal')`, [cid]);
 
   // Owning agent renews nurseItem for 7 days -> starts 2026-11-15 (day after 2026-11-14) at ₹2400

@@ -62,11 +62,11 @@ export const STAGE_LABEL = {
   payment: 'Payment', closure: 'Closure', closed: 'Closed', cancelled: 'Cancelled',
 };
 export const HOLDER_LABEL = {
-  agent: 'Agent', investigator: 'Investigator', bmm: 'Book My Medicare', doctor: 'Doctor', field: 'Field Staff',
+  agent: 'Agent', coordinator: 'Coordinator', bmm: 'Book My Medicare', doctor: 'Doctor', field: 'Field Staff',
 };
 export const STEP_LABEL = {
-  E1: 'Enquiry created', E2: 'Investigator assignment', E3: 'Bedside review',
-  P1: 'Rate card & vendor', P2: 'Discount approval', P3: 'Sent back to investigator', P4: 'Quote sent', P5: 'Patient decision',
+  E1: 'Enquiry created', E2: 'Coordinator assignment', E3: 'Bedside review',
+  P1: 'Rate card & vendor', P2: 'Discount approval', P3: 'Sent back to coordinator', P4: 'Quote sent', P5: 'Patient decision',
   B1: 'Leads routed', B2: 'Vendor accepts & assigns', B3: 'Confirm assigned person',
   D1: 'Visit / deliver equipment', D2: 'Vendor marks reached', D3: 'Agent confirms arrival',
   C1: 'Service running & renewals',
@@ -80,14 +80,14 @@ export const SLA_LABEL = {
   complaint_ack: 'Complaint ack', complaint_resolve: 'Complaint resolution', critical_finding: 'Critical finding',
 };
 export const ROLE_LABEL = {
-  agent: 'Contact centre agent', investigator: 'investigator', supervisor: 'Supervisor', field_staff: 'Field staff',
+  agent: 'Contact centre agent', coordinator: 'coordinator', supervisor: 'Supervisor', field_staff: 'Field staff',
   medical_desk: 'Medical desk', client_manager: 'Hinduja management', client_clinical: 'Hinduja clinical', admin: 'Platform admin', provider: 'Service provider',
   administrator: 'Administrator', phlebotomist: 'Phlebotomist', nurse: 'Nurse', physiotherapist: 'Physiotherapist', icu_nurse: 'ICU / Critical-care nurse', eldercare_attendant: 'Elder-care attendant', delivery_executive: 'Delivery / Pickup executive', doctor: 'Doctor', ward_doctor: 'Hospital doctor', telecaller: 'Tele-calling agent', lab_staff: 'Lab / Sample-tracking staff', accounts: 'Accounts / Billing',
 };
 export const DEPARTMENTS = [
   ['administrator', 'Administration', 'Full access: everything supervisors, Hinduja management and the platform admin can do; creates staff of any role.'],
   ['agent', 'Contact centre', 'Calls and WhatsApp, new enquiries, quotes, the callback queue. Sees masked phone numbers.'],
-  ['investigator', 'Coordination', 'All active cases, booking, field and hospital-visit assignment, reconciliation.'],
+  ['coordinator', 'Coordination', 'All active cases, booking, field and hospital-visit assignment, reconciliation.'],
   ['supervisor', 'Supervision', 'Everything operational: recordings, QA, MIS, audit, controlled export.'],
   ['field_staff', 'Field team', 'Only their assigned visits: check-in, samples, payment collection, hospital validation visits.'],
   ['phlebotomist', 'Phlebotomy team', 'Home sample collection, tube barcoding and cold-chain lab handover.'],

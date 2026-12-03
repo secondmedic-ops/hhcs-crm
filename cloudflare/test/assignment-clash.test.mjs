@@ -25,7 +25,7 @@ test('staff clash: assign and reassign report the other case and the clashing ti
   const staffA = '44444444-4444-4444-4444-444444444441';
   const staffB = '44444444-4444-4444-4444-444444444442';
   const staffC = '44444444-4444-4444-4444-444444444443';
-  await db.query(`insert into profiles(id, workspace_id, full_name, role) values ($1, $2, 'Farhan investigator', 'agent')`, [coord, ws]);
+  await db.query(`insert into profiles(id, workspace_id, full_name, role) values ($1, $2, 'Farhan coordinator', 'agent')`, [coord, ws]);
   await db.query(`insert into profiles(id, workspace_id, full_name, role) values ($1, $2, 'Meera Supervisor', 'supervisor')`, [supervisor, ws]);
   await db.query(`insert into profiles(id, workspace_id, full_name, role) values ($1, $2, 'Pritesh Sonawane', 'field_staff')`, [staffA, ws]);
   await db.query(`insert into profiles(id, workspace_id, full_name, role) values ($1, $2, 'Deepak Pawar', 'field_staff')`, [staffB, ws]);
@@ -81,7 +81,7 @@ test('staff clash: assign and reassign report the other case and the clashing ti
   const m3 = await errorOf(coord, `select reassign_staff($1, $2, $3, 'staff_unavailable', $4)`, [c5.id, asgC, staffA, at(10).toISOString()]);
   expect(m3).toContain(`Pritesh Sonawane already has an active visit for ${c1.caseNo} at ${ist(at(0))}`);
 
-  // 4. A investigator's reason is not enough; a supervisor with a reason may override, and the reason is kept
+  // 4. A coordinator's reason is not enough; a supervisor with a reason may override, and the reason is kept
   const m4 = await errorOf(coord, `select assign_staff($1, $2, 'visit', $3, null, 'primary', 'Patient insists')`, [c2.id, staffA, at(30).toISOString()]);
   expect(m4).toMatch(/^Staff clash: /);
   const [{ assign_staff: asgOver }] = await as(supervisor, `select assign_staff($1, $2, 'visit', $3, null, 'primary', 'Back-to-back in same building')`,

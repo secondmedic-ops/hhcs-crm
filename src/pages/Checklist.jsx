@@ -1,4 +1,4 @@
-// Clinical assessment & commercial closure checklist (SOP steps 2 and 3). The hospital care investigator (nurse) prints it
+// Clinical assessment & commercial closure checklist (SOP steps 2 and 3). The hospital care coordinator (nurse) prints it
 // before the Hinduja visit and fills it by hand at the bedside, at the ward station and with the family.
 //   Opened from a case (?case=<id>) it is prefilled: patient, hospital, decision-maker, the recommended / agreed / dropped
 //   items and the plan prices. Opened on its own it prints blank.
@@ -12,7 +12,7 @@ import { useAuth } from '../lib/auth.jsx';
 import { inr, dateLong, dateTime, num } from '../lib/fmt.js';
 import { PageHead, Button, Field, Input, Skeleton, Empty, ErrorNote, useAction } from '../components/ui.jsx';
 
-export const CHECKLIST_ROLES = ['investigator', 'field_staff', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'];
+export const CHECKLIST_ROLES = ['coordinator', 'field_staff', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'];
 const FORM = 'HHCS-CL-01 · version 1.0 · Oct 2026';
 
 // ---------- Part A: before and at the bedside ----------
@@ -135,14 +135,14 @@ export default function Checklist() {
   const [days, setDays] = useState('');
   const d = Number(days) >= 1 && Number(days) <= 365 ? Math.round(Number(days)) : null;
   const allowed = can(...CHECKLIST_ROLES);
-  const c = useLoad(() => (allowed && caseId ? q(db.from('v_cases').select('id,case_no,patient_name,patient_age,patient_gender,patient_locality,branch,hospital_name,hospital_ward,hospital_room,treating_doctor,expected_discharge_on,decision_maker_name,decision_maker_relation,decision_maker_mobile_display,investigator_name,plan_days,assessment_type')
+  const c = useLoad(() => (allowed && caseId ? q(db.from('v_cases').select('id,case_no,patient_name,patient_age,patient_gender,patient_locality,branch,hospital_name,hospital_ward,hospital_room,treating_doctor,expected_discharge_on,decision_maker_name,decision_maker_relation,decision_maker_mobile_display,coordinator_name,plan_days,assessment_type')
     .eq('id', caseId).maybeSingle()) : null), [caseId, allowed], ['cases']);
   const visit = useLoad(() => (allowed && caseId ? q(db.from('v_assessments').select('nurse_name,status,scheduled_at,visited_at,doctor_name,assessment_type')
     .eq('case_id', caseId).order('created_at', { ascending: false }).limit(1)) : []), [caseId, allowed], ['discharge_assessments']);
   const sheet = useLoad(() => (allowed ? rpc('care_plan_sheet', { p_case: caseId || null, p_days: d }) : null), [caseId, d, allowed], ['case_items', 'services', 'cases']);
   const [run, busy] = useAction();
 
-  if (!allowed) return <div className="page"><Empty title="Not available for your role">The assessment checklist is used by care investigators, nurses and the medical desk.</Empty></div>;
+  if (!allowed) return <div className="page"><Empty title="Not available for your role">The assessment checklist is used by care coordinators, nurses and the medical desk.</Empty></div>;
   const loading = c.loading || visit.loading || sheet.loading;
   const k = c.data;
   const v = (visit.data || [])[0];
@@ -185,7 +185,7 @@ export default function Checklist() {
             <div>
               <div className="cl-org">Hinduja Home Care Services · operated by SecondMedic</div>
               <h1>{isHome ? 'Home Assessment & Equipment Readiness Checklist' : 'Clinical assessment & commercial closure checklist'}</h1>
-              <div className="cl-sub">{isHome ? 'Home assessment & equipment readiness · care investigator · ' : 'Post-discharge home care transition · hospital care investigator · '}{FORM}</div>
+              <div className="cl-sub">{isHome ? 'Home assessment & equipment readiness · care coordinator · ' : 'Post-discharge home care transition · hospital care coordinator · '}{FORM}</div>
             </div>
             <div className="cl-caseno"><span className="cl-lbl">Case ID</span><span className="mono">{k?.case_no || ''}</span></div>
           </header>
@@ -200,7 +200,7 @@ export default function Checklist() {
             <Line label="Expected discharge" value={k?.expected_discharge_on ? dateLong(k.expected_discharge_on) : ''} />
             <Line label="Decision-maker" value={k ? [k.decision_maker_name, k.decision_maker_relation].filter(Boolean).join(', ') : ''} />
             <Line label="Decision-maker mobile" value={k?.decision_maker_mobile_display} />
-            <Line label="Care investigator" value={v?.nurse_name || (profile?.role === 'field_staff' || profile?.role === 'investigator' ? profile.full_name : '')} />
+            <Line label="Care coordinator" value={v?.nurse_name || (profile?.role === 'field_staff' || profile?.role === 'coordinator' ? profile.full_name : '')} />
             <Line label="Visit date / time" value={v?.status === 'scheduled' ? dateTime(v.scheduled_at) : ''} />
             <Line label="Home locality / branch" value={k ? [k.patient_locality, k.branch].filter(Boolean).join(' · ') : ''} />
           </div>
@@ -276,7 +276,7 @@ export default function Checklist() {
             <div className="table-wrap"><table className="cl-t cl-sum">
               <thead><tr><th>Option</th><th>What it includes</th><th className="num">{planDays}-day total</th><th className="c">Family's choice</th></tr></thead>
               <tbody>
-                <tr><td><strong>A · Full recommendation</strong></td><td>Everything the doctor and the investigator recommended</td><td className="num">{Number(plan?.recommended_total) > 0 ? inr(plan.recommended_total) : ''}</td><td className="c"><Box /></td></tr>
+                <tr><td><strong>A · Full recommendation</strong></td><td>Everything the doctor and the coordinator recommended</td><td className="num">{Number(plan?.recommended_total) > 0 ? inr(plan.recommended_total) : ''}</td><td className="c"><Box /></td></tr>
                 <tr><td><strong>B · Must-have only</strong></td><td>Only items marked M; optional items can be added later at the same rate</td><td className="num" /><td className="c"><Box /></td></tr>
                 <tr><td><strong>C · Agreed plan</strong></td><td>As listed in Part D{plan && Number(plan.discount_amount) > 0 ? ` · discount ${Number(plan.discount_pct)}% (${inr(plan.discount_amount)})` : ''}</td>
                   <td className="num">{plan ? inr(plan.total) : ''}{plan?.per_day ? <div className="cl-hint">{inr(plan.per_day)} a day</div> : null}</td><td className="c"><Box /></td></tr>
@@ -332,7 +332,7 @@ export default function Checklist() {
             <div className="cl-sign">
               <div><div className="cl-sigbox" /><Line label="Family decision-maker" value={k?.decision_maker_name} /><Line label="Relation · mobile" value={k ? [k.decision_maker_relation, k.decision_maker_mobile_display].filter(Boolean).join(' · ') : ''} /><Line label="Date and time" /></div>
               <div><div className="cl-sigbox" /><Line label="Patient, if able (signature or thumb impression)" /><Line label="Date and time" /></div>
-              <div><div className="cl-sigbox" /><Line label="Care investigator" value={v?.nurse_name} /><Line label="Employee code" /><Line label="Date and time" /></div>
+              <div><div className="cl-sigbox" /><Line label="Care coordinator" value={v?.nurse_name} /><Line label="Employee code" /><Line label="Date and time" /></div>
               <div><div className="cl-sigbox" /><Line label="Witness (optional)" /><Line label="Date and time" /></div>
             </div>
 
@@ -341,7 +341,7 @@ export default function Checklist() {
               <Box /> validation visit <Box /> item list <Box /> drops with reasons <Box /> quote sent <Box /> sign-off recorded
             </div>
           </Part>
-          <footer className="cl-foot">{FORM}{k?.case_no ? ` · ${k.case_no}` : ''} · Confidential: patient data under the DPDP Act 2023. Do not photograph or share outside the care team; hand the signed form to the investigator desk.</footer>
+          <footer className="cl-foot">{FORM}{k?.case_no ? ` · ${k.case_no}` : ''} · Confidential: patient data under the DPDP Act 2023. Do not photograph or share outside the care team; hand the signed form to the coordinator desk.</footer>
         </article>
       )}
     </div>

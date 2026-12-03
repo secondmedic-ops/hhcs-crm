@@ -16,8 +16,8 @@ const reSubject = (s) => (!s ? '' : /^re:/i.test(s) ? s : `Re: ${s}`);
 
 export default function Email() {
   const { profile, can } = useAuth();
-  const isOps = can('agent', 'investigator', 'supervisor', 'medical_desk', 'client_manager', 'admin');
-  const canDecide = can('agent', 'investigator', 'supervisor', 'admin');
+  const isOps = can('agent', 'coordinator', 'supervisor', 'medical_desk', 'client_manager', 'admin');
+  const canDecide = can('agent', 'coordinator', 'supervisor', 'admin');
   const toast = useToast();
   const nav = useNavigate();
   const [params, setParams] = useSearchParams();

@@ -15,7 +15,7 @@ export function Terms() {
     <div className="legal">
       <Head title="Terms of Use" updated="7 October 2026" />
       <h2>1. Who these terms cover</h2>
-      <p>CareDesk is the patient-service platform used to run Hinduja Home Care Services (HHCS). It is operated by Remote Healthcare Technologies Pvt. Ltd. (“SecondMedic”) on behalf of Hinduja Home Care Services (“Hinduja”). These terms apply to every person given a login: SecondMedic agents, investigators, supervisors, field staff and medical desk, and Hinduja management and clinical users.</p>
+      <p>CareDesk is the patient-service platform used to run Hinduja Home Care Services (HHCS). It is operated by Remote Healthcare Technologies Pvt. Ltd. (“SecondMedic”) on behalf of Hinduja Home Care Services (“Hinduja”). These terms apply to every person given a login: SecondMedic agents, coordinators, supervisors, field staff and medical desk, and Hinduja management and clinical users.</p>
       <h2>2. Purpose limitation</h2>
       <p>You may use CareDesk and the information in it only to deliver HHCS services as instructed by Hinduja. Use for SecondMedic marketing, analytics products, independent business, cross-selling or the solicitation or migration of Hinduja patients is prohibited.</p>
       <h2>3. Your account</h2>

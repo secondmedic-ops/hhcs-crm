@@ -23,7 +23,7 @@ test('business dashboard: admin switch, role gate, Hinduja share and totals', { 
     await db.query(
       `insert into profiles(id, workspace_id, full_name, role, active) values
         ($1,$7,'Agent B','agent',true), ($2,$7,'Supervisor B','supervisor',true), ($3,$7,'Hinduja Manager B','client_manager',true),
-        ($4,$7,'Platform Admin B','admin',true), ($5,$7,'Administrator B','administrator',true), ($6,$7,'Investigator B','investigator',true)`,
+        ($4,$7,'Platform Admin B','admin',true), ($5,$7,'Administrator B','administrator',true), ($6,$7,'Coordinator B','coordinator',true)`,
       [u.agent, u.sup, u.hinduja, u.admin, u.boss, u.inv, ws]);
 
     async function as(user, sql, params = []) {

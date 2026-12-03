@@ -29,7 +29,7 @@ test('ship4: typed provider person, confirm_assigned_person, Booking manpower ga
     `insert into profiles (id, workspace_id, role, full_name, email, provider_id, active) values
       ($1, $7, 'agent', 'Agent One', 'a1@example.com', null, true),
       ($2, $7, 'agent', 'Agent Two', 'a2@example.com', null, true),
-      ($3, $7, 'investigator', 'Coord One', 'c1@example.com', null, true),
+      ($3, $7, 'coordinator', 'Coord One', 'c1@example.com', null, true),
       ($4, $7, 'provider', 'BMM Desk', 'bmm@example.com', $8, true),
       ($5, $7, 'provider', 'SM Desk', 'sm@example.com', $9, true),
       ($6, $7, 'admin', 'Admin One', 'adm@example.com', null, true)`,
@@ -37,7 +37,7 @@ test('ship4: typed provider person, confirm_assigned_person, Booking manpower ga
   );
 
   await db.query(
-    `update workspaces set settings = settings || jsonb_build_object('default_investigator_id', $1::text) where id = $2`,
+    `update workspaces set settings = settings || jsonb_build_object('default_coordinator_id', $1::text) where id = $2`,
     [users.coord1, ws]
   );
 
@@ -82,7 +82,7 @@ test('ship4: typed provider person, confirm_assigned_person, Booking manpower ga
   })]);
   const cid = enq.case_id;
   await db.query(`insert into calls(workspace_id, direction, customer_number, status, case_id) values ($1,'inbound','+919820400001','completed',$2)`, [ws, cid]);
-  await as('coord1', `select investigator_complete_review($1, $2::jsonb)`, [cid, JSON.stringify({ outcome: 'confirm_service' })]);
+  await as('coord1', `select coordinator_complete_review($1, $2::jsonb)`, [cid, JSON.stringify({ outcome: 'confirm_service' })]);
   await as('agent1', `select advance_case($1, null)`, [cid]);
   // route_case skips enquiry/pricing stages; add manual referral so BMM visibility works
   await db.query(`insert into case_referrals(workspace_id, case_id, provider_id, categories, status, auto, created_by) values ($1, $2, $3, '{"nursing"}', 'new', true, $4) on conflict (case_id, provider_id) do nothing`, [ws, cid, prov.BMM, users.agent1]);
@@ -117,14 +117,14 @@ test('ship4: typed provider person, confirm_assigned_person, Booking manpower ga
   expect(d1.assigned_person_role).toBe('GNM Nurse');
 
   // Role isolation on confirm_assigned_person
-  await expectErr('agent2', `select confirm_assigned_person($1, null)`, [d1.id], /owning agent or case investigator/);
-  await expectErr('provBmm', `select confirm_assigned_person($1, null)`, [d1.id], /owning agent or case investigator/);
-  await expectErr('admin', `select confirm_assigned_person($1, null)`, [d1.id], /owning agent or case investigator/);
+  await expectErr('agent2', `select confirm_assigned_person($1, null)`, [d1.id], /owning agent or case coordinator/);
+  await expectErr('provBmm', `select confirm_assigned_person($1, null)`, [d1.id], /owning agent or case coordinator/);
+  await expectErr('admin', `select confirm_assigned_person($1, null)`, [d1.id], /owning agent or case coordinator/);
 
   // SM provider cannot see BMM lead or mark reached
   await expectErr('provSm', `select provider_mark_reached($1, now(), null)`, [d1.id], /Not allowed/);
 
-  // Owning agent confirms assigned person -> notifies investigator, Booking gate unblocks
+  // Owning agent confirms assigned person -> notifies coordinator, Booking gate unblocks
   const [{ conf }] = await as('agent1', `select confirm_assigned_person($1, 'Verified qualification') as conf`, [d1.id]);
   expect(conf.ok).toBe(true);
   expect(conf.person_name).toBe('Sunita Patil');
@@ -154,7 +154,7 @@ test('ship4: typed provider person, confirm_assigned_person, Booking manpower ga
     })]);
     const cidLab = enq2.case_id;
     await db.query(`insert into calls(workspace_id, direction, customer_number, status, case_id) values ($1,'inbound','+919820400002','completed',$2)`, [ws, cidLab]);
-    await as('coord1', `select investigator_complete_review($1, $2::jsonb)`, [cidLab, JSON.stringify({ outcome: 'confirm_service' })]);
+    await as('coord1', `select coordinator_complete_review($1, $2::jsonb)`, [cidLab, JSON.stringify({ outcome: 'confirm_service' })]);
     await as('agent1', `select advance_case($1, null)`, [cidLab]);
     const [{ g: gLab }] = await as('coord1', `select case_gates($1) as g`, [cidLab]);
     expect(gLab.checks.some((c) => c.label === 'Assigned person confirmed')).toBe(false);

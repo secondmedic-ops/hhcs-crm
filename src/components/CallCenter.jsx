@@ -26,9 +26,9 @@ export function CallProvider({ children }) {
   // only the 10-minute cutoffs below use it; the pop-up and call bar keep their own 1 s clocks
   const now = useNow(15000);
   // Call handlers get their own live calls and the helpline queue. Platform admins get generic alerts only.
-  const ops = profile && roleAllows(['agent', 'telecaller', 'investigator', 'supervisor', 'medical_desk', 'admin'], profile.role);
-  const takesInbound = profile && roleAllows(['agent', 'telecaller', 'investigator', 'supervisor', 'admin'], profile.role);
-  const callTools = profile && roleAllows(['agent', 'investigator', 'supervisor', 'medical_desk'], profile.role);
+  const ops = profile && roleAllows(['agent', 'telecaller', 'coordinator', 'supervisor', 'medical_desk', 'admin'], profile.role);
+  const takesInbound = profile && roleAllows(['agent', 'telecaller', 'coordinator', 'supervisor', 'admin'], profile.role);
+  const callTools = profile && roleAllows(['agent', 'coordinator', 'supervisor', 'medical_desk'], profile.role);
   const calls = ops && snapshot.owner === owner ? snapshot.rows : NO_CALLS;
   const load = useCallback(async () => {
     if (!ops) return;
@@ -134,7 +134,7 @@ function ScreenPop({ call }) {
         {!call.restricted && <div className="mono" style={{ fontSize: 18 }}>{call.customer_number}</div>}
         {call.restricted ? <div className="mt-4 muted">An incoming call is on the helpline. Caller details are available to care staff.</div> : call.patient_name
           ? <div className="mt-4"><strong>{call.patient_name}</strong> <Badge kind="ok">Known patient</Badge></div>
-          : <div className="mt-4 muted">New caller · no patient on file</div>}
+          : <div className="mt-4 muted">New caller ï¿½ no patient on file</div>}
         {history?.length > 0 && (
           <div className="mt-12">
             <div className="upper mb-8">Recent cases</div>
@@ -187,8 +187,8 @@ function WrapUpGate() {
         <div className="modal-head"><h2>Call outcome</h2>{pending.pending > 1 && <Badge kind="warn">{pending.pending} calls to wrap up</Badge>}</div>
         <div className="modal-body col gap-12">
           <div className="small">
-            {pending.direction === 'inbound' ? 'Inbound' : 'Outbound'} call ended {dateTime(pending.ended_at)} · talk {dur(pending.talk_seconds)}
-            {pending.patient_name && <> · <strong>{pending.patient_name}</strong></>}{pending.case_no && <> · <span className="mono">{pending.case_no}</span></>}
+            {pending.direction === 'inbound' ? 'Inbound' : 'Outbound'} call ended {dateTime(pending.ended_at)} ï¿½ talk {dur(pending.talk_seconds)}
+            {pending.patient_name && <> ï¿½ <strong>{pending.patient_name}</strong></>}{pending.case_no && <> ï¿½ <span className="mono">{pending.case_no}</span></>}
           </div>
           <div className="small muted">Pick the outcome before your next call.{pending.callback_id ? ' Close the callback itself on the Callbacks page.' : ''}</div>
           <div className="row wrap gap-8" role="radiogroup" aria-label="Outcome">
@@ -221,8 +221,8 @@ export function LiveCallBar({ call }) {
     <div className="callbar">
       <span className="live-dot" />
       <div className="col" style={{ gap: 0 }}>
-        <span className="small" style={{ color: 'var(--side-muted)' }}>{call.direction === 'inbound' ? 'Inbound' : 'Outbound'}{call.line_label ? ` · ${call.line_label} line` : ''} · {call.status === 'ringing' ? 'Ringing' : 'On call'} · recording</span>
-        <span className="num">{call.customer_number}{call.patient_name ? ` · ${call.patient_name}` : ''}</span>
+        <span className="small" style={{ color: 'var(--side-muted)' }}>{call.direction === 'inbound' ? 'Inbound' : 'Outbound'}{call.line_label ? ` ï¿½ ${call.line_label} line` : ''} ï¿½ {call.status === 'ringing' ? 'Ringing' : 'On call'} ï¿½ recording</span>
+        <span className="num">{call.customer_number}{call.patient_name ? ` ï¿½ ${call.patient_name}` : ''}</span>
       </div>
       <span className="mono" style={{ marginLeft: 'auto', fontSize: 16, color: '#fff' }}>{dur(Math.max(0, Math.round((now - new Date(since)) / 1000)))}</span>
       {(isDemo || isLocal) && <Button kind="hang" size="sm" icon="hang" onClick={end} disabled={ending}>End call</Button>}

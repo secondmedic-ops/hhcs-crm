@@ -30,17 +30,17 @@ test('ship2: customer quote response Yes/No, persuade callbacks, auto-cancel Los
     `insert into profiles (id, workspace_id, role, full_name, email, provider_id, active) values
       ($1, $8, 'agent', 'Agent One', 'a1@example.com', null, true),
       ($2, $8, 'agent', 'Agent Two', 'a2@example.com', null, true),
-      ($3, $8, 'investigator', 'Coord One', 'c1@example.com', null, true),
-      ($4, $8, 'investigator', 'Coord Two', 'c2@example.com', null, true),
+      ($3, $8, 'coordinator', 'Coord One', 'c1@example.com', null, true),
+      ($4, $8, 'coordinator', 'Coord Two', 'c2@example.com', null, true),
       ($5, $8, 'provider', 'BMM Desk', 'bmm@example.com', $9, true),
       ($6, $8, 'provider', 'SM Desk', 'sm@example.com', $10, true),
       ($7, $8, 'admin', 'System Admin', 'adm@example.com', null, true)`,
     [users.agent1, users.agent2, users.coord1, users.coord2, users.provBmm, users.provSm, users.admin, ws, prov.BMM, prov.SM]
   );
 
-  // Pin default_investigator_id to coord1 so enquiry consistently goes to coord1
+  // Pin default_coordinator_id to coord1 so enquiry consistently goes to coord1
   await db.query(
-    `update workspaces set settings = settings || jsonb_build_object('default_investigator_id', $1::text, 'persuade_gap_hours', 12, 'persuade_attempts', 3) where id = $2`,
+    `update workspaces set settings = settings || jsonb_build_object('default_coordinator_id', $1::text, 'persuade_gap_hours', 12, 'persuade_attempts', 3) where id = $2`,
     [users.coord1, ws]
   );
 
@@ -83,7 +83,7 @@ test('ship2: customer quote response Yes/No, persuade callbacks, auto-cancel Los
     })]);
     const cid = enq.case_id;
     await db.query(`insert into calls(workspace_id, direction, customer_number, status, case_id) values ($1,'inbound',$2,'completed',$3)`, [ws, '+91' + mobile, cid]);
-    await as('coord1', `select investigator_complete_review($1, $2::jsonb)`, [cid, JSON.stringify({ outcome: 'confirm_service' })]);
+    await as('coord1', `select coordinator_complete_review($1, $2::jsonb)`, [cid, JSON.stringify({ outcome: 'confirm_service' })]);
     await as('agent1', `select advance_case($1, null)`, [cid]);
     // route_case skips enquiry/pricing stages; add manual referral so provider visibility works
     await db.query(`insert into case_referrals(workspace_id, case_id, provider_id, categories, status, auto, created_by) values ($1, $2, $3, '{"nursing"}', 'new', true, $4) on conflict (case_id, provider_id) do nothing`, [ws, cid, vendor, users.agent1]);
@@ -100,10 +100,10 @@ test('ship2: customer quote response Yes/No, persuade callbacks, auto-cancel Los
   await expectErr('agent1', `select advance_case($1, null)`, [cYes], /Customer accepted/);
 
   // Role isolation checks before recording quote response
-  await expectErr('agent2', `select record_quote_response($1, 'accepted', null, null)`, [cYes], /owning agent or case investigator/);
-  await expectErr('coord2', `select record_quote_response($1, 'accepted', null, null)`, [cYes], /(Case not found|owning agent or case investigator)/);
-  await expectErr('provBmm', `select record_quote_response($1, 'accepted', null, null)`, [cYes], /owning agent or case investigator/);
-  await expectErr('admin', `select record_quote_response($1, 'accepted', null, null)`, [cYes], /owning agent or case investigator/);
+  await expectErr('agent2', `select record_quote_response($1, 'accepted', null, null)`, [cYes], /owning agent or case coordinator/);
+  await expectErr('coord2', `select record_quote_response($1, 'accepted', null, null)`, [cYes], /(Case not found|owning agent or case coordinator)/);
+  await expectErr('provBmm', `select record_quote_response($1, 'accepted', null, null)`, [cYes], /owning agent or case coordinator/);
+  await expectErr('admin', `select record_quote_response($1, 'accepted', null, null)`, [cYes], /owning agent or case coordinator/);
 
   // Owning agent records Yes -> generalises signoff, moves to booking, routes to BMM
   const [{ res: yesRes }] = await as('agent1', `select record_quote_response($1, 'accepted', null, 'Confirmed on call') as res`, [cYes]);

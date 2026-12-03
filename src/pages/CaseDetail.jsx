@@ -39,7 +39,7 @@ const ASG_KIND = { assigned: 'info', en_route: 'warn', started: 'warn', checked_
 const ASG_LABEL = { assigned: 'Assigned', en_route: 'En route', started: 'Started', checked_in: 'Checked in', reached: 'Reached', collected: 'Collected', handed_to_lab: 'Handed to lab', completed: 'Completed', cancelled: 'Cancelled', reassigned: 'Reassigned' };
 const HANDOFF_ROLES = [
   ['agent', 'Agent'],
-  ['investigator', 'Investigator'],
+  ['coordinator', 'Coordinator'],
   ['bmm', 'Book My Medicare'],
   ['doctor', 'Doctor'],
   ['field', 'Field Staff'],
@@ -131,7 +131,7 @@ export default function CaseDetail() {
   const samples = L(() => q(db.from('samples').select('*').eq('case_id', id).order('collected_at')));
   const pays = L(() => q(db.from('payments').select('*').eq('case_id', id).order('collected_at')));
   const handoffs = L(() => q(db.from('v_case_handoffs').select('*').eq('case_id', id).order('at', { ascending: false })));
-  const extra = L(() => q(db.from('cases').select('send_back_reason,investigator_rounds,extra_rounds,review_outcome').eq('id', id).maybeSingle()));
+  const extra = L(() => q(db.from('cases').select('send_back_reason,coordinator_rounds,extra_rounds,review_outcome').eq('id', id).maybeSingle()));
   const appr = L(() => q(db.from('v_approvals').select('*').eq('case_id', id).order('requested_at', { ascending: false })));
   const timers = L(() => q(db.from('sla_timers').select('id,policy_key,started_at,due_at,met_at,breached_at,status,complaint_id').eq('case_id', id).order('due_at')));
   const inter = L(() => q(db.from('interactions').select('id,channel,direction,actor_label,summary,body,evidence,occurred_at,call_id,template_id').eq('case_id', id).order('occurred_at', { ascending: false }).limit(300)));
@@ -143,8 +143,8 @@ export default function CaseDetail() {
   const assessments = L(() => q(db.from('patient_assessments').select('*').eq('case_id', id).order('created_at', { ascending: false })));
   const services = useLoad(() => q(db.from('services').select('id,code,name,category,price,tat_hours,unit,version').is('active', true).order('category').order('price')), []);
   const templates = useLoad(() => q(db.from('templates').select('id,kind,code,title,body,status,version').eq('status', 'approved').order('code')), []);
-  const people = useLoad(() => q(db.from('profiles').select('id,full_name,role,skills,on_duty,agent_code,zone_id').in('role', ['investigator', 'supervisor', 'field_staff', 'phlebotomist', 'nurse', 'physiotherapist', 'icu_nurse', 'eldercare_attendant', 'delivery_executive', 'doctor']).is('active', true).order('full_name')), []);
-  const myTeam = useLoad(() => (can('investigator', 'supervisor') ? rpc('my_team', {}) : null), [profile?.id], ['staff_reporting']);
+  const people = useLoad(() => q(db.from('profiles').select('id,full_name,role,skills,on_duty,agent_code,zone_id').in('role', ['coordinator', 'supervisor', 'field_staff', 'phlebotomist', 'nurse', 'physiotherapist', 'icu_nurse', 'eldercare_attendant', 'delivery_executive', 'doctor']).is('active', true).order('full_name')), []);
+  const myTeam = useLoad(() => (can('coordinator', 'supervisor') ? rpc('my_team', {}) : null), [profile?.id], ['staff_reporting']);
   const teamStaffIds = useMemo(() => new Set((Array.isArray(myTeam.data) ? myTeam.data : []).map((t) => t.staff_id)), [myTeam.data]);
   const activeBookings = useLoad(() => q(db.from('v_assignments').select('id,staff_id,case_id,case_no,task,eta,booked_slot,status').in('status', ['assigned', 'en_route', 'started', 'checked_in', 'reached'])), [], ['assignments']);
 
@@ -152,7 +152,7 @@ export default function CaseDetail() {
   // case_gates is a read-only RPC: refresh it when the case or its dependents change (not via live events)
   const gateKey = c ? [c.stage, c.updated_at, c.quote_status, c.payment_status, c.report_status, c.feedback_rating, c.open_complaints,
     (items.data || []).length, (asg.data || []).map((a) => a.status + a.patient_signoff).join(), (samples.data || []).length,
-    c.consent_verbal_at, c.consent_digital_at, c.booked_slot, c.investigator_id, c.validation_status, c.signoff_at, c.intake_disposition,
+    c.consent_verbal_at, c.consent_digital_at, c.booked_slot, c.coordinator_id, c.validation_status, c.signoff_at, c.intake_disposition,
     c.spoke_with, c.expected_discharge_on, c.care_type, c.requirements_reviewed_at, c.address, c.pincode, (items.data || []).map((i) => i.excluded).join(), (deps.data || []).map((d) => `${d.id}:${d.assigned_confirmed_at || ''}`).join()].join('|') : '';
   const gates = useLoad(() => (c ? rpc('case_gates', { p_case: id }) : null), [gateKey]);
 
@@ -164,15 +164,16 @@ export default function CaseDetail() {
     );
   }
 
-  const canAct = isOps;                                   // agents, investigators, supervisors, medical desk
-  const canDispatch = can('agent', 'supervisor'); // the agent assigns field staff after booking, not the investigator
-  const canReopen = can('investigator', 'supervisor');
-  const canDial = can('agent', 'investigator', 'supervisor', 'medical_desk');
-  const roundLimit = (Number(workspace?.settings?.investigator_round_limit) || 3) + (Number(extra.data?.extra_rounds) || 0);
-  const roundsUsed = Number(extra.data?.investigator_rounds) || 0;
+  const canAct = isOps;                                   // agents, coordinators, supervisors, medical desk
+  const canDispatch = can('agent', 'supervisor'); // the agent assigns field staff after booking, not the coordinator
+  const canReopen = can('coordinator', 'supervisor');
+  const canDial = can('agent', 'coordinator', 'supervisor', 'medical_desk');
+  const roundLimit = (Number(workspace?.settings?.coordinator_round_limit) || 3) + (Number(extra.data?.extra_rounds) || 0);
+  const roundsUsed = Number(extra.data?.coordinator_rounds) || 0;
   const sendBackReason = extra.data?.send_back_reason || null;
   const SEND_BACK_LABEL = { assessment_unclear: 'Did not understand the assessment', assessment_incomplete: 'Assessment needs to be completed' };
   const canSendBack = can('agent', 'telecaller') && !!c.requirements_reviewed_at && ['enquiry', 'pricing'].includes(c.stage) && roundsUsed < roundLimit;
+  const agentHold = c.on_hold && can('agent', 'telecaller');
   const lastSentBack = (handoffs.data || []).find((h) => h.kind === 'sent_back');
   const open = isOpenStage(c.stage);
   const hrows = hist.data || [];
@@ -185,8 +186,8 @@ export default function CaseDetail() {
   const brief = parseJson(c.ai_brief);
 
   // stage gate Add / Edit: which editor fixes each check (same roles as the panels that own them)
-  const edit = canAct && open;
-  const validate = ['enquiry', 'pricing'].includes(c.stage) && can('investigator', 'supervisor', 'medical_desk');
+  const edit = canAct && open && !agentHold;
+  const validate = ['enquiry', 'pricing'].includes(c.stage) && can('coordinator', 'supervisor', 'medical_desk');
   const gateFixes = {
     'Patient name and mobile': edit && { to: `/patients/${c.patient_id}` },
     'Address and pincode': edit && { k: 'requirements' },
@@ -198,10 +199,10 @@ export default function CaseDetail() {
     'Expected discharge date': edit && { k: 'intake' },
     'On-site validation done, discharge ready': validate && { k: 'validation' },
     'Recommended item list': validate && { k: 'validation' },
-    'Requirements reviewed by investigator': profile?.role === 'investigator' && (c.investigator_id === profile?.id || !c.investigator_id) && open && { k: 'review' },
-    'investigator assigned': can('supervisor', 'investigator') && open && { k: 'investigator' },
+    'Requirements reviewed by coordinator': profile?.role === 'coordinator' && (c.coordinator_id === profile?.id || !c.coordinator_id) && open && { k: 'review' },
+    'coordinator assigned': can('supervisor', 'coordinator') && open && { k: 'coordinator' },
   };
-  const onGateFix = (k) => (['consent', 'investigator'].includes(k) ? setModal({ k }) : setGateFix({ k, n: Date.now() }));
+  const onGateFix = (k) => (['consent', 'coordinator'].includes(k) ? setModal({ k }) : setGateFix({ k, n: Date.now() }));
 
   const insertEsc = (type, text) => q(db.from('escalations').insert({
     workspace_id: profile.workspace_id, case_id: id, type, level: 1, trigger_text: text, raised_by: profile.id,
@@ -236,7 +237,7 @@ export default function CaseDetail() {
             {c.requested_service_end_on && <span><span className="muted">Service end / renewal date</span> {dayLong(c.requested_service_end_on)}</span>}
             <span className="muted">{c.zone_name || 'Zone not mapped'}</span>
             <span><span className="muted">Owner</span> {c.owner_name || DASH}{c.owner_code ? <span className="mono muted"> {c.owner_code}</span> : null}</span>
-            <span><span className="muted">investigator</span> {c.investigator_name || DASH}{can('supervisor', 'investigator') && open && <Button size="xs" kind="ghost" icon="edit" onClick={() => setModal({ k: 'investigator' })} style={{ marginLeft: 4 }} title="Assign Care investigator SPOC" />}{['enquiry', 'pricing'].includes(c.stage) && open && (c.intake_agent_id === profile?.id || c.owner_id === profile?.id || c.investigator_id === profile?.id || can('supervisor', 'admin', 'administrator')) && <Button size="xs" kind="ghost" icon="edit" onClick={() => setModal({ k: 'change_investigator' })} style={{ marginLeft: 4 }} title="Change Care investigator" />}</span>
+            <span><span className="muted">coordinator</span> {c.coordinator_name || DASH}{can('supervisor', 'coordinator') && open && <Button size="xs" kind="ghost" icon="edit" onClick={() => setModal({ k: 'coordinator' })} style={{ marginLeft: 4 }} title="Assign Care coordinator SPOC" />}{['enquiry', 'pricing'].includes(c.stage) && open && (c.intake_agent_id === profile?.id || c.owner_id === profile?.id || c.coordinator_id === profile?.id || can('supervisor', 'admin', 'administrator')) && <Button size="xs" kind="ghost" icon="edit" onClick={() => setModal({ k: 'change_coordinator' })} style={{ marginLeft: 4 }} title="Change Care coordinator" />}</span>
             <span className="muted" title={dateTime(c.created_at)}>Created {dateTime(c.created_at)} · {ago(c.created_at, now)} · via {CHANNEL_LABEL[c.source_channel] || c.source_channel}{c.source_channel === 'referral' && c.referral_subtype ? ` (${c.referral_subtype})` : ''}</span>
           </div>
           {/* Sub-step + Pending with */}
@@ -259,7 +260,7 @@ export default function CaseDetail() {
         </div>
         <div className="row wrap cd-actions">
           {canDial && open && <Button kind="call" icon="phone" disabled={busy || onCall} onClick={() => run(async () => { const r = await doDial({ case_id: id }, c.patient_mobile || c.caller_mobile_display); toast.ok(r?.mobile ? 'Opening your phone dialer' : 'Dialling through MyOperator · your phone rings first'); })}>Call patient</Button>}
-          {canSendBack && <Button icon="return" onClick={() => setModal({ k: 'sendback' })}>Send back to investigator · Round {Math.min(roundsUsed + 1, roundLimit)} of {roundLimit}</Button>}
+          {canSendBack && <Button icon="return" onClick={() => setModal({ k: 'sendback' })}>Send back to coordinator · Round {Math.min(roundsUsed + 1, roundLimit)} of {roundLimit}</Button>}
           {!can('provider') && <Link to={`/whatsapp?patient=${c.patient_id}`} className="btn"><Icon name="chat" />WhatsApp chat</Link>}
           {canAct && open && updateTemplates.length > 0 && (
             <div className="cd-menu-wrap">
@@ -292,12 +293,12 @@ export default function CaseDetail() {
       </div>
 
       {onCall && <div className="mt-8"><LiveCallBar call={active} /></div>}
-      {!c.investigator_id && open && (
+      {!c.coordinator_id && open && (
         <div className="cd-banner warn mt-8">
           <Icon name="alert" size={14} />
-          <div className="grow small"><strong>No investigator assigned</strong> · This case is in the Needs investigator queue.</div>
-          {can('investigator') && (
-            <Button size="sm" kind="primary" disabled={busy} onClick={() => run(() => rpc('claim_case_investigator', { p_case: id }), 'Claimed as investigator')}>Claim as investigator</Button>
+          <div className="grow small"><strong>No coordinator assigned</strong> · This case is in the Needs coordinator queue.</div>
+          {can('coordinator') && (
+            <Button size="sm" kind="primary" disabled={busy} onClick={() => run(() => rpc('claim_case_coordinator', { p_case: id }), 'Claimed as coordinator')}>Claim as coordinator</Button>
           )}
         </div>
       )}
@@ -305,6 +306,12 @@ export default function CaseDetail() {
         <div className="cd-banner warn mt-8">
           <Icon name="alert" size={14} />
           <div className="grow small"><strong>Sent back by agent · Round {Math.min(roundsUsed + 1, roundLimit)} of {roundLimit}</strong> · {SEND_BACK_LABEL[sendBackReason] || sendBackReason}{lastSentBack?.note ? ` · ${lastSentBack.note}` : ''}</div>
+        </div>
+      )}
+      {c.on_hold && open && (
+        <div className="cd-banner warn mt-8">
+          <Icon name="alert" size={14} />
+          <div className="grow small"><strong>Case is on hold with coordinator</strong> · Hold all work - the coordinator is re-reviewing requirements and assessments. No further agent action until the review is complete and the case is handed back.</div>
         </div>
       )}
       {c.has_equipment && c.deliver_by && open && (new Date(c.deliver_by) < new Date(Date.now() + 2 * 3600e3)) && (
@@ -326,7 +333,7 @@ export default function CaseDetail() {
           .filter((r) => r.dLeft >= 0 && r.dLeft <= maxLead)
           .sort((a, b) => a.dLeft - b.dLeft)[0];
         if (!ending) return null;
-        const canOverride = can('investigator', 'supervisor') && (!can('investigator') || c.investigator_id === profile?.id);
+        const canOverride = can('coordinator', 'supervisor') && (!can('coordinator') || c.coordinator_id === profile?.id);
         return (
           <div className="cd-banner warn mt-8">
             <Icon name="alert" size={14} />
@@ -352,17 +359,17 @@ export default function CaseDetail() {
         <div className="col gap-12 cd-main">
           {!can('provider') && <GateCard c={c} gates={gates} canAct={canAct} fixes={gateFixes} onFix={onGateFix} onRaiseException={() => setModal({ k: 'esc', type: 'operational', text: 'Closure exception: Pending service or payment justification for supervisor approval.' })} />}
           {!can('provider') && (c.stage === 'enquiry' || c.requirements_reviewed_at) && (
-            <InvestigatorReviewPanel c={c} calls={calls.data || []} profile={profile} open={open} fix={gateFix} onDone={() => { cs.reload(); gates.reload(); assessments.reload(); }} assessmentsData={assessments.data} />
+            <CoordinatorReviewPanel c={c} calls={calls.data || []} profile={profile} open={open} fix={gateFix} onDone={() => { cs.reload(); gates.reload(); assessments.reload(); }} assessmentsData={assessments.data} />
           )}
           {!can('provider') && <AssessmentHistory assessments={assessments} />}
           {!can('provider') && <TransitionPanel c={c} services={services.data || []} people={people.data || []} items={items.data || []} canAct={canAct && open} can={can} profile={profile} templates={tpl} fix={gateFix} />}
           <ServicesQuote c={c} items={items} services={services.data || []} templates={tpl} approvals={appr.data || []} canAct={canAct} band={workspace?.discount_band_pct} workspace={workspace} />
-          {can('supervisor', 'investigator') && (items.data || []).length > 0 && <CaseMargins c={c} />}
-          {phase >= 2 && <Booking c={c} investigators={(people.data || []).filter((p) => p.role === 'investigator')} templates={tpl} canAct={canAct} me={profile} />}
+          {can('supervisor', 'coordinator') && (items.data || []).length > 0 && <CaseMargins c={c} />}
+          {phase >= 2 && <Booking c={c} coordinators={(people.data || []).filter((p) => p.role === 'coordinator')} templates={tpl} canAct={canAct} me={profile} />}
           {(phase >= 2 || (deps.data || []).length > 0) && <AssignedPersonPanel c={c} deps={deps} profile={profile} onDone={() => { deps.reload(); gates.reload(); }} />}
           {phase >= 2 && <FieldPanel c={c} items={items.data || []} asg={asg} staff={(people.data || []).filter((p) => ['field_staff', 'phlebotomist', 'nurse', 'physiotherapist', 'icu_nurse', 'eldercare_attendant', 'delivery_executive', 'doctor'].includes(p.role))} teamStaffIds={teamStaffIds} activeBookings={activeBookings.data || []} canDispatch={canDispatch && open} isSupervisor={can('supervisor')} />}
           {(phase >= 3 || (samples.data || []).length > 0) && <LabPanel c={c} samples={samples} canAct={canAct && open} />}
-          {(phase >= 2 || (pays.data || []).length > 0) && <PaymentPanel c={c} pays={pays} canAct={canAct && open} canReconcile={can('supervisor', 'investigator')} allowCash={!!workspace?.settings?.allow_cash} templates={tpl} />}
+          {(phase >= 2 || (pays.data || []).length > 0) && <PaymentPanel c={c} pays={pays} canAct={canAct && open} canReconcile={can('supervisor', 'coordinator')} allowCash={!!workspace?.settings?.allow_cash} templates={tpl} />}
           {(c.stage === 'closure' || c.feedback_rating != null) && <Feedback c={c} canAct={canAct && c.stage === 'closure'} />}
           {(c.service_completed_at || ['pending', 'triggered'].includes(c.patient_followup_status)) && <PatientFollowup c={c} canAct={canAct && open} reload={cs.reload} />}
           <BottomTabs c={c} inter={inter} calls={calls} escs={escs} cmps={cmps} ids={[...(pays.data || []), ...(asg.data || []), ...(samples.data || []), ...(escs.data || []), ...(cmps.data || []), ...(appr.data || [])].map((x) => x.id)} canNote={canAct || can('provider')} templates={tpl} />
@@ -388,7 +395,7 @@ export default function CaseDetail() {
       {modal?.k === 'cancel' && (
         <Confirm title={`Cancel ${c.case_no}?`} danger needReason reasonLabel="Cancellation reason" confirmLabel="Cancel case" busy={busy} onClose={() => setModal(null)}
           onConfirm={async (reason) => { await run(() => rpc('cancel_case', { p_case: id, p_reason: reason }), 'Case cancelled'); setModal(null); }}>
-          <p className="small">Open field visits are cancelled and SLA timers stop. The case can be reopened by a investigator or supervisor.</p>
+          <p className="small">Open field visits are cancelled and SLA timers stop. The case can be reopened by a coordinator or supervisor.</p>
         </Confirm>
       )}
       {modal?.k === 'purge' && (
@@ -409,7 +416,7 @@ export default function CaseDetail() {
       {modal?.k === 'sendback' && (
         <SendBackModal c={c} round={Math.min(roundsUsed + 1, roundLimit)} limit={roundLimit} busy={busy} onClose={() => setModal(null)}
           onSave={async (reason, note) => {
-            const r = await run(() => rpc('send_back_to_investigator', { p_case: id, p_reason: reason, p_note: note.trim() || null }), 'Sent back to investigator');
+            const r = await run(() => rpc('send_back_to_coordinator', { p_case: id, p_reason: reason, p_note: note.trim() || null }), 'Sent back to coordinator');
             if (r !== undefined) { setModal(null); cs.reload(); extra.reload(); handoffs.reload(); }
           }} />
       )}
@@ -419,10 +426,10 @@ export default function CaseDetail() {
           <p className="small">Confirm that {c.patient_name || 'the patient'} or the decision-maker gave verbal consent (DPDP) on a recorded call. The time and your name are kept in the audit trail.</p>
         </Confirm>
       )}
-      {modal?.k === 'investigator' && (
-        <AssigninvestigatorModal c={c} people={people.data || []} onClose={() => setModal(null)}
+      {modal?.k === 'coordinator' && (
+        <AssigncoordinatorModal c={c} people={people.data || []} onClose={() => setModal(null)}
           onSave={async (coordId) => {
-            await run(() => rpc('assign_investigator', { p_case: id, p_investigator: coordId }), 'Care investigator assigned');
+            await run(() => rpc('assign_coordinator', { p_case: id, p_coordinator: coordId }), 'Care coordinator assigned');
             cs.reload();
             setModal(null);
           }} busy={busy} />
@@ -450,15 +457,15 @@ export default function CaseDetail() {
   );
 }
 
-function AssigninvestigatorModal({ c, people, onClose, onSave, busy }) {
-  const investigators = (people || []).filter((p) => p.role === 'investigator');
-  const [picked, setPicked] = useState(c.investigator_id || '');
+function AssigncoordinatorModal({ c, people, onClose, onSave, busy }) {
+  const coordinators = (people || []).filter((p) => p.role === 'coordinator');
+  const [picked, setPicked] = useState(c.coordinator_id || '');
   return (
-    <Modal title={`Assign Care investigator SPOC · ${c.case_no}`} onClose={onClose}
+    <Modal title={`Assign Care coordinator SPOC · ${c.case_no}`} onClose={onClose}
       footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={!picked || busy} onClick={() => onSave(picked)}>Save</Button></>}>
-      <Field label="Care investigator" hint="Designated SecondMedic SPOC who monitors the service journey end to end">
-        <Select value={picked} onChange={(e) => setPicked(e.target.value)} placeholder="Choose investigator"
-          options={investigators.map((p) => [p.id, p.full_name])} />
+      <Field label="Care coordinator" hint="Designated SecondMedic SPOC who monitors the service journey end to end">
+        <Select value={picked} onChange={(e) => setPicked(e.target.value)} placeholder="Choose coordinator"
+          options={coordinators.map((p) => [p.id, p.full_name])} />
       </Field>
     </Modal>
   );
@@ -468,13 +475,13 @@ function SendBackModal({ c, round, limit, busy, onClose, onSave }) {
   const [reason, setReason] = useState('');
   const [note, setNote] = useState('');
   return (
-    <Modal title={`Send back to investigator · ${c.case_no}`} onClose={onClose}
+    <Modal title={`Send back to coordinator · ${c.case_no}`} onClose={onClose}
       footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={!reason || busy} onClick={() => onSave(reason, note)}>Send back · Round {round} of {limit}</Button></>}>
       <Field label="Reason" hint="Required">
         <Select value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Choose a reason"
           options={[['assessment_unclear', 'Did not understand the assessment'], ['assessment_incomplete', 'Assessment needs to be completed']]} />
       </Field>
-      <Field label="Note for the investigator" hint="optional" className="mt-12">
+      <Field label="Note for the coordinator" hint="optional" className="mt-12">
         <Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="What needs to change" maxLength={2000} />
       </Field>
     </Modal>
@@ -500,7 +507,7 @@ function RenewServiceModal({ c, timedItems, busy, onClose, onSave }) {
       {blocked && (
         <div className="cd-banner warn mb-12">
           <Icon name="alert" size={14} />
-          <div className="small">Pending balance {inr(due)} blocks renewal until collected or overridden by the investigator.</div>
+          <div className="small">Pending balance {inr(due)} blocks renewal until collected or overridden by the coordinator.</div>
         </div>
       )}
       <Field label="Renewal duration (days)" hint="1–365 days, starting the day after each selected line's end date">
@@ -548,7 +555,7 @@ function HandOffModal({ c, people, onClose, onSave, busy }) {
   );
 }
 
-function InvestigatorReviewPanel({ c, calls, profile, open, fix, onDone, assessmentsData }) {
+function CoordinatorReviewPanel({ c, calls, profile, open, fix, onDone, assessmentsData }) {
   const [clinicalNotes, setClinicalNotes] = useState(c.review_note || c.clinical_notes || '');
   const [assessmentDiagnosis, setAssessmentDiagnosis] = useState(c.assessment_diagnosis || '');
   const [outcome, setOutcome] = useState('confirm_service');
@@ -557,8 +564,8 @@ function InvestigatorReviewPanel({ c, calls, profile, open, fix, onDone, assessm
   const [err, setErr] = useState(null);
   const box = useRef(null);
   const paRef = useRef(null);
-  const isCoord = profile?.role === 'investigator' && (c.investigator_id === profile?.id || !c.investigator_id);
-  const needsClaim = !c.investigator_id;
+  const isCoord = profile?.role === 'coordinator' && (c.coordinator_id === profile?.id || !c.coordinator_id);
+  const needsClaim = !c.coordinator_id;
 
   useEffect(() => {
     if (fix?.k === 'review') {
@@ -574,9 +581,9 @@ function InvestigatorReviewPanel({ c, calls, profile, open, fix, onDone, assessm
     setErr(null);
     try {
       if (needsClaim) {
-        await rpc('claim_case_investigator', { p_case: c.id });
+        await rpc('claim_case_coordinator', { p_case: c.id });
       }
-      await rpc('investigator_complete_review', {
+      await rpc('coordinator_complete_review', {
         p_case: c.id,
         p: { note: clinicalNotes.trim() || null, outcome, assessment_diagnosis: assessmentDiagnosis.trim() || null }
       });
@@ -591,13 +598,13 @@ function InvestigatorReviewPanel({ c, calls, profile, open, fix, onDone, assessm
   return (
     <div ref={box} className="cd-anchor">
       <Panel
-        title="investigator review"
-        sub={c.requirements_reviewed_at ? 'Requirements reviewed and handed back to agent for pricing' : 'investigator calls or visits the patient, updates requirements, then completes the review with an outcome'}
+        title="coordinator review"
+        sub={c.requirements_reviewed_at ? 'Requirements reviewed and handed back to agent for pricing' : 'coordinator calls or visits the patient, updates requirements, then completes the review with an outcome'}
         actions={c.requirements_reviewed_at ? <Badge kind="ok">Reviewed</Badge> : <Badge kind="warn">Awaiting review</Badge>}
       >
         {c.requirements_reviewed_at ? (
           <dl className="kv">
-            <dt>Reviewed by</dt><dd>{c.requirements_reviewed_by_name || c.investigator_name || DASH}</dd>
+            <dt>Reviewed by</dt><dd>{c.requirements_reviewed_by_name || c.coordinator_name || DASH}</dd>
             <dt>Reviewed at</dt><dd>{dateTime(c.requirements_reviewed_at)}</dd>
             <dt>Outcome</dt><dd><Badge kind={c.review_outcome === 'recheck_with_patient' ? 'warn' : 'ok'}>
               {c.review_outcome === 'recheck_with_patient' ? 'Check with patient again' : 'Confirmed, provide service'}
@@ -674,7 +681,7 @@ function InvestigatorReviewPanel({ c, calls, profile, open, fix, onDone, assessm
                 </div>
               </>
             ) : (
-              <div className="small muted">This case is owned by {c.investigator_name || 'another investigator'}.</div>
+              <div className="small muted">This case is owned by {c.coordinator_name || 'another coordinator'}.</div>
             )}
           </div>
         )}
@@ -689,7 +696,7 @@ function AssessmentHistory({ assessments }) {
   const authors = useLoad(() => ids.length ? q(db.from('profiles').select('id,full_name').in('id', ids)) : [], [ids.join(',')], ['profiles']);
   const name = Object.fromEntries((authors.data || []).map((a) => [a.id, a.full_name]));
   return (
-    <Panel title="Assessment history" sub="Bedside assessments and investigator reviews on this case, newest first"
+    <Panel title="Assessment history" sub="Bedside assessments and coordinator reviews on this case, newest first"
       actions={rows.length > 0 && <Badge>{rows.length}</Badge>}>
       <ErrorNote error={assessments.error} />
       {assessments.loading && !assessments.data ? <Skeleton lines={3} />
@@ -728,12 +735,12 @@ function Stepper({ c, hist, loading, cancelledFrom }) {
   const currentSubStepIdx = currentStageSubSteps.indexOf(stepBase);
   const holderFor = (ss, ssCur) => {
     if (ssCur && c.pending_with) return c.pending_with;
-    if (c.stage === 'enquiry') return ss === 'E1' ? 'agent' : 'investigator';
-    if (c.stage === 'pricing') return ss === 'P2' || ss === 'P3' ? 'investigator' : 'agent';
+    if (c.stage === 'enquiry') return ss === 'E1' ? 'agent' : 'coordinator';
+    if (c.stage === 'pricing') return ss === 'P2' || ss === 'P3' ? 'coordinator' : 'agent';
     if (c.stage === 'booking') return ss === 'B2' ? (c.provider_names?.includes('Book My Medicare') ? 'bmm' : 'field') : 'agent';
     if (c.stage === 'deployment') return ss === 'D1' ? (c.service_names?.includes('Doctor') ? 'doctor' : 'field') : (ss === 'D2' ? (c.provider_names?.includes('Book My Medicare') ? 'bmm' : 'field') : 'agent');
     if (c.stage === 'completion') return 'agent';
-    if (c.stage === 'payment') return ss === 'Y2' ? 'investigator' : 'agent';
+    if (c.stage === 'payment') return ss === 'Y2' ? 'coordinator' : 'agent';
     if (c.stage === 'closure') return ss === 'Z1' ? (c.provider_names?.includes('Book My Medicare') ? 'bmm' : 'field') : 'agent';
     return 'agent';
   };
@@ -926,7 +933,7 @@ function RequirementsPanel({ c, canEdit, branches, fix }) {
   const toast = useToast();
   const [additionalInfoOpen, setAdditionalInfoOpen] = useState(false);
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
-  // Building / floor / ward / room / bed are typed by the investigator, so editing one unlinks the case from hospital_locations.
+  // Building / floor / ward / room / bed are typed by the coordinator, so editing one unlinks the case from hospital_locations.
   const setHospital = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value, hospital_location_id: null }));
   const home = c.service_location !== 'hospital'; // a hospital case takes its address from the branch
   const start = () => {
@@ -942,11 +949,11 @@ function RequirementsPanel({ c, canEdit, branches, fix }) {
   useEffect(() => { if (fix?.k === 'requirements' && canEdit) start(); }, [fix]); // eslint-disable-line react-hooks/exhaustive-deps
   const referral = c.source_channel === 'referral';
   const isHosp = c.service_location === 'hospital';
-  const isInvestigatorStage = ['enquiry', 'pricing'].includes(c.stage);
+  const isCoordinatorStage = ['enquiry', 'pricing'].includes(c.stage);
   const badDate = (f.expected_discharge_on && !isDay(f.expected_discharge_on)) || (f.requested_service_start_on && !isDay(f.requested_service_start_on)) || (f.requested_service_end_on && !isDay(f.requested_service_end_on));
   const badOrder = f.requested_service_start_on && f.requested_service_end_on && f.requested_service_end_on < f.requested_service_start_on;
-  const badPin = !isInvestigatorStage && f.pincode?.trim() && !/^\d{6}$/.test(f.pincode.trim());
-  const badAddress = !isInvestigatorStage && home && !f.address?.trim();
+  const badPin = !isCoordinatorStage && f.pincode?.trim() && !/^\d{6}$/.test(f.pincode.trim());
+  const badAddress = !isCoordinatorStage && home && !f.address?.trim();
   const save = () => run(async () => {
     const res = await rpc('set_case_requirements', { p_case: c.id, p: {
       branch: f.branch || null, services_requested: f.services_requested.trim() || null, additional_info: f.additional_info.trim() || null,
@@ -983,8 +990,8 @@ function RequirementsPanel({ c, canEdit, branches, fix }) {
       {edit && (
         <Modal title={`Requirements · ${c.case_no}`} onClose={() => setEdit(false)} footer={<><Button onClick={() => setEdit(false)}>Cancel</Button><Button kind="primary" disabled={busy || badDate || badOrder || badPin || badAddress} onClick={save}>Save</Button></>}>
           <div className="form-grid">
-            <Field label="Visit address" hint={isHosp ? 'Hospital visit · defaults to branch address' : isInvestigatorStage ? 'optional during investigator stage' : 'where the service is given'} className="span2"><Input value={f.address} onChange={set('address')} placeholder="Flat, building, street, locality or hospital address" /></Field>
-            <Field label="Pincode" hint={isHosp ? '6 digits · defaults to branch pincode' : isInvestigatorStage ? 'optional during investigator stage' : badPin ? '6 digits' : 'sets the zone'}><Input value={f.pincode} onChange={set('pincode')} className="mono" inputMode="numeric" maxLength={6} /></Field>
+            <Field label="Visit address" hint={isHosp ? 'Hospital visit · defaults to branch address' : isCoordinatorStage ? 'optional during coordinator stage' : 'where the service is given'} className="span2"><Input value={f.address} onChange={set('address')} placeholder="Flat, building, street, locality or hospital address" /></Field>
+            <Field label="Pincode" hint={isHosp ? '6 digits · defaults to branch pincode' : isCoordinatorStage ? 'optional during coordinator stage' : badPin ? '6 digits' : 'sets the zone'}><Input value={f.pincode} onChange={set('pincode')} className="mono" inputMode="numeric" maxLength={6} /></Field>
             <Field label="Expected discharge date" hint="expected, not confirmed"><Input type="date" value={f.expected_discharge_on} onChange={set('expected_discharge_on')} /></Field>
             <Field label="Requested service start date" hint="optional, when care ends or should be renewed"><Input type="date" value={f.requested_service_start_on} onChange={set('requested_service_start_on')} /></Field>
             <Field label="Service end / renewal date" hint="optional, when care ends or should be renewed"><Input type="date" value={f.requested_service_end_on} onChange={set('requested_service_end_on')} /></Field>
@@ -1231,7 +1238,7 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
   const [declineReason, setDeclineReason] = useState('price');
   const [declineNote, setDeclineNote] = useState('');
   const canRecordResp = c.stage === 'pricing' && (
-    (profile?.role === 'investigator' && (c.investigator_id === profile?.id || c.owner_id === profile?.id)) ||
+    (profile?.role === 'coordinator' && (c.coordinator_id === profile?.id || c.owner_id === profile?.id)) ||
     (profile?.role === 'agent' && c.owner_id === profile?.id)
   );
 
@@ -1837,33 +1844,33 @@ function DropItem({ item, signedOff, busy, onClose, onDrop }) {
 
 /* =========================================================== booking */
 
-function Booking({ c, investigators, templates, canAct, me }) {
+function Booking({ c, coordinators, templates, canAct, me }) {
   const toast = useToast();
   const [run, busy] = useAction();
   const editable = canAct && c.stage === 'booking';
   const [slot, setSlot] = useState(toLocalInput(c.booked_slot || c.preferred_slot || nextSlot()));
-  const [coord, setCoord] = useState(c.investigator_id || (me.role === 'investigator' ? me.id : ''));
+  const [coord, setCoord] = useState(c.coordinator_id || (me.role === 'coordinator' ? me.id : ''));
   const tpls = templates.filter((t) => ['whatsapp', 'sms', 'email'].includes(t.kind) && t.code !== 'T-03');
   const [tplId, setTplId] = useState('');
   const tid = tplId || tpls.find((t) => t.code === 'T-04')?.id || '';
   useEffect(() => { if (c.booked_slot || c.preferred_slot) setSlot(toLocalInput(c.booked_slot || c.preferred_slot)); }, [c.booked_slot, c.preferred_slot]);
-  useEffect(() => { if (c.investigator_id) setCoord(c.investigator_id); }, [c.investigator_id]);
+  useEffect(() => { if (c.coordinator_id) setCoord(c.coordinator_id); }, [c.coordinator_id]);
   const confirm = async () => {
-    const r = await run(() => rpc('confirm_booking', { p_case: c.id, p_slot: fromLocalInput(slot), p_investigator: coord || null, p_template: tid || null }));
+    const r = await run(() => rpc('confirm_booking', { p_case: c.id, p_slot: fromLocalInput(slot), p_coordinator: coord || null, p_template: tid || null }));
     if (r !== undefined) toast.ok(`Booking confirmed for ${dateTime(fromLocalInput(slot))}${tid ? ' · confirmation sent' : ''}`);
   };
   return (
-    <Panel title="Booking" sub="Slot, investigator and patient confirmation"
+    <Panel title="Booking" sub="Slot, coordinator and patient confirmation"
       actions={c.booking_confirmed_at ? <Badge kind="ok">Confirmed</Badge> : <Badge kind="warn">Not confirmed</Badge>}>
       <dl className="kv mb-12">
         <dt>Booked slot</dt><dd>{c.booked_slot ? <strong>{dateTime(c.booked_slot)}</strong> : DASH}</dd>
         <dt>Confirmed</dt><dd>{c.booking_confirmed_at ? dateTime(c.booking_confirmed_at) : DASH}</dd>
-        <dt>investigator</dt><dd>{c.investigator_name || DASH}</dd>
+        <dt>coordinator</dt><dd>{c.coordinator_name || DASH}</dd>
       </dl>
       {editable && (
         <div className="cd-booking">
           <Field label="Slot" hint="IST"><Input type="datetime-local" value={slot} onChange={(e) => setSlot(e.target.value)} /></Field>
-          <Field label="investigator"><Select value={coord} onChange={(e) => setCoord(e.target.value)} placeholder="Choose" options={investigators.map((p) => [p.id, p.full_name])} /></Field>
+          <Field label="coordinator"><Select value={coord} onChange={(e) => setCoord(e.target.value)} placeholder="Choose" options={coordinators.map((p) => [p.id, p.full_name])} /></Field>
           <Field label="Confirmation"><Select value={tid} onChange={(e) => setTplId(e.target.value)} placeholder="No message" options={tpls.map((t) => [t.id, `${t.code} · ${t.title}`])} /></Field>
           <Button kind="primary" icon="check" disabled={busy || !slot} onClick={confirm}>{c.booking_confirmed_at ? 'Rebook' : 'Confirm booking'}</Button>
         </div>
@@ -1877,7 +1884,7 @@ function AssignedPersonPanel({ c, deps, profile, onDone }) {
   const [run, busy] = useAction();
   const [edit, setEdit] = useState(null);
   const rows = (deps.data || []).filter((d) => d.status !== 'cancelled');
-  const canConfirm = (profile?.role === 'investigator' && (c.investigator_id === profile?.id || c.owner_id === profile?.id))
+  const canConfirm = (profile?.role === 'coordinator' && (c.coordinator_id === profile?.id || c.owner_id === profile?.id))
     || (profile?.role === 'agent' && c.owner_id === profile?.id)
     || profile?.role === 'supervisor';
 
@@ -2745,7 +2752,7 @@ function PatientFollowup({ c, canAct, reload }) {
   return (
     <Panel
       title="Patient post-service follow-up"
-      sub="Automated 3-day recovery check-in & investigator callback"
+      sub="Automated 3-day recovery check-in & coordinator callback"
       actions={
         <Badge kind={isTriggered ? 'ok' : isPending ? 'warn' : ''}>
           {isTriggered ? 'Follow-up triggered' : isPending ? 'Follow-up pending' : 'Not scheduled'}
@@ -2756,7 +2763,7 @@ function PatientFollowup({ c, canAct, reload }) {
         {isTriggered ? (
           <div>
             <p>
-              Triggered on <strong>{dateTime(sent)}</strong>. investigator callback was created in the queue and recovery check-in communication (T-11) was dispatched.
+              Triggered on <strong>{dateTime(sent)}</strong>. coordinator callback was created in the queue and recovery check-in communication (T-11) was dispatched.
             </p>
             {c.patient_followup_callback_id && (
               <p className="tiny muted mt-4">
@@ -2770,7 +2777,7 @@ function PatientFollowup({ c, canAct, reload }) {
               Scheduled for <strong>{dateTime(due)}</strong> (3 days after service completion).
             </p>
             <p className="tiny muted mt-4">
-              When due, CareDesk automatically assigns a callback to the care investigator and dispatches recovery check-in template <strong>T-11</strong> via WhatsApp/Email.
+              When due, CareDesk automatically assigns a callback to the care coordinator and dispatches recovery check-in template <strong>T-11</strong> via WhatsApp/Email.
             </p>
             {canAct && (
               <div className="mt-8">
@@ -2877,7 +2884,7 @@ function CallsTab({ calls }) {
   const { can } = useAuth();
   const [run, busy] = useAction();
   const [audio, setAudio] = useState({});
-  const canPlay = can('supervisor', 'investigator', 'client_manager', 'client_clinical', 'medical_desk');
+  const canPlay = can('supervisor', 'coordinator', 'client_manager', 'client_clinical', 'medical_desk');
   const rows = calls.data || [];
   const play = async (cl) => {
     const url = await run(async () => {

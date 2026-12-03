@@ -1,5 +1,5 @@
 // MIS > Margins: net selling value, buying cost and gross margin of the bookings confirmed in the period.
-// SecondMedic supervisors and investigators; margin_report() checks the role and each case's visibility, and all money
+// SecondMedic supervisors and coordinators; margin_report() checks the role and each case's visibility, and all money
 // is computed there. Aggregate margin % = aggregate margin / aggregate net selling (never an average of percentages).
 import { useState } from 'react';
 import { Link } from 'react-router-dom';

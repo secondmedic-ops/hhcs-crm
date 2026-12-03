@@ -39,12 +39,12 @@ await rpc('advance_case', { p_case: id, p_note: null });   // throws Error(messa
 | decide_approval | p_id, p_approve, p_note | client_manager only |
 | send_quote | p_case, p_template | prefer `sendQuote()` from api.js (also delivers WhatsApp) |
 | render_template | p_template, p_case | text preview |
-| confirm_booking | p_case, p_slot, p_investigator, p_template | |
-| assign_staff | p_case, p_staff, p_task (phlebotomy/xray/ecg/visit), p_eta, p_backup_for | investigator/supervisor |
+| confirm_booking | p_case, p_slot, p_coordinator, p_template | |
+| assign_staff | p_case, p_staff, p_task (phlebotomy/xray/ecg/visit), p_eta, p_backup_for | coordinator/supervisor |
 | field_update | p_assignment, p_action ('en_route','checkin','delay','complete'), p (jsonb: eta, lat, lng, reason, checklist{consent,id_check,procedure}, signoff) | |
 | upsert_sample | p (jsonb: case_id, barcode, kind, collected_at, handover_at, dispatched_at, transport_temp_c, received_at, accessioned_at, report_released_at, delivered_at, critical_flag, critical_note) | critical → clinical escalation |
 | record_payment | p_case, p_amount, p_mode (upi/link/card/cash), p_txn, p_account (HHC_HINDUJA / HHC_SECONDMEDIC) | Legacy calls without p_account default to HHC_HINDUJA. MIS collections.by_account sums each destination. |
-| reconcile_payment | p_payment, p_ok, p_exception | supervisor/investigator |
+| reconcile_payment | p_payment, p_ok, p_exception | supervisor/coordinator |
 | set_report_status | p_case, p_status (pending/released/delivered/na) | |
 | capture_feedback | p_case, p_rating, p_text | |
 | record_consent | p_patient, p_kind ('verbal'/'digital'), p_call | |
@@ -59,7 +59,7 @@ Direct inserts allowed by RLS: `escalations` (type, level, trigger_text, case_id
 
 ## Auth & roles
 
-`const { profile, workspace, can, isClient, isOps } = useAuth();` Roles: agent, investigator, supervisor, field_staff, medical_desk, client_manager (Hinduja management), client_clinical (Hinduja clinical), admin (config only, no patient data). Hide controls a role cannot use; RLS enforces it anyway. Export rights: supervisor (logged), client_manager, client_clinical. Agents never see full phone numbers (views mask them); dialling goes through `dial({case_id})`.
+`const { profile, workspace, can, isClient, isOps } = useAuth();` Roles: agent, coordinator, supervisor, field_staff, medical_desk, client_manager (Hinduja management), client_clinical (Hinduja clinical), admin (config only, no patient data). Hide controls a role cannot use; RLS enforces it anyway. Export rights: supervisor (logged), client_manager, client_clinical. Agents never see full phone numbers (views mask them); dialling goes through `dial({case_id})`.
 
 ## UI rules (non-negotiable)
 

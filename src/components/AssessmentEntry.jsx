@@ -1,6 +1,6 @@
 // AssessmentEntry.jsx – one patient_assessments row, shared by the case and patient History screens.
 // Rows come from the bedside form (save_patient_assessment: diagnosis + exam) or from a completed
-// investigator review (diagnosis.source = 'investigator_review': assessment, review_note, outcome).
+// coordinator review (diagnosis.source = 'coordinator_review': assessment, review_note, outcome).
 import { Badge } from './ui.jsx';
 import { diagnosisSummary } from '../lib/patient-history.js';
 
@@ -22,10 +22,10 @@ function vitals(ex = {}) {
   return v;
 }
 
-export const isReviewAssessment = (r) => r?.diagnosis?.source === 'investigator_review';
+export const isReviewAssessment = (r) => r?.diagnosis?.source === 'coordinator_review';
 
 export function assessmentTitle(r) {
-  if (isReviewAssessment(r)) return 'Investigator review';
+  if (isReviewAssessment(r)) return 'Coordinator review';
   return diagnosisSummary(r?.diagnosis) || (vitals(r?.exam).length ? 'Bedside assessment' : 'Diagnosis not recorded');
 }
 

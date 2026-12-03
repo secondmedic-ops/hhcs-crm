@@ -1,5 +1,5 @@
 // Settings > Team: one tree of every reporting line, whatever the roles, and the unassigned pool.
-// Admins set any role under any role; supervisors keep the role rules; investigators see their own team.
+// Admins set any role under any role; supervisors keep the role rules; coordinators see their own team.
 import { useState } from 'react';
 import { db, q, rpc } from '../lib/db.js';
 import { useLoad } from '../lib/hooks.js';
@@ -9,7 +9,7 @@ import {
   Panel, Badge, Button, Modal, Field, Input, Select, TableSkeleton, Skeleton, Empty, ErrorNote, useAction,
 } from '../components/ui.jsx';
 
-// Roles that report to a investigator. A hospital doctor's investigator receives that doctor's ward requests.
+// Roles that report to a coordinator. A hospital doctor's coordinator receives that doctor's ward requests.
 const FIELD_ROLES = [
   'field_staff', 'nurse', 'phlebotomist', 'physiotherapist',
   'icu_nurse', 'eldercare_attendant', 'delivery_executive', 'doctor', 'ward_doctor',
@@ -18,13 +18,13 @@ const FIELD_ROLES = [
 // Partner (provider) logins and system integration accounts are not staff.
 const inHierarchy = (p) => p.role !== 'provider' && !p.integration_only;
 // Tree order: senior roles first
-const RANK = { admin: 0, administrator: 0, supervisor: 1, investigator: 2 };
+const RANK = { admin: 0, administrator: 0, supervisor: 1, coordinator: 2 };
 const rank = (role) => RANK[role] ?? 3;
 
 export default function TeamTab() {
   const { profile, can } = useAuth();
   const isSuperOrAdmin = can('admin') || profile.role === 'supervisor' || profile.role === 'administrator';
-  const isCoord = profile.role === 'investigator';
+  const isCoord = profile.role === 'coordinator';
 
   // Modal states
   const [assignModal, setAssignModal] = useState(null); // { staff, defaultManager }
@@ -79,7 +79,7 @@ export default function TeamTab() {
     reportsByManagerId.get(r.manager_id).push(r);
   }
 
-  // --- investigator VIEW ---
+  // --- coordinator VIEW ---
   if (isCoord) {
     const myReporting = activeReportingByStaffId.get(profile.id);
     const myReports = reportsByManagerId.get(profile.id) || [];
@@ -158,7 +158,7 @@ export default function TeamTab() {
             </div>
           ) : (
             <Empty title="No team members assigned yet">
-              Your supervisor assigns investigators and field staff. Service-end reminders, renewal callbacks, and field delay escalations for your team are routed to you.
+              Your supervisor assigns coordinators and field staff. Service-end reminders, renewal callbacks, and field delay escalations for your team are routed to you.
             </Empty>
           )}
         </Panel>
@@ -382,8 +382,8 @@ function AssignModal({ initialStaff, initialManagerId, allProfiles, anyRole, onC
   const selectedStaff = initialStaff || allProfiles.find((p) => p.id === selectedStaffId);
 
   // Admins: anyone can report to anyone (the database still refuses loops).
-  // Supervisors: investigators report to a supervisor or administrator, field staff to a investigator (or above).
-  const isSelectedCoord = selectedStaff?.role === 'investigator';
+  // Supervisors: coordinators report to a supervisor or administrator, field staff to a coordinator (or above).
+  const isSelectedCoord = selectedStaff?.role === 'coordinator';
   const eligibleManagers = allProfiles.filter((p) => {
     if (selectedStaff && p.id === selectedStaff.id) return false;
     if (!inHierarchy(p)) return false;
@@ -391,13 +391,13 @@ function AssignModal({ initialStaff, initialManagerId, allProfiles, anyRole, onC
     if (isSelectedCoord) {
       return p.role === 'supervisor' || p.role === 'administrator';
     }
-    // Field staff can report to investigator, supervisor, or administrator
-    return p.role === 'investigator' || p.role === 'supervisor' || p.role === 'administrator';
+    // Field staff can report to coordinator, supervisor, or administrator
+    return p.role === 'coordinator' || p.role === 'supervisor' || p.role === 'administrator';
   });
 
   // Assignable staff list (if staff was not pre-selected)
   const assignableStaff = allProfiles.filter(
-    (p) => inHierarchy(p) && (anyRole || p.role === 'investigator' || FIELD_ROLES.includes(p.role))
+    (p) => inHierarchy(p) && (anyRole || p.role === 'coordinator' || FIELD_ROLES.includes(p.role))
   );
 
   const save = () =>

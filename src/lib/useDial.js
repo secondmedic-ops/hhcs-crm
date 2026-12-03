@@ -1,4 +1,4 @@
-// Outbound calls: investigators dial from the phone's own dialer (tel:), every other role keeps
+// Outbound calls: coordinators dial from the phone's own dialer (tel:), every other role keeps
 // MyOperator click-to-call. A mobile dial is logged on the case timeline as an outbound mobile
 // interaction with no recording (the call never passes through MyOperator).
 import { useCallback } from 'react';
@@ -14,9 +14,9 @@ const telHref = (number) => {
 
 export function useDial() {
   const { profile } = useAuth();
-  const isInvestigator = profile?.role === 'investigator';
+  const isCoordinator = profile?.role === 'coordinator';
   return useCallback(async (target, number) => {
-    if (isInvestigator) {
+    if (isCoordinator) {
       const href = telHref(number);
       if (!href) throw new Error('No phone number on this case to dial');
       if (target?.case_id || target?.patient_id) {
@@ -36,5 +36,5 @@ export function useDial() {
       return { mobile: true };
     }
     return dial(target);
-  }, [isInvestigator, profile]);
+  }, [isCoordinator, profile]);
 }

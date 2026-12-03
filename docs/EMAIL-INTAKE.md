@@ -113,7 +113,7 @@ These settings can be viewed and managed by workspace administrators and client 
 ## 5. Staff Review & Decision Queue
 
 When an email is held (`intake_status = 'held'`), it appears in the **Needs review** filter on the `/email` screen (`src/pages/Email.jsx`).
-Staff members with operational roles (`agent`, `investigator`, `supervisor`, `admin`) can inspect the full email text and trigger one of four actions via `email_intake_decide`:
+Staff members with operational roles (`agent`, `coordinator`, `supervisor`, `admin`) can inspect the full email text and trigger one of four actions via `email_intake_decide`:
 - **Create enquiry**: Calls `create_enquiry` using the email subject, sender, and cleaned body, assigning the email to the newly generated case.
 - **Discard**: Sets status to `discarded` without creating a case.
 - **Block sender**: Appends the sender's email to `blocked_senders` in `integration_settings`, then discards the email.

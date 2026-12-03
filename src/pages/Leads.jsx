@@ -1,5 +1,5 @@
 // Provider leads: cases sent to SecondMedic or Book My Medicare by service (lead assignment and transfer).
-// Book My Medicare staff land here and see only their own leads (row-level security); supervisors, investigators,
+// Book My Medicare staff land here and see only their own leads (row-level security); supervisors, coordinators,
 // agents and Hinduja management use it to track every transfer. Recordings are never shown here.
 import ProviderProgress from '../components/ProviderProgress.jsx';
 import { useState } from 'react';

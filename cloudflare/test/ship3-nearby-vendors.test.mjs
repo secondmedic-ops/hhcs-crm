@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
 
-test('ship3: provider_zones, pincode zone_id mapping, nearby-first vendor matrix and investigator zone override', async () => {
+test('ship3: provider_zones, pincode zone_id mapping, nearby-first vendor matrix and coordinator zone override', async () => {
   const db = await createTestDb();
   for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
     await db.exec(readFileSync(join(dir, f), 'utf8'));
@@ -35,7 +35,7 @@ test('ship3: provider_zones, pincode zone_id mapping, nearby-first vendor matrix
   await db.query(
     `insert into profiles (id, workspace_id, role, full_name, email, provider_id, active) values
       ($1, $5, 'agent', 'Agent One', 'a1@example.com', null, true),
-      ($2, $5, 'investigator', 'Coord One', 'c1@example.com', null, true),
+      ($2, $5, 'coordinator', 'Coord One', 'c1@example.com', null, true),
       ($3, $5, 'admin', 'Admin One', 'adm@example.com', null, true),
       ($4, $5, 'provider', 'BMM Desk', 'bmm@example.com', $6, true),
       ($7, $5, 'supervisor', 'Sup One', 'sup@example.com', null, true)`,
@@ -69,7 +69,7 @@ test('ship3: provider_zones, pincode zone_id mapping, nearby-first vendor matrix
 
   // Agent and provider cannot modify provider_zones
   await expectErr('agent', `insert into provider_zones(workspace_id, provider_id, zone_id) values ($1, $2, $3)`, [ws, prov.BMM, zoneA.id], /row-level security/);
-  await expectErr('provBmm', `select set_provider_zones($1, array[$2::uuid])`, [prov.BMM, zoneA.id], /administrators, investigators or supervisors/);
+  await expectErr('provBmm', `select set_provider_zones($1, array[$2::uuid])`, [prov.BMM, zoneA.id], /administrators, coordinators or supervisors/);
 
   // 2. Active priced service + offers: BMM is cheaper (1000) than SM (1500), to prove nearby beats price sorting
   const svc = (await db.query(`select id, unit from services where workspace_id = $1 and active and price > 0 limit 1`, [ws])).rows[0];
@@ -92,7 +92,7 @@ test('ship3: provider_zones, pincode zone_id mapping, nearby-first vendor matrix
   const cid = enq.case_id;
 
   await db.query(`insert into calls(workspace_id, direction, customer_number, status, case_id) values ($1,'inbound','+919820200001','completed',$2)`, [ws, cid]);
-  await as('coord', `select investigator_complete_review($1, $2::jsonb)`, [cid, JSON.stringify({ outcome: 'confirm_service' })]);
+  await as('coord', `select coordinator_complete_review($1, $2::jsonb)`, [cid, JSON.stringify({ outcome: 'confirm_service' })]);
   await as('agent', `select set_case_requirements($1, $2::jsonb)`, [cid, JSON.stringify({ service_location: 'home', address: '12 Main Rd', pincode: pinA })]);
 
   const [cRow] = (await db.query(`select zone_id, pincode from cases where id = $1`, [cid])).rows;
@@ -110,11 +110,11 @@ test('ship3: provider_zones, pincode zone_id mapping, nearby-first vendor matrix
   expect(offers[1].serves_area).toBe(false);
 
   // 5. choose_item_vendor refuses outside-zone BMM for agent, allows SM for agent; only the agent selects vendors
-  //    (investigator refused), a supervisor approves the outside-zone vendor
+  //    (coordinator refused), a supervisor approves the outside-zone vendor
   const itemId = matrix.lines[0].item_id;
   await expectErr('agent', `select choose_item_vendor($1, $2, null)`, [itemId, offBmm], /does not service this case zone/i);
   await as('agent', `select choose_item_vendor($1, $2, null)`, [itemId, offSm]);
-  await expectErr('coord', `select choose_item_vendor($1, $2, 'investigator override')`, [itemId, offBmm], /only the agent selects vendors/i);
+  await expectErr('coord', `select choose_item_vendor($1, $2, 'coordinator override')`, [itemId, offBmm], /only the agent selects vendors/i);
   await as('sup', `select choose_item_vendor($1, $2, 'supervisor override')`, [itemId, offBmm]);
 
   // 6. Updating pincode to pinB flips zone_id to zoneB cleanly

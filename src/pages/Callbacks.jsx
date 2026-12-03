@@ -14,7 +14,7 @@ const COLS = 'id,call_id,reason,due_at,status,assigned_to,assignee_name,attempts
 const REASON = { missed: ['Missed', 'danger'], abandoned: ['Abandoned', 'warn'], requested: ['Requested', 'info'], followup: ['Follow-up', ''], renewal: ['Renewal', 'info'], persuade: ['Persuade', 'warn'], payment: ['Payment', 'warn'] };
 const OUTCOMES = [['resolved', 'Resolved'], ['follow_up', 'Follow-up needed'], ['wrong_number', 'Wrong number'], ['not_needed', 'No longer needed']];
 const PERSUADE_OUTCOMES = [['accepted', 'Accepted'], ['still_declined', 'Still declined']];
-const PAYMENT_OUTCOMES = [['collected', 'Payment collected'], ['follow_up', 'Follow-up needed'], ['override_requested', 'investigator override requested'], ['not_needed', 'No longer needed'], ['wrong_number', 'Wrong number']];
+const PAYMENT_OUTCOMES = [['collected', 'Payment collected'], ['follow_up', 'Follow-up needed'], ['override_requested', 'coordinator override requested'], ['not_needed', 'No longer needed'], ['wrong_number', 'Wrong number']];
 const RENEWAL_OUTCOMES = [['renewing', 'Renewing'], ['not_renewing', 'Not renewing'], ['follow_up', 'Follow-up needed'], ['not_needed', 'No longer needed'], ['wrong_number', 'Wrong number']];
 const OUTCOME = Object.fromEntries([...OUTCOMES, ...PERSUADE_OUTCOMES, ...PAYMENT_OUTCOMES, ...RENEWAL_OUTCOMES]);
 const EMPTY = { pending: 'No callbacks waiting', outcome: 'Every reached callback has an outcome', done: 'No callbacks closed today', unreachable: 'No unreachable callbacks', agent_unavailable: 'No callbacks with agent unavailable' };
@@ -24,7 +24,7 @@ export default function Callbacks() {
   const now = useNow(15000);
   const { profile, can } = useAuth();
   const doDial = useDial();
-  const canAct = can('agent', 'investigator', 'supervisor');
+  const canAct = can('agent', 'coordinator', 'supervisor');
   const [tab, setTab] = useState('pending');
   const [unreach, setUnreach] = useState(null);
   const [closing, setClosing] = useState(null);
@@ -211,7 +211,7 @@ function OutcomeModal({ cb, busy, onClose, onSave }) {
   const modalHint = isPersuade
     ? ' Accepted moves the case to Booking; Still declined schedules the next persuade follow-up or closes as Lost after max attempts.'
     : isPayment
-      ? ' Choose whether the pending payment was collected or notify the investigator for a payment guard override.'
+      ? ' Choose whether the pending payment was collected or notify the coordinator for a payment guard override.'
       : isRenewal
         ? ' Renewing opens the case to extend services; Not renewing schedules equipment pickup through the returns step.'
         : ' The outcome goes on the patient timeline.';

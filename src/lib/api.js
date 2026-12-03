@@ -50,10 +50,10 @@ export const testWaba = () => (isDemo ? demoOnly() : server.testWaba());
 export const testMo = () => (isDemo ? demoOnly() : server.testMo());
 export const moUsers = () => (isDemo ? demoOnly() : server.moUsers());
 export const linkMoUsers = (body) => (isDemo ? demoOnly() : server.linkMoUsers(body));
-// Investigator round: agent sends case back to investigator
-export const sendBackToInvestigator = (caseId, reason, note = null) => (isDemo ? demo('/rpc/send_back_to_investigator', { p_case: caseId, p_reason: reason, p_note: note }) : server.rpc('send_back_to_investigator', { p_case: caseId, p_reason: reason, p_note: note }));
-// Investigator review completion with outcome
-export const investigatorCompleteReview = (caseId, note, outcome) => (isDemo ? demo('/rpc/investigator_complete_review', { p_case: caseId, p: { note, outcome } }) : server.rpc('investigator_complete_review', { p_case: caseId, p: { note, outcome } }));
+// Coordinator round: agent sends case back to coordinator
+export const sendBackToCoordinator = (caseId, reason, note = null) => (isDemo ? demo('/rpc/send_back_to_coordinator', { p_case: caseId, p_reason: reason, p_note: note }) : server.rpc('send_back_to_coordinator', { p_case: caseId, p_reason: reason, p_note: note }));
+// Coordinator review completion with outcome
+export const coordinatorCompleteReview = (caseId, note, outcome) => (isDemo ? demo('/rpc/coordinator_complete_review', { p_case: caseId, p: { note, outcome } }) : server.rpc('coordinator_complete_review', { p_case: caseId, p: { note, outcome } }));
 
 // Returns an object URL for the call recording (fetched with the login, so the provider link is never exposed)
 export async function recordingUrl(callId) {

@@ -70,7 +70,7 @@ const neededTasks = (cats) => [...new Set(String(cats || '').split(',').map((c) 
 export default function Field() {
   const nav = useNavigate();
   const { profile, can } = useAuth();
-  const canAssign = can('agent', 'supervisor'); // the agent assigns field staff after booking, not the investigator
+  const canAssign = can('agent', 'supervisor'); // the agent assigns field staff after booking, not the coordinator
   const now = useNow(30000);
   const [from, to] = istDayRange(0);
   const [assignFor, setAssignFor] = useState(null);
@@ -93,7 +93,7 @@ export default function Field() {
   }, [from], live);
 
   const staff = useLoad(() => q(db.from('profiles').select('id,full_name,role,skills,on_duty,phone,active').in('role', FIELD_ROLES).is('active', true).order('full_name')), [], []);
-  const myTeam = useLoad(() => (can('investigator', 'supervisor') ? rpc('my_team', {}) : null), [profile?.id], ['staff_reporting']);
+  const myTeam = useLoad(() => (can('coordinator', 'supervisor') ? rpc('my_team', {}) : null), [profile?.id], ['staff_reporting']);
   const teamStaffIds = useMemo(() => new Set((Array.isArray(myTeam.data) ? myTeam.data : []).map((t) => t.staff_id)), [myTeam.data]);
 
   const needs = useLoad(async () => {
@@ -181,7 +181,7 @@ export default function Field() {
                       <Button size="sm" kind={c.hasActive ? 'outline' : 'primary'} icon={c.hasActive ? 'swap' : 'plus'} onClick={() => setAssignFor(c)}>
                         {c.hasActive ? 'Reassign' : 'Assign'}
                       </Button>
-                    ) : <span className="tiny muted">investigator</span>}</td>
+                    ) : <span className="tiny muted">coordinator</span>}</td>
                   </tr>
                 ))}</tbody>
               </table></div>

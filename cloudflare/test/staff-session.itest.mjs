@@ -10,7 +10,7 @@ export async function staffSessionTests({ call, sql, check, U, ws }) {
   check((await start('sup', U.agent2)).status === 403, 'staff access: disabled target refused');
   await sql`update profiles set active = true where id = ${U.agent2}`;
   const [{ id: foreignWs }] = await sql`insert into workspaces(code,name,brand_name) values ('STAFF-TEST','Other workspace','Other') returning id`;
-  const [{ id: foreignStaff }] = await sql`insert into profiles(id,workspace_id,full_name,role) values (gen_random_uuid(),${foreignWs},'Other staff','investigator') returning id`;
+  const [{ id: foreignStaff }] = await sql`insert into profiles(id,workspace_id,full_name,role) values (gen_random_uuid(),${foreignWs},'Other staff','coordinator') returning id`;
   check((await start('sup', foreignStaff)).status === 403, 'staff access: cross-workspace target refused');
 
   const opened = await start('sup', U.agent);

@@ -214,10 +214,10 @@ Read docs/CALLBACKS.md (lines 33-51: Live verification steps 1-10):
     'Item #': '11',
     'Category': 'UAT & Testing',
     'Topic / Feature': 'Multi-Role Health Check & UAT Verification',
-    'Manager Question / Open Point': 'Only the supervisor login has been health-checked. Need verification as agent, investigator, medical desk, provider, and client manager.',
+    'Manager Question / Open Point': 'Only the supervisor login has been health-checked. Need verification as agent, coordinator, medical desk, provider, and client manager.',
     'Your Original Answer': 'All the logins provided to DD, asked for any problems, yet to received (as you know alreay).',
     'Evaluation & Gap Analysis': 'Accurate Factually, Needs Professional Tone. All role accounts have been provisioned and handed over to DD, but the response should read as an objective UAT status report.',
-    'Detailed Professional Response for Management': 'All 5 role-based test accounts (agent, investigator, medical_desk, provider, client_manager) have been provisioned in the system and credentials handed over to DD for User Acceptance Testing (UAT). We have requested formal verification of role-specific views and permission gates and are awaiting UAT defect reports or final sign-off.',
+    'Detailed Professional Response for Management': 'All 5 role-based test accounts (agent, coordinator, medical_desk, provider, client_manager) have been provisioned in the system and credentials handed over to DD for User Acceptance Testing (UAT). We have requested formal verification of role-specific views and permission gates and are awaiting UAT defect reports or final sign-off.',
     'Technical & Code Reference': 'profiles.role, RLS policies in supabase/migrations/20261008100300_caredesk_rls.sql, docs/SUPERVISOR-STAFF-ACCESS.md.',
     'Action Owner': 'DD / Business Stakeholders',
     'Next Action Required': 'Follow up with DD to collect multi-role UAT feedback and role acceptance sign-off.',
@@ -227,7 +227,7 @@ Review RLS role policies in supabase/migrations/20261008100300_caredesk_rls.sql 
 1. Write a role verification test script cloudflare/test/role_health_check.test.mjs that logs in as each of the 6 roles:
    - supervisor (full access, recordings, QA)
    - agent (own queue, masked phones, no clinical overrides)
-   - investigator (all cases, booking, no margin view)
+   - coordinator (all cases, booking, no margin view)
    - medical_desk (clinical triage, clinical records)
    - provider (assigned leads only, strictly NO calls or recordings)
    - client_manager (Hinduja read-only / approval access)

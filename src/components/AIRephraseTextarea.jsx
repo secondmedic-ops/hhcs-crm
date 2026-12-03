@@ -4,7 +4,7 @@ import { Button, Textarea, Field, useAction } from './ui.jsx';
 
 /**
  * Reusable text area with manual (original) and AI rephrased sections.
- * - manual: investigator's original entry (bound to value/onChange, this is what gets saved)
+ * - manual: coordinator's original entry (bound to value/onChange, this is what gets saved)
  * - AI: rephrased version produced by the Rephrase button (display only)
  * - saved: when true, the sections start hidden after a save; a "View" button re-opens them
  */

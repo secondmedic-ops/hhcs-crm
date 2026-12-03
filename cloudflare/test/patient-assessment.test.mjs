@@ -22,7 +22,7 @@ test('patient assessment, exam ranges, observations append-only, and security', 
 
   await db.query(`insert into profiles(id, workspace_id, full_name, role, active) values
     ($1::uuid, $3::uuid, $2::text, 'agent'::app_role, true),
-    ($4::uuid, $3::uuid, $5::text, 'investigator'::app_role, true)`,
+    ($4::uuid, $3::uuid, $5::text, 'coordinator'::app_role, true)`,
     [users.agent, 'Agent One', ws, users.coord, 'Coord One']);
 
   await db.query(`insert into profiles(id, workspace_id, full_name, role, active, provider_id) values
@@ -49,8 +49,8 @@ test('patient assessment, exam ranges, observations append-only, and security', 
   const res = await db.query(`select patient_id from cases where id = $1::uuid`, [cid]);
   const pid = res.rows[0].patient_id;
 
-  // Claim case as investigator
-  await as('coord', `select claim_case_investigator($1::uuid)`, [cid]);
+  // Claim case as coordinator
+  await as('coord', `select claim_case_coordinator($1::uuid)`, [cid]);
   await db.query(`insert into calls(workspace_id, case_id, patient_id, direction, status, customer_number) values ($1::uuid, $2::uuid, $3::uuid, $4::text, $5::text, $6::text)`, [ws, cid, pid, 'inbound', 'completed', '9820098200']);
 
   // 1. Exam range errors

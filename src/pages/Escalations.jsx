@@ -12,7 +12,7 @@ import {
 const TYPES = ['clinical', 'emergency', 'delay', 'complaint', 'privacy', 'sla', 'operational', 'billing'];
 const TYPE_LABEL = { clinical: 'Clinical', emergency: 'Emergency', delay: 'Field delay', complaint: 'Complaint', privacy: 'Privacy', sla: 'SLA breach', operational: 'Operational', billing: 'Billing' };
 const typeKind = (t) => (['clinical', 'emergency'].includes(t) ? 'danger' : t === 'privacy' ? 'plum' : 'warn');
-const ACTORS = ['supervisor', 'investigator', 'medical_desk', 'client_manager', 'client_clinical'];
+const ACTORS = ['supervisor', 'coordinator', 'medical_desk', 'client_manager', 'client_clinical'];
 const fmtTarget = (m) => (m == null ? 'per DPA' : m === 0 ? 'Immediate' : m < 120 ? `${m} min` : m < 1440 ? `${m / 60} h` : `${m / 1440} d`);
 
 export default function Escalations() {

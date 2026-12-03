@@ -1,5 +1,5 @@
-// PatientAssessment.jsx – five-section investigator patient form.
-// Used on the investigator review panel (CaseDetail) and PatientDetail.
+// PatientAssessment.jsx – five-section coordinator patient form.
+// Used on the coordinator review panel (CaseDetail) and PatientDetail.
 // Mobile (<768 px or Capacitor native): collapsible sections, one open at a time, fixed Save bar.
 // Desktop (>=768 px): all sections open, two-column where they fit.
 import { forwardRef, useEffect, useRef, useState, useImperativeHandle } from 'react';
@@ -83,7 +83,7 @@ function anyFilled(obj) {
 const PatientAssessment = forwardRef(function PatientAssessment({ caseId, patientId, caseData, assessmentsData, onSaved }, ref) {
   const { profile, can } = useAuth();
   const mobile = useIsMobile();
-  const canWrite = can('investigator', 'supervisor', 'medical_desk');
+  const canWrite = can('coordinator', 'supervisor', 'medical_desk');
 
   // Section open state (mobile: only one open)
   const SECTIONS = ['details', 'diagnosis', 'observations', 'exam'];

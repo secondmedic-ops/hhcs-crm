@@ -21,15 +21,15 @@ const ackMins = (k) => (k.acknowledged_at ? Math.round((new Date(k.acknowledged_
 export default function Complaints() {
   const nav = useNavigate();
   const { can, profile } = useAuth();
-  const manage = can('supervisor', 'investigator', 'client_manager');
-  const canLog = can('agent', 'investigator', 'supervisor', 'medical_desk', 'client_manager');
+  const manage = can('supervisor', 'coordinator', 'client_manager');
+  const canLog = can('agent', 'coordinator', 'supervisor', 'medical_desk', 'client_manager');
   const now = useNow(30000);
   const [tab, setTab] = useState('open');
   const [modal, setModal] = useState(null);
   const [run, busy] = useAction();
 
   const { data, loading, error, reload } = useLoad(() => q(db.from('v_complaints').select('*').order('opened_at', { ascending: false }).limit(300)), [], ['complaints']);
-  const owners = useLoad(() => (manage ? q(db.from('profiles').select('id,full_name,role').in('role', ['supervisor', 'investigator']).is('active', true).order('full_name')) : Promise.resolve([])), [manage], []);
+  const owners = useLoad(() => (manage ? q(db.from('profiles').select('id,full_name,role').in('role', ['supervisor', 'coordinator']).is('active', true).order('full_name')) : Promise.resolve([])), [manage], []);
 
   const all = data || [];
   const groups = {

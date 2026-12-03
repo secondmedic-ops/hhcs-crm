@@ -32,7 +32,7 @@ test('case service location: home vs hospital validation, branch nulling, branch
     `insert into profiles (id, workspace_id, full_name, email, role, phone, active) values
       ($1, $2, 'Agent Sita', 'agent.sita@demo.local', 'agent', '+919820000041', true),
       ($3, $2, 'Dr. Ramesh Ward', 'dr.ramesh@demo.local', 'ward_doctor', '+919820000042', true),
-      ($4, $2, 'Coord Maya', 'coord.maya@demo.local', 'investigator', '+919820000043', true)`,
+      ($4, $2, 'Coord Maya', 'coord.maya@demo.local', 'coordinator', '+919820000043', true)`,
     [agentId, ws, docId, coordId]
   );
 

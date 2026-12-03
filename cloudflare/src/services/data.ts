@@ -19,24 +19,24 @@ import {
 
 const FIELD_ROLES: readonly Role[] = ['field_staff', 'phlebotomist', 'nurse', 'physiotherapist', 'icu_nurse', 'eldercare_attendant', 'delivery_executive', 'doctor'];
 const ALL: readonly Role[] = [
-  'agent', 'telecaller', 'investigator', 'supervisor', 'medical_desk',
+  'agent', 'telecaller', 'coordinator', 'supervisor', 'medical_desk',
   'client_manager', 'client_clinical', 'admin', 'accounts', 'lab_staff',
   ...FIELD_ROLES,
 ];
-const OPS: readonly Role[] = ['agent', 'telecaller', 'investigator', 'supervisor', 'medical_desk'];
+const OPS: readonly Role[] = ['agent', 'telecaller', 'coordinator', 'supervisor', 'medical_desk'];
 const MANAGERS: readonly Role[] = ['supervisor', 'client_manager'];
 /** Manage the rate card and buying rates (platform admin: configuration only, no case data). */
 const RATE_MANAGERS: readonly Role[] = ['supervisor', 'admin'];
 /** SecondMedic commercial staff: buying costs and margins of the cases they can see. Not Hinduja, agents, field, medical, partners. */
-const COMMERCIAL: readonly Role[] = ['supervisor', 'investigator'];
-const COMMERCIAL_RATES: readonly Role[] = ['supervisor', 'investigator', 'admin'];
+const COMMERCIAL: readonly Role[] = ['supervisor', 'coordinator'];
+const COMMERCIAL_RATES: readonly Role[] = ['supervisor', 'coordinator', 'admin'];
 /** ALL staff plus service-provider logins (Book My Medicare): only what a provider needs for its leads. */
 const WITH_PROVIDER: readonly Role[] = [...ALL, 'provider'];
 
 /** Who may read a table / view (rows are then filtered by RLS per role). Not listed = nobody. Provider logins may query the
  *  case-page tables; calls and clinical assessments are denied here, with RLS as a second wall. */
 export const READ: Record<string, readonly Role[]> = {
-  v_customer_feedback: ['agent', 'investigator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'],
+  v_customer_feedback: ['agent', 'coordinator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'],
   // hospital doctors: own workspace and own profile only (RLS profiles_ward_doctor_self), needed to sign in
   workspaces: [...WITH_PROVIDER, 'ward_doctor'], zones: WITH_PROVIDER, profiles: [...WITH_PROVIDER, 'ward_doctor'], services: WITH_PROVIDER, v_services: WITH_PROVIDER, templates: WITH_PROVIDER, sla_policies: WITH_PROVIDER, escalation_matrix: WITH_PROVIDER,
   patients: WITH_PROVIDER, cases: WITH_PROVIDER, case_items: WITH_PROVIDER, case_stage_history: WITH_PROVIDER, calls: ALL, interactions: WITH_PROVIDER, callbacks: WITH_PROVIDER,
@@ -52,88 +52,88 @@ export const READ: Record<string, readonly Role[]> = {
   v_case_handoffs: ALL,
   payment_schedule: ALL, v_payment_schedule: ALL, partner_deployments: WITH_PROVIDER, v_deployments: WITH_PROVIDER, case_journey_history: WITH_PROVIDER,
   service_extension_reminders: [...OPS, 'supervisor'],
-  mis_snapshots: ['supervisor', 'investigator', 'client_manager', 'client_clinical'],
+  mis_snapshots: ['supervisor', 'coordinator', 'client_manager', 'client_clinical'],
   audit_log: MANAGERS, access_log: MANAGERS, v_audit: MANAGERS, v_access: MANAGERS,
-  // buying rates and imports: SecondMedic rate managers (and investigators for the buying card); RLS narrows again.
+  // buying rates and imports: SecondMedic rate managers (and coordinators for the buying card); RLS narrows again.
   // Booking costs and margins are not tables here: only case_margins / margin_report return them.
   provider_rates: COMMERCIAL_RATES, rate_imports: RATE_MANAGERS, rate_unit_mappings: RATE_MANAGERS, service_price_history: ALL,
   vendor_offers: WITH_PROVIDER,
   // product details: staff see all; provider logins (Book My Medicare) only their categories (RLS, provider_product_knowledge)
   service_knowledge: WITH_PROVIDER,
-  staff_reporting: ['admin', 'supervisor', 'investigator'], v_staff_hierarchy: ['admin', 'supervisor', 'investigator'],
+  staff_reporting: ['admin', 'supervisor', 'coordinator'], v_staff_hierarchy: ['admin', 'supervisor', 'coordinator'],
   v_cases: WITH_PROVIDER, v_patients: WITH_PROVIDER, v_calls: ALL, v_callbacks: WITH_PROVIDER, v_assignments: WITH_PROVIDER, v_staff_locations: WITH_PROVIDER, v_escalations: WITH_PROVIDER, v_approvals: ALL, v_complaints: WITH_PROVIDER, v_whatsapp_chats: WITH_PROVIDER, v_email_threads: WITH_PROVIDER,
 };
 
 /** Who may write which table, by operation. Everything else changes only through RPCs (stage gates, pricing ...). */
 export const WRITE: Record<string, Partial<Record<'insert' | 'update' | 'upsert' | 'delete', readonly Role[]>>> = {
   case_items: { insert: OPS, update: OPS, delete: OPS },
-  partner_deployments: { update: ['agent', 'investigator', 'supervisor', 'provider'] },
-  security_mail_log: { insert: ['agent', 'investigator', 'supervisor', 'admin'] },
-  complaints: { insert: [...OPS, 'client_manager'], update: ['supervisor', 'investigator', 'client_manager'] },
-  escalations: { insert: [...OPS, ...FIELD_ROLES, 'client_manager', 'client_clinical', 'provider'], update: ['supervisor', 'investigator', 'medical_desk', 'client_manager', 'client_clinical'] },
+  partner_deployments: { update: ['agent', 'coordinator', 'supervisor', 'provider'] },
+  security_mail_log: { insert: ['agent', 'coordinator', 'supervisor', 'admin'] },
+  complaints: { insert: [...OPS, 'client_manager'], update: ['supervisor', 'coordinator', 'client_manager'] },
+  escalations: { insert: [...OPS, ...FIELD_ROLES, 'client_manager', 'client_clinical', 'provider'], update: ['supervisor', 'coordinator', 'medical_desk', 'client_manager', 'client_clinical'] },
   escalation_matrix: { update: ['admin', 'supervisor', 'client_manager'], insert: ['admin', 'supervisor', 'client_manager'] },
   interactions: { insert: [...OPS, ...FIELD_ROLES, 'provider'] },
   notifications: { update: [...WITH_PROVIDER, 'ward_doctor'] },
   hospital_locations: { insert: ['admin', 'supervisor', 'client_manager'], update: ['admin', 'supervisor', 'client_manager'] },
   providers: { update: ['admin', 'client_manager'] },
-  provider_zones: { insert: ['admin', 'investigator', 'supervisor'], update: ['admin', 'investigator', 'supervisor'], delete: ['admin', 'investigator', 'supervisor'] },
+  provider_zones: { insert: ['admin', 'coordinator', 'supervisor'], update: ['admin', 'coordinator', 'supervisor'], delete: ['admin', 'coordinator', 'supervisor'] },
   patients: { update: OPS },
   profiles: { update: WITH_PROVIDER },
   qa_reviews: { insert: ['supervisor'] },
-  staff_locations: { insert: [...FIELD_ROLES, 'investigator', 'supervisor'] },
+  staff_locations: { insert: [...FIELD_ROLES, 'coordinator', 'supervisor'] },
   sla_policies: { update: ['admin', 'supervisor', 'client_manager'], insert: ['admin', 'supervisor', 'client_manager'] },
   templates: { insert: ['admin', 'supervisor'], update: ['admin', 'supervisor'] },
   workspaces: { update: ['admin', 'client_manager'] },
   zones: { insert: ['admin', 'supervisor'], update: ['admin', 'supervisor'], delete: ['admin', 'supervisor'] },
   callbacks: { insert: OPS },
   rate_unit_mappings: { insert: RATE_MANAGERS, update: RATE_MANAGERS, upsert: RATE_MANAGERS, delete: RATE_MANAGERS },
-  vendor_offers: { insert: ['investigator', 'supervisor', 'admin'], update: ['investigator', 'supervisor', 'admin'], delete: ['investigator', 'supervisor', 'admin'] },
+  vendor_offers: { insert: ['coordinator', 'supervisor', 'admin'], update: ['coordinator', 'supervisor', 'admin'], delete: ['coordinator', 'supervisor', 'admin'] },
 };
 
 /** Business actions and who may call them (each function checks again inside the database). */
 export const RPC: Record<string, readonly Role[]> = {
   my_live_calls: [...OPS, 'admin'],
-  customer_feedback_summary: ['agent', 'investigator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'],
+  customer_feedback_summary: ['agent', 'coordinator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'],
   create_enquiry: OPS, advance_case: OPS, advance_stage: OPS, cancel_case: OPS, reopen_case: OPS, set_discount: OPS, confirm_booking: OPS,
   record_consent: OPS, callback_update: OPS, callback_close: OPS, set_my_availability: OPS,
   set_autodial: ['supervisor', 'admin', 'client_manager'], set_webhook_alert_hours: ['supervisor'], autodial_settings: [...OPS, 'admin', 'client_manager'], capture_feedback: OPS, trigger_patient_followup: OPS, set_report_status: [...OPS, 'lab_staff'],
   cleanup_whatsapp_autogen: ['admin', 'supervisor'],
   assign_staff: ['agent', 'supervisor'],
   reassign_staff: ['agent', 'supervisor'],
-  field_update: [...FIELD_ROLES, 'investigator', 'supervisor'],
+  field_update: [...FIELD_ROLES, 'coordinator', 'supervisor'],
   upsert_sample: [...OPS, 'lab_staff', ...FIELD_ROLES],
   record_payment: [...OPS, ...FIELD_ROLES, 'accounts'],
-  reconcile_payment: ['supervisor', 'investigator', 'accounts'],
-  override_payment_guard: ['supervisor', 'investigator'],
-  renew_service: ['agent', 'investigator', 'supervisor'],
+  reconcile_payment: ['supervisor', 'coordinator', 'accounts'],
+  override_payment_guard: ['supervisor', 'coordinator'],
+  renew_service: ['agent', 'coordinator', 'supervisor'],
   case_amount_due: [...OPS, ...FIELD_ROLES],
   assign_reporting: ['admin', 'supervisor'],
   unassign_reporting: ['admin', 'supervisor'],
   set_nav_preset: ['admin'],
   set_business_dashboard_share: ['admin'],
   purge_archived_logs: MANAGERS,
-  my_team: ['admin', 'supervisor', 'investigator'],
-  decide_approval: ['client_manager', 'client_clinical', 'supervisor', 'investigator', 'admin'],
+  my_team: ['admin', 'supervisor', 'coordinator'],
+  decide_approval: ['client_manager', 'client_clinical', 'supervisor', 'coordinator', 'admin'],
   request_rate_change: ['admin', 'supervisor'],
   submit_template: ['admin', 'supervisor'],
-  update_referral: ['provider', 'supervisor', 'client_manager', 'investigator'],
+  update_referral: ['provider', 'supervisor', 'client_manager', 'coordinator'],
   refer_case: ['agent', 'supervisor'], // only the agent selects vendors
   import_cases: ['supervisor', 'client_manager'],
-  set_intake: OPS, set_item_scope: OPS, set_item_period: OPS, set_item_schedule: OPS, record_signoff: OPS, set_case_requirements: OPS, wrap_up_call: OPS, my_pending_wrapup: OPS, assign_investigator: ['investigator', 'supervisor'],
-  schedule_validation: ['investigator', 'supervisor', 'medical_desk'],
-  record_validation: ['investigator', 'supervisor', 'medical_desk', ...FIELD_ROLES],
+  set_intake: OPS, set_item_scope: OPS, set_item_period: OPS, set_item_schedule: OPS, record_signoff: OPS, set_case_requirements: OPS, wrap_up_call: OPS, my_pending_wrapup: OPS, assign_coordinator: ['coordinator', 'supervisor'],
+  schedule_validation: ['coordinator', 'supervisor', 'medical_desk'],
+  record_validation: ['coordinator', 'supervisor', 'medical_desk', ...FIELD_ROLES],
   import_referral_updates: ['provider', 'supervisor', 'client_manager'],
-  provider_portal: ['provider','field_staff','supervisor','investigator','agent','client_manager','client_clinical','medical_desk'],
-  accept_provider_lead: ['provider','supervisor','investigator'],
-  plan_provider_job: ['provider','supervisor','investigator'], update_provider_job: ['provider','field_staff','supervisor','investigator'],
+  provider_portal: ['provider','field_staff','supervisor','coordinator','agent','client_manager','client_clinical','medical_desk'],
+  accept_provider_lead: ['provider','supervisor','coordinator'],
+  plan_provider_job: ['provider','supervisor','coordinator'], update_provider_job: ['provider','field_staff','supervisor','coordinator'],
   set_location_sharing: ['provider', 'supervisor', 'admin'],
   log_deployment: ['provider', 'supervisor', 'client_manager'], set_payment_schedule: OPS,
-  transition_metrics: ['supervisor', 'investigator', 'client_manager', 'client_clinical'],
-  care_plan_sheet: ['investigator', 'field_staff', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'],
+  transition_metrics: ['supervisor', 'coordinator', 'client_manager', 'client_clinical'],
+  care_plan_sheet: ['coordinator', 'field_staff', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'],
   case_gates: WITH_PROVIDER, render_template: ALL, log_access: WITH_PROVIDER,
   dashboard_kpis: ALL,
   // SQL mis_report aggregates collections.by_account by destination_account; pass through unchanged.
-  mis_report: ['supervisor', 'investigator', 'client_manager', 'client_clinical'],
+  mis_report: ['supervisor', 'coordinator', 'client_manager', 'client_clinical'],
   rate_import_check: RATE_MANAGERS, submit_rate_import: RATE_MANAGERS, set_provider_rate: RATE_MANAGERS, end_provider_rate: RATE_MANAGERS,
   save_rate_unit_mapping: RATE_MANAGERS,
   save_service_knowledge: RATE_MANAGERS, import_service_knowledge: RATE_MANAGERS,
@@ -143,39 +143,39 @@ export const RPC: Record<string, readonly Role[]> = {
   ward_request_note: ['ward_doctor'],
   ward_request_move: ['ward_doctor'],
   refresh_case_prices: OPS, set_item_provider: COMMERCIAL, case_margins: COMMERCIAL, margin_report: COMMERCIAL,
-  activated_cases_dashboard: ['investigator', 'supervisor', 'administrator', 'client_manager', 'client_clinical', 'admin'],
+  activated_cases_dashboard: ['coordinator', 'supervisor', 'administrator', 'client_manager', 'client_clinical', 'admin'],
   // who of these may open it is the admin's per-login switch, checked in can_view_business_dashboard()
   business_dashboard: ['supervisor', 'client_manager', 'client_clinical'],
   email_intake_decide: [...OPS, 'admin'],
   email_intake_settings_get: ['admin', 'supervisor', 'client_manager'],
   email_intake_settings_set: ['admin', 'client_manager'],
-  set_vendor_offer: ['investigator', 'supervisor', 'admin'],
+  set_vendor_offer: ['coordinator', 'supervisor', 'admin'],
   vendor_offers_for: WITH_PROVIDER,
   choose_item_vendor: ['agent', 'supervisor'], // only the agent selects vendors (supervisor: amendments / outside-zone approval)
   clear_item_vendor: ['agent', 'supervisor'],
   case_vendor_matrix: OPS,
-  assign_case_investigator: ['investigator', 'supervisor', 'admin'],
-  claim_case_investigator: ['investigator'],
-  investigator_complete_review: ['investigator'],
-  record_quote_response: ['agent', 'investigator'],
-  set_provider_zones: ['admin', 'investigator', 'supervisor'],
-  confirm_assigned_person: ['agent', 'investigator'],
-  set_assigned_person: ['agent', 'investigator', 'supervisor', 'provider'],
-  provider_mark_reached: ['provider', 'investigator', 'supervisor'],
-  confirm_reached_patient: ['agent', 'investigator'],
-  resend_security_mail: ['agent', 'investigator', 'supervisor'],
-  save_patient_assessment: ['investigator', 'supervisor', 'medical_desk'],
-  investigator_directory: ALL,
-  agent_reassign_investigator: ['agent', 'telecaller', 'investigator', 'supervisor', 'admin', 'administrator', 'medical_desk'],
-  send_back_to_investigator: ['agent', 'telecaller', 'investigator', 'supervisor', 'admin', 'administrator', 'medical_desk'],
-  allow_extra_investigator_round: ['supervisor', 'admin', 'administrator'],
+  assign_case_coordinator: ['coordinator', 'supervisor', 'admin'],
+  claim_case_coordinator: ['coordinator'],
+  coordinator_complete_review: ['coordinator'],
+  record_quote_response: ['agent', 'coordinator'],
+  set_provider_zones: ['admin', 'coordinator', 'supervisor'],
+  confirm_assigned_person: ['agent', 'coordinator'],
+  set_assigned_person: ['agent', 'coordinator', 'supervisor', 'provider'],
+  provider_mark_reached: ['provider', 'coordinator', 'supervisor'],
+  confirm_reached_patient: ['agent', 'coordinator'],
+  resend_security_mail: ['agent', 'coordinator', 'supervisor'],
+  save_patient_assessment: ['coordinator', 'supervisor', 'medical_desk'],
+  coordinator_directory: ALL,
+  agent_reassign_coordinator: ['agent', 'telecaller', 'coordinator', 'supervisor', 'admin', 'administrator', 'medical_desk'],
+  send_back_to_coordinator: ['agent', 'telecaller', 'coordinator', 'supervisor', 'admin', 'administrator', 'medical_desk'],
+  allow_extra_coordinator_round: ['supervisor', 'admin', 'administrator'],
   set_case_task: ALL,
   // permanent delete of a case + its patient (when no other case) + their log entries; the SQL allows administrators only
   purge_case: ['administrator'],
 };
 /** Read-only actions that may ride in a batch. */
 export const READ_RPC = new Set(['my_live_calls', 'customer_feedback_summary', 'provider_portal','case_gates', 'render_template', 'dashboard_kpis', 'mis_report', 'autodial_settings', 'transition_metrics', 'care_plan_sheet',
-  'rate_import_check', 'case_margins', 'margin_report', 'my_pending_wrapup', 'case_amount_due', 'my_team', 'doctor_form_options', 'my_ward_requests', 'email_intake_settings_get', 'activated_cases_dashboard', 'vendor_offers_for', 'case_vendor_matrix', 'investigator_directory', 'business_dashboard']);
+  'rate_import_check', 'case_margins', 'margin_report', 'my_pending_wrapup', 'case_amount_due', 'my_team', 'doctor_form_options', 'my_ward_requests', 'email_intake_settings_get', 'activated_cases_dashboard', 'vendor_offers_for', 'case_vendor_matrix', 'coordinator_directory', 'business_dashboard']);
 
 const allowed = (roles: readonly Role[] | undefined, role: Role | null) => allows(roles, role);
 const deny = (what: string) => new ApiError(403, `Your role does not allow ${what}. Ask a supervisor.`);

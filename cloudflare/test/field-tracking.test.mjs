@@ -26,9 +26,9 @@ test('Live field staff geolocation tracking, geofencing, and ATA', { timeout: 90
   // FieldStaff2 belongs to SM
   await db.query(`insert into profiles(id, workspace_id, full_name, role, provider_id, active) values ($1,$2,$3,$4,$5,true)`,
     [fieldStaff2, ws, 'SM Technician 2', 'field_staff', sm.id]);
-  // BMM investigator
+  // BMM coordinator
   await db.query(`insert into profiles(id, workspace_id, full_name, role, provider_id, active) values ($1,$2,$3,$4,$5,true)`,
-    [bmmCoord, ws, 'BMM investigator', 'provider', bmm.id]);
+    [bmmCoord, ws, 'BMM coordinator', 'provider', bmm.id]);
   // SecondMedic Supervisor
   await db.query(`insert into profiles(id, workspace_id, full_name, role, active) values ($1,$2,$3,$4,true)`,
     [supUser, ws, 'Supervisor User', 'supervisor']);
@@ -83,7 +83,7 @@ test('Live field staff geolocation tracking, geofencing, and ATA', { timeout: 90
   expect(supLocs.map((l) => l.staff_id)).toContain(fieldStaff1);
   expect(supLocs.map((l) => l.staff_id)).toContain(fieldStaff2);
 
-  // BMM investigator can read BMM staff location, but NOT SM staff location
+  // BMM coordinator can read BMM staff location, but NOT SM staff location
   const bmmLocs = await as(bmmCoord, `select staff_id from staff_locations where workspace_id = $1`, [ws]);
   expect(bmmLocs.map((l) => l.staff_id)).toContain(fieldStaff1);
   expect(bmmLocs.map((l) => l.staff_id)).not.toContain(fieldStaff2);

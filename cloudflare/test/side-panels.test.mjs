@@ -47,9 +47,9 @@ test('side panels: admin sets them, a login cannot, presets keep other settings'
     // role presets: admin only, merged into settings
     await refused(sup, `select set_nav_preset('agent', array['/calls'])`, [], 'Only the platform admin or an administrator');
     await refused(admin, `select set_nav_preset('nobody', array['/calls'])`, [], 'Unknown role');
-    await as(admin, `select set_nav_preset('investigator', array['/mis','/settings'])`);
+    await as(admin, `select set_nav_preset('coordinator', array['/mis','/settings'])`);
     const after = (await db.query(`select settings from workspaces where id = $1`, [ws])).rows[0].settings;
-    expect(after.nav_hidden_by_role.investigator).toEqual(['/mis']);
+    expect(after.nav_hidden_by_role.coordinator).toEqual(['/mis']);
     expect(after.nav_hidden_by_role.agent).toEqual(['/fulfilment', '/leads']);
     for (const k of Object.keys(before)) if (k !== 'nav_hidden_by_role') expect(after[k]).toEqual(before[k]);
   } finally {

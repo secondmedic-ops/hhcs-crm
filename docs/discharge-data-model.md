@@ -118,7 +118,7 @@ The journey state sits alongside the operational `stage` (enquiry, pricing, book
 | decision_maker_relation | text | yes | Son, spouse ... |
 | decision_maker_mobile | text | yes | Normalised. Masked for agents (`v_cases.decision_maker_mobile_display`). Personal data. |
 | caller_name, caller_relation, caller_mobile | text | yes | Who called, if not the decision-maker |
-| owner_id, investigator_id | uuid | yes | FK `profiles.id` |
+| owner_id, coordinator_id | uuid | yes | FK `profiles.id` |
 | expected_discharge_on | date | yes | Updated by the validation if revised |
 | plan_days | integer | no | Default 30, 1 to 365 |
 | zone_id, address, pincode | | yes | Service address |
@@ -159,7 +159,7 @@ The journey state sits alongside the operational `stage` (enquiry, pricing, book
 |---|---|---|---|
 | id | uuid | no | PK |
 | case_id | uuid | no | FK `cases.id` |
-| nurse_id | uuid | yes | FK `profiles.id`, the on-ground Care investigator (nurse) |
+| nurse_id | uuid | yes | FK `profiles.id`, the on-ground Care coordinator (nurse) |
 | status | text | no | scheduled, done, cancelled |
 | scheduled_at, visited_at | timestamptz | yes | |
 | met_doctor, met_ward_staff, met_family | boolean | no | Doctor and family are required before "ready" |
@@ -168,7 +168,7 @@ The journey state sits alongside the operational `stage` (enquiry, pricing, book
 | revised_discharge_on | date | yes | Copied to `cases.expected_discharge_on` |
 | doctor_recommendations | text | yes | Validated recommendations from the treating doctor |
 | home_setup_notes | text | yes | Floor, lift, room size, power |
-| clinical_summary | text | yes | investigator notes. Clinical data, hidden from partners and agents. |
+| clinical_summary | text | yes | coordinator notes. Clinical data, hidden from partners and agents. |
 | created_by | uuid | yes | FK `profiles.id` |
 
 The recommended item list is held in `case_items` with `recommended = true` (below).
@@ -306,7 +306,7 @@ The first dispatch moves the lead to `dispatched`; the first install or on-duty 
 
 ## Who can see what (Row Level Security)
 
-| Data | Agent | investigator / nurse | Supervisor, medical desk | Hinduja management / clinical | Book My Medicare |
+| Data | Agent | coordinator / nurse | Supervisor, medical desk | Hinduja management / clinical | Book My Medicare |
 |---|---|---|---|---|---|
 | Case, patient, intake | Own queue; mobiles masked | SecondMedic or own cases | All | All | Its leads only |
 | Validation (`discharge_assessments`) | No | Yes | Yes | Yes | No |
@@ -319,14 +319,14 @@ The first dispatch moves the lead to `dispatched`; the first install or on-duty 
 
 | Action | Writes | Who |
 |---|---|---|
-| `create_enquiry`, `set_intake` | patients, cases (intake fields) | Agents, investigators, supervisors, medical desk |
-| `schedule_validation`, `record_validation` | discharge_assessments, case_items (recommended), cases | investigator, supervisor, medical desk; the assigned nurse |
+| `create_enquiry`, `set_intake` | patients, cases (intake fields) | Agents, coordinators, supervisors, medical desk |
+| `schedule_validation`, `record_validation` | discharge_assessments, case_items (recommended), cases | coordinator, supervisor, medical desk; the assigned nurse |
 | `set_item_scope` | case_items (excluded, category, reason, qty) | Operations |
 | `send_quote`, `set_discount`, `record_signoff` | cases (quote, discount, sign-off) | Operations; discounts above the band need Hinduja approval |
 | `set_payment_schedule` | payment_schedule | Operations, after sign-off |
-| `record_payment`, `reconcile_payment` | payments | Operations, field staff; reconcile: investigator / supervisor |
+| `record_payment`, `reconcile_payment` | payments | Operations, field staff; reconcile: coordinator / supervisor |
 | `route_case` (automatic), `refer_case` | case_referrals | System on sign-off; operations by hand |
 | `update_referral`, `import_referral_updates` | case_referrals | Partner (its leads), supervisor, Hinduja management |
 | `log_deployment` | partner_deployments (+ lead status) | Partner (its leads), supervisor, Hinduja management |
-| `assign_staff`, `field_update`, `upsert_sample` | assignments, samples | investigator, supervisor, field staff |
+| `assign_staff`, `field_update`, `upsert_sample` | assignments, samples | coordinator, supervisor, field staff |
 | automatic triggers | cases.journey_state, case_journey_history | Database |

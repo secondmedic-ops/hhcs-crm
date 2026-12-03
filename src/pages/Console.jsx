@@ -223,7 +223,7 @@ export default function Console() {
     });
   };
 
-  // Picking the branch clears the typed hospital location, so the investigator enters it for the chosen branch.
+  // Picking the branch clears the typed hospital location, so the coordinator enters it for the chosen branch.
   const handleBranchChange = (b) => {
     setF((x) => ({
       ...x,
@@ -234,7 +234,7 @@ export default function Console() {
       hospital_ward: '',
     }));
   };
-  // building / floor / ward / room / bed are typed by the investigator, so they never link to a hospital_locations row.
+  // building / floor / ward / room / bed are typed by the coordinator, so they never link to a hospital_locations row.
   const setHospital = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value, hospital_location_id: null }));
   const set = (k) => (e) => {
     const v = e?.target ? (e.target.type === 'checkbox' ? e.target.checked : e.target.value) : e;
@@ -700,9 +700,9 @@ export default function Console() {
         },
       }));
       if (out?.case_id) {
-        toast.ok(out.investigator_name
-          ? `Case ${out.case_no} created · Forwarded to ${out.investigator_name}`
-          : `Case ${out.case_no} created · No investigator available`);
+        toast.ok(out.coordinator_name
+          ? `Case ${out.case_no} created · Forwarded to ${out.coordinator_name}`
+          : `Case ${out.case_no} created · No coordinator available`);
         nav(`/cases/${out.case_id}`);
         setF(BLANK); setAiKeys({});
         setServiceCategory(''); setServicePick(''); setPickStaffCount(1); setPickDays(null); setQuick('');

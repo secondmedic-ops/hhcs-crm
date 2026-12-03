@@ -21,18 +21,18 @@ import AdvisorCheck from '../components/AdvisorCheck.jsx';
 import TeamTab from './TeamTab.jsx';
 import PanelsTab from './PanelsTab.jsx';
 
-const ALL = ['agent', 'investigator', 'supervisor', 'field_staff', 'medical_desk', 'client_manager', 'client_clinical', 'admin', 'provider', 'administrator', 'ward_doctor'];
+const ALL = ['agent', 'coordinator', 'supervisor', 'field_staff', 'medical_desk', 'client_manager', 'client_clinical', 'admin', 'provider', 'administrator', 'ward_doctor'];
 const TABS = [
   ['profile', 'Profile & security', ALL],
   ['workspace', 'Workspace', ['client_manager', 'admin']],
   ['locations', 'Hospital locations', ['admin', 'supervisor', 'client_manager']],
-  ['team', 'Team', ['admin', 'supervisor', 'investigator']],
+  ['team', 'Team', ['admin', 'supervisor', 'coordinator']],
   ['rates', 'Rate card', ALL],
   ['templates', 'Templates & scripts', ALL],
   ['sla', 'SLA policies', ALL],
   ['escalation', 'Escalation matrix', ALL],
   ['zones', 'Zones', ['supervisor', 'admin']],
-  ['providers', 'Providers', ['admin', 'supervisor', 'investigator']],
+  ['providers', 'Providers', ['admin', 'supervisor', 'coordinator']],
   ['users', 'Staff & Logins', ['admin', 'supervisor']],
   ['panels', 'Side panels', ['admin']],
   ['departments', 'Departments & staff', ['admin', 'supervisor']],
@@ -197,7 +197,7 @@ function WorkspaceTab() {
   const { workspace, can, reload } = useAuth();
   const cm = can('client_manager', 'admin');
   const s = workspace?.settings || {};
-  const coords = useLoad(() => q(db.from('profiles').select('id,full_name').eq('role', 'investigator').is('active', true).order('full_name')), []);
+  const coords = useLoad(() => q(db.from('profiles').select('id,full_name').eq('role', 'coordinator').is('active', true).order('full_name')), []);
   const coordOpts = (coords.data || []).map((c) => [c.id, c.full_name]);
   const branches = s.branches || ['Khar', 'Mahim'];
   const [f, setF] = useState({
@@ -212,10 +212,10 @@ function WorkspaceTab() {
     persuade_gap_hours: s.persuade_gap_hours ?? 24,
     persuade_attempts: s.persuade_attempts ?? 3,
     payment_due_alert_days: (Array.isArray(s.payment_due_alert_days) ? s.payment_due_alert_days : [2, 1, 0]).join(', '),
-    investigator_round_limit: s.investigator_round_limit ?? 3,
+    coordinator_round_limit: s.coordinator_round_limit ?? 3,
     feedback_reply_to: s.feedback_reply_to || '',
-    default_investigator_id: s.default_investigator_id || '',
-    branch_investigators: s.branch_investigators || {},
+    default_coordinator_id: s.default_coordinator_id || '',
+    branch_coordinators: s.branch_coordinators || {},
     branch_addresses: s.branch_addresses || {},
     did_lines: (s.did_numbers || []).map((n) => (s.did_labels?.[n] ? `${n} = ${s.did_labels[n]}` : n)).join('\n'),
   });
@@ -223,7 +223,7 @@ function WorkspaceTab() {
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
   const setBranchCoord = (b) => (e) => setF((x) => ({
     ...x,
-    branch_investigators: { ...x.branch_investigators, [b]: e.target.value || null },
+    branch_coordinators: { ...x.branch_coordinators, [b]: e.target.value || null },
   }));
   const setBranchAddr = (b, field) => (e) => setF((x) => ({
     ...x,
@@ -236,7 +236,7 @@ function WorkspaceTab() {
   const save = () => run(async () => {
     if (f.feedback_reply_to && !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(f.feedback_reply_to.trim())) throw new Error('Enter a valid feedback reply email address');
     const cleanBranchCoords = Object.fromEntries(
-      Object.entries(f.branch_investigators || {}).filter(([, v]) => !!v)
+      Object.entries(f.branch_coordinators || {}).filter(([, v]) => !!v)
     );
     const patch = {
       brand_name: f.brand_name.trim(), support_number: f.support_number.trim() || null, support_email: f.support_email.trim() || null,
@@ -250,9 +250,9 @@ function WorkspaceTab() {
           const d = String(f.payment_due_alert_days ?? '').split(/[,\s]+/).map((x) => Number(x.trim())).filter((n) => Number.isInteger(n) && n >= 0 && n <= 30);
           return d.length ? [...new Set(d)].sort((a, b) => b - a) : [2, 1, 0];
         })(),
-        investigator_round_limit: Number.isFinite(Number(f.investigator_round_limit)) && f.investigator_round_limit !== '' ? Math.max(1, Math.min(10, Math.trunc(Number(f.investigator_round_limit)))) : 3,
-        default_investigator_id: f.default_investigator_id || null,
-        branch_investigators: cleanBranchCoords,
+        coordinator_round_limit: Number.isFinite(Number(f.coordinator_round_limit)) && f.coordinator_round_limit !== '' ? Math.max(1, Math.min(10, Math.trunc(Number(f.coordinator_round_limit)))) : 3,
+        default_coordinator_id: f.default_coordinator_id || null,
+        branch_coordinators: cleanBranchCoords,
         branch_addresses: f.branch_addresses,
         ...parseLines(f.did_lines) },
     };
@@ -287,7 +287,7 @@ function WorkspaceTab() {
           <Field label="Feedback link expiry (hours)" hint="1–720 hours · applies to new requests and replacement links"><Input type="number" min="1" max="720" step="1" value={f.feedback_expiry_hours} onChange={set('feedback_expiry_hours')} /></Field>
           <Field label="Feedback reply email" hint="Mailbox routed to CareDesk through Cloudflare Email Routing. Incoming replies cannot update CareDesk until that routing is connected."><Input type="email" value={f.feedback_reply_to} onChange={set('feedback_reply_to')} /></Field>
           <div className="span2"><Check label="Automatically email call feedback links when the sender and customer email are configured" checked={f.feedback_auto_email} onChange={set('feedback_auto_email')} /></div>
-          <Field label="Post-service patient follow-up delay (days)" hint="1–30 days · triggers investigator callback & recovery check-in message after service completion">
+          <Field label="Post-service patient follow-up delay (days)" hint="1–30 days · triggers coordinator callback & recovery check-in message after service completion">
             <Input type="number" min="1" max="30" step="1" value={f.patient_followup_days} onChange={set('patient_followup_days')} />
           </Field>
           <Field label="Renewal WhatsApp before service end (days)" hint="0–30 days · an approved 'service_extension' WhatsApp template is sent this many days before a service ends · register the template in AuthKey, then approve it">
@@ -305,15 +305,15 @@ function WorkspaceTab() {
           <Field label="Payment alert days before end" hint="Comma-separated days before service end (default 2, 1, 0)">
             <Input className="mono" value={f.payment_due_alert_days} onChange={set('payment_due_alert_days')} placeholder="2, 1, 0" />
           </Field>
-          <Field label="investigator review round limit" hint="1–10 rounds · maximum review send-backs before a supervisor override is required">
-            <Input type="number" min="1" max="10" step="1" value={f.investigator_round_limit} onChange={set('investigator_round_limit')} className="mono" />
+          <Field label="coordinator review round limit" hint="1–10 rounds · maximum review send-backs before a supervisor override is required">
+            <Input type="number" min="1" max="10" step="1" value={f.coordinator_round_limit} onChange={set('coordinator_round_limit')} className="mono" />
           </Field>
-          <Field label="Default investigator" hint="Fallback investigator when a location or branch has none">
-            <Select value={f.default_investigator_id} onChange={set('default_investigator_id')} placeholder="Load-balanced (fewest open cases)" options={coordOpts} />
+          <Field label="Default coordinator" hint="Fallback coordinator when a location or branch has none">
+            <Select value={f.default_coordinator_id} onChange={set('default_coordinator_id')} placeholder="Load-balanced (fewest open cases)" options={coordOpts} />
           </Field>
           {branches.map((b) => (
-            <Field key={b} label={`${b} branch investigator`} hint="Overrides default investigator for this hospital branch">
-              <Select value={f.branch_investigators?.[b] || ''} onChange={setBranchCoord(b)} placeholder="Use default investigator" options={coordOpts} />
+            <Field key={b} label={`${b} branch coordinator`} hint="Overrides default coordinator for this hospital branch">
+              <Select value={f.branch_coordinators?.[b] || ''} onChange={setBranchCoord(b)} placeholder="Use default coordinator" options={coordOpts} />
             </Field>
           ))}
           <div className="span2 upper mt-12 mb-4">Branch addresses & pincodes</div>
@@ -622,7 +622,7 @@ function SlaTab() {
                 <td><div>{p.label}</div><div className="tiny muted mono">{p.key}</div></td>
                 <td className="small muted">{dash(p.measured_by)}</td>
                 <td>{editor ? <div className="row" style={{ gap: 6 }}><Input type="number" min="0" className="input sm mono" style={{ width: 84 }} value={val(p, 'target_minutes')} onChange={(e) => set(p, 'target_minutes', e.target.value)} /><span className="tiny muted nowrap">{mins(tm)}</span></div> : <span className="mono">{mins(p.target_minutes)}</span>}</td>
-                <td>{editor ? <Select className="sm" style={{ width: 170 }} value={val(p, 'escalate_to')} onChange={(e) => set(p, 'escalate_to', e.target.value)} options={['investigator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'].map((r) => [r, ROLE_LABEL[r]])} /> : ROLE_LABEL[p.escalate_to]}</td>
+                <td>{editor ? <Select className="sm" style={{ width: 170 }} value={val(p, 'escalate_to')} onChange={(e) => set(p, 'escalate_to', e.target.value)} options={['coordinator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'].map((r) => [r, ROLE_LABEL[r]])} /> : ROLE_LABEL[p.escalate_to]}</td>
                 <td>{editor ? <Check label="" checked={!!val(p, 'penalty')} onChange={(e) => set(p, 'penalty', e.target.checked)} aria-label="Penalty applies" /> : p.penalty ? <Badge kind="warn">Penalty</Badge> : '–'}</td>
                 {editor && <td className="right nowrap">{dirty && <><Button size="xs" kind="ghost" onClick={() => setDraft((x) => { const n = { ...x }; delete n[p.id]; return n; })}>Reset</Button> <Button size="xs" kind="primary" onClick={() => save(p)} disabled={busy || !(tm >= 0)}>Save</Button></>}</td>}
               </tr>
@@ -699,7 +699,7 @@ function HospitalLocationsTab() {
     [],
     ['hospital_locations']
   );
-  const coords = useLoad(() => q(db.from('profiles').select('id,full_name').eq('role', 'investigator').is('active', true).order('full_name')), []);
+  const coords = useLoad(() => q(db.from('profiles').select('id,full_name').eq('role', 'coordinator').is('active', true).order('full_name')), []);
   const coordMap = Object.fromEntries((coords.data || []).map((c) => [c.id, c.full_name]));
   const [edit, setEdit] = useState(null);
   const branches = workspace?.settings?.branches || ['Khar', 'Mahim'];
@@ -709,7 +709,7 @@ function HospitalLocationsTab() {
       <Panel
         tight
         title="Hospital locations"
-        sub="Master list of hospital wards and floors, with optional default investigator per location"
+        sub="Master list of hospital wards and floors, with optional default coordinator per location"
         actions={<Button size="sm" icon="plus" onClick={() => setEdit({})}>Add location</Button>}
       >
         <ErrorNote error={locs.error} />
@@ -724,7 +724,7 @@ function HospitalLocationsTab() {
                   <th>Building</th>
                   <th>Floor</th>
                   <th>Ward</th>
-                  <th>investigator</th>
+                  <th>coordinator</th>
                   <th className="num">Sort order</th>
                   <th>Status</th>
                   <th />
@@ -737,7 +737,7 @@ function HospitalLocationsTab() {
                     <td>{x.building}</td>
                     <td>{x.floor}</td>
                     <td>{x.ward}</td>
-                    <td className="small">{x.investigator_id ? (coordMap[x.investigator_id] || 'Assigned') : <span className="faint">–</span>}</td>
+                    <td className="small">{x.coordinator_id ? (coordMap[x.coordinator_id] || 'Assigned') : <span className="faint">–</span>}</td>
                     <td className="num mono small">{x.sort_order}</td>
                     <td>{x.active ? <Badge kind="ok">Active</Badge> : <Badge>Inactive</Badge>}</td>
                     <td className="right">
@@ -756,7 +756,7 @@ function HospitalLocationsTab() {
           <HospitalLocationModal
             loc={edit}
             branches={branches}
-            investigators={coords.data || []}
+            coordinators={coords.data || []}
             workspaceId={workspace?.id}
             onClose={() => setEdit(null)}
             onSaved={() => { setEdit(null); locs.reload(); }}
@@ -767,14 +767,14 @@ function HospitalLocationsTab() {
   );
 }
 
-function HospitalLocationModal({ loc, branches, investigators, workspaceId, onClose, onSaved }) {
+function HospitalLocationModal({ loc, branches, coordinators, workspaceId, onClose, onSaved }) {
   const isNew = !loc.id;
   const [f, setF] = useState({
     branch: loc.branch || branches[0] || 'Khar',
     building: loc.building || '',
     floor: loc.floor || '',
     ward: loc.ward || '',
-    investigator_id: loc.investigator_id || '',
+    coordinator_id: loc.coordinator_id || '',
     sort_order: loc.sort_order ?? 0,
     active: loc.active ?? true,
   });
@@ -793,7 +793,7 @@ function HospitalLocationModal({ loc, branches, investigators, workspaceId, onCl
         building: f.building.trim(),
         floor: f.floor.trim(),
         ward: f.ward.trim(),
-        investigator_id: f.investigator_id || null,
+        coordinator_id: f.coordinator_id || null,
         sort_order: Number(f.sort_order) || 0,
         active: f.active,
       };
@@ -828,8 +828,8 @@ function HospitalLocationModal({ loc, branches, investigators, workspaceId, onCl
         <Field label="Ward" hint="e.g. General Ward, ICU, Day Care" required>
           <Input value={f.ward} onChange={set('ward')} placeholder="Ward name" required />
         </Field>
-        <Field label="investigator (optional)" hint="Cases here forward directly to this investigator">
-          <Select value={f.investigator_id} onChange={set('investigator_id')} placeholder="Use branch / default investigator" options={investigators.map((c) => [c.id, c.full_name])} />
+        <Field label="coordinator (optional)" hint="Cases here forward directly to this coordinator">
+          <Select value={f.coordinator_id} onChange={set('coordinator_id')} placeholder="Use branch / default coordinator" options={coordinators.map((c) => [c.id, c.full_name])} />
         </Field>
         <Field label="Sort order" hint="Lower appears first in lists">
           <Input type="number" value={f.sort_order} onChange={set('sort_order')} />
@@ -876,7 +876,7 @@ function ZonesTab() {
 // ------------------------------------------------------------------ providers & service zones
 function ProvidersTab() {
   const { can } = useAuth();
-  const canEdit = can('admin', 'supervisor', 'investigator');
+  const canEdit = can('admin', 'supervisor', 'coordinator');
   const prov = useLoad(() => q(db.from('providers').select('id,code,name,categories,contact_phone,active').order('name')), [], ['providers']);
   const zones = useLoad(() => q(db.from('zones').select('id,name,active').is('active', true).order('name')), [], ['zones']);
   const pz = useLoad(() => q(db.from('provider_zones').select('provider_id,zone_id')), [], ['provider_zones']);
@@ -911,7 +911,7 @@ function ProvidersTab() {
         ) : <Empty title="No providers configured" />}
       </Panel>
       <Panel title="How provider zones work">
-        <div className="small">Pin which zones each provider services. Cases resolve their zone automatically from the patient pincode. On the quotation vendor matrix, providers serving the case area are listed first; outside-area vendors require a investigator to assign.</div>
+        <div className="small">Pin which zones each provider services. Cases resolve their zone automatically from the patient pincode. On the quotation vendor matrix, providers serving the case area are listed first; outside-area vendors require a coordinator to assign.</div>
       </Panel>
       {editing && (
         <ProviderZoneModal
@@ -1033,7 +1033,7 @@ function UsersTab() {
 // A department is a login role (profiles.role): pick one to see exactly the staff in it. Partner staff (role provider)
 // are split by partner. Counts are of active logins; disabled logins are listed only when asked for. Same rights as Users:
 // the admin edits logins (role, status); a supervisor sets a login's MyOperator telephony only.
-const CALLING = ['agent', 'investigator', 'supervisor', 'medical_desk', 'administrator'];   // need a MyOperator user to place calls
+const CALLING = ['agent', 'coordinator', 'supervisor', 'medical_desk', 'administrator'];   // need a MyOperator user to place calls
 
 function DepartmentsTab() {
   const { can, switchUser } = useAuth();
@@ -1154,7 +1154,7 @@ function TelephonyForm({ u, onClose, onSaved }) {
 }
 
 // Reports to list: senior roles first.
-const MGR_RANK = { admin: 0, administrator: 0, supervisor: 1, investigator: 2, medical_desk: 3, client_manager: 3, agent: 4 };
+const MGR_RANK = { admin: 0, administrator: 0, supervisor: 1, coordinator: 2, medical_desk: 3, client_manager: 3, agent: 4 };
 
 function UserForm({ u, onClose, onSaved, providers = [] }) {
   const isNew = !u;
@@ -1164,7 +1164,7 @@ function UserForm({ u, onClose, onSaved, providers = [] }) {
     area: u?.area || '', pincodes: (u?.pincodes || []).join(', '), shift_timings: u?.shift_timings || '', active: u?.active ?? true,
     provider_id: u?.provider_id || '',
   });
-  // Reports to: keeps the hierarchy (investigator to Supervisor, CRM agent to their team lead, field staff to a investigator).
+  // Reports to: keeps the hierarchy (coordinator to Supervisor, CRM agent to their team lead, field staff to a coordinator).
   const staff = useLoad(() => q(db.from('profiles').select('id,full_name,role,integration_only').eq('active', true).order('full_name')), []);
   const line = useLoad(() => (u ? q(db.from('staff_reporting').select('manager_id').eq('staff_id', u.id).is('effective_to', null)) : Promise.resolve([])), [u?.id]);
   const oldMgr = line.data?.[0]?.manager_id || '';
@@ -1197,7 +1197,7 @@ function UserForm({ u, onClose, onSaved, providers = [] }) {
         {isNew && <Field label="Temporary password" hint="10+ characters"><Input type="text" className="mono" value={f.password} onChange={set('password')} autoComplete="new-password" /></Field>}
         <Field label="Role"><Select value={f.role} onChange={set('role')} options={ALL.map((r) => [r, ROLE_LABEL[r]])} /></Field>
         {['provider','field_staff'].includes(f.role) && <Field label="Provider" hint="Provider: manages leads. Field staff: assigned provider jobs only. Leave empty for SecondMedic field staff."><Select value={f.provider_id} onChange={set('provider_id')} placeholder="Pick provider" options={providers.map((p) => [p.id, p.name])} /></Field>}
-        {f.role !== 'provider' && <Field label="Reports to" hint="e.g. investigator to a Supervisor, CRM agent to their team lead, field staff to a investigator. Shown in Settings > Team.">
+        {f.role !== 'provider' && <Field label="Reports to" hint="e.g. coordinator to a Supervisor, CRM agent to their team lead, field staff to a coordinator. Shown in Settings > Team.">
           <Select value={manager} onChange={(e) => setMgr(e.target.value)} placeholder={staff.loading || line.loading ? 'Loading...' : 'No manager'} disabled={staff.loading || line.loading}
             options={managers.map((p) => [p.id, `${p.full_name} · ${ROLE_LABEL[p.role] || p.role}`])} aria-label="Reports to" />
         </Field>}
