@@ -322,7 +322,9 @@ export default function Console() {
   const defaultDays = daySpan(f.requested_service_start_on, f.requested_service_end_on) || 7;
   const toBaseItems = (x) => {
     if (!x || typeof x !== 'object') return [];
-    if (Array.isArray(x.items) && x.items.length > 0) return x.items;
+    if (Array.isArray(x.items) && x.items.length > 0) {
+      return x.items.filter((it) => it && typeof it === 'object' && it.service_id);
+    }
     const ids = Array.isArray(x.service_ids) ? x.service_ids : [];
     return ids.map((id) => {
       const s = svcById?.[id];
@@ -337,7 +339,7 @@ export default function Console() {
     });
   };
   const selectedItems = toBaseItems(f);
-  const selectedServices = (selectedItems || []).map((it) => svcById[it.service_id]).filter(Boolean);
+  const selectedServices = Array.isArray(selectedItems) ? selectedItems.map((it) => svcById?.[it?.service_id]).filter(Boolean) : [];
   const hasShiftSvc = selectedServices.some(isShiftService);
   const hasNursing = selectedServices.some((s) => s.category === 'nursing');
   const nursingShiftLabel = SHIFTS.find(([value]) => value === f.nursing_shift)?.[1];
