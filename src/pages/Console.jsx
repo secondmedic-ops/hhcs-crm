@@ -248,14 +248,16 @@ export default function Console() {
       ...(k === 'source_channel' && v !== 'referral' ? { referral_subtype: '' } : {}),
       ...(k === 'caller_relation' && v !== 'other' ? { caller_relation_other: '' } : {}),
       ...(k === 'caller_relation' ? {
-        full_name: x.caller_name || x.full_name,
+        // Only copy caller_name to full_name when relation is "self"
+        full_name: v === 'self' ? (x.caller_name || x.full_name) : x.full_name,
         mobile: x.caller_mobile || x.mobile,
         decision_maker_name: x.decision_maker_name || x.caller_name || x.full_name,
         decision_maker_relation: x.decision_maker_relation || x.caller_relation,
         decision_maker_mobile: x.decision_maker_mobile || x.caller_mobile || x.mobile,
       } : {}),
       ...(k === 'caller_name' ? {
-        full_name: v,
+        // Only copy caller_name to full_name when relation is "self"
+        full_name: x.caller_relation === 'self' ? v : x.full_name,
         decision_maker_name: x.decision_maker_name || v,
       } : {}),
       ...(k === 'caller_mobile' ? {
