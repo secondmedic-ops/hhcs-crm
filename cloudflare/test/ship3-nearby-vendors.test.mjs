@@ -110,12 +110,12 @@ test('ship3: provider_zones, pincode zone_id mapping, nearby-first vendor matrix
   expect(offers[1].serves_area).toBe(false);
 
   // 5. choose_item_vendor refuses outside-zone BMM for agent, allows SM for agent; only the agent selects vendors
-  //    (coordinator refused), a supervisor approves the outside-zone vendor
+  //    (coordinator and supervisor refused)
   const itemId = matrix.lines[0].item_id;
   await expectErr('agent', `select choose_item_vendor($1, $2, null)`, [itemId, offBmm], /does not service this case zone/i);
   await as('agent', `select choose_item_vendor($1, $2, null)`, [itemId, offSm]);
-  await expectErr('coord', `select choose_item_vendor($1, $2, 'coordinator override')`, [itemId, offBmm], /only the agent selects vendors/i);
-  await as('sup', `select choose_item_vendor($1, $2, 'supervisor override')`, [itemId, offBmm]);
+  await expectErr('coord', `select choose_item_vendor($1, $2, 'coordinator override')`, [itemId, offBmm], /Only the agent can assign a vendor/i);
+  await expectErr('sup', `select choose_item_vendor($1, $2, 'supervisor override')`, [itemId, offBmm], /Only the agent can assign a vendor/i);
 
   // 6. Updating pincode to pinB flips zone_id to zoneB cleanly
   await as('agent', `select set_case_requirements($1, $2::jsonb)`, [cid, JSON.stringify({ service_location: 'home', address: '99 Bandra', pincode: pinB })]);

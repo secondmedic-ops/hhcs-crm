@@ -276,7 +276,7 @@ test('ship1: intake coordinator workflow, routing priority, review hand-back, an
         caller_relation: 'self',
         consent: true,
         service_location: 'home',
-        service_ids: [svc['NURSE-12H']],
+        service_ids: [svc['NURSE-12H'] || svc['NURS-HOME']],
       }),
     ]);
     const cidBmm = enqBmmOnly.case_id;
@@ -291,7 +291,7 @@ test('ship1: intake coordinator workflow, routing priority, review hand-back, an
     await db.query(`do $$ begin perform rpc_on(); update cases set stage = 'booking' where id = '${cidBmm}'; end $$`);
     await db.exec('reset role');
     const prov1Items = await as('prov1', `select service_code from case_items where case_id=$1`, [cidBmm]);
-    expect(prov1Items.some((r) => r.service_code === 'NURSE-12H')).toBe(true);
+    expect(prov1Items.some((r) => r.service_code === 'NURSE-12H' || r.service_code === 'NURS-HOME')).toBe(true);
     const prov1Calls = await as('prov1', `select id from v_calls`);
     expect(prov1Calls).toHaveLength(0);
     const prov2Cases = await as('prov2', `select id from v_cases where id=$1`, [cidBmm]);

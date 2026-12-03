@@ -8,8 +8,10 @@ test('stage forward repair preserves the production JSONB case-step contract', a
   try {
     const dir = join(import.meta.dirname, '../../supabase/migrations');
     const forward = '20261202100001_stage_vs_task_forward_repair.sql';
-    for (const file of readdirSync(dir).filter(f => f.endsWith('.sql')).sort()) {
-      if (file !== forward) await db.exec(readFileSync(join(dir, file), 'utf8'));
+    const files = readdirSync(dir).filter(f => f.endsWith('.sql')).sort();
+    const splitIdx = files.indexOf(forward);
+    for (let i = 0; i < splitIdx; i++) {
+      await db.exec(readFileSync(join(dir, files[i]), 'utf8'));
     }
 
     // Reproduce the published JSONB signature without dropping any function.
@@ -17,6 +19,10 @@ test('stage forward repair preserves the production JSONB case-step contract', a
     await db.exec("create function public.case_step_of(p_case uuid) returns jsonb language sql stable security definer set search_path = public as $$ select jsonb_build_object('step','legacy','holder','agent','user',null) $$");
     await db.exec(readFileSync(join(dir, forward), 'utf8'));
     await db.exec(readFileSync(join(dir, forward), 'utf8'));
+
+    for (let i = splitIdx + 1; i < files.length; i++) {
+      await db.exec(readFileSync(join(dir, files[i]), 'utf8'));
+    }
 
     const result = await db.query("select pg_get_function_result('public.case_step_of(uuid)'::regprocedure) as result_type");
     expect(result.rows[0].result_type).toBe('jsonb');

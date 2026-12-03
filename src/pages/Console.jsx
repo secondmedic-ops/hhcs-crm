@@ -699,6 +699,17 @@ export default function Console() {
   if (badItems.length) problems.push(`service days (1 to 365) for ${badItems.map((it) => svcById[it.service_id]?.name).filter(Boolean).join(', ')}`);
   if (f.caller_mobile && !normMobile(f.caller_mobile)) problems.push('valid caller mobile');
   if (req.referral_subtype && !f.referral_subtype) problems.push('referring source');
+  const baseItems = toBaseItems(f);
+  const hasEquipmentOrBeds = baseItems.some((it) => {
+    const s = svcById[it.service_id];
+    return s && (s.category === 'equipment' || s.category === 'beds');
+  }) || f.service_ids.some((id) => {
+    const s = svcById[id];
+    return s && (s.category === 'equipment' || s.category === 'beds');
+  });
+  if (f.service_location !== 'hospital' && hasEquipmentOrBeds && !f.expected_discharge_on) {
+    problems.push('expected discharge date (needed for equipment)');
+  }
   if (f.expected_discharge_on && !isDay(f.expected_discharge_on)) problems.push('valid expected discharge date');
   if (hasManpower || f.requested_service_start_on || f.requested_service_end_on) {
     if (f.requested_service_start_on && !isDay(f.requested_service_start_on)) problems.push('valid service start date');

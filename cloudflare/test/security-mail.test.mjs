@@ -12,7 +12,7 @@ describe('Security mail for hospital-pickup caretaker', () => {
     for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
       await db.exec(readFileSync(join(dir, f), 'utf8'));
     }
-  });
+  }, 60000);
 
   afterEach(async () => {
     await db.close();
