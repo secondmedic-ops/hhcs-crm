@@ -215,6 +215,14 @@ function NewRequestForm({ onSubmitted }) {
   const [dmRelation, setDmRelation] = useState('');
   const [dmRelationOther, setDmRelationOther] = useState('');
   const [dmMobile, setDmMobile] = useState('');
+  const [sameAsPatient, setSameAsPatient] = useState(false);
+
+  // Auto-fill family contact from patient when "Self" is selected or checkbox checked
+  useEffect(() => {
+    if ((dmRelation === 'self' || sameAsPatient) && fullName.trim()) {
+      setDmName(fullName.trim());
+    }
+  }, [dmRelation, sameAsPatient, fullName]);
 
   // Requirements
   const [serviceSearch, setServiceSearch] = useState('');
@@ -456,6 +464,7 @@ function NewRequestForm({ onSubmitted }) {
       setDmRelation('');
       setDmRelationOther('');
       setDmMobile('');
+      setSameAsPatient(false);
       setSelectedServiceIds([]);
       setServiceDays({});
       setServiceStaffCounts({});
@@ -601,6 +610,8 @@ function NewRequestForm({ onSubmitted }) {
                 onChange={(e) => {
                   setDmRelation(e.target.value);
                   if (e.target.value !== 'other') setDmRelationOther('');
+                  if (e.target.value === 'self') setSameAsPatient(true);
+                  else setSameAsPatient(false);
                 }}
                 options={RELATIONS}
                 placeholder="Select relation"
@@ -618,6 +629,16 @@ function NewRequestForm({ onSubmitted }) {
               />
             </Field>
           </div>
+          <Field label="Same as patient">
+            <Check
+              checked={sameAsPatient}
+              onChange={(e) => {
+                setSameAsPatient(e.target.checked);
+                if (e.target.checked) setDmRelation('self');
+                else setDmRelation('');
+              }}
+            />
+          </Field>
           {dmRelation === 'other' && (
             <Field label="Specify relation" required>
               <Input
