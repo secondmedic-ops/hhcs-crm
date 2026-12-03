@@ -179,6 +179,39 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
 .btn.block { width: 100%; }
 .btn.call { background: #1f5a33; border-color: #1f5a33; color: #f0efe6; }
 .btn.hang { background: var(--danger); border-color: var(--danger); color: #fff; }
+.field-error input, .field-error select, .field-error textarea {
+  border-color: var(--danger, #b42318);
+  box-shadow: 0 0 0 3px rgba(180,35,24,.15);
+}
+.field-error-msg {
+  font-size: 11px;
+  color: var(--danger, #b42318);
+  margin-top: 2px;
+  display: block;
+}
+.field-error {
+  border-color: var(--danger, #b42318);
+}
+@keyframes fieldPulse {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.02); background: rgba(163,54,46,0.05); }
+  100% { transform: scale(1); }
+}
+.field-pulse {
+  animation: fieldPulse 0.5s ease-in-out;
+}
+.link-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: var(--accent);
+  cursor: pointer;
+  text-decoration: underline;
+}
+.link-btn:hover {
+  color: var(--accent-2);
+}
 .btn-group { display: inline-flex; max-width: 100%; }
 .btn-group .btn { border-radius: 0; margin-left: -1px; flex-shrink: 0; }
 .btn-group .btn:first-child { border-radius: var(--r) 0 0 var(--r); margin-left: 0; }

@@ -207,16 +207,18 @@ function attachAriaRequired(element) {
   return element;
 }
 
-export function Field({ label, hint, children, className = '', required = false }) {
+export function Field({ label, hint, children, className = '', required = false, fieldKey, error }) {
   const content = required ? Children.map(children, attachAriaRequired) : children;
+  const isMobile = fieldKey && fieldKey.includes('mobile');
   return (
-    <label className={`f ${className}`}>
+    <label className={`f ${error ? 'field-error' : ''} ${className}`} data-field={fieldKey}>
       <span>
         {label}
         {required && <span className="req" aria-hidden="true">*</span>}
         {hint && <span className="hint"> · {hint}</span>}
       </span>
       {content}
+      {error && <span className="field-error-msg">{typeof error === 'string' ? error : (isMobile ? 'Enter a valid 10-digit mobile' : 'Required')}</span>}
     </label>
   );
 }

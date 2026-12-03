@@ -657,6 +657,8 @@ export default function Console() {
     return m ? m[1].trim() : FALLBACK_CONSENT;
   }, [scripts.data]);
 
+  const [flagged, setFlagged] = useState(new Set());
+
   // what is still needed before this can be saved
   const req = {
     caller_relation: true,
@@ -678,27 +680,27 @@ export default function Console() {
   };
 
   const problems = [];
-  if (req.patient_name && !f.full_name.trim()) problems.push('patient name');
-  if (req.patient_mobile && !normMobile(f.mobile)) problems.push('patient mobile');
-  else if (!useKnown && f.mobile && !normMobile(f.mobile)) problems.push('valid 10-digit mobile');
-  if (req.caller_relation && !f.caller_relation) problems.push('relation to patient');
-  if (req.caller_relation_other && !f.caller_relation_other?.trim()) problems.push('specific relationship for Other');
-  if (req.service_location && !f.service_location) problems.push('service location');
+  if (req.patient_name && !f.full_name.trim()) problems.push({ key: 'full_name', label: 'patient name' });
+  if (req.patient_mobile && !normMobile(f.mobile)) problems.push({ key: 'mobile', label: 'patient mobile' });
+  else if (!useKnown && f.mobile && !normMobile(f.mobile)) problems.push({ key: 'mobile', label: 'valid 10-digit mobile' });
+  if (req.caller_relation && !f.caller_relation) problems.push({ key: 'caller_relation', label: 'relation to patient' });
+  if (req.caller_relation_other && !f.caller_relation_other?.trim()) problems.push({ key: 'caller_relation_other', label: 'specific relationship for Other' });
+  if (req.service_location && !f.service_location) problems.push({ key: 'service_location', label: 'service location' });
   const kp = known.data;
   const effectiveHomeAddress = f.address.trim() || (useKnown ? (kp?.address || '') : '');
-  if (req.home_address && !effectiveHomeAddress) problems.push('home address');
-  if (f.pincode && !/^\d{6}$/.test(f.pincode)) problems.push('6-digit pincode');
-  if (req.hospital_branch && !f.branch) problems.push('hospital branch');
-  if (req.hospital_mrn && !f.mrn.trim()) problems.push('MRN / IP number');
-  if (req.hospital_dm_name && !f.decision_maker_name.trim()) problems.push('family contact name');
+  if (req.home_address && !effectiveHomeAddress) problems.push({ key: 'address', label: 'home address' });
+  if (f.pincode && !/^\d{6}$/.test(f.pincode)) problems.push({ key: 'pincode', label: '6-digit pincode' });
+  if (req.hospital_branch && !f.branch) problems.push({ key: 'branch', label: 'hospital branch' });
+  if (req.hospital_mrn && !f.mrn.trim()) problems.push({ key: 'mrn', label: 'MRN / IP number' });
+  if (req.hospital_dm_name && !f.decision_maker_name.trim()) problems.push({ key: 'decision_maker_name', label: 'family contact name' });
   const cleanDmMobile = normMobile(f.decision_maker_mobile);
-  if (req.hospital_dm_mobile && !cleanDmMobile) problems.push('valid 10-digit family mobile');
-  if (req.hospital_dm_relation_other && !f.decision_maker_relation_other?.trim()) problems.push('specific relationship for Other');
-  if (req.services && !f.service_ids.length) problems.push('services');
-  if (req.nursing_shift && !nursingShiftLabel) problems.push('nursing shift');
-  if (badItems.length) problems.push(`service days (1 to 365) for ${badItems.map((it) => svcById[it.service_id]?.name).filter(Boolean).join(', ')}`);
-  if (f.caller_mobile && !normMobile(f.caller_mobile)) problems.push('valid caller mobile');
-  if (req.referral_subtype && !f.referral_subtype) problems.push('referring source');
+  if (req.hospital_dm_mobile && !cleanDmMobile) problems.push({ key: 'decision_maker_mobile', label: 'valid 10-digit family mobile' });
+  if (req.hospital_dm_relation_other && !f.decision_maker_relation_other?.trim()) problems.push({ key: 'decision_maker_relation_other', label: 'specific relationship for Other' });
+  if (req.services && !f.service_ids.length) problems.push({ key: 'service_ids', label: 'services' });
+  if (req.nursing_shift && !nursingShiftLabel) problems.push({ key: 'nursing_shift', label: 'nursing shift' });
+  if (badItems.length) problems.push({ key: 'items', label: `service days (1 to 365) for ${badItems.map((it) => svcById[it.service_id]?.name).filter(Boolean).join(', ')}` });
+  if (f.caller_mobile && !normMobile(f.caller_mobile)) problems.push({ key: 'caller_mobile', label: 'valid caller mobile' });
+  if (req.referral_subtype && !f.referral_subtype) problems.push({ key: 'referral_subtype', label: 'referring source' });
   const baseItems = toBaseItems(f);
   const hasEquipmentOrBeds = baseItems.some((it) => {
     const s = svcById[it.service_id];
@@ -708,39 +710,56 @@ export default function Console() {
     return s && (s.category === 'equipment' || s.category === 'beds');
   });
   if (f.service_location !== 'hospital' && hasEquipmentOrBeds && !f.expected_discharge_on) {
-    problems.push('expected discharge date (needed for equipment)');
+    problems.push({ key: 'expected_discharge_on', label: 'expected discharge date (needed for equipment)' });
   }
-  if (f.expected_discharge_on && !isDay(f.expected_discharge_on)) problems.push('valid expected discharge date');
+  if (f.expected_discharge_on && !isDay(f.expected_discharge_on)) problems.push({ key: 'expected_discharge_on', label: 'valid expected discharge date' });
   if (hasManpower || f.requested_service_start_on || f.requested_service_end_on) {
-    if (f.requested_service_start_on && !isDay(f.requested_service_start_on)) problems.push('valid service start date');
-    if (f.requested_service_end_on && !isDay(f.requested_service_end_on)) problems.push('valid service end date');
-    if (f.requested_service_start_on && f.requested_service_end_on && f.requested_service_end_on < f.requested_service_start_on) problems.push('service end date on or after start date');
+    if (f.requested_service_start_on && !isDay(f.requested_service_start_on)) problems.push({ key: 'requested_service_start_on', label: 'valid service start date' });
+    if (f.requested_service_end_on && !isDay(f.requested_service_end_on)) problems.push({ key: 'requested_service_end_on', label: 'valid service end date' });
+    if (f.requested_service_start_on && f.requested_service_end_on && f.requested_service_end_on < f.requested_service_start_on) problems.push({ key: 'requested_service_end_on', label: 'service end date on or after start date' });
   }
-  if (req.consent && !f.consent) problems.push('consent');
+  if (req.consent && !f.consent) problems.push({ key: 'consent', label: 'consent' });
 
-const submit = async (e) => {
+  const problemKeys = useMemo(() => new Set(problems.map(p => p.key)), [problems]);
+  const activeErrors = useMemo(() => {
+    const errs = {};
+    for (const k of flagged) {
+      if (problemKeys.has(k)) errs[k] = true;
+    }
+    return errs;
+  }, [flagged, problemKeys]);
+
+  useEffect(() => {
+    setFlagged(prev => {
+      const next = new Set([...prev].filter(k => problemKeys.has(k)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [problemKeys]);
+
+  const scrollToField = (key) => {
+    if (key === 'additional_info') setAdditionalInfoOpen(true);
+    if (['branch', 'mrn', 'decision_maker_name', 'decision_maker_mobile', 'decision_maker_relation_other', 'hospital_location_id'].includes(key) && f.service_location !== 'hospital') {
+      setF(prev => ({ ...prev, service_location: 'hospital' }));
+    }
+    requestAnimationFrame(() => {
+      const el = document.querySelector(`[data-field="${key}"]`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const input = el.querySelector('input, select, textarea') || el;
+        input.focus?.({ preventScroll: true });
+        el.classList.add('field-pulse');
+        setTimeout(() => el.classList.remove('field-pulse'), 1500);
+      }
+    });
+  };
+
+  const submit = async (e) => {
     e?.preventDefault();
     if (submittingRef.current || submitting || busy) return;
     if (problems.length) {
-      toast.error(`Still needed: ${problems.join(', ')}`);
-      const firstProblem = problems[0];
-      let errorSelector = '';
-      if (firstProblem.includes('mobile')) errorSelector = 'input[name="mobile"], input[type="tel"]';
-      else if (firstProblem.includes('name')) errorSelector = 'input[name="full_name"]';
-      else if (firstProblem.includes('discharge')) errorSelector = 'input[name="expected_discharge_on"]';
-      else if (firstProblem.includes('address')) errorSelector = 'textarea[name="address"], input[name="address"]';
-      else if (firstProblem.includes('branch')) errorSelector = 'select[name="branch"]';
-      else if (firstProblem.includes('relation')) errorSelector = 'select[name="caller_relation"]';
-
-      if (errorSelector) {
-        const el = document.querySelector(errorSelector) || document.querySelector('input:invalid, select:invalid');
-        if (el) {
-          el.focus();
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          el.classList.add('border-red-500', 'ring-2', 'ring-red-300', 'bg-red-50');
-          setTimeout(() => el.classList.remove('border-red-500', 'ring-2', 'ring-red-300', 'bg-red-50'), 3000);
-        }
-      }
+      toast.error(`Still needed: ${problems.map(p => p.label).join(', ')}`);
+      setFlagged(new Set(problems.map(p => p.key)));
+      scrollToField(problems[0].key);
       return;
     }
     submittingRef.current = true;
@@ -888,14 +907,14 @@ const submit = async (e) => {
                 <section>
                   <div className="section-title mb-8">{f.caller_relation === 'self' ? 'Self' : 'Relative'}</div>
                   <div className="form-grid">
-                    <Field label={f.caller_relation === 'self' ? 'Self name' : 'Relative name'}><input ref={firstRef} className={`input ${cls('caller_name')}`} value={f.caller_name} onChange={set('caller_name')} autoComplete="off" /></Field>
-                    <Field label="Relation to patient" required={req.caller_relation}><Select className={cls('caller_relation')} value={f.caller_relation} onChange={set('caller_relation')} options={RELATIONS} placeholder="Select" /></Field>
+                    <Field label={f.caller_relation === 'self' ? 'Self name' : 'Relative name'} fieldKey="caller_name" error={activeErrors.caller_name}><input ref={firstRef} className={`input ${cls('caller_name')}`} value={f.caller_name} onChange={set('caller_name')} autoComplete="off" /></Field>
+                    <Field label="Relation to patient" required={req.caller_relation} fieldKey="caller_relation" error={activeErrors.caller_relation}><Select className={cls('caller_relation')} value={f.caller_relation} onChange={set('caller_relation')} options={RELATIONS} placeholder="Select" /></Field>
                     {f.caller_relation === 'other' && (
-                      <Field label="Specify relationship" required={req.caller_relation_other}>
+                      <Field label="Specify relationship" required={req.caller_relation_other} fieldKey="caller_relation_other" error={activeErrors.caller_relation_other}>
                         <Input className={cls('caller_relation_other')} value={f.caller_relation_other} onChange={set('caller_relation_other')} placeholder="e.g. Neighbor, Friend, Guardian" required />
                       </Field>
                     )}
-                    <Field label={f.caller_relation === 'self' ? 'Self mobile' : 'Relative mobile'} hint={c ? 'from call' : 'optional'}>
+                    <Field label={f.caller_relation === 'self' ? 'Self mobile' : 'Relative mobile'} hint={c ? 'from call' : 'optional'} fieldKey="caller_mobile" error={activeErrors.caller_mobile}>
                       {!c ? (
                         <div className="row gap-4" style={{ alignItems: 'stretch' }}>
                           <Input inputMode="tel" className="grow" value={f.caller_mobile} onChange={set('caller_mobile')} placeholder="98XXXXXXXX" />
@@ -921,9 +940,9 @@ const submit = async (e) => {
                         <Input inputMode="tel" value={f.caller_mobile} onChange={set('caller_mobile')} placeholder={`On the call record (${c.customer_number})`} />
                       )}
                     </Field>
-                    {!c && <Field label="Source of Lead"><Select value={f.source_channel} onChange={set('source_channel')} options={CHANNELS} /></Field>}
+                    {!c && <Field label="Source of Lead" fieldKey="source_channel"><Select value={f.source_channel} onChange={set('source_channel')} options={CHANNELS} /></Field>}
                     {!c && f.source_channel === 'referral' && (
-                      <Field label="Referring source" hint="needed for a referral" required={req.referral_subtype}>
+                      <Field label="Referring source" hint="needed for a referral" required={req.referral_subtype} fieldKey="referral_subtype" error={activeErrors.referral_subtype}>
                         <Select value={f.referral_subtype} onChange={set('referral_subtype')} options={REFERRAL_SOURCES} placeholder="Select" />
                       </Field>
                     )}
@@ -952,10 +971,10 @@ const submit = async (e) => {
                     </div>
                   ) : (
                     <div className="form-grid">
-                      <Field label="Patient name" className="span2" required={req.patient_name}><Input className={cls('full_name')} value={f.full_name} onChange={set('full_name')} autoComplete="off" /></Field>
-                      <Field label="Age"><Input inputMode="numeric" className={cls('age')} value={f.age} onChange={set('age')} /></Field>
-                      <Field label="Gender"><Select className={cls('gender')} value={f.gender} onChange={set('gender')} options={GENDERS} placeholder="Select" /></Field>
-                      <Field label="Patient mobile" hint={c ? 'leave blank to use the calling number' : "Patient's WhatsApp number"} required={req.patient_mobile}>
+                      <Field label="Patient name" className="span2" required={req.patient_name} fieldKey="full_name" error={activeErrors.full_name}><Input className={cls('full_name')} value={f.full_name} onChange={set('full_name')} autoComplete="off" /></Field>
+                      <Field label="Age" fieldKey="age" error={activeErrors.age}><Input inputMode="numeric" className={cls('age')} value={f.age} onChange={set('age')} /></Field>
+                      <Field label="Gender" fieldKey="gender" error={activeErrors.gender}><Select className={cls('gender')} value={f.gender} onChange={set('gender')} options={GENDERS} placeholder="Select" /></Field>
+                      <Field label="Patient mobile" hint={c ? 'leave blank to use the calling number' : "Patient's WhatsApp number"} required={req.patient_mobile} fieldKey="mobile" error={activeErrors.mobile}>
                         <div className="row gap-4" style={{ alignItems: 'stretch' }}>
                           <Input inputMode="tel" className={`grow ${cls('mobile')}`} value={f.mobile} onChange={set('mobile')} placeholder="98XXXXXXXX" />
                           <Button
@@ -977,7 +996,7 @@ const submit = async (e) => {
                           </Button>
                         </div>
                       </Field>
-                      <Field label="Email" hint="optional"><Input type="email" value={f.email} onChange={set('email')} /></Field>
+                      <Field label="Email" hint="optional" fieldKey="email"><Input type="email" value={f.email} onChange={set('email')} /></Field>
                     </div>
                   )}
                 </section>
@@ -985,7 +1004,7 @@ const submit = async (e) => {
                 <section>
                   <div className="section-title mb-8">Service location</div>
                   <div className="form-grid">
-                    <Field label="Service location" className="span2" required={req.service_location}>
+                    <Field label="Service location" className="span2" required={req.service_location} fieldKey="service_location" error={activeErrors.service_location}>
                       <div className="btn-group">
                         <button
                           type="button"
@@ -1010,7 +1029,7 @@ const submit = async (e) => {
                       <div className="section-title mb-8">Hospital location</div>
                       <div className="form-grid">
                         {branches.length > 0 && (
-                          <Field label="Hospital branch" className="span2" required={req.hospital_branch}>
+                          <Field label="Hospital branch" className="span2" required={req.hospital_branch} fieldKey="branch" error={activeErrors.branch}>
                             <div className="btn-group">
                               {branches.map((b) => (
                                 <button
@@ -1025,19 +1044,19 @@ const submit = async (e) => {
                             </div>
                           </Field>
                         )}
-                        <Field label="Building" hint="as written on the ward board">
+                        <Field label="Building" hint="as written on the ward board" fieldKey="hospital_building">
                           <Input value={f.hospital_building} onChange={setHospital('hospital_building')} placeholder="e.g. Main building" />
                         </Field>
-                        <Field label="Floor">
+                        <Field label="Floor" fieldKey="hospital_floor">
                           <Input value={f.hospital_floor} onChange={setHospital('hospital_floor')} placeholder="e.g. 4th floor" />
                         </Field>
-                        <Field label="Ward">
+                        <Field label="Ward" fieldKey="hospital_ward">
                           <Input value={f.hospital_ward} onChange={setHospital('hospital_ward')} placeholder="e.g. Ward 4B" />
                         </Field>
-                        <Field label="Room">
+                        <Field label="Room" fieldKey="hospital_room">
                           <Input value={f.hospital_room} onChange={setHospital('hospital_room')} placeholder="e.g. 402" />
                         </Field>
-                        <Field label="Bed">
+                        <Field label="Bed" fieldKey="hospital_bed">
                           <Input value={f.hospital_bed} onChange={setHospital('hospital_bed')} placeholder="e.g. B-12" />
                         </Field>
                       </div>
@@ -1045,7 +1064,7 @@ const submit = async (e) => {
                       {/* Ward request fields */}
                       <div className="section-title mb-8">Patient details (for ward request)</div>
                       <div className="form-grid">
-                        <Field label="MRN / IP number" hint="Hinduja registration or IPD number">
+                        <Field label="MRN / IP number" hint="Hinduja registration or IPD number" fieldKey="mrn" error={activeErrors.mrn}>
                           <Input value={f.mrn} onChange={set('mrn')} placeholder="e.g. IP-12345 or MRN" />
                         </Field>
                       </div>
@@ -1053,11 +1072,11 @@ const submit = async (e) => {
                       <div className="section-title mb-8">Family contact (who HHCS will call)</div>
                       {f.caller_relation === 'self' && (
                         <div className="form-grid">
-                          <Field label="Contact person name">
+                          <Field label="Contact person name" fieldKey="decision_maker_name" error={activeErrors.decision_maker_name}>
                             <Input value={f.decision_maker_name} onChange={set('decision_maker_name')} placeholder="Name of family member / attendant" />
                           </Field>
                           <div className="grid grid-2 gap-12">
-                            <Field label="Relation to patient">
+                            <Field label="Relation to patient" fieldKey="decision_maker_relation">
                               <Select
                                 value={f.decision_maker_relation}
                                 onChange={(e) => {
@@ -1068,7 +1087,7 @@ const submit = async (e) => {
                                 placeholder="Select relation"
                               />
                             </Field>
-                            <Field label="10-digit mobile">
+                            <Field label="10-digit mobile" fieldKey="decision_maker_mobile" error={activeErrors.decision_maker_mobile}>
                               <Input
                                 type="tel"
                                 inputMode="tel"
@@ -1080,7 +1099,7 @@ const submit = async (e) => {
                             </Field>
                           </div>
                           {f.decision_maker_relation === 'other' && (
-                            <Field label="Specify relation">
+                            <Field label="Specify relation" fieldKey="decision_maker_relation_other" error={activeErrors.decision_maker_relation_other}>
                               <Input
                                 value={f.decision_maker_relation_other}
                                 onChange={set('decision_maker_relation_other')}
@@ -1098,10 +1117,10 @@ const submit = async (e) => {
 
                   <div className="section-title mb-8 mt-12">Home address <span className="tiny muted" style={{ fontWeight: 400 }}>(optional at enquiry, required before quote)</span></div>
                   <div className="form-grid">
-                    <Field label="Address" className="span2"><Input className={cls('address')} value={f.address} onChange={set('address')} placeholder="Flat, building, road" /></Field>
-                    <Field label="Landmark"><Input className={cls('landmark')} value={f.landmark} onChange={set('landmark')} /></Field>
-                    <Field label="Locality"><Input className={cls('locality')} value={f.locality} onChange={set('locality')} placeholder="e.g. Andheri West" /></Field>
-                    <Field label="Pincode"><Input inputMode="numeric" maxLength={6} className={cls('pincode')} value={f.pincode} onChange={set('pincode')} /></Field>
+                    <Field label="Address" className="span2" fieldKey="address" error={activeErrors.address}><Input className={cls('address')} value={f.address} onChange={set('address')} placeholder="Flat, building, road" /></Field>
+                    <Field label="Landmark" fieldKey="landmark"><Input className={cls('landmark')} value={f.landmark} onChange={set('landmark')} /></Field>
+                    <Field label="Locality" fieldKey="locality"><Input className={cls('locality')} value={f.locality} onChange={set('locality')} placeholder="e.g. Andheri West" /></Field>
+                    <Field label="Pincode" fieldKey="pincode" error={activeErrors.pincode}><Input inputMode="numeric" maxLength={6} className={cls('pincode')} value={f.pincode} onChange={set('pincode')} /></Field>
                   </div>
                 </section>
               </div>
@@ -1169,7 +1188,7 @@ const submit = async (e) => {
                           )}
                         </div>
                       )}
-                      <div className="form-grid">
+                      <div className="form-grid" data-field="service_ids" style={activeErrors.service_ids ? { border: '1px solid var(--danger)', padding: 8, borderRadius: 4 } : undefined}>
                         <Field label="Service category">
                           <Select value={serviceCategory}
                             onChange={(e) => { setServiceCategory(e.target.value); setServicePick(''); setPickDays(null); setPickStaffCount(1); }}
@@ -1182,7 +1201,7 @@ const submit = async (e) => {
                             disabled={services.loading || !serviceCategory || !availableServices.length} aria-label="Rate card product" />
                         </Field>
                         {(pickedNeedsShift || hasShiftSvc) && (
-                          <Field label="Shift" hint="applies to manpower / nursing products in this enquiry" required={req.nursing_shift}>
+                          <Field label="Shift" hint="applies to manpower / nursing products in this enquiry" required={req.nursing_shift} fieldKey="nursing_shift" error={activeErrors.nursing_shift}>
                             <Select value={f.nursing_shift} onChange={set('nursing_shift')} options={SHIFTS}
                               placeholder="Choose a shift" aria-label="Shift" />
                           </Field>
@@ -1224,7 +1243,7 @@ const submit = async (e) => {
                       </div>
                       {selectedItems.length > 0 && (
                         <>
-                          <div className="col gap-4" aria-label="Selected rate-card products">
+                          <div className={`col gap-4 ${activeErrors.items ? 'field-error' : ''}`} data-field="items" aria-label="Selected rate-card products" style={activeErrors.items ? { border: '1px solid var(--danger)', padding: 8, borderRadius: 4 } : undefined}>
                             {(selectedItems ?? []).map((item) => {
                               const s = svcById[item.service_id];
                               if (!s) return null;
@@ -1332,10 +1351,10 @@ const submit = async (e) => {
                             </Field>
                             {hasTimed && (
                               <>
-                                <Field label="Service start date" hint="when care should begin">
+                                <Field label="Service start date" hint="when care should begin" fieldKey="requested_service_start_on" error={activeErrors.requested_service_start_on}>
                                   <Input type="date" value={f.requested_service_start_on} onChange={handleStartChange} />
                                 </Field>
-                                <Field label="Service end / renewal date" hint="optional, when care ends or should be renewed">
+                                <Field label="Service end / renewal date" hint="optional, when care ends or should be renewed" fieldKey="requested_service_end_on" error={activeErrors.requested_service_end_on}>
                                   <Input type="date" value={f.requested_service_end_on} onChange={handleEndChange} />
                                 </Field>
                                 <div className="tiny faint" style={{ gridColumn: '1 / -1' }}>
@@ -1353,7 +1372,7 @@ const submit = async (e) => {
                     <div className="span2">
                       <div className="section-title mb-8">Discharge</div>
                       <div className="form-grid">
-                        <Field label="Expected discharge date" hint="when the family expects discharge, not confirmed"><Input type="date" value={f.expected_discharge_on} onChange={set('expected_discharge_on')} /></Field>
+                        <Field label="Expected discharge date" hint="when the family expects discharge, not confirmed" fieldKey="expected_discharge_on" error={activeErrors.expected_discharge_on}><Input type="date" value={f.expected_discharge_on} onChange={set('expected_discharge_on')} /></Field>
                       </div>
                       {f.expected_discharge_on && selectedItems.some((it) => {
                         const s = svcById[it.service_id];
@@ -1382,7 +1401,7 @@ const submit = async (e) => {
                   </div>
                 </section>
 
-                <div className={`consent-box ${f.consent ? 'on' : ''}`}>
+                <div className={`consent-box ${f.consent ? 'on' : ''} ${activeErrors.consent ? 'field-error' : ''}`} data-field="consent">
                   <label className="check top">
                     <input type="checkbox" checked={f.consent} onChange={set('consent')} aria-required="true" />
                     <span>
@@ -1393,7 +1412,26 @@ const submit = async (e) => {
                 </div>
 
                 <div className="row wrap between">
-                  <span className="small muted">{problems.length ? <>Still needed: {problems.join(', ')}</> : <span className="ok-text">Ready to create the case</span>}</span>
+                  <span className="small muted">
+                    {problems.length ? (
+                      <>
+                        Still needed: {problems.map((p, idx) => (
+                          <span key={p.key + idx}>
+                            {idx > 0 ? ', ' : ''}
+                            <button
+                              type="button"
+                              className="link-btn"
+                              onClick={() => scrollToField(p.key)}
+                            >
+                              {p.label}
+                            </button>
+                          </span>
+                        ))}
+                      </>
+                    ) : (
+                      <span className="ok-text">Ready to create the case</span>
+                    )}
+                  </span>
                   <div className="row wrap gap-8">
                     <Button kind="primary" size="lg" icon="plus" onClick={() => submit()} disabled={busy || submitting}>{busy || submitting ? 'Creating…' : 'Create enquiry'}</Button>
                   </div>
