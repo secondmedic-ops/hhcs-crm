@@ -527,12 +527,13 @@ export default function Console() {
   });
 
   const splitItem = (entryId) => setF((x) => {
-    const base = toBaseItems(x);
+    const base = toBaseItems(x) || [];
     const idx = base.findIndex((it) => it.entry_id === entryId);
     if (idx === -1) return x;
     const item = base[idx];
-    const s = svcById[item.service_id];
-    if (!isManpowerPick(s) && !isShiftService(s)) return x;
+    if (!item) return x;
+    const s = svcById?.[item.service_id];
+    if (!s || (!isManpowerPick(s) && !isShiftService(s))) return x;
     const staff = item.staff_count || 1;
     if (staff < 2) return x;
     const dayStaff = Math.ceil(staff / 2);
@@ -568,7 +569,7 @@ export default function Console() {
     return {
       ...x,
       items: nextItems,
-      service_ids: nextItems.map((i) => i.service_id),
+      service_ids: (nextItems || []).map((i) => i.service_id),
     };
   });
 
