@@ -45,6 +45,7 @@ const CATEGORY = { lab: 'Blood tests · sample collection', xray: 'Portable X-ra
   caretaker_attendant: 'Caretaker / Attendant', ambulance: 'Ambulance', other: 'Other' };
 const NURSING_SHIFTS = [['day', 'Day Shift'], ['night', 'Night Shift']];
 const SHIFTS = [['day', 'Day (12h)'], ['night', 'Night (12h)'], ['24h', '24-hour']];
+const VISIT_TIME_SLOTS = ['06:00', '07:00', '08:00', '09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00', '21:00', '22:00'];
 const MANPOWER_CATEGORIES = [
   'nursing',
   'caretaker_attendant',
@@ -337,7 +338,7 @@ export default function Console() {
         });
   };
   const selectedItems = toBaseItems(f);
-  const selectedServices = selectedItems.map((it) => svcById[it.service_id]).filter(Boolean);
+  const selectedServices = (selectedItems || []).map((it) => svcById[it.service_id]).filter(Boolean);
   const hasShiftSvc = selectedServices.some(isShiftService);
   const hasNursing = selectedServices.some((s) => s.category === 'nursing');
   const nursingShiftLabel = SHIFTS.find(([value]) => value === f.nursing_shift)?.[1];
@@ -1154,7 +1155,7 @@ export default function Console() {
                       {selectedItems.length > 0 && (
                         <>
                           <div className="col gap-4" aria-label="Selected rate-card products">
-                            {selectedItems.map((item) => {
+                            {(selectedItems || []).map((item) => {
                               const s = svcById[item.service_id];
                               if (!s) return null;
                               const isManpowerLine = isManpowerPick(s) || isShiftService(s);
@@ -1217,14 +1218,9 @@ export default function Console() {
                                         {(isManpowerLine || isTimed(s)) && !quantityLine && (
                                           <div className="row gap-4 items-center" title="Visit time (clock time for daily visits)">
                                             <span className="tiny muted">Visit time:</span>
-                                            <Input
-                                              type="time"
-                                              value={item.visit_time || ''}
-                                              onChange={(v) => updateItemVisitTime(item.entry_id, v)}
-                                              placeholder="HH:MM"
-                                              aria-label={`Visit time for ${s.name}`}
-                                              style={{ width: 120 }}
-                                            />
+                                            <Select value={item.visit_time || ''} onChange={(v) => updateItemVisitTime(item.entry_id, v)} placeholder="Select visit time" style={{ width: 140 }}>
+                                              {VISIT_TIME_SLOTS.map((t) => [t, t])}
+                                            </Select>
                                           </div>
                                         )}
                                         {isManpowerLine && !quantityLine && item.split_group && (
