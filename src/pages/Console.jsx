@@ -39,7 +39,6 @@ const BLANK = {
 };
 const GENDERS = [['M', 'Male'], ['F', 'Female'], ['O', 'Other']];
 const CHANNELS = [['phone', 'Phone'], ['whatsapp', 'WhatsApp'], ['email', 'Email'], ['chat', 'Chat'], ['walkin', 'Walk-in'], ['referral', 'Referral']];
-const PRIORITY_OPTIONS = [['routine', 'Routine'], ['urgent', 'Urgent']];
 const CATEGORY = { lab: 'Blood tests · sample collection', xray: 'Portable X-ray', ecg: 'ECG at home', visit: 'Visit charges', nursing: 'Nursing', physio: 'Physiotherapy',
   beds: 'Hospital beds', eldercare: 'Elder care', homecare: 'Other home healthcare', equipment: 'Equipment', icu: 'ICU setup', consumables: 'Consumables',
   caretaker_attendant: 'Caretaker / Attendant', ambulance: 'Ambulance', other: 'Other' };
@@ -726,7 +725,7 @@ const submit = async (e) => {
           decision_maker_relation: dmRelation,
           decision_maker_relation_other: dmRelationOther,
           decision_maker_mobile: dmMobile,
-          priority: f.priority || 'routine',
+          priority: 'urgent',
           items: selectedItems.map((it) => ({
             service_id: it.service_id,
             shift: it.shift || null,
@@ -1028,17 +1027,6 @@ const submit = async (e) => {
                       {f.caller_relation !== 'self' && (
                         <div className="small muted">Using relative details from above (caller is not the patient)</div>
                       )}
-
-                      <div className="section-title mb-8">Priority</div>
-                      <div className="form-grid">
-                        <Field label="Priority">
-                          <Segmented
-                            options={PRIORITY_OPTIONS}
-                            value={f.priority}
-                            onChange={(e) => set('priority')(e)}
-                          />
-                        </Field>
-                      </div>
                     </div>
                   )}
 
