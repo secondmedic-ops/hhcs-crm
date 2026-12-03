@@ -48,7 +48,7 @@ test('create_enquiry stores service days as the line period', async () => {
     patient: { full_name: 'Synthetic Patient', mobile: '98111' + String(Math.floor(Math.random() * 1e5)).padStart(5, '0'), address: '1 Test Rd', pincode: '400050' },
     services_requested: 'Home care', branch: 'Mahim', consent: true, expected_discharge_on: '2026-12-31', ...extra,
   })]);
-  const lines = async (caseId) => Object.fromEntries((await as(`select service_code, staff_count, shift, qty, unit_price, line_total, surcharge, period_days,
+  const lines = async (caseId) => Object.fromEntries((await as(`select service_code, unit, staff_count, shift, qty, unit_price, line_total, surcharge, period_days,
     service_start_on::text s, service_end_on::text e from case_items where case_id = $1`, [caseId])).map((r) => [r.service_code, r]));
 
   // A. caretaker 10 days (manual), nursing 15, oxygen by day 7, concentrator by month 45, wound dressing by visit
@@ -105,6 +105,16 @@ test('create_enquiry stores service days as the line period', async () => {
   check(n12.staff_count === 2 && n12.period_days === 15 && Number(n12.qty) === 30
     && Number(n12.line_total) === Number(n12.unit_price) * 30,
     'D: 2 nurses x 15 days shift nursing ' + JSON.stringify(n12));
+
+  // E. New enquiry form: one Caretaker / Attendant · 12 hours x 15 days persists the manpower fields.
+  const [{ r: caretakerCase }] = await enquiry({
+    requested_service_start_on: '2026-11-06',
+    items: [{ service_id: svc['CARETAKER-12H'], shift: 'day', staff_count: 1, period_days: 15, qty: 1 }],
+  });
+  const caretaker = (await lines(caretakerCase.case_id))['CARETAKER-12H'];
+  check(caretaker.unit === '12 hours' && caretaker.staff_count === 1 && caretaker.period_days === 15
+    && caretaker.shift === 'day' && Number(caretaker.qty) === 15,
+    'E: caretaker 12h x 15 days x 1 staff persisted ' + JSON.stringify(caretaker));
 
   const [{ n: beforeStaff }] = await as(`select count(*)::int n from cases`);
   await refused(`select create_enquiry($1::jsonb)`, [JSON.stringify({

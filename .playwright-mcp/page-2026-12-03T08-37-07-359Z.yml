@@ -1,0 +1,50 @@
+- generic [ref=e2]:
+  - generic [ref=e3]:
+    - generic [ref=e4]:
+      - generic [ref=e9]:
+        - strong [ref=e10]: P. D. Hinduja Hospital
+        - generic [ref=e11]: "& Medical Research Centre"
+      - generic [ref=e12]:
+        - generic [ref=e13]:
+          - generic [ref=e14]: Home Health Care Services
+          - heading "Hospital care, continued at home." [level=1] [ref=e15]
+          - paragraph [ref=e16]: The hospital's home care desk for discharge planning, ward doctor requests, nursing, ICU at home and medical equipment. Every patient enquiry is tracked from the ward to the last home visit.
+        - generic [ref=e17]:
+          - figure "Care@Home · Home health team" [ref=e18]:
+            - img "P. D. Hinduja Hospital's Care@Home team at a home's doorway" [ref=e19]
+          - figure "Hinduja Hospital · Mahim" [ref=e21]:
+            - img "P. D. Hinduja Hospital's inpatient building beside the Mahim waterfront at dusk" [ref=e22]
+          - 'link "Photos: P. D. Hinduja Hospital" [ref=e24] [cursor=pointer]':
+            - /url: https://www.hindujahospital.com/care-home/
+        - list [ref=e25]:
+          - listitem [ref=e26]: Ward and discharge requests
+          - listitem [ref=e27]: Nursing and attendants at home
+          - listitem [ref=e28]: ICU and ventilator care at home
+          - listitem [ref=e29]: Physiotherapy and doctor visits
+          - listitem [ref=e30]: Medical equipment and beds
+          - listitem [ref=e31]: Lab sample collection
+      - generic [ref=e32]:
+        - text: Veer Savarkar Marg, Mahim, Mumbai 400016Hinduja Hospital is the Data Fiduciary of all patient records. SecondMedic operates CareDesk as Data Processor.Data hosted in India · Encrypted in transit and at rest ·
+        - link "Privacy" [ref=e33] [cursor=pointer]:
+          - /url: /privacy
+        - text: ·
+        - link "Terms" [ref=e34] [cursor=pointer]:
+          - /url: /terms
+    - generic [ref=e36]:
+      - generic [ref=e38]:
+        - generic [ref=e39]: Hinduja Hospital · Home Health Care
+        - heading "Hospital staff sign-in" [level=1] [ref=e40]
+        - paragraph [ref=e41]: CareDesk for the home care desk, ward doctors, coordinators, field staff and care partners.
+      - generic [ref=e42]:
+        - paragraph [ref=e43]: Use the hospital work email and password issued by your administrator.
+        - generic [ref=e44]:
+          - generic [ref=e45]: Hospital work email
+          - textbox "Hospital work email" [ref=e46]:
+            - /placeholder: name@hindujahospital.com
+        - generic [ref=e47]:
+          - generic [ref=e48]: Password
+          - generic [ref=e49]:
+            - textbox "Password Show password" [ref=e50]
+            - button "Show password" [ref=e51] [cursor=pointer]
+        - button "Sign in" [ref=e54] [cursor=pointer]
+  - status

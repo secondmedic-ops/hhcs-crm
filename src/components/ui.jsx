@@ -252,11 +252,11 @@ export function Input({ className = '', type, ...p }) {
   return <input className={`input ${className}`} type={type} {...p} />;
 }
 export const Textarea = ({ className = '', ...p }) => <textarea className={`input ${className}`} {...p} />;
-export function Select({ options, className = '', placeholder, ...p }) {
+export function Select({ options = [], className = '', placeholder, ...p }) {
   return (
     <select className={`input ${className}`} {...p}>
       {placeholder !== undefined && <option value="">{placeholder}</option>}
-      {options.map((o) => { const [v, l] = Array.isArray(o) ? o : [o, o]; return <option key={v} value={v}>{l}</option>; })}
+      {(options ?? []).map((o) => { const [v, l] = Array.isArray(o) ? o : [o, o]; return <option key={v} value={v}>{l}</option>; })}
     </select>
   );
 }
@@ -269,10 +269,10 @@ export const Switch = ({ label, checked, onChange, disabled }) => (
 
 export const Avatar = ({ name, dark }) => <span className={`avatar ${dark ? 'dark' : ''}`}>{initials(name)}</span>;
 
-export function Segmented({ options, value, onChange }) {
+export function Segmented({ options = [], value, onChange }) {
   return (
     <div className="btn-group">
-      {options.map((o) => { const [v, l] = Array.isArray(o) ? o : [o, o]; return <button key={v} type="button" className={`btn sm ${value === v ? 'on' : ''}`} onClick={() => onChange(v)}>{l}</button>; })}
+      {(options ?? []).map((o) => { const [v, l] = Array.isArray(o) ? o : [o, o]; return <button key={v} type="button" className={`btn sm ${value === v ? 'on' : ''}`} onClick={() => onChange(v)}>{l}</button>; })}
     </div>
   );
 }

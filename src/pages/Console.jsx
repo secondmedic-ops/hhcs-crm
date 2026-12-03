@@ -1,6 +1,6 @@
 // Agent console (slides 5-7): one screen while handling a call. Capture the enquiry against the live call,
 // quote only from the locked rate card, follow the approved scripts, and work the personal queue.
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Component, Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { db, q, rpc } from '../lib/db.js';
 import { useLoad, useNow } from '../lib/hooks.js';
@@ -17,6 +17,7 @@ import { KnowledgePanel } from '../components/ProductKnowledge.jsx';
 import { searchProducts } from '../lib/care-search.js';
 import { RELATIONS } from '../lib/caller-relations.js';
 import { SERVICE_GROUPS, serviceGroup } from '../lib/service-groups.js';
+import { buildEnquiryItem } from '../lib/enquiry-items.js';
 
 const BLANK = {
   service_location: '',
@@ -117,6 +118,27 @@ function parsePreferred(s) {
   return `${day}T${m[2].padStart(2, '0')}:${m[3]}`;
 }
 
+class ServicesBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null };
+  }
+  static getDerivedStateFromError(error) { return { error }; }
+  componentDidCatch(error) { console.error('Services section failed', error); }
+  componentDidUpdate(previousProps) {
+    if (previousProps.resetKey !== this.props.resetKey && this.state.error) this.setState({ error: null });
+  }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <div className="panel-body col gap-8" role="alert">
+        <strong>Services could not be displayed</strong>
+        <div className="small muted">Your other enquiry details are still here. Clear the selected products to continue.</div>
+        <Button size="sm" kind="outline" onClick={this.props.onReset}>Clear selected products</Button>
+      </div>
+    );
+  }
+}
 
 export default function Console() {
   const nav = useNavigate();
@@ -343,8 +365,8 @@ export default function Console() {
   const hasShiftSvc = selectedServices.some(isShiftService);
   const hasNursing = selectedServices.some((s) => s.category === 'nursing');
   const nursingShiftLabel = SHIFTS.find(([value]) => value === f.nursing_shift)?.[1];
-  const daysOf = (id) => f.service_days[id] ?? defaultDays;
-  const setDays = (id, v) => setF((x) => ({ ...x, service_days: { ...x.service_days, [id]: v } }));
+  const daysOf = (id) => f.service_days?.[id] ?? defaultDays;
+  const setDays = (id, v) => setF((x) => ({ ...x, service_days: { ...(x.service_days ?? {}), [id]: v } }));
   const pickedSvc = svcById[servicePick] || null;
   const isPickedManpower = isManpowerPick(pickedSvc);
   const pickedNeedsShift = isShiftService(pickedSvc);
@@ -398,29 +420,33 @@ export default function Console() {
     || Boolean(f.requested_service_start_on || f.requested_service_end_on);
   const badItems = selectedItems.filter((it) => needsPeriod(svcById[it.service_id]) && !validDays(it.period_days ?? daysOf(it.service_id)));
   const appendItem = (id, { shift = '', staffCount = 1, days = null, qty = 1, dutyLocation = '', pickupHospitalLocationId = '', pickupWard = '', pickupRoom = '', pickupBed = '', dischargeAt = '' } = {}) => {
-    const newItem = {
-      entry_id: `${id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      service_id: id,
+    const newItem = buildEnquiryItem(svcById?.[id], {
+      entryId: `${id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       shift,
-      staff_count: staffCount,
-      period_days: days,
+      staffCount,
+      days,
       qty,
-      duty_location: dutyLocation,
-      pickup_hospital_location_id: pickupHospitalLocationId,
-      pickup_ward: pickupWard,
-      pickup_room: pickupRoom,
-      pickup_bed: pickupBed,
-      discharge_at: dischargeAt,
-    };
+      dutyLocation,
+      pickupHospitalLocationId,
+      pickupWard,
+      pickupRoom,
+      pickupBed,
+      dischargeAt,
+    });
+    if (!newItem) {
+      toast.error('The selected rate-card product is incomplete. Refresh the rate card and try again.');
+      return false;
+    }
     setF((x) => {
       const nextItems = [...toBaseItems(x), newItem];
       return {
         ...x,
         items: nextItems,
         service_ids: nextItems.map((i) => i.service_id),
-        service_days: { ...x.service_days, ...(days ? { [id]: days } : {}) },
+        service_days: { ...(x.service_days ?? {}), ...(days ? { [id]: days } : {}) },
       };
     });
+    return true;
   };
   const addSvc = () => {
     if (!servicePick) return;
@@ -428,34 +454,36 @@ export default function Console() {
     if (isShiftService(s) && !nursingShiftLabel) return;
     const days = needsPeriod(s) ? clampInt(pickDays ?? defaultDays, 1, 365) : null;
     const staffCount = isEquipment(s) ? clampInt(pickStaffCount, 1, 20) : needsPeriod(s) && isManpowerPick(s) ? clampInt(pickStaffCount, 1, 10) : 1;
-    appendItem(servicePick, {
+    if (!appendItem(servicePick, {
       shift: isShiftService(s) ? f.nursing_shift : '',
       staffCount,
       days,
       qty: !needsPeriod(s) ? clampInt(pickStaffCount, 1, 100) : 1,
-    });
+    })) return;
     setServicePick(''); setPickDays(null); setPickStaffCount(1);
   };
   const quickFound = useMemo(() => searchProducts(quick, services.data || [], (cat) => CATEGORY[cat] || cat), [quick, services.data]);
+  const quickResults = quickFound?.results ?? [];
+  const quickNeeds = quickFound?.needs ?? [];
   // from the quick search: added straight away, then the search clears for the next need; a Nursing product asks for its shift below before the enquiry can be saved
   const addById = (id) => {
     const s = svcById[id];
-    appendItem(id, {
+    if (!appendItem(id, {
       shift: isShiftService(s) ? 'day' : '',
       staffCount: 1,
       days: needsPeriod(s) ? 30 : null,
-    });
+    })) return;
     setQuick('');
     quickRef.current?.focus();
   };
   // from the AI care advisor: added and marked as AI-filled, without moving the agent away from the suggestions
   const addFromAdvisor = (id) => {
     const s = svcById[id];
-    appendItem(id, {
+    if (!appendItem(id, {
       shift: isShiftService(s) ? 'day' : '',
       staffCount: 1,
       days: needsPeriod(s) ? 30 : null,
-    });
+    })) return;
     setAiKeys((a) => ({ ...a, service_ids: true }));
   };
   const updateItemCount = (entryId, count) => {
@@ -725,14 +753,14 @@ const submit = async (e) => {
           preferred_slot: fromLocalInput(f.preferred_slot),
           expected_discharge_on: f.expected_discharge_on || null, requested_service_start_on: f.requested_service_start_on || null, requested_service_end_on: f.requested_service_end_on || null,
           consent: !!f.consent, call_id: c?.id || null, service_ids: f.service_ids,
-          service_days: Object.fromEntries(selectedItems.filter((it) => needsPeriod(svcById[it.service_id])).map((it) => [it.service_id, Number(it.period_days ?? daysOf(it.service_id))])),
+          service_days: Object.fromEntries((selectedItems ?? []).filter((it) => needsPeriod(svcById[it.service_id])).map((it) => [it.service_id, Number(it.period_days ?? daysOf(it.service_id))])),
           // Ward request fields
           decision_maker_name: dmName,
           decision_maker_relation: dmRelation,
           decision_maker_relation_other: dmRelationOther,
           decision_maker_mobile: dmMobile,
           priority: 'urgent',
-          items: selectedItems.map((it) => ({
+          items: (selectedItems ?? []).map((it) => ({
             service_id: it.service_id,
             shift: it.shift || null,
             staff_count: it.staff_count || 1,
@@ -1053,7 +1081,11 @@ const submit = async (e) => {
               title={<span className="row">Services · rate card {aiKeys.service_ids && <AiTag />}</span>}
               actions={f.service_ids.length > 0 ? <span className="small">{f.service_ids.length} product{f.service_ids.length === 1 ? '' : 's'} selected</span> : null}
             >
-              <div className="col gap-16">
+              <ServicesBoundary
+                resetKey={f.service_ids.length}
+                onReset={() => setF((x) => ({ ...x, items: [], service_ids: [], service_days: {}, nursing_shift: '' }))}
+              >
+                <div className="col gap-16">
                 <section>
                   {services.loading ? <Skeleton lines={3} /> : services.error ? <div className="badge danger">{services.error}</div> : !services.data?.length ? <Empty title="No active services on the rate card" /> : (
                     <div className="col gap-12">
@@ -1062,14 +1094,14 @@ const submit = async (e) => {
                           <input ref={quickRef} className="input" type="search" value={quick} onChange={(e) => setQuick(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); if (e.key === 'Escape') setQuick(''); }}
                             placeholder="e.g. accident, fracture, post surgery, breathing" aria-label="Quick search products by condition or name" autoComplete="off" />
                         </Field>
-                        {quick.trim() && (quickFound.results.length ? (
+                        {quick.trim() && (quickResults.length ? (
                           <div className="mt-8">
                             <div className="tiny muted" style={{ marginBottom: 4 }}>
-                              {quickFound.results.length} product{quickFound.results.length === 1 ? '' : 's'}
-                              {quickFound.needs.length > 0 && <> for {quickFound.needs.join(', ')}</>}
+                              {quickResults.length} product{quickResults.length === 1 ? '' : 's'}
+                              {quickNeeds.length > 0 && <> for {quickNeeds.join(', ')}</>}
                             </div>
                             <div className="quick-results" aria-label="Quick search results">
-                              {quickFound.results.map(({ service: s, needs }) => {
+                              {quickResults.map(({ service: s, needs }) => {
                                 const added = f.service_ids.includes(s.id);
                                 return (
                                   <div key={s.id} className="list-row">
@@ -1113,7 +1145,7 @@ const submit = async (e) => {
                         </Field>
                         <Field label="Rate-card product" required={req.services}>
                           <Select value={servicePick} onChange={(e) => { setServicePick(e.target.value); setPickDays(null); setPickStaffCount(1); }}
-                            options={availableServices.map((s) => [s.id, `${s.name} · ${serviceRateText(s)}`])}
+                            options={(availableServices ?? []).map((s) => [s.id, `${s.name} · ${serviceRateText(s)}`])}
                             placeholder={!serviceCategory ? 'Choose a category first' : availableServices.length ? 'Choose a product' : 'No active products'}
                             disabled={services.loading || !serviceCategory || !availableServices.length} aria-label="Rate card product" />
                         </Field>
@@ -1161,7 +1193,7 @@ const submit = async (e) => {
                       {selectedItems.length > 0 && (
                         <>
                           <div className="col gap-4" aria-label="Selected rate-card products">
-                            {(selectedItems || []).map((item) => {
+                            {(selectedItems ?? []).map((item) => {
                               const s = svcById[item.service_id];
                               if (!s) return null;
                               const isManpowerLine = isManpowerPick(s) || isShiftService(s);
@@ -1224,9 +1256,7 @@ const submit = async (e) => {
                                         {(isManpowerLine || isTimed(s)) && !quantityLine && (
                                           <div className="row gap-4 items-center" title="Visit time (clock time for daily visits)">
                                             <span className="tiny muted">Visit time:</span>
-                                            <Select value={item.visit_time || ''} onChange={(v) => updateItemVisitTime(item.entry_id, v)} placeholder="Select visit time" style={{ width: 140 }}>
-                                              {VISIT_TIME_SLOTS.map((t) => [t, t])}
-                                            </Select>
+                                            <Select value={item.visit_time || ''} onChange={(e) => updateItemVisitTime(item.entry_id, e.target.value)} options={(VISIT_TIME_SLOTS ?? []).map((t) => [t, t])} placeholder="Select visit time" style={{ width: 140 }} />
                                           </div>
                                         )}
                                         {isManpowerLine && !quantityLine && item.split_group && (
@@ -1242,8 +1272,7 @@ const submit = async (e) => {
                                         {isManpowerLine && !quantityLine && item.split_group && item.duty_location === 'hospital' && (
                                           <div className="row gap-4 items-center flex-wrap mt-4" style={{ gap: 8, borderTop: '1px solid var(--line-2)', paddingTop: 8 }}>
                                             <span className="badge outline">Hospital pickup</span>
-                                            <Select value={item.pickup_hospital_location_id || ''} onChange={(v) => updateItemPickupHospital(item.entry_id, v)} placeholder="Choose hospital" aria-label="Hospital for pickup" style={{ minWidth: 200 }}>
-                                              {(hospitalLocations.data || []).map((h) => [h.id, `${h.branch} · ${h.building} · ${h.floor} · ${h.ward}`])}
+                                            <Select value={item.pickup_hospital_location_id || ''} onChange={(e) => updateItemPickupHospital(item.entry_id, e.target.value)} options={(hospitalLocations.data ?? []).map((h) => [h.id, `${h.branch} · ${h.building} · ${h.floor} · ${h.ward}`])} placeholder="Choose hospital" aria-label="Hospital for pickup" style={{ minWidth: 200 }}>
                                             </Select>
                                             <Input type="text" value={item.pickup_ward || ''} onChange={(v) => updateItemPickupWard(item.entry_id, v)} placeholder="Ward" aria-label="Ward" style={{ width: 100 }} />
                                             <Input type="text" value={item.pickup_room || ''} onChange={(v) => updateItemPickupRoom(item.entry_id, v)} placeholder="Room" aria-label="Room" style={{ width: 100 }} />
@@ -1337,7 +1366,8 @@ const submit = async (e) => {
                     <Button kind="primary" size="lg" icon="plus" onClick={() => submit()} disabled={busy || submitting}>{busy || submitting ? 'Creating…' : 'Create enquiry'}</Button>
                   </div>
                 </div>
-              </div>
+                </div>
+              </ServicesBoundary>
             </Panel>
           </form>
         </div>
@@ -1494,7 +1524,7 @@ function AiFields({ n, svcById }) {
     ['Mobile', n.mobile],
     ['Address', [n.address, n.landmark, n.locality, n.pincode].filter(Boolean).join(', ')],
     ['Services', [
-      ...(n.service_ids || []).map((id) => svcById[id]?.name).filter(Boolean),
+      ...(n.service_ids ?? []).map((id) => svcById[id]?.name).filter(Boolean),
       n.services_requested ? `Requested: ${n.services_requested}` : null,
     ].filter(Boolean).join(', ')],
     ['Preferred', n.preferred_slot ? n.preferred_slot.replace('T', ' ') : null],
