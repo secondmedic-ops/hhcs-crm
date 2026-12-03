@@ -377,7 +377,7 @@ export default function CaseDetail() {
 
         <div className="col gap-12 cd-side">
           {!can('provider') && <BriefCard c={c} brief={brief} canAct={canAct} />}
-          <ProvidersPanel c={c} refs={refs} canRefer={can('agent', 'supervisor') && open} />
+          <ProvidersPanel c={c} refs={refs} canRefer={can('agent') && open} />
           <RequirementsPanel c={c} canEdit={canAct && open} branches={workspace?.settings?.branches || []} fix={gateFix} />
           <PatientPanel c={c} canAct={canAct && open} />
           {!can('provider') && <SlaPanel timers={timers} />}
@@ -1712,7 +1712,7 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
 
         {/* Multi-vendor selection component */}
         {activeItems.length > 0 && (
-          <VendorSelection c={c} items={rows} canAct={canAct && ['agent', 'supervisor', 'administrator'].includes(profile?.role)} onReload={items.reload} />
+          <VendorSelection c={c} items={rows} canAct={canAct && profile?.role === 'agent'} onReload={items.reload} />
         )}
 
         {canAct && c.stage === 'enquiry' && (
