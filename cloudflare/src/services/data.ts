@@ -103,6 +103,7 @@ export const RPC: Record<string, readonly Role[]> = {
   field_update: [...FIELD_ROLES, 'coordinator', 'supervisor'],
   upsert_sample: [...OPS, 'lab_staff', ...FIELD_ROLES],
   record_payment: [...OPS, ...FIELD_ROLES, 'accounts'],
+  record_refund: [...OPS],
   reconcile_payment: ['supervisor', 'coordinator', 'accounts'],
   override_payment_guard: ['supervisor', 'coordinator'],
   renew_service: ['agent', 'coordinator', 'supervisor'],

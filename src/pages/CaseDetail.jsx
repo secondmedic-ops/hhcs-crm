@@ -2642,6 +2642,7 @@ function PaymentPanel({ c, pays, canAct, canReconcile, allowCash, templates = []
           </Button>
         )}
         {canAct && outstanding > 0 && <Button size="sm" kind="primary" icon="rupee" onClick={() => setModal({ k: 'pay' })}>Record payment</Button>}
+        {canAct && Number(c.amount_collected) > 0 && <Button size="sm" kind="danger" icon="rupee" onClick={() => setModal({ k: 'refund' })}>Record refund</Button>}
       </>} tight>
       <div className="cd-money">
         <div><span className="l">Total</span><span className="v mono">{inr(c.total)}</span></div>
@@ -2656,7 +2657,7 @@ function PaymentPanel({ c, pays, canAct, canReconcile, allowCash, templates = []
               <tr key={p.id}>
                 <td className="small nowrap">{dateTime(p.collected_at)}</td>
                 <td className="num">{inr(p.amount)}</td>
-                <td className="small">{String(p.mode).toUpperCase()}</td>
+                <td className="small">{p.mode === 'refund' ? <span className="danger-text">Refund</span> : String(p.mode).toUpperCase()}</td>
                 <td className="mono small">{p.txn_ref || DASH}</td>
                 <td className="mono small">{p.receipt_no || DASH}</td>
                 <td>{p.reconciled ? <Badge kind="ok">Reconciled {p.reconciled_at ? date(p.reconciled_at) : ''}</Badge> : p.exception ? <Badge kind="danger" title={p.exception}>Exception: {p.exception}</Badge> : <Badge kind="warn">Pending</Badge>}</td>
@@ -2670,6 +2671,7 @@ function PaymentPanel({ c, pays, canAct, canReconcile, allowCash, templates = []
         </div>
       ) : <Empty title="No payments yet">{outstanding > 0 ? `${inr(outstanding)} to collect by UPI, payment link or card.` : 'Nothing due on this case.'}</Empty>}
       {modal?.k === 'pay' && <PayModal c={c} outstanding={outstanding} allowCash={allowCash} onClose={() => setModal(null)} />}
+      {modal?.k === 'refund' && <RefundModal c={c} onClose={() => setModal(null)} />}
       {modal?.k === 'exc' && (
         <Confirm title={`Reconciliation exception · ${modal.p.receipt_no || inr(modal.p.amount)}`} needReason reasonLabel="What does not match" confirmLabel="Record exception" busy={busy} onClose={() => setModal(null)}
           onConfirm={async (r) => { await run(() => rpc('reconcile_payment', { p_payment: modal.p.id, p_ok: false, p_exception: r }), 'Exception recorded'); setModal(null); }}>
@@ -2710,6 +2712,29 @@ function PayModal({ c, outstanding, allowCash, onClose }) {
         <Field label="Transaction reference" className="span2"><Input className="mono" value={txn} onChange={(e) => setTxn(e.target.value)} placeholder={mode === 'upi' ? 'UPI ref, 12 digits' : 'Gateway reference'} /></Field>
       </div>
       {!allowCash && <p className="tiny muted mt-8">Cash collection is off for this programme.</p>}
+    </Modal>
+  );
+}
+
+function RefundModal({ c, onClose }) {
+  const [run, busy] = useAction();
+  const [amount, setAmount] = useState(String(Number(c.amount_collected || 0)));
+  const [reason, setReason] = useState('');
+  const [txn, setTxn] = useState('');
+  const max = Number(c.amount_collected || 0);
+  const save = async () => {
+    const r = await run(() => rpc('record_refund', { p_case: c.id, p_amount: Number(amount), p_reason: reason.trim() || null, p_txn: txn.trim() || null }), 'Refund recorded');
+    if (r !== undefined) onClose();
+  };
+  return (
+    <Modal title={`Record refund · ${c.case_no}`} onClose={onClose}
+      footer={<><Button onClick={onClose}>Cancel</Button><Button kind="danger" disabled={busy || !(Number(amount) > 0 && Number(amount) <= max)} onClick={save}>Refund {inr(Number(amount) || 0)}</Button></>}>
+      <div className="form-grid">
+        <Field label="Amount" hint={`net collected ${inr(max)} · max refund ₹${max ? Math.round(max * 100) / 100 : '0'}`}><Input type="number" min="1" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} className="mono" /></Field>
+        <Field label="Reason" className="span2"><Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why the money is being paid back" /></Field>
+        <Field label="Transaction reference" className="span2"><Input className="mono" value={txn} onChange={(e) => setTxn(e.target.value)} placeholder="UTR / gateway / cheque ref" /></Field>
+      </div>
+      <p className="tiny muted mt-8">The refund is recorded as a negative payment on the case and the payment status is recalculated. It cannot be undone except by correcting the case ledger.</p>
     </Modal>
   );
 }

@@ -130,3 +130,104 @@ test('business dashboard: admin switch, role gate, Hinduja share and totals', { 
     await db.close();
   }
 });
+
+test('business dashboard: completed / pending refunds, branch filter and record_refund guards', { timeout: 120000 }, async () => {
+  const db = await createTestDb();
+  try {
+    for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) await db.exec(readFileSync(join(dir, f), 'utf8'));
+
+    const ws = (await db.query(`select id from workspaces where code='HHC'`)).rows[0].id;
+    const u = {
+      agent: 'b1b1b1b1-b1b1-4b1b-8b1b-b1b1b1b1b1b1',
+      sup: 'b2b2b2b2-b2b2-4b2b-8b2b-b2b2b2b2b2b2',
+      hinduja: 'b3b3b3b3-b3b3-4b3b-8b3b-b3b3b3b3b3b3',
+      admin: 'b4b4b4b4-b4b4-4b4b-8b4b-b4b4b4b4b4b4',
+      boss: 'b5b5b5b5-b5b5-4b5b-8b5b-b5b5b5b5b5b5',
+      inv: 'b6b6b6b6-b6b6-4b6b-8b6b-b6b6b6b6b6b6',
+    };
+    await db.query(
+      `insert into profiles(id, workspace_id, full_name, role, active) values
+        ($1,$7,'Agent B','agent',true), ($2,$7,'Supervisor B','supervisor',true), ($3,$7,'Hinduja Manager B','client_manager',true),
+        ($4,$7,'Platform Admin B','admin',true), ($5,$7,'Administrator B','administrator',true), ($6,$7,'Coordinator B','coordinator',true)`,
+      [u.agent, u.sup, u.hinduja, u.admin, u.boss, u.inv, ws]);
+    await as('admin', `update profiles set business_dashboard = true where id = $1`, [u.sup]);
+
+    async function as(user, sql, params = []) {
+      await db.exec('reset role');
+      await db.query(`select set_config('request.jwt.claim.sub', $1, false), set_config('request.jwt.claim.role', 'authenticated', false)`, [u[user]]);
+      await db.exec('set role caredesk_app');
+      try { return (await db.query(sql, params)).rows; } finally { await db.exec('reset role'); }
+    }
+    async function refused(user, sql, params, match) {
+      let err = null;
+      try { await as(user, sql, params); } catch (e) { err = e; }
+      expect(err, `${user} should be refused`).toBeTruthy();
+      expect(err.message).toMatch(match);
+    }
+    const dash = async (user) => (await as(user, `select business_dashboard(null, null, null) d`))[0].d;
+
+    await db.exec(`set app.rpc = 'on'`); // test set-up writes workflow fields directly
+    const pat = (await db.query(`insert into patients(workspace_id, full_name) values ($1, 'Refund Patient') returning id`, [ws])).rows[0].id;
+    const mk = async (extra) => (await db.query(
+      `insert into cases(workspace_id, patient_id, source_channel, branch, ${Object.keys(extra).join(', ')})
+       values ($1, $2, 'phone', 'Khar', ${Object.keys(extra).map((_, i) => `$${i + 3}`).join(', ')}) returning id`,
+      [ws, pat, ...Object.values(extra)])).rows[0].id;
+    const collect = async (c, amount) => {
+      await db.query(`insert into payments(workspace_id, case_id, amount, mode, destination_account) values ($1, $2, $3, 'upi', 'HHC_HINDUJA')`, [ws, c, amount]);
+      await db.query(`update cases set amount_collected = (select sum(amount) from payments where case_id = $1) where id = $1`, [c]);
+    };
+
+    // 1. Cancelled, fully paid case (branch Mahim) → pending refund = full net collected
+    const cancelled = await mk({ stage: 'payment', total: 2000, booking_confirmed_at: new Date() });
+    await collect(cancelled, 2000);
+    await db.query(`update cases set stage = 'cancelled', cancel_reason = 'Family changed their mind', branch = 'Mahim' where id = $1`, [cancelled]);
+
+    // 2. Refund recorded in the period → completed refund
+    const inPeriod = await mk({ stage: 'payment', total: 2000, booking_confirmed_at: new Date() });
+    await collect(inPeriod, 2000);
+    await as('agent', `select record_refund($1, 500, 'Patient downgraded the package', 'UPI-123')`, [inPeriod]);
+
+    // 3. Refund recorded outside the period → not counted as completed
+    const outPeriod = await mk({ stage: 'payment', total: 2000, booking_confirmed_at: new Date() });
+    await collect(outPeriod, 2000);
+    await db.query(`insert into payments(workspace_id, case_id, amount, mode, txn_ref, destination_account, collected_at) values ($1, $2, -300, 'refund', 'RFND-old', 'HHC_HINDUJA', now() - interval '40 days')`, [ws, outPeriod]);
+    await db.query(`update cases set amount_collected = (select sum(amount) from payments where case_id = $1) where id = $1`, [outPeriod]);
+
+    // 4. Overpaid case (not cancelled): net collected 1500 vs total 1000 → pending = 500 only
+    const overpaid = await mk({ stage: 'payment', total: 1000, booking_confirmed_at: new Date() });
+    await collect(overpaid, 1500);
+
+    await db.exec(`reset app.rpc`);
+
+    let d = await dash('sup');
+    expect(Number(d.refunds.completed.cases)).toBe(1);
+    expect(Number(d.refunds.completed.amount)).toBe(500);
+    expect(Number(d.refunds.completed.list[0].amount)).toBe(500);
+    expect(Number(d.refunds.pending.cases)).toBe(2);
+    expect(Number(d.refunds.pending.amount)).toBe(2500);
+    expect(Number(d.refunds.pending.list[0].due)).toBeGreaterThanOrEqual(Number(d.refunds.pending.list[1].due));
+
+    // Branch filter: Mahim → only the cancelled case is pending; nothing completed
+    d = (await as('boss', `select business_dashboard(null, null, 'Mahim') d`))[0].d;
+    expect(Number(d.refunds.pending.cases)).toBe(1);
+    expect(Number(d.refunds.pending.amount)).toBe(2000);
+    expect(Number(d.refunds.completed.cases)).toBe(0);
+
+    // record_refund guards: non-ops roles refused (client manager and platform admin; an administrator
+    // passes is_ops just like for record_payment, so it is not refused here)
+    await refused('hinduja', `select record_refund($1, 100, 'reason', null)`, [inPeriod], /Not allowed/);
+    await refused('admin', `select record_refund($1, 100, 'reason', null)`, [inPeriod], /Not allowed/);
+    // over-refund and zero refused
+    await refused('agent', `select record_refund($1, 1600, 'reason', null)`, [inPeriod], /exceeds/);
+    await refused('agent', `select record_refund($1, 0, 'reason', null)`, [inPeriod], /greater than zero/);
+    // valid refund by an ops role works and raises the completed total
+    const r = await as('agent', `select record_refund($1, 300, 'Second installment dropped', 'UPI-456')`, [inPeriod]);
+    expect(r[0].record_refund).not.toBeNull();
+    d = await dash('sup');
+    expect(Number(d.refunds.completed.amount)).toBe(800);
+    expect(Number(d.refunds.completed.cases)).toBe(1);
+
+  } finally {
+    await db.close();
+  }
+});

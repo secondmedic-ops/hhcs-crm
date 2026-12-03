@@ -13,7 +13,7 @@ import { Bars, HBars } from '../components/charts.jsx';
 // One solid colour per tile, reused in that tile's section below.
 const TONE = {
   total: '#0e5e57', ongoing: '#2d5577', stopped: '#a3362e', margin: '#8a6a12',
-  collection: '#2f6b3a', outstanding: '#b3541e', services: '#3d4f7c',
+  collection: '#2f6b3a', outstanding: '#b3541e', services: '#3d4f7c', refund: '#8e44ad',
 };
 
 const DECLINE_LABEL = {
@@ -68,7 +68,8 @@ export default function BusinessDashboard() {
   const load = useLoad(() => rpc('business_dashboard', { p_from: pFrom, p_to: pTo, p_branch: branch || null }),
     [pFrom, pTo, branch], ['cases', 'case_items', 'payments', 'workspaces']);
   const d = load.data;
-  const c = d?.cases, m = d?.margin, col = d?.collection, out = d?.outstanding;
+  const c = d?.cases, m = d?.margin, col = d?.collection, out = d?.outstanding, rf = d?.refunds;
+  const completed = rf?.completed, pending = rf?.pending;
   const go = (id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   const shareSet = m && m.hinduja_share_pct != null;
   const vendors = d?.vendors || [];
@@ -94,6 +95,7 @@ export default function BusinessDashboard() {
         <Tile tone="collection" label="Collection" value={col && inr0(col.amount)} detail={col && `${num(col.payments)} payments`} onClick={() => go('bd-money')} />
         <Tile tone="outstanding" label="Outstanding" value={out && inr0(out.amount)} detail={out && `${num(out.cases)} cases still owe`} onClick={() => go('bd-money')} />
         <Tile text tone="services" label="Top service" value={d && (d.top_services[0]?.service || 'None yet')} detail={d?.top_services[0] && `${inr0(d.top_services[0].revenue)} · ${num(d.top_services[0].bookings)} bookings`} onClick={() => go('bd-services')} />
+        <Tile tone="refund" label="Refund" value={pending && inr0(pending.amount)} detail={completed && pending && `${inr0(completed.amount)} refunded · ${num(pending.cases)} pending`} onClick={() => go('bd-refunds')} />
         <Tile tone="margin" label="Margin" value={m && inr0(m.margin)} detail={m && (m.margin_pct != null ? `${pct(m.margin_pct, 1)} of B2C billing` : 'No costed bookings yet')} onClick={() => go('bd-margin')} />
       </div>
 
@@ -170,6 +172,51 @@ export default function BusinessDashboard() {
               </table></div>
             </div>
           ) : <Empty title="No bookings confirmed in this period" />}
+        </Section>
+      </div>
+
+      <div id="bd-refunds" className="bd-grid-2 mt-12">
+        <Section tone="refund" title="Completed refund" sub="Refunds paid back to patients in this period">
+          {!d ? <Skeleton lines={4} /> : (
+            <>
+              <div className="bd-stats">
+                <Stat l="Cases" v={num(completed.cases)} tone="refund" />
+                <Stat l="Refunded" v={inr0(completed.amount)} tone="refund" />
+              </div>
+              {completed.cases > 0 ? (
+                <div className="table-wrap mt-12"><table className="t bd-table">
+                  <thead><tr><th>Case</th><th>Branch</th><th className="right">Refunded</th><th className="right">Txn ref</th><th className="right">Date</th></tr></thead>
+                  <tbody>{completed.list.map((r) => (
+                    <tr key={r.id} className="click" onClick={() => nav(`/cases/${r.id}`)}>
+                      <td className="mono">{r.case_no || '–'}</td><td>{r.branch || '–'}</td>
+                      <td className="right mono">{inr(r.amount)}</td><td className="mono small">{r.txn_ref || '–'}</td><td className="right mono">{r.d || '–'}</td>
+                    </tr>
+                  ))}</tbody>
+                </table></div>
+              ) : <Empty title="No refunds paid back in this period" />}
+            </>
+          )}
+        </Section>
+        <Section tone="refund" title="Pending refund" sub="Money still owed back to patients as of today, largest first">
+          {!d ? <Skeleton lines={4} /> : (
+            <>
+              <div className="bd-stats">
+                <Stat l="Cases" v={num(pending.cases)} tone="refund" />
+                <Stat l="Refund due" v={inr0(pending.amount)} tone="refund" />
+              </div>
+              {pending.cases > 0 ? (
+                <div className="table-wrap mt-12"><table className="t bd-table">
+                  <thead><tr><th>Case</th><th>Branch</th><th className="right">Collected</th><th className="right">Refund due</th><th className="right">Days waiting</th></tr></thead>
+                  <tbody>{pending.list.map((r) => (
+                    <tr key={r.id} className="click" onClick={() => nav(`/cases/${r.id}`)}>
+                      <td className="mono">{r.case_no || '–'}</td><td>{r.branch || '–'}</td>
+                      <td className="right mono">{inr(r.collected)}</td><td className="right mono">{inr(r.due)}</td><td className="right mono">{num(r.age_days)}</td>
+                    </tr>
+                  ))}</tbody>
+                </table></div>
+              ) : <Empty title="No pending refunds" />}
+            </>
+          )}
         </Section>
       </div>
 

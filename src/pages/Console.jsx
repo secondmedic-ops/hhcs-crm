@@ -243,12 +243,12 @@ export default function Console() {
       [k]: v,
       ...(k === 'source_channel' && v !== 'referral' ? { referral_subtype: '' } : {}),
       ...(k === 'caller_relation' && v !== 'other' ? { caller_relation_other: '' } : {}),
-      ...(k === 'caller_relation' && v === 'self' ? {
+      ...(k === 'caller_relation' ? {
         full_name: x.caller_name || x.full_name,
         mobile: x.caller_mobile || x.mobile,
       } : {}),
-      ...(x.caller_relation === 'self' && k === 'caller_name' ? { full_name: v } : {}),
-      ...(x.caller_relation === 'self' && k === 'caller_mobile' ? { mobile: v } : {}),
+      ...(k === 'caller_name' ? { full_name: v } : {}),
+      ...(k === 'caller_mobile' ? { mobile: v } : {}),
     }));
     setAiKeys((a) => (a[k] ? { ...a, [k]: false } : a));
   };
@@ -608,7 +608,7 @@ export default function Console() {
     caller_relation: true,
     caller_relation_other: f.caller_relation === 'other',
     patient_name: !useKnown,
-    patient_mobile: !useKnown && !f.email.trim() && !c,
+    patient_mobile: !useKnown && f.caller_relation === 'self' && !f.email.trim() && !c,
     service_location: true,
     home_address: false,
     hospital_branch: f.service_location === 'hospital',
