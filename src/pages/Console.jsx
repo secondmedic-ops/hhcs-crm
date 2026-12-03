@@ -674,7 +674,7 @@ export default function Console() {
   }
   if (req.consent && !f.consent) problems.push('consent');
 
-  const submit = async (e) => {
+const submit = async (e) => {
     e?.preventDefault();
     if (submittingRef.current || submitting || busy) return;
     if (problems.length) { toast.error(`Still needed: ${problems.join(', ')}`); return; }
@@ -684,6 +684,13 @@ export default function Console() {
     const effectiveLandmark = f.landmark.trim() || (useKnown ? (kp?.landmark || '') : '');
     const effectiveLocality = f.locality.trim() || (useKnown ? (kp?.locality || '') : '');
     const effectivePincode = f.pincode.trim() || (useKnown ? (kp?.pincode || '') : '');
+    
+    // Use caller details as family contact when caller is not the patient (self)
+    const dmName = f.caller_relation === 'self' ? (f.decision_maker_name.trim() || null) : (f.caller_name.trim() || null);
+    const dmRelation = f.caller_relation === 'self' ? (f.decision_maker_relation || null) : (f.caller_relation || null);
+    const dmRelationOther = f.caller_relation === 'self' ? (f.decision_maker_relation === 'other' ? f.decision_maker_relation_other.trim() : null) : (f.caller_relation === 'other' ? f.caller_relation_other.trim() : null);
+    const dmMobile = f.caller_relation === 'self' ? (normMobile(f.decision_maker_mobile) || null) : (normMobile(f.caller_mobile) || null);
+
     const patient = useKnown
       ? {
         // the patient on file is referenced by id, so agents never handle the full number
@@ -715,10 +722,10 @@ export default function Console() {
           consent: !!f.consent, call_id: c?.id || null, service_ids: f.service_ids,
           service_days: Object.fromEntries(selectedItems.filter((it) => needsPeriod(svcById[it.service_id])).map((it) => [it.service_id, Number(it.period_days ?? daysOf(it.service_id))])),
           // Ward request fields
-          decision_maker_name: f.decision_maker_name.trim() || null,
-          decision_maker_relation: f.decision_maker_relation || null,
-          decision_maker_relation_other: f.decision_maker_relation === 'other' ? f.decision_maker_relation_other.trim() : null,
-          decision_maker_mobile: normMobile(f.decision_maker_mobile) || null,
+          decision_maker_name: dmName,
+          decision_maker_relation: dmRelation,
+          decision_maker_relation_other: dmRelationOther,
+          decision_maker_mobile: dmMobile,
           priority: f.priority || 'routine',
           items: selectedItems.map((it) => ({
             service_id: it.service_id,
@@ -979,43 +986,48 @@ export default function Console() {
                       </div>
 
                       <div className="section-title mb-8">Family contact (who HHCS will call)</div>
-                      <div className="form-grid">
-                        <Field label="Contact person name">
-                          <Input value={f.decision_maker_name} onChange={set('decision_maker_name')} placeholder="Name of family member / attendant" />
-                        </Field>
-                        <div className="grid grid-2 gap-12">
-                          <Field label="Relation to patient">
-                            <Select
-                              value={f.decision_maker_relation}
-                              onChange={(e) => {
-                                set('decision_maker_relation')(e);
-                                if (e.target.value !== 'other') set('decision_maker_relation_other')('');
-                              }}
-                              options={RELATIONS}
-                              placeholder="Select relation"
-                            />
+                      {f.caller_relation === 'self' && (
+                        <div className="form-grid">
+                          <Field label="Contact person name">
+                            <Input value={f.decision_maker_name} onChange={set('decision_maker_name')} placeholder="Name of family member / attendant" />
                           </Field>
-                          <Field label="10-digit mobile">
-                            <Input
-                              type="tel"
-                              inputMode="tel"
-                              value={f.decision_maker_mobile}
-                              onChange={set('decision_maker_mobile')}
-                              placeholder="98XXXXXXXX"
-                              maxLength={14}
-                            />
-                          </Field>
+                          <div className="grid grid-2 gap-12">
+                            <Field label="Relation to patient">
+                              <Select
+                                value={f.decision_maker_relation}
+                                onChange={(e) => {
+                                  set('decision_maker_relation')(e);
+                                  if (e.target.value !== 'other') set('decision_maker_relation_other')('');
+                                }}
+                                options={RELATIONS}
+                                placeholder="Select relation"
+                              />
+                            </Field>
+                            <Field label="10-digit mobile">
+                              <Input
+                                type="tel"
+                                inputMode="tel"
+                                value={f.decision_maker_mobile}
+                                onChange={set('decision_maker_mobile')}
+                                placeholder="98XXXXXXXX"
+                                maxLength={14}
+                              />
+                            </Field>
+                          </div>
+                          {f.decision_maker_relation === 'other' && (
+                            <Field label="Specify relation">
+                              <Input
+                                value={f.decision_maker_relation_other}
+                                onChange={set('decision_maker_relation_other')}
+                                placeholder="e.g. Neighbour, Family friend"
+                              />
+                            </Field>
+                          )}
                         </div>
-                        {f.decision_maker_relation === 'other' && (
-                          <Field label="Specify relation">
-                            <Input
-                              value={f.decision_maker_relation_other}
-                              onChange={set('decision_maker_relation_other')}
-                              placeholder="e.g. Neighbour, Family friend"
-                            />
-                          </Field>
-                        )}
-                      </div>
+                      )}
+                      {f.caller_relation !== 'self' && (
+                        <div className="small muted">Using relative details from above (caller is not the patient)</div>
+                      )}
 
                       <div className="section-title mb-8">Priority</div>
                       <div className="form-grid">
