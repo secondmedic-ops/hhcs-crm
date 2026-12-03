@@ -250,9 +250,18 @@ export default function Console() {
       ...(k === 'caller_relation' ? {
         full_name: x.caller_name || x.full_name,
         mobile: x.caller_mobile || x.mobile,
+        decision_maker_name: x.decision_maker_name || x.caller_name || x.full_name,
+        decision_maker_relation: x.decision_maker_relation || x.caller_relation,
+        decision_maker_mobile: x.decision_maker_mobile || x.caller_mobile || x.mobile,
       } : {}),
-      ...(k === 'caller_name' ? { full_name: v } : {}),
-      ...(k === 'caller_mobile' ? { mobile: v } : {}),
+      ...(k === 'caller_name' ? {
+        full_name: v,
+        decision_maker_name: x.decision_maker_name || v,
+      } : {}),
+      ...(k === 'caller_mobile' ? {
+        mobile: v,
+        decision_maker_mobile: x.decision_maker_mobile || v,
+      } : {}),
     }));
     setAiKeys((a) => (a[k] ? { ...a, [k]: false } : a));
   };
