@@ -54,7 +54,7 @@ export const routeLoaders = {
   '/knowledge': () => import('./pages/Knowledge.jsx'),
   '/invoice': () => import('./pages/Invoice.jsx'),
   '/bmm': () => import('./pages/BmmWorkspace.jsx'),
-  '/ward': () => import('./pages/WardRequests.jsx'),
+
   '/activated-cases': () => import('./pages/ActivatedCasesDashboard.jsx'),
   '/business': () => import('./pages/BusinessDashboard.jsx'),
 };
@@ -95,7 +95,6 @@ const Knowledge = lazy(page(routeLoaders['/knowledge']));
 const BmmWorkspace = lazy(page(routeLoaders['/bmm']));
 const Email = lazy(page(routeLoaders['/email']));
 const Feedback = lazy(page(routeLoaders['/feedback-list']));
-const WardRequests = lazy(page(routeLoaders['/ward']));
 const ActivatedCasesDashboard = lazy(page(routeLoaders['/activated-cases']));
 const BusinessDashboard = lazy(page(routeLoaders['/business']));
 const TaskPage = lazy(page(routeLoaders['/task']));
@@ -220,8 +219,6 @@ function Routed() {
           <Route path="checklist" element={g('/checklist', <Checklist />)} />
           <Route path="knowledge" element={g('/knowledge', <Knowledge />)} />
           <Route path="invoice" element={g('/cases', <Invoice />)} />
-          <Route path="invoice/:id" element={g('/cases', <Invoice />)} />
-          <Route path="ward" element={g('/ward', <WardRequests />)} />
           <Route path="activated-cases" element={g('/activated-cases', <ActivatedCasesDashboard />)} />
           <Route path="business" element={g('/business', <BusinessDashboard />)} />
           <Route path="task" element={g('/task', <TaskPage />)} />

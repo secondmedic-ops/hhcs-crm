@@ -10,7 +10,6 @@ export const useAuth = () => useContext(AuthCtx);
 // What each role can open. Mirrors the RLS role matrix (slide 20).
 export const NAV = [
   { to: '/feedback-list', label: 'Customer feedback', icon: 'chat', roles: ['agent', 'telecaller', 'coordinator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'] },
-  { to: '/ward', label: 'Ward requests', icon: 'list', roles: ['ward_doctor'] },
   // Book My Medicare's own workspace (leads, jobs, products, team). `when` hides it from field staff with no provider.
   { to: '/bmm', label: 'BMM workspace', icon: 'board', roles: ['provider', 'field_staff', 'supervisor', 'coordinator', 'client_manager'], when: (p) => p.role !== 'field_staff' || !!p.provider_id },
   { to: '/fulfilment', label: 'Provider fulfilment', icon: 'swap', roles: ['provider','field_staff','supervisor','coordinator','agent','client_manager','client_clinical','medical_desk'] },
@@ -41,7 +40,6 @@ export const NAV = [
 
 // Sidebar groups, in order (Shell, Settings > Side panels).
 export const NAV_GROUPS = [
-  ['Hospital ward', ['/ward']],
   ['Book My Medicare', ['/bmm']],
   ['Operate', ['/', '/business', '/activated-cases', '/fulfilment', '/leads', '/console', '/cases', '/callbacks', '/calls', '/whatsapp', '/email', '/patients', '/field', '/my-visits', '/checklist', '/knowledge']],
   ['Govern', ['/approvals', '/escalations', '/complaints', '/feedback-list', '/mis', '/audit']],
@@ -53,7 +51,7 @@ export const NAV_GROUPS = [
 export const roleAllows = (roles, role) => !!role && (roles.includes(role) || role === 'administrator');
 
 const FIELD_ROLES = ['field_staff', 'phlebotomist', 'nurse', 'physiotherapist', 'icu_nurse', 'eldercare_attendant', 'delivery_executive', 'doctor'];
-export const homeFor = (role, providerId) => (role === 'field_staff' && providerId ? '/bmm' : FIELD_ROLES.includes(role) ? '/my-visits' : ({ agent: '/console', telecaller: '/console', admin: '/settings', provider: '/bmm', accounts: '/cases', lab_staff: '/cases', ward_doctor: '/ward' }[role] || '/'));
+export const homeFor = (role, providerId) => (role === 'field_staff' && providerId ? '/bmm' : FIELD_ROLES.includes(role) ? '/my-visits' : ({ agent: '/console', telecaller: '/console', admin: '/settings', provider: '/bmm', accounts: '/cases', lab_staff: '/cases' }[role] || '/'));
 
 // Side panels (Settings > Side panels, admin only; 20261126170000_side_panel_access). The role decides what a login may
 // open; the admin can hide some of those panels: the login's own list (profiles.nav_hidden), else the role preset

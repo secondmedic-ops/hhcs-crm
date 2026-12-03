@@ -28,14 +28,18 @@ const BLANK = {
   hospital_room: '',
   hospital_bed: '',
   caller_name: '', caller_relation: '', caller_relation_other: '', caller_mobile: '',
-  full_name: '', age: '', gender: '', mobile: '', email: '',
+  full_name: '', age: '', gender: '', mobile: '', email: '', mrn: '',
   address: '', landmark: '', locality: '', pincode: '',
   preferred_slot: '', source_channel: 'phone', referral_subtype: '', clinical_notes: '',
   nursing_shift: '', service_ids: [], service_days: {}, consent: false, confirm_mobile: '', additional_info: '',
   expected_discharge_on: '', requested_service_start_on: '', requested_service_end_on: '',
+  // Ward request fields
+  decision_maker_name: '', decision_maker_relation: '', decision_maker_relation_other: '', decision_maker_mobile: '',
+  priority: 'routine',
 };
 const GENDERS = [['M', 'Male'], ['F', 'Female'], ['O', 'Other']];
 const CHANNELS = [['phone', 'Phone'], ['whatsapp', 'WhatsApp'], ['email', 'Email'], ['chat', 'Chat'], ['walkin', 'Walk-in'], ['referral', 'Referral']];
+const PRIORITY_OPTIONS = [['routine', 'Routine'], ['urgent', 'Urgent']];
 const CATEGORY = { lab: 'Blood tests · sample collection', xray: 'Portable X-ray', ecg: 'ECG at home', visit: 'Visit charges', nursing: 'Nursing', physio: 'Physiotherapy',
   beds: 'Hospital beds', eldercare: 'Elder care', homecare: 'Other home healthcare', equipment: 'Equipment', icu: 'ICU setup', consumables: 'Consumables',
   caretaker_attendant: 'Caretaker / Attendant', ambulance: 'Ambulance', other: 'Other' };
@@ -612,6 +616,10 @@ export default function Console() {
     service_location: true,
     home_address: false,
     hospital_branch: f.service_location === 'hospital',
+    hospital_mrn: f.service_location === 'hospital' && !useKnown,
+    hospital_dm_name: f.service_location === 'hospital',
+    hospital_dm_mobile: f.service_location === 'hospital',
+    hospital_dm_relation_other: f.service_location === 'hospital' && f.decision_maker_relation === 'other',
     services: !f.service_ids.length,
     nursing_shift: hasShiftSvc,
     service_days: timedSelected.length > 0 || isTimed(pickedSvc),
@@ -631,6 +639,11 @@ export default function Console() {
   if (req.home_address && !effectiveHomeAddress) problems.push('home address');
   if (f.pincode && !/^\d{6}$/.test(f.pincode)) problems.push('6-digit pincode');
   if (req.hospital_branch && !f.branch) problems.push('hospital branch');
+  if (req.hospital_mrn && !f.mrn.trim()) problems.push('MRN / IP number');
+  if (req.hospital_dm_name && !f.decision_maker_name.trim()) problems.push('family contact name');
+  const cleanDmMobile = normMobile(f.decision_maker_mobile);
+  if (req.hospital_dm_mobile && !cleanDmMobile) problems.push('valid 10-digit family mobile');
+  if (req.hospital_dm_relation_other && !f.decision_maker_relation_other?.trim()) problems.push('specific relationship for Other');
   if (req.services && !f.service_ids.length) problems.push('services');
   if (req.nursing_shift && !nursingShiftLabel) problems.push('nursing shift');
   if (badItems.length) problems.push(`service days (1 to 365) for ${badItems.map((it) => svcById[it.service_id]?.name).filter(Boolean).join(', ')}`);
@@ -663,6 +676,7 @@ export default function Console() {
       : {
         full_name: f.full_name.trim(), age: f.age, gender: f.gender, mobile: normMobile(f.mobile) || '', email: f.email.trim(),
         address: effectiveAddress, landmark: effectiveLandmark, locality: effectiveLocality, pincode: effectivePincode,
+        mrn: f.mrn.trim() || null,
       };
     try {
       const out = await run(() => rpc('create_enquiry', {
@@ -683,6 +697,12 @@ export default function Console() {
           expected_discharge_on: f.expected_discharge_on || null, requested_service_start_on: f.requested_service_start_on || null, requested_service_end_on: f.requested_service_end_on || null,
           consent: !!f.consent, call_id: c?.id || null, service_ids: f.service_ids,
           service_days: Object.fromEntries(selectedItems.filter((it) => needsPeriod(svcById[it.service_id])).map((it) => [it.service_id, Number(it.period_days ?? daysOf(it.service_id))])),
+          // Ward request fields
+          decision_maker_name: f.decision_maker_name.trim() || null,
+          decision_maker_relation: f.decision_maker_relation || null,
+          decision_maker_relation_other: f.decision_maker_relation === 'other' ? f.decision_maker_relation_other.trim() : null,
+          decision_maker_mobile: normMobile(f.decision_maker_mobile) || null,
+          priority: f.priority || 'routine',
           items: selectedItems.map((it) => ({
             service_id: it.service_id,
             shift: it.shift || null,
@@ -932,6 +952,64 @@ export default function Console() {
                           <Input value={f.hospital_bed} onChange={setHospital('hospital_bed')} placeholder="e.g. B-12" />
                         </Field>
                       </div>
+
+                      {/* Ward request fields */}
+                      <div className="section-title mb-8">Patient details (for ward request)</div>
+                      <div className="form-grid">
+                        <Field label="MRN / IP number" hint="Hinduja registration or IPD number">
+                          <Input value={f.mrn} onChange={set('mrn')} placeholder="e.g. IP-12345 or MRN" />
+                        </Field>
+                      </div>
+
+                      <div className="section-title mb-8">Family contact (who HHCS will call)</div>
+                      <div className="form-grid">
+                        <Field label="Contact person name">
+                          <Input value={f.decision_maker_name} onChange={set('decision_maker_name')} placeholder="Name of family member / attendant" />
+                        </Field>
+                        <div className="grid grid-2 gap-12">
+                          <Field label="Relation to patient">
+                            <Select
+                              value={f.decision_maker_relation}
+                              onChange={(e) => {
+                                set('decision_maker_relation')(e);
+                                if (e.target.value !== 'other') set('decision_maker_relation_other')('');
+                              }}
+                              options={RELATIONS}
+                              placeholder="Select relation"
+                            />
+                          </Field>
+                          <Field label="10-digit mobile">
+                            <Input
+                              type="tel"
+                              inputMode="tel"
+                              value={f.decision_maker_mobile}
+                              onChange={set('decision_maker_mobile')}
+                              placeholder="98XXXXXXXX"
+                              maxLength={14}
+                            />
+                          </Field>
+                        </div>
+                        {f.decision_maker_relation === 'other' && (
+                          <Field label="Specify relation">
+                            <Input
+                              value={f.decision_maker_relation_other}
+                              onChange={set('decision_maker_relation_other')}
+                              placeholder="e.g. Neighbour, Family friend"
+                            />
+                          </Field>
+                        )}
+                      </div>
+
+                      <div className="section-title mb-8">Priority</div>
+                      <div className="form-grid">
+                        <Field label="Priority">
+                          <Segmented
+                            options={PRIORITY_OPTIONS}
+                            value={f.priority}
+                            onChange={(e) => set('priority')(e)}
+                          />
+                        </Field>
+                      </div>
                     </div>
                   )}
 
@@ -987,6 +1065,23 @@ export default function Console() {
                           </div>
                         ) : <div className="tiny muted mt-8">No rate-card product matches "{quick.trim()}". Try another word, or choose a category below.</div>)}
                       </div>
+                      {/* Quick-add caretaker/field staff for hospital ward requests */}
+                      {f.service_location === 'hospital' && services.data && (
+                        <div className="mt-12 p-8" style={{ background: 'var(--subtle)', border: '1px solid var(--line)', borderRadius: 8 }}>
+                          <div className="small strong mb-8">Quick-add: Caretaker / Field Staff for In-Hospital Service</div>
+                          <div className="row wrap gap-8">
+                            {(services.data || []).filter((s) => s.category === 'caretaker_attendant' || s.category === 'caretaker' || s.category === 'attendant' || s.category === 'eldercare' || (s.category === 'nursing' && !isShiftService(s))).map((s) => (
+                              <div key={s.id} className="row gap-4 items-center" style={{ flex: '1 1 280px' }}>
+                                <span className="small" style={{ flex: 1 }}><strong>{s.name}</strong> <span className="mono tiny faint">({serviceRateText(s)})</span></span>
+                                <Button size="xs" icon="plus" onClick={() => addById(s.id)} disabled={f.service_ids.includes(s.id)}>Add</Button>
+                              </div>
+                            ))}
+                          </div>
+                          {(services.data || []).filter((s) => s.category === 'caretaker_attendant' || s.category === 'caretaker' || s.category === 'attendant' || s.category === 'eldercare' || (s.category === 'nursing' && !isShiftService(s))).length === 0 && (
+                            <div className="tiny muted">No caretaker/field staff services on rate card</div>
+                          )}
+                        </div>
+                      )}
                       <div className="form-grid">
                         <Field label="Service category">
                           <Select value={serviceCategory}
