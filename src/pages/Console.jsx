@@ -70,9 +70,9 @@ const isManpowerCat = (cat) => {
     || c.includes('physio')
     || c.includes('homecare');
 };
-const MANPOWER_PICK_CATS = new Set(['nursing', 'eldercare', 'caretaker_attendant']);
+const MANPOWER_PICK_CATS = new Set(['nursing', 'eldercare', 'caretaker_attendant', 'caretaker', 'attendant']);
 const isManpowerPick = (s) => Boolean(s && MANPOWER_PICK_CATS.has(String(s.category || '').trim().toLowerCase()));
-const SHIFT_CATS = new Set(['nursing', 'caretaker_attendant', 'attendant', 'eldercare', 'homecare']);
+const SHIFT_CATS = new Set(['nursing', 'caretaker_attendant', 'caretaker', 'attendant', 'eldercare', 'homecare']);
 const isManpowerShift = (s) => Boolean(s && SHIFT_CATS.has(String(s.category || '').trim().toLowerCase().replace(/[\s_-]+/g, '')));
 const isShiftService = (s) => Boolean(s && (s.category === 'nursing' || unitKey(s.unit) === 'shift' || isManpowerShift(s)));
 const isEquipment = (s) => Boolean(s && s.category !== 'consumables' && PRODUCT_CATEGORIES.includes(s.category));
