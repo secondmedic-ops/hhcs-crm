@@ -721,7 +721,28 @@ export default function Console() {
 const submit = async (e) => {
     e?.preventDefault();
     if (submittingRef.current || submitting || busy) return;
-    if (problems.length) { toast.error(`Still needed: ${problems.join(', ')}`); return; }
+    if (problems.length) {
+      toast.error(`Still needed: ${problems.join(', ')}`);
+      const firstProblem = problems[0];
+      let errorSelector = '';
+      if (firstProblem.includes('mobile')) errorSelector = 'input[name="mobile"], input[type="tel"]';
+      else if (firstProblem.includes('name')) errorSelector = 'input[name="full_name"]';
+      else if (firstProblem.includes('discharge')) errorSelector = 'input[name="expected_discharge_on"]';
+      else if (firstProblem.includes('address')) errorSelector = 'textarea[name="address"], input[name="address"]';
+      else if (firstProblem.includes('branch')) errorSelector = 'select[name="branch"]';
+      else if (firstProblem.includes('relation')) errorSelector = 'select[name="caller_relation"]';
+
+      if (errorSelector) {
+        const el = document.querySelector(errorSelector) || document.querySelector('input:invalid, select:invalid');
+        if (el) {
+          el.focus();
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          el.classList.add('border-red-500', 'ring-2', 'ring-red-300', 'bg-red-50');
+          setTimeout(() => el.classList.remove('border-red-500', 'ring-2', 'ring-red-300', 'bg-red-50'), 3000);
+        }
+      }
+      return;
+    }
     submittingRef.current = true;
     setSubmitting(true);
     const effectiveAddress = f.address.trim() || (useKnown ? (kp?.address || '') : '');
