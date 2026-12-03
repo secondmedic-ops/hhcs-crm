@@ -322,19 +322,19 @@ export default function Console() {
   const defaultDays = daySpan(f.requested_service_start_on, f.requested_service_end_on) || 7;
   const toBaseItems = (x) => {
     if (!x || typeof x !== 'object') return [];
-    return (x.items && x.items.length)
-      ? x.items
-      : (x.service_ids || []).map((id) => {
-          const s = svcById[id];
-          return {
-            entry_id: id,
-            service_id: id,
-            shift: isShiftService(s) ? (x.nursing_shift || '') : '',
-            staff_count: 1,
-            period_days: needsPeriod(s) ? (x.service_days[id] ?? defaultDays) : null,
-            qty: 1,
-          };
-        });
+    if (Array.isArray(x.items) && x.items.length > 0) return x.items;
+    const ids = Array.isArray(x.service_ids) ? x.service_ids : [];
+    return ids.map((id) => {
+      const s = svcById?.[id];
+      return {
+        entry_id: id,
+        service_id: id,
+        shift: isShiftService(s) ? (x.nursing_shift || '') : '',
+        staff_count: 1,
+        period_days: needsPeriod(s) ? (x.service_days?.[id] ?? defaultDays) : null,
+        qty: 1,
+      };
+    });
   };
   const selectedItems = toBaseItems(f);
   const selectedServices = (selectedItems || []).map((it) => svcById[it.service_id]).filter(Boolean);
@@ -533,14 +533,15 @@ export default function Console() {
 
   const splitItem = (entryId) => setF((x) => {
     if (!x || typeof x !== 'object') return x;
-    const base = toBaseItems(x) || [];
-    const idx = base.findIndex((it) => it.entry_id === entryId);
+    const base = toBaseItems(x);
+    if (!Array.isArray(base)) return x;
+    const idx = base.findIndex((it) => it && it.entry_id === entryId);
     if (idx === -1) return x;
     const item = base[idx];
     if (!item) return x;
     const s = svcById?.[item.service_id];
     if (!s || (!isManpowerPick(s) && !isShiftService(s))) return x;
-    const staff = item.staff_count || 1;
+    const staff = Number(item.staff_count) || 1;
     if (staff < 2) return x;
     const dayStaff = Math.ceil(staff / 2);
     const nightStaff = Math.floor(staff / 2);
@@ -575,20 +576,22 @@ export default function Console() {
     return {
       ...x,
       items: nextItems,
-      service_ids: (nextItems || []).map((i) => i.service_id),
+      service_ids: nextItems.map((i) => i?.service_id).filter(Boolean),
     };
   });
 
   const undoSplit = (entryId) => setF((x) => {
+    if (!x || typeof x !== 'object') return x;
     const base = toBaseItems(x);
-    const item = base.find((it) => it.entry_id === entryId);
+    if (!Array.isArray(base)) return x;
+    const item = base.find((it) => it && it.entry_id === entryId);
     if (!item?.split_group) return x;
     const groupId = item.split_group;
-    const pair = base.filter((it) => it.split_group === groupId);
+    const pair = base.filter((it) => it && it.split_group === groupId);
     if (pair.length !== 2) return x;
     const dayItem = pair.find((it) => it.shift === 'day');
     const nightItem = pair.find((it) => it.shift === 'night');
-    const mergedStaff = (dayItem?.staff_count || 1) + (nightItem?.staff_count || 1);
+    const mergedStaff = (Number(dayItem?.staff_count) || 1) + (Number(nightItem?.staff_count) || 1);
     const mergedItem = {
       ...dayItem || nightItem,
       entry_id: `${(dayItem || nightItem).service_id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -602,12 +605,13 @@ export default function Console() {
       pickup_bed: '',
       discharge_at: '',
     };
-    const nextItems = base.filter((it) => it.split_group !== groupId);
-    nextItems.splice(base.indexOf(pair[0]), 0, mergedItem);
+    const nextItems = base.filter((it) => !it || it.split_group !== groupId);
+    const insertIdx = base.findIndex((it) => it && it.split_group === groupId);
+    nextItems.splice(insertIdx >= 0 ? insertIdx : 0, 0, mergedItem);
     return {
       ...x,
       items: nextItems,
-      service_ids: nextItems.map((i) => i.service_id),
+      service_ids: nextItems.map((i) => i?.service_id).filter(Boolean),
     };
   });
 
