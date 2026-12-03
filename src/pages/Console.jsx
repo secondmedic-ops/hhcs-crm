@@ -1082,7 +1082,7 @@ const submit = async (e) => {
               actions={f.service_ids.length > 0 ? <span className="small">{f.service_ids.length} product{f.service_ids.length === 1 ? '' : 's'} selected</span> : null}
             >
               <ServicesBoundary
-                resetKey={f.service_ids.length}
+                resetKey={(selectedItems ?? []).map((item) => item?.entry_id ?? item?.service_id ?? '').join('|')}
                 onReset={() => setF((x) => ({ ...x, items: [], service_ids: [], service_days: {}, nursing_shift: '' }))}
               >
                 <div className="col gap-16">

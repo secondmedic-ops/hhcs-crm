@@ -106,16 +106,6 @@ test('create_enquiry stores service days as the line period', async () => {
     && Number(n12.line_total) === Number(n12.unit_price) * 30,
     'D: 2 nurses x 15 days shift nursing ' + JSON.stringify(n12));
 
-  // E. New enquiry form: one Caretaker / Attendant · 12 hours x 15 days persists the manpower fields.
-  const [{ r: caretakerCase }] = await enquiry({
-    requested_service_start_on: '2026-11-06',
-    items: [{ service_id: svc['CARETAKER-12H'], shift: 'day', staff_count: 1, period_days: 15, qty: 1 }],
-  });
-  const caretaker = (await lines(caretakerCase.case_id))['CARETAKER-12H'];
-  check(caretaker.unit === '12 hours' && caretaker.staff_count === 1 && caretaker.period_days === 15
-    && caretaker.shift === 'day' && Number(caretaker.qty) === 15,
-    'E: caretaker 12h x 15 days x 1 staff persisted ' + JSON.stringify(caretaker));
-
   const [{ n: beforeStaff }] = await as(`select count(*)::int n from cases`);
   await refused(`select create_enquiry($1::jsonb)`, [JSON.stringify({
     patient: { full_name: 'X', mobile: '9811100002', address: 'a' }, consent: true, expected_discharge_on: '2026-12-31',
@@ -162,4 +152,41 @@ test('create_enquiry stores service days as the line period', async () => {
   })], 'equipment quantity must be 1 to 20');
 
   expect(problems).toEqual([]);
+}, 180000);
+
+test('create_enquiry saves a one-staff Caretaker 12-hour item for 15 days', async () => {
+  const db = await createTestDb();
+  for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
+    await db.exec(readFileSync(join(dir, f), 'utf8'));
+  }
+
+  const ws = (await db.query(`select id from workspaces where code='HHC'`)).rows[0].id;
+  const agent = 'a1111111-1111-4111-8111-111111111112';
+  await db.query(`insert into profiles(id, workspace_id, full_name, role) values ($1,$2,'agent user','agent')`, [agent, ws]);
+  await db.exec('reset role');
+  await db.query(`select set_config('request.jwt.claim.sub', $1, false), set_config('request.jwt.claim.role', 'authenticated', false)`, [agent]);
+  await db.exec('set role caredesk_app');
+  try {
+    const [{ r }] = await db.transaction(async (tx) => (await tx.query(
+      `select create_enquiry($1::jsonb) r`,
+      [JSON.stringify({
+        patient: { full_name: 'Caretaker Regression Patient', mobile: '9811100012' },
+        consent: true,
+        requested_service_start_on: '2026-11-06',
+        items: [{
+          service_id: (await tx.query(`select id from services where code = 'CARETAKER-12H'`)).rows[0].id,
+          shift: 'day',
+          staff_count: 1,
+          period_days: 15,
+          qty: 1,
+        }],
+      })]
+    )).rows);
+    const item = (await db.query(`select unit, staff_count, shift, period_days, qty
+      from case_items where case_id = $1`, [r.case_id])).rows[0];
+    expect(item).toMatchObject({ unit: '12 hours', staff_count: 1, shift: 'day', period_days: 15, qty: 15 });
+  } finally {
+    await db.exec('reset role');
+    await db.close();
+  }
 }, 180000);
