@@ -1191,7 +1191,14 @@ export default function Console() {
                                             />
                                           </div>
                                         )}
-                                        {(isManpowerLine || isTimed(s)) && !quantityLine && item.period_days && (
+                                        {isManpowerLine && !quantityLine && !item.split_group && (item.staff_count || 1) >= 2 && (
+                                          <div className="row gap-4 items-center">
+                                            <Button size="xs" kind="outline" icon="split" onClick={() => splitItem(item.entry_id)}>
+                                              Split into Day + Night
+                                            </Button>
+                                          </div>
+                                        )}
+                                        {(isManpowerLine || isTimed(s)) && !quantityLine && (
                                           <div className="row gap-4 items-center" title="Visit time (clock time for daily visits)">
                                             <span className="tiny muted">Visit time:</span>
                                             <Input
