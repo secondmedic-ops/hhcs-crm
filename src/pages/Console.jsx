@@ -320,19 +320,22 @@ export default function Console() {
   const availableServices = svcGroups.find(([key]) => key === serviceCategory)?.[2] || [];
   // Default: the requested start-to-end span when both dates are filled, else 7 days.
   const defaultDays = daySpan(f.requested_service_start_on, f.requested_service_end_on) || 7;
-  const toBaseItems = (x) => (x.items && x.items.length)
-    ? x.items
-    : (x.service_ids || []).map((id) => {
-      const s = svcById[id];
-      return {
-        entry_id: id,
-        service_id: id,
-        shift: isShiftService(s) ? (x.nursing_shift || '') : '',
-        staff_count: 1,
-        period_days: needsPeriod(s) ? (x.service_days[id] ?? defaultDays) : null,
-        qty: 1,
-      };
-    });
+  const toBaseItems = (x) => {
+    if (!x || typeof x !== 'object') return [];
+    return (x.items && x.items.length)
+      ? x.items
+      : (x.service_ids || []).map((id) => {
+          const s = svcById[id];
+          return {
+            entry_id: id,
+            service_id: id,
+            shift: isShiftService(s) ? (x.nursing_shift || '') : '',
+            staff_count: 1,
+            period_days: needsPeriod(s) ? (x.service_days[id] ?? defaultDays) : null,
+            qty: 1,
+          };
+        });
+  };
   const selectedItems = toBaseItems(f);
   const selectedServices = selectedItems.map((it) => svcById[it.service_id]).filter(Boolean);
   const hasShiftSvc = selectedServices.some(isShiftService);
@@ -529,6 +532,7 @@ export default function Console() {
   });
 
   const splitItem = (entryId) => setF((x) => {
+    if (!x || typeof x !== 'object') return x;
     const base = toBaseItems(x) || [];
     const idx = base.findIndex((it) => it.entry_id === entryId);
     if (idx === -1) return x;
