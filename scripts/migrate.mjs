@@ -18,7 +18,12 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   if (!url) { console.error('SUPABASE_DB_URL is required.'); process.exit(1); }
   const push = () => {
     // SUPABASE_BIN: the CLI's real executable on Windows (deploy-fast.mjs), where `supabase` is only a .cmd shim.
-    const r = spawnSync(process.env.SUPABASE_BIN || 'supabase', ['db', 'push', '--db-url', url, '--include-all', '--yes'], { encoding: 'utf8' });
+    // A .js entry must be run through node; spawnSync cannot execute it directly on Windows.
+    const bin = process.env.SUPABASE_BIN || 'supabase';
+    const [cmd, args] = bin.endsWith('.js')
+      ? [process.execPath, [bin, 'db', 'push', '--db-url', url, '--include-all', '--yes']]
+      : [bin, ['db', 'push', '--db-url', url, '--include-all', '--yes']];
+    const r = spawnSync(cmd, args, { encoding: 'utf8' });
     for (const output of [r.stdout, r.stderr]) if (output) process.stdout.write(output.split(url).join('[database connection]'));
     if (r.error) console.error('Could not run the Supabase migration command.');
     return r;
