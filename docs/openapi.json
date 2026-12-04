@@ -3282,6 +3282,12 @@
     "coordinator_complete_review": [
       "coordinator"
     ],
+    "pull_back_to_coordinator": [
+      "coordinator",
+      "supervisor",
+      "admin",
+      "administrator"
+    ],
     "record_quote_response": [
       "agent",
       "coordinator"
