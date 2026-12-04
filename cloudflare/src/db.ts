@@ -132,6 +132,8 @@ export const SCHEMA: Record<string, string[]> = {
   feedback_requests: ['id', 'workspace_id', 'patient_id', 'call_id', 'case_id', 'experience', 'token_hash', 'status', 'expires_at', 'submitted_at', 'delivery_status', 'delivery_attempted_at', 'delivery_error'],
   feedback_responses: ['id', 'request_id', 'rating', 'comment', 'submitted_at', 'source_channel', 'source_message_id'],
   v_customer_feedback: ['id', 'experience', 'source_channel'],
+  terms_documents: ['id', 'title', 'file_name', 'mime_b64', 'content'],
+  quote_acceptances: ['id', 'token_hash', 'terms_document_id', 'delivery_status', 'delivery_error'],
   staff_sessions: ['id', 'workspace_id', 'supervisor_id', 'staff_id', 'expires_at', 'ended_at'],
   workspaces: ['id', 'code', 'settings'],
   profiles: ['id', 'workspace_id', 'full_name', 'email', 'phone', 'role', 'agent_code', 'myoperator_user_id', 'myoperator_extension', 'skills', 'active', 'provider_id', 'integration_only',

@@ -183,9 +183,29 @@ function Notifications() {
     reload();
     if (go && ending.link) nav(ending.link);
   };
+  // the customer answered the quote and terms online (quote_terms_respond): a card for the case owner until opened or
+  // dismissed (no time limit, so an answer that came in while they were away is shown at their next sign-in)
+  const answer = !call && (data || []).find((n) => n.kind === 'quote_response' && !n.read_at);
+  const closeAnswer = async (go) => {
+    await db.from('notifications').update({ read_at: new Date().toISOString() }).eq('id', answer.id);
+    reload();
+    if (go && answer.link) nav(answer.link);
+  };
   return (
     <div style={{ position: 'relative' }}>
-      {ending && <ServiceEndingPop note={ending} onClose={closeEnding} />}
+      {answer && (
+        <div className="screenpop" role="alertdialog" aria-label="Customer answered the quote" style={{ borderTop: `4px solid ${/REJECTED/.test(answer.title) ? 'var(--danger)' : 'var(--ok)'}` }}>
+          <div className="screenpop-head"><strong>{answer.title}</strong><span className="tiny faint" style={{ marginLeft: 'auto' }}>{ago(answer.created_at)}</span></div>
+          <div className="panel-body">
+            {answer.body && <div className="small">{answer.body}</div>}
+            <div className="row mt-16">
+              {answer.link && <Button kind="primary" icon="folder" onClick={() => closeAnswer(true)}>Open case</Button>}
+              <Button onClick={() => closeAnswer(false)}>Dismiss</Button>
+            </div>
+          </div>
+        </div>
+      )}
+      {!answer && ending && <ServiceEndingPop note={ending} onClose={closeEnding} />}
       {call && (
         <div className="screenpop" role="alertdialog" aria-label="Recent call">
           <div className="screenpop-head"><span className="live-dot" /> <strong>{call.title}</strong><span className="tiny faint" style={{ marginLeft: 'auto' }}>{ago(call.created_at)}</span></div>

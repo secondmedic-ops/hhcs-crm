@@ -67,6 +67,71 @@
         ]
       }
     },
+    "/api/v1/quote-terms/open": {
+      "post": {
+        "summary": "Customer: open a single-use quote and terms link",
+        "x-access": "feedback-token",
+        "security": [
+          {
+            "feedbackToken": []
+          }
+        ]
+      }
+    },
+    "/api/v1/quote-terms/pdf": {
+      "post": {
+        "summary": "Customer: the Terms & Conditions PDF behind a quote link",
+        "x-access": "feedback-token",
+        "security": [
+          {
+            "feedbackToken": []
+          }
+        ]
+      }
+    },
+    "/api/v1/quote-terms/respond": {
+      "post": {
+        "summary": "Customer: accept or reject the quote and terms (single use)",
+        "x-access": "feedback-token",
+        "security": [
+          {
+            "feedbackToken": []
+          }
+        ]
+      }
+    },
+    "/api/v1/terms/{id}/pdf": {
+      "get": {
+        "summary": "Terms & Conditions PDF of one version (own workspace)",
+        "x-access": [
+          "agent",
+          "telecaller",
+          "coordinator",
+          "supervisor",
+          "medical_desk",
+          "client_manager",
+          "client_clinical",
+          "admin",
+          "provider",
+          "accounts",
+          "lab_staff",
+          "ward_doctor",
+          "field_staff",
+          "phlebotomist",
+          "nurse",
+          "physiotherapist",
+          "icu_nurse",
+          "eldercare_attendant",
+          "delivery_executive",
+          "doctor"
+        ],
+        "security": [
+          {
+            "supabase": []
+          }
+        ]
+      }
+    },
     "/api/v1/feedback/link": {
       "post": {
         "summary": "Generate a new feedback link for a visible request, invalidating the previous link",
@@ -390,7 +455,7 @@
     },
     "/api/v1/cases/{id}/quote": {
       "post": {
-        "summary": "Send the quote on an approved template",
+        "summary": "Send the quote and the Terms & Conditions (e-mail with PDFs, or WhatsApp) with a 24-hour Accept / Reject link",
         "x-access": [
           "agent",
           "telecaller",
@@ -1005,6 +1070,35 @@
   "x-tables-read": {
     "v_customer_feedback": [
       "agent",
+      "coordinator",
+      "supervisor",
+      "medical_desk",
+      "client_manager",
+      "client_clinical"
+    ],
+    "v_terms_documents": [
+      "agent",
+      "telecaller",
+      "coordinator",
+      "supervisor",
+      "medical_desk",
+      "client_manager",
+      "client_clinical",
+      "admin",
+      "accounts",
+      "lab_staff",
+      "field_staff",
+      "phlebotomist",
+      "nurse",
+      "physiotherapist",
+      "icu_nurse",
+      "eldercare_attendant",
+      "delivery_executive",
+      "doctor"
+    ],
+    "v_quote_acceptances": [
+      "agent",
+      "telecaller",
       "coordinator",
       "supervisor",
       "medical_desk",
@@ -3290,6 +3384,10 @@
       "doctor"
     ],
     "purge_case": [
+      "administrator"
+    ],
+    "upload_terms_document": [
+      "admin",
       "administrator"
     ]
   }

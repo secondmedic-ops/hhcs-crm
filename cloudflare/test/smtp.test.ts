@@ -151,6 +151,24 @@ describe('Gmail SMTP sender', () => {
     expect(buildMessage(cfg, { to: ['c@d.co'], subject: 's', text: 'x', replyTo: 'bad\r\nBcc: x@y.co' })).not.toContain('Reply-To');
     expect(buildMessage(cfg, { to: ['c@d.co'], subject: 's', text: 'x' })).not.toContain('Reply-To');
   });
+
+  it('attaches files as multipart/mixed (quote and terms PDFs), keeping the text and HTML bodies', () => {
+    const cfg = { username: 'a@b.co', password: 'x', from: 'a@b.co', fromName: 'A' };
+    const pdf = Buffer.from('%PDF-1.4 '.repeat(40)).toString('base64');
+    const wrapped = Buffer.from('%PDF-1.7 terms '.repeat(40)).toString('base64').replace(/.{1,76}/g, (m) => m + '\r\n');
+    const m = buildMessage(cfg, { to: ['c@d.co'], subject: 's', text: 'plain', html: '<p>html</p>', attachments: [
+      { filename: 'Quotation-HHC-1.pdf', contentType: 'application/pdf', base64: pdf },
+      { filename: 'Terms "v1"\r\n.pdf', contentType: 'application/pdf', base64: wrapped },
+    ] });
+    expect(m).toMatch(/Content-Type: multipart\/mixed; boundary="=_cdm_/);
+    expect(m).toContain('multipart/alternative');
+    expect(m).toContain('Content-Disposition: attachment; filename="Quotation-HHC-1.pdf"');
+    expect(m).toContain('filename="Terms _v1___.pdf"'); // no header injection from a file name
+    expect(m.split(wrapped).length).toBe(2); // pre-wrapped base64 used as is
+    expect(m).toContain(pdf.slice(0, 76) + '\r\n');
+    expect(m.trimEnd().endsWith('--')).toBe(true);
+    expect(() => buildMessage(cfg, { to: ['c@d.co'], subject: 's', text: 'x', attachments: [{ filename: 'a', contentType: 'bad type', base64: pdf }] })).toThrow(/Attachment type/);
+  });
 });
 
 describe('MIS e-mail: one send per snapshot', () => {

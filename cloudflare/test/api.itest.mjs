@@ -168,8 +168,25 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   const apId = ap.body?.results?.[0]?.data?.[0]?.id;
   check(!!apId, 'Hinduja management sees the pending approval');
   check((await rpc('client', 'decide_approval', { p_id: apId, p_approve: true, p_note: 'OK for senior' })).status === 200, 'Hinduja management approves the discount');
+  // Terms & Conditions: only the platform admin / administrator upload them; the quote goes out with the active version
+  const termsB64 = Buffer.from(['%PDF-1.4', '% rehearsal terms', '%%EOF', ''].join(String.fromCharCode(10))).toString('base64');
+  check((await rpc('agent', 'upload_terms_document', { p_title: 'Terms', p_file_name: 't.pdf', p_content_b64: termsB64 })).status === 403, 'agent cannot upload the Terms');
+  const up = await rpc('admin', 'upload_terms_document', { p_title: 'Homecare Terms', p_file_name: 'terms.pdf', p_content_b64: termsB64 });
+  check(up.status === 200 && up.body?.data?.version >= 1, 'platform admin uploads the Terms PDF', JSON.stringify(up.body).slice(0, 200));
+  const terms = await batch('agent', [sel('v_terms_documents', { cols: 'id,version,is_active', filters: [{ col: 'is_active', op: 'eq', val: true }] })]);
+  const termsId = terms.body?.results?.[0]?.data?.[0]?.id;
+  check(!!termsId, 'agent sees the active Terms version');
+  const tpdf = await call('agent', 'GET', `/api/v1/terms/${termsId}/pdf`);
+  check(tpdf.status === 200, 'staff open the Terms PDF', String(tpdf.status));
   const qt = await call('agent', 'POST', `/api/v1/cases/${cid}/quote`, { template_id: tpl.id });
   check(qt.status === 200 && String(qt.body?.text || '').includes('3861.55'), 'quote sent on approved terms', JSON.stringify(qt.body).slice(0, 200));
+  check(qt.body?.terms?.hours === 24, 'quote and terms link valid 24 hours', JSON.stringify(qt.body?.terms));
+  const qacc = await batch('agent', [sel('v_quote_acceptances', { cols: 'status,channel,terms_version', filters: [{ col: 'case_id', op: 'eq', val: cid }] })]);
+  check(qacc.body?.results?.[0]?.data?.[0]?.status === 'pending' && qacc.body.results[0].data[0].channel === 'whatsapp', 'pending WhatsApp acceptance link recorded', JSON.stringify(qacc.body).slice(0, 200));
+  const qtOpen = await call(null, 'POST', '/api/v1/quote-terms/open', { token: 'a'.repeat(64) });
+  check(qtOpen.status === 404, 'unknown quote link refused', String(qtOpen.status));
+  const qtResp = await call(null, 'POST', '/api/v1/quote-terms/respond', { token: 'nope', response: 'accepted' });
+  check(qtResp.status === 404, 'malformed quote link refused', String(qtResp.status));
   const esc = await data('agent', 'escalations', { op: 'insert', rows: [{ workspace_id: ws, case_id: cid, type: 'delay', level: 1, trigger_text: 'Caller asked for a supervisor', raised_by: U.agent }], returning: true });
   check(esc.status === 200 && esc.body?.data?.[0]?.id, 'agent raises an escalation', JSON.stringify(esc.body));
   const adm = await batch('admin', [sel('v_patients', { cols: 'id' })]);

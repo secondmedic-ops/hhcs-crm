@@ -13,7 +13,9 @@ import type { Sql } from '../db';
 import type { Env } from '../env';
 import { loadSmtpSettings } from './myoperator-config';
 
-export interface Mail { to: string[]; subject: string; text: string; html?: string; replyTo?: string }
+/** A file to attach. base64: either one line (wrapped here) or already in 76-character CRLF lines (used as is). */
+export interface MailAttachment { filename: string; contentType: string; base64: string }
+export interface Mail { to: string[]; subject: string; text: string; html?: string; replyTo?: string; attachments?: MailAttachment[] }
 export interface SmtpResult { accepted: true; attempts: number; response: string; transcript?: string[] }
 export interface SmtpSocket {
   readable: ReadableStream<Uint8Array>;
@@ -120,10 +122,20 @@ export function buildMessage(cfg: Pick<SmtpConfig, 'from' | 'fromName'>, mail: M
     'MIME-Version: 1.0',
   ];
   const part = (type: string, body: string) => `Content-Type: ${type}; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${wrap76(b64(body))}`;
-  if (!mail.html) return `${head.join('\r\n')}\r\n${part('text/plain', mail.text)}`;
   const boundary = `=_cd_${id.replace(/-/g, '')}`;
-  return `${head.join('\r\n')}\r\nContent-Type: multipart/alternative; boundary="${boundary}"\r\n\r\n`
-    + `--${boundary}\r\n${part('text/plain', mail.text)}--${boundary}\r\n${part('text/html', mail.html)}--${boundary}--\r\n`;
+  const body = !mail.html ? part('text/plain', mail.text)
+    : `Content-Type: multipart/alternative; boundary="${boundary}"\r\n\r\n`
+      + `--${boundary}\r\n${part('text/plain', mail.text)}--${boundary}\r\n${part('text/html', mail.html)}--${boundary}--\r\n`;
+  if (!mail.attachments?.length) return `${head.join('\r\n')}\r\n${body}`;
+  const mixed = `=_cdm_${id.replace(/-/g, '')}`;
+  const files = mail.attachments.map((a) => {
+    const name = a.filename.replace(/[^A-Za-z0-9._ -]/g, '_').slice(0, 120) || 'attachment';
+    if (!/^[a-z]+\/[a-z0-9.+-]+$/i.test(a.contentType)) throw new SmtpError('message', null, 'Attachment type is invalid', false);
+    const data = /\r\n/.test(a.base64) ? (a.base64.endsWith('\r\n') ? a.base64 : a.base64 + '\r\n') : wrap76(a.base64.replace(/\s+/g, ''));
+    return `--${mixed}\r\nContent-Type: ${a.contentType}; name="${name}"\r\nContent-Transfer-Encoding: base64\r\n`
+      + `Content-Disposition: attachment; filename="${name}"\r\n\r\n${data}`;
+  });
+  return `${head.join('\r\n')}\r\nContent-Type: multipart/mixed; boundary="${mixed}"\r\n\r\n--${mixed}\r\n${body}${files.join('')}--${mixed}--\r\n`;
 }
 
 /** Send one message. Throws SmtpError (safe message) unless the mail server accepted it. */

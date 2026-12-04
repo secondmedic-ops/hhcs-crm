@@ -99,6 +99,7 @@ const ActivatedCasesDashboard = lazy(page(routeLoaders['/activated-cases']));
 const BusinessDashboard = lazy(page(routeLoaders['/business']));
 const TaskPage = lazy(page(routeLoaders['/task']));
 const PublicFeedback = lazy(page(() => import('./pages/PublicFeedback.jsx')));
+const PublicQuoteResponse = lazy(page(() => import('./pages/PublicQuoteResponse.jsx')));
 
 function Boot({ children }) {
   const [ready, setReady] = useState(false);
@@ -238,6 +239,7 @@ export default function App() {
           <Route path="/terms" element={<Terms />} />
           <Route path="/privacy" element={<Privacy />} />
           <Route path="/feedback" element={<Suspense fallback={<Skeleton lines={5} />}><PublicFeedback /></Suspense>} />
+          <Route path="/quote-response" element={<Suspense fallback={<Skeleton lines={5} />}><PublicQuoteResponse /></Suspense>} />
           <Route path="*" element={<Boot><AuthProvider><Routed /></AuthProvider></Boot>} />
         </Routes>
       </ToastProvider>

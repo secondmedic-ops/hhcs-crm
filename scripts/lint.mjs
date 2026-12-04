@@ -60,7 +60,9 @@ const wrangler = read("cloudflare/wrangler.jsonc");
 if (!routes) errors.push("cloudflare/src/api/routes.ts is missing - every endpoint needs a role rule there");
 const PUBLIC_OK = new Set(["/api/v1/health", "/api/version", "/api/actuator/health", "/api/actuator/health/liveness"]);
 // Customer submission is a narrow capability boundary, never a public staff/data API.
-const FEEDBACK_TOKEN_OK = new Set(["/api/v1/feedback/open", "/api/v1/feedback/submit"]);
+const FEEDBACK_TOKEN_OK = new Set(["/api/v1/feedback/open", "/api/v1/feedback/submit",
+  // quote and terms Accept / Reject (single-use 24-hour capability, services/quote-terms.ts)
+  "/api/v1/quote-terms/open", "/api/v1/quote-terms/pdf", "/api/v1/quote-terms/respond"]);
 for (const m of routes.matchAll(/method:\s*'(\w+)',\s*path:\s*'([^']+)',\s*access:\s*'feedback-token'/g)) {
   if (m[1] !== 'POST' || !FEEDBACK_TOKEN_OK.has(m[2])) errors.push(`routes.ts: ${m[2]} cannot use feedback-token access`);
 }

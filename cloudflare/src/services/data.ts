@@ -37,6 +37,8 @@ const WITH_PROVIDER: readonly Role[] = [...ALL, 'provider'];
  *  case-page tables; calls and clinical assessments are denied here, with RLS as a second wall. */
 export const READ: Record<string, readonly Role[]> = {
   v_customer_feedback: ['agent', 'coordinator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'],
+  v_terms_documents: ALL,
+  v_quote_acceptances: ['agent', 'telecaller', 'coordinator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'],
   // hospital doctors: own workspace and own profile only (RLS profiles_ward_doctor_self), needed to sign in
   workspaces: [...WITH_PROVIDER, 'ward_doctor'], zones: WITH_PROVIDER, profiles: [...WITH_PROVIDER, 'ward_doctor'], services: WITH_PROVIDER, v_services: WITH_PROVIDER, templates: WITH_PROVIDER, sla_policies: WITH_PROVIDER, escalation_matrix: WITH_PROVIDER,
   patients: WITH_PROVIDER, cases: WITH_PROVIDER, case_items: WITH_PROVIDER, case_stage_history: WITH_PROVIDER, calls: ALL, interactions: WITH_PROVIDER, callbacks: WITH_PROVIDER,
@@ -173,6 +175,7 @@ export const RPC: Record<string, readonly Role[]> = {
   set_case_task: ALL,
   // permanent delete of a case + its patient (when no other case) + their log entries; the SQL allows administrators only
   purge_case: ['administrator'],
+  upload_terms_document: ['admin', 'administrator'],
 };
 /** Read-only actions that may ride in a batch. */
 export const READ_RPC = new Set(['my_live_calls', 'customer_feedback_summary', 'provider_portal','case_gates', 'render_template', 'dashboard_kpis', 'mis_report', 'autodial_settings', 'transition_metrics', 'care_plan_sheet',

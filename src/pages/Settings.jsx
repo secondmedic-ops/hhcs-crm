@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import { db, q, rpc, isDemo, supabase } from '../lib/db.js';
-import { createUser, webhookEvents, webhookHealth, integrations, moSettings, saveMoSettings, testMo, testWaba, moUsers, linkMoUsers, setTelephony, syncMo, aiSettings, saveAiSettings, testAi, emailStatus, saveEmailSettings, testEmail, syncEmail } from '../lib/api.js';
+import { openTermsPdf, createUser, webhookEvents, webhookHealth, integrations, moSettings, saveMoSettings, testMo, testWaba, moUsers, linkMoUsers, setTelephony, syncMo, aiSettings, saveAiSettings, testAi, emailStatus, saveEmailSettings, testEmail, syncEmail } from '../lib/api.js';
 import { useLoad } from '../lib/hooks.js';
 import { homeFor, roleAllows, useAuth } from '../lib/auth.jsx';
 import { dateTime, ago, ROLE_LABEL, DEPARTMENTS } from '../lib/fmt.js';
@@ -29,6 +29,7 @@ const TABS = [
   ['team', 'Team', ['admin', 'supervisor', 'coordinator']],
   ['rates', 'Rate card', ALL],
   ['templates', 'Templates & scripts', ALL],
+  ['terms', 'Terms & Conditions', ['agent', 'coordinator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical', 'admin']],
   ['sla', 'SLA policies', ALL],
   ['escalation', 'Escalation matrix', ALL],
   ['zones', 'Zones', ['supervisor', 'admin']],
@@ -62,6 +63,7 @@ export default function Settings() {
       {tab === 'team' && <TeamTab />}
       {tab === 'rates' && <RatesTab />}
       {tab === 'templates' && <TemplatesTab />}
+      {tab === 'terms' && <TermsTab />}
       {tab === 'sla' && <SlaTab />}
       {tab === 'escalation' && <EscalationTab />}
       {tab === 'zones' && <ZonesTab />}
@@ -487,6 +489,72 @@ function EmailIntakePanel() {
 
 // ------------------------------------------------------------------ templates & scripts
 const VARS = ['{{patient_name}}', '{{caller_name}}', '{{case_no}}', '{{services}}', '{{subtotal}}', '{{discount}}', '{{total}}', '{{slot}}', '{{brand}}', '{{support_number}}'];
+
+// ------------------------------------------------------------------ Terms & Conditions (sent with every quote)
+function TermsTab() {
+  const { profile } = useAuth();
+  const canUpload = ['admin', 'administrator'].includes(profile?.role);
+  const [run, busy] = useAction();
+  const t = useLoad(() => q(db.from('v_terms_documents').select('*').order('version', { ascending: false })), [], ['terms_documents']);
+  const rows = t.data || [];
+  const active = rows.find((r) => r.is_active);
+  const [title, setTitle] = useState('Homecare Terms and Conditions');
+  const [file, setFile] = useState(null);
+  const view = (id) => run(() => openTermsPdf(id));
+  const upload = () => run(async () => {
+    if (!file) throw new Error('Choose the PDF file');
+    if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') throw new Error('Upload a PDF file');
+    if (file.size > 5 * 1024 * 1024) throw new Error('The PDF is larger than 5 MB');
+    const b64 = await new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result).replace(/^data:[^,]*,/, ''));
+      r.onerror = () => reject(new Error('The file could not be read'));
+      r.readAsDataURL(file);
+    });
+    const res = await rpc('upload_terms_document', { p_title: title.trim(), p_file_name: file.name, p_content_b64: b64 });
+    setFile(null);
+    t.reload?.();
+    return res;
+  }, 'New Terms version uploaded: it goes with every quote from now on');
+  return (
+    <div className="grid g-main-side">
+      <Panel tight title="Terms & Conditions versions" sub="The active version is attached to every quote sent to a customer, who accepts it online">
+        <ErrorNote error={t.error} />
+        {t.loading ? <TableSkeleton rows={4} cols={5} /> : rows.length ? (
+          <div className="table-wrap"><table className="t">
+            <thead><tr><th className="num">Ver.</th><th>Title</th><th>File</th><th>Uploaded</th><th>Status</th><th /></tr></thead>
+            <tbody>{rows.map((r) => (
+              <tr key={r.id}>
+                <td className="num">v{r.version}</td>
+                <td>{r.title}</td>
+                <td className="small mono">{r.file_name} · {Math.round(r.size_bytes / 1024)} KB</td>
+                <td className="small">{r.uploaded_by_name || '–'} · {dateTime(r.uploaded_at)}</td>
+                <td>{r.is_active ? <Badge kind="ok">Active</Badge> : <Badge kind="">Earlier</Badge>}</td>
+                <td><Button size="xs" kind="ghost" icon="eye" disabled={busy} onClick={() => view(r.id)}>View PDF</Button></td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+        ) : <Empty title="No Terms uploaded yet">Quotes cannot be sent until the platform admin uploads the Terms & Conditions.</Empty>}
+      </Panel>
+      <div className="col gap-12">
+        {canUpload ? (
+          <Panel title="Upload a new version">
+            <div className="col gap-12">
+              <Field label="Title"><Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} /></Field>
+              <Field label="PDF file" hint="5 MB at most"><input type="file" accept="application/pdf,.pdf" onChange={(e) => setFile(e.target.files?.[0] || null)} /></Field>
+              <Button kind="primary" icon="download" disabled={busy || !file || !title.trim()} onClick={upload}>Upload and make active</Button>
+              <div className="tiny faint">The new version replaces {active ? `v${active.version}` : 'nothing yet'} for quotes sent from now on. Links already sent keep the version the customer received; earlier versions stay here for the record.</div>
+            </div>
+          </Panel>
+        ) : (
+          <Panel title="Who changes the Terms">
+            <div className="small">Only the platform admin or an administrator uploads a new version.</div>
+          </Panel>
+        )}
+      </div>
+    </div>
+  );
+}
 
 function TemplatesTab() {
   const { can } = useAuth();

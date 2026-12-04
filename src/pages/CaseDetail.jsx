@@ -844,7 +844,7 @@ function GateCard({ c, gates, canAct, onRaiseException, fixes, onFix }) {
             </div>
           )}
           {canAct && c.stage === 'pricing' && (
-            <div className="small muted mt-12">Record 'Yes, accepted' under Customer response to move to Booking.</div>
+            <div className="small muted mt-12">The customer accepts with the link sent with the quote and terms, or record 'Yes, accepted' under Customer response, to move to Booking.</div>
           )}
           {err && <div className="cd-err mt-8"><Icon name="alert" size={13} />{err}</div>}
         </div>
@@ -1213,11 +1213,23 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
   const [pct, setPct] = useState(String(Number(c.discount_pct) || ''));
   const [reason, setReason] = useState('');
   useEffect(() => { setPct(String(Number(c.discount_pct) || '')); }, [c.discount_pct]);
-  const quoteTpls = templates.filter((t) => ['whatsapp', 'sms', 'email'].includes(t.kind));
-  const defaultTpl = quoteTpls.find((t) => t.code === 'T-03')?.id || quoteTpls[0]?.id || '';
+  // Quote and Terms & Conditions: by e-mail by default (quotation + Terms PDFs, Accept / Reject buttons); on WhatsApp
+  // (acceptance link in the message) when the customer gives no e-mail
+  const patientQ = useLoad(() => (c.patient_id ? q(db.from('patients').select('id,email').eq('id', c.patient_id)) : null), [c.patient_id], ['patients']);
+  const custEmail = String(patientQ.data?.[0]?.email || '').trim();
+  const hasEmail = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(custEmail);
+  const accQ = useLoad(() => q(db.from('v_quote_acceptances').select('*').eq('case_id', c.id).order('sent_at', { ascending: false }).limit(1)), [c.id], ['quote_acceptances']);
+  const lastAcc = accQ.data?.[0] || null;
+  const termsQ = useLoad(() => q(db.from('v_terms_documents').select('id,version,title').eq('is_active', true).limit(1)), [], ['terms_documents']);
+  const activeTerms = termsQ.data?.[0] || null;
+  const quoteTpls = templates.filter((t) => ['whatsapp', 'email'].includes(t.kind));
+  const defaultTpl = (hasEmail ? quoteTpls.find((t) => t.code === 'T-12') : quoteTpls.find((t) => t.code === 'T-03'))?.id
+    || quoteTpls.find((t) => t.kind === (hasEmail ? 'email' : 'whatsapp'))?.id || quoteTpls[0]?.id || '';
   const [tplId, setTplId] = useState('');
   const tid = tplId || defaultTpl;
+  const tplKind = quoteTpls.find((t) => t.id === tid)?.kind;
   const showQuote = canAct && c.stage === 'pricing';
+  const askEmail = canAct && ['enquiry', 'pricing'].includes(c.stage) && !!c.requirements_reviewed_at && patientQ.data && !hasEmail;
   const preview = useLoad(() => (showQuote && tid ? rpc('render_template', { p_template: tid, p_case: c.id }) : null), [showQuote, tid, c.subtotal, c.total, c.discount_amount, rows.length]);
   const used = new Set(rows.map((r) => r.service_id));
   const avail = services;
@@ -1434,9 +1446,32 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
     }
   };
   const send = async () => {
-    const r = await run(() => sendQuote(c.id, tid));
-    if (r) toast.ok(`Quote sent on ${CHANNEL_LABEL[r.channel] || r.channel} using ${r.template}${r.delivery?.note ? ` · ${r.delivery.note}` : ''}`);
+    const r = await run(async () => {
+      let pdf = null;
+      if (tplKind === 'email') {
+        // the same quotation as "Download Quotation PDF", attached to the e-mail
+        const bytes = generateQuotationPdfBytes({ k: c, patient: null, items: await enrichItemsWithVendors(activeItems), workspace });
+        let bin = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        pdf = btoa(bin);
+      }
+      return sendQuote(c.id, tid, pdf);
+    });
+    if (!r) return;
+    accQ.reload?.();
+    const d = r.delivery || {};
+    if (d.error || d.skipped) toast(`Quote marked as sent, but it was not delivered: ${d.error || d.skipped}`, 'error');
+    else toast.ok(`Quote and Terms v${r.terms?.version} sent on ${CHANNEL_LABEL[r.channel] || r.channel} · link valid ${r.terms?.hours} hours${d.note ? ` · ${d.note}` : ''}`);
   };
+  const [emailDraft, setEmailDraft] = useState('');
+  const saveEmail = () => run(async () => {
+    const v = emailDraft.trim();
+    if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(v)) throw new Error('Enter a valid e-mail address');
+    await q(db.from('patients').update({ email: v }).eq('id', c.patient_id));
+    setEmailDraft('');
+    setTplId('');
+    patientQ.reload?.();
+  }, 'Customer e-mail saved');
 
   const [renewOpen, setRenewOpen] = useState(false);
   const timedActive = activeItems.filter((r) => r.period_days && r.service_end_on);
@@ -1727,22 +1762,39 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
             </div>
           </div>
         )}
+        {askEmail && (
+          <div className="cd-banner warn"><Icon name="mail" size={14} />
+            <div className="grow col gap-8">
+              <div><strong>Coordinator review is complete: ask the customer for their e-mail address</strong>
+                <div className="tiny">The quotation and the Terms & Conditions go by e-mail, with Accept / Reject buttons. If the customer has no e-mail, the quote and the acceptance link go on WhatsApp.</div></div>
+              <div className="row gap-8 wrap items-center">
+                <Input type="email" value={emailDraft} onChange={(e) => setEmailDraft(e.target.value)} placeholder="customer@example.com" aria-label="Customer e-mail" style={{ maxWidth: 280 }} />
+                <Button size="sm" kind="primary" icon="check" disabled={busy || !emailDraft.trim()} onClick={saveEmail}>Save e-mail</Button>
+              </div>
+            </div>
+          </div>
+        )}
         {showQuote && (
           <div className="cd-quote">
             <div className="row between wrap gap-8">
-              <span className="upper">Send quote</span>
+              <span className="upper">Send quote and terms</span>
               <Select className="sm" style={{ width: 'auto' }} value={tid} onChange={(e) => setTplId(e.target.value)} aria-label="Quote template"
                 options={quoteTpls.map((t) => [t.id, `${t.code} · ${t.title} · ${CHANNEL_LABEL[t.kind]}`])} />
             </div>
             <div className="cd-preview">{preview.loading ? <Skeleton lines={4} /> : preview.error ? <span className="danger-text small">{preview.error}</span> : preview.data || <span className="faint">Choose a template</span>}</div>
             <div className="row between wrap gap-8 items-center">
-              <span className="tiny muted">{c.quote_sent_at ? `Last sent ${dateTime(c.quote_sent_at)}` : 'Approved template only. Delivery is logged on the timeline.'}</span>
+              <span className="tiny muted">
+                {c.quote_sent_at ? `Last sent ${dateTime(c.quote_sent_at)}` : 'Approved template only. Delivery is logged on the timeline.'}
+                {activeTerms ? ` · ${tplKind === 'email' ? 'Quotation PDF + ' : ''}${activeTerms.title} v${activeTerms.version}${tplKind === 'email' ? ' attached' : ' link'}, Accept / Reject link valid 24 hours` : ''}
+              </span>
               <div className="row gap-8 items-center">
+                {termsQ.data && !activeTerms && <span className="tiny warn-text">No Terms uploaded: ask the admin (Settings)</span>}
+                {tplKind === 'email' && patientQ.data && !hasEmail && <span className="tiny warn-text">Add customer e-mail or choose WhatsApp</span>}
                 {!c.pincode && <span className="tiny warn-text">Add pincode first</span>}
                 {!allVendorsChosen && <span className="tiny warn-text">Pick a vendor for {unselectedVendors.length} service(s)</span>}
                 <Button size="sm" kind="ghost" icon="share" disabled={busy || !allVendorsChosen} onClick={handleShareQuote}>Share quotation</Button>
                 <Button size="sm" kind="ghost" icon="print" disabled={busy || !allVendorsChosen} onClick={handleDownloadPdf}>Download Quotation PDF</Button>
-                <Button kind="primary" icon="chat" disabled={busy || !tid || !['approved', 'sent'].includes(c.quote_status) || Number(c.subtotal) <= 0 || !allVendorsChosen || !c.pincode} onClick={send}>{c.quote_status === 'sent' ? 'Resend quote' : 'Send quote'}</Button>
+                <Button kind="primary" icon={tplKind === 'email' ? 'mail' : 'chat'} disabled={busy || !tid || !['approved', 'sent'].includes(c.quote_status) || Number(c.subtotal) <= 0 || !allVendorsChosen || !c.pincode || !activeTerms || (tplKind === 'email' && !hasEmail)} onClick={send}>{c.quote_status === 'sent' ? 'Resend quote and terms' : 'Send quote and terms'}</Button>
               </div>
             </div>
           </div>
@@ -1761,6 +1813,7 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
                   </Badge>
                 )}
                 {!c.quote_response && <Badge kind="">Awaiting customer Yes / No</Badge>}
+                {lastAcc && <QuoteLinkBadge a={lastAcc} />}
               </div>
               {canRecordResp && c.quote_response !== 'accepted' && (
                 <div className="row gap-8 items-center">
@@ -1777,6 +1830,17 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
                 </div>
               )}
             </div>
+            {lastAcc?.needs_review && (
+              <div className="cd-banner warn mt-8"><Icon name="alert" size={14} />
+                <div className="grow small">
+                  <strong>Customer {lastAcc.status === 'accepted' ? 'accepted' : 'rejected'} online{lastAcc.accepted_by_name ? ` (${lastAcc.accepted_by_name}, ${lastAcc.accepted_relationship})` : ''}, but it was not applied</strong>
+                  <div className="tiny">{lastAcc.review_reason}. Check the quote with the customer and record the answer here, or resend the quote and terms.</div>
+                </div>
+              </div>
+            )}
+            {lastAcc && lastAcc.status === 'pending' && ['failed', 'unknown', 'skipped'].includes(lastAcc.delivery_status) && (
+              <div className="tiny danger-text mt-8">The quote and terms were not delivered ({lastAcc.delivery_error || lastAcc.delivery_status}). Fix it and resend.</div>
+            )}
             {declineOpen && canRecordResp && (
               <div className="col gap-8 mt-8 pt-8" style={{ borderTop: '1px solid var(--line-2)' }}>
                 <div className="row wrap gap-8 items-end">
@@ -1828,6 +1892,17 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
 
 const DROP_CATS = [['cost', 'Cost'], ['space', 'Space at home'], ['unwilling', 'Family not willing'], ['clinical', 'Not clinically needed'],
   ['arranged_elsewhere', 'Arranged elsewhere'], ['other', 'Other']];
+
+const LINK_REASON = { price: 'price', timing: 'timing', chose_other_provider: 'chose another provider', not_needed: 'not needed', other: 'other' };
+/** The customer's online answer to the quote and terms (single-use link, 24 hours). */
+function QuoteLinkBadge({ a }) {
+  const via = a.channel === 'email' ? 'e-mail' : 'WhatsApp';
+  if (a.status === 'accepted') return <Badge kind={a.needs_review ? 'warn' : 'ok'}>Accepted online by {a.accepted_by_name} ({a.accepted_relationship}) · Terms v{a.terms_version} · {dateTime(a.responded_at)}</Badge>;
+  if (a.status === 'rejected') return <Badge kind="warn">Rejected online ({LINK_REASON[a.reject_reason] || a.reject_reason}){a.reject_note ? ` · "${a.reject_note}"` : ''} · {dateTime(a.responded_at)}</Badge>;
+  if (a.status === 'superseded') return null;
+  if (a.expired) return <Badge kind="">Link on {via} expired {dateTime(a.expires_at)}: resend</Badge>;
+  return <Badge kind="">Link sent on {via} · waiting · until {dateTime(a.expires_at)}</Badge>;
+}
 
 function DropItem({ item, signedOff, busy, onClose, onDrop }) {
   const [cat, setCat] = useState('');

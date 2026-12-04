@@ -11,8 +11,9 @@ import { fetchMoUsers, outboundUser, rangFirst, type MoUser } from './mo-users';
 import type { Env } from '../env';
 import { missingCallingSettings, moEnv, wabaConfiguration } from './myoperator-config';
 import { dbMessage } from './data';
-import { mailEnv, isAddress, safeSmtpError, sendMail, smtpReady, SmtpError } from './smtp';
+import { mailEnv, isAddress, safeSmtpError, sendMail, smtpReady, SmtpError, type MailAttachment } from './smtp';
 import { sendSecurityMail } from './security-mail.js';
+import { checkQuotePdf, hashQuoteToken, hoursLeft, markDelivery, newQuoteToken, quoteEmail, quoteResponseUrl, termsAttachment, whatsappWithLink } from './quote-terms';
 
 type J = Record<string, any>;
 const wrap = (e: unknown): never => { throw dbMessage(e) ?? e; };
@@ -148,7 +149,7 @@ export async function recording(c: Ctx): Promise<Response> {
 }
 
 /** E-mail template -> the patient's address on the case, through Gmail SMTP. "accepted" is not proof of inbox delivery. */
-async function deliverEmail(c: Ctx, caseId: string, out: { text: string; subject?: string | null }) {
+async function deliverEmail(c: Ctx, caseId: string, out: { text: string; subject?: string | null; html?: string; attachments?: MailAttachment[] }) {
   const mail = await mailEnv(c.env, c.sql);
   if (!smtpReady(mail)) return { skipped: 'Outbound e-mail is not configured' };
   const to = await readAsUser(c.sql, c.user.id, async (tx) => {
@@ -158,7 +159,7 @@ async function deliverEmail(c: Ctx, caseId: string, out: { text: string; subject
   if (!to || !isAddress(to)) return { skipped: 'No valid e-mail address on the patient' };
   let meta: J;
   try {
-    const r = await sendMail(mail, { to: [to], subject: out.subject || 'Hinduja Home Care Services', text: out.text });
+    const r = await sendMail(mail, { to: [to], subject: out.subject || 'Hinduja Home Care Services', text: out.text, html: out.html, attachments: out.attachments });
     meta = { delivery_status: 'accepted', via: 'smtp', attempts: r.attempts };
   } catch (e) {
     meta = { delivery_status: e instanceof SmtpError && e.ambiguous ? 'unknown' : 'failed', via: 'smtp', error: safeSmtpError(e) };
@@ -192,16 +193,50 @@ async function deliver(c: Ctx, caseId: string, out: { text: string; channel: str
   }
 }
 
+/** Send the quote and the Terms & Conditions with a single-use Accept / Reject link (24 hours): by e-mail (quotation PDF
+ *  and Terms PDF attached) on an e-mail template, or on WhatsApp (link in the message) when the customer gave no e-mail. */
 export async function sendQuote(c: Ctx, body: J) {
   const caseId = c.params.id;
+  const token = newQuoteToken();
+  const hash = await hashQuoteToken(token);
+  const origin = c.env.APP_URL || c.url.origin;
+  const accept = quoteResponseUrl(origin, token);
+  const quotePdf = body.quote_pdf == null ? null : checkQuotePdf(body.quote_pdf);
   const { result, changed } = await asUser(c.sql, c.user.id, async (tx) => {
+    const [t] = await tx`select kind, body from templates where id = ${body.template_id ?? null} and status = 'approved'`;
+    if (!t) throw new ApiError(400, 'Only approved templates can be sent');
+    if (t.kind !== 'email' && t.kind !== 'whatsapp') throw new ApiError(400, 'The quote and terms go by e-mail or WhatsApp: choose one of those templates');
+    if (t.kind === 'email') {
+      const [k] = await tx`select p.email from cases c join patients p on p.id = c.patient_id where c.id = ${caseId}`; // RLS decides visibility
+      if (!isAddress(String(k?.email || '').trim())) throw new ApiError(400, "Add the customer's e-mail address first, or send on WhatsApp");
+      if (!quotePdf) throw new ApiError(400, 'The quotation PDF is missing. Reload the page and try again');
+    }
     const [r] = await tx`select send_quote(${caseId}, ${body.template_id}) as r`;
-    const [t] = await tx`select body from templates where id = ${body.template_id}`; // AuthKey needs the values in template order
-    return { ...(r.r as J), template_body: t?.body ?? null } as J;
+    const [x] = await tx`select quote_terms_issue(${caseId}, ${hash}, ${t.kind}) as r`;
+    return { ...(r.r as J), template_body: t.body ?? null, terms: x.r as J } as J;
   }).catch(wrap);
   c.changed.push(...changed);
-  const { template_body, ...shown } = result;
-  return { ...shown, delivery: await deliver(c, caseId, { ...(shown as { text: string; channel: string }), template_body }) };
+  const { template_body, terms, ...shown } = result;
+  const hours = hoursLeft(terms.expires_at);
+  let delivery: J;
+  try {
+    if (shown.channel === 'email') {
+      const mail = quoteEmail(shown.text, accept, quoteResponseUrl(origin, token, true), hours);
+      delivery = await deliverEmail(c, caseId, {
+        ...mail,
+        subject: `Your quotation and Terms & Conditions [${terms.case_no}]`,
+        attachments: [{ filename: `Quotation-${terms.case_no}.pdf`, contentType: 'application/pdf', base64: quotePdf! }, await termsAttachment(c.sql, terms.terms_document_id)],
+      });
+    } else {
+      const wa = whatsappWithLink(shown.text, template_body, accept, hours);
+      delivery = await deliver(c, caseId, { ...(shown as { text: string; channel: string }), text: wa.text, template_body: wa.templateBody });
+    }
+  } catch (e) {
+    delivery = { error: e instanceof ApiError ? e.message : 'The quote could not be delivered' };
+  }
+  const status = delivery.accepted ? 'accepted' : delivery.skipped ? 'skipped' : delivery.error ? (delivery.status || 'failed') : 'sent';
+  await markDelivery(c, terms.id, status, delivery.error || delivery.skipped || null).catch(() => {});
+  return { ...shown, terms: { version: terms.terms_version, expires_at: terms.expires_at, hours }, delivery };
 }
 
 export async function sendMessage(c: Ctx, body: J) {

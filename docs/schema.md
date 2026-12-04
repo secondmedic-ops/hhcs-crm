@@ -894,6 +894,31 @@
 | ai_generated | boolean | NO |
 | created_at | timestamp with time zone | NO |
 
+## quote_acceptances
+| column | type | nullable |
+|---|---|---|
+| id | uuid | NO |
+| workspace_id | uuid | NO |
+| case_id | uuid | NO |
+| token_hash | text | NO |
+| channel | text | NO |
+| terms_document_id | uuid | YES |
+| terms_version | integer | YES |
+| quote_total | numeric | NO |
+| status | text | NO |
+| needs_review | boolean | NO |
+| review_reason | text | YES |
+| expires_at | timestamp with time zone | NO |
+| sent_by | uuid | YES |
+| sent_at | timestamp with time zone | NO |
+| delivery_status | text | YES |
+| delivery_error | text | YES |
+| responded_at | timestamp with time zone | YES |
+| accepted_by_name | text | YES |
+| accepted_relationship | text | YES |
+| reject_reason | text | YES |
+| reject_note | text | YES |
+
 ## rate_imports
 | column | type | nullable |
 |---|---|---|
@@ -1144,6 +1169,21 @@
 | approved_at | timestamp with time zone | YES |
 | created_by | uuid | YES |
 | created_at | timestamp with time zone | NO |
+
+## terms_documents
+| column | type | nullable |
+|---|---|---|
+| id | uuid | NO |
+| workspace_id | uuid | NO |
+| version | integer | NO |
+| title | text | NO |
+| file_name | text | NO |
+| size_bytes | integer | NO |
+| content | bytea | NO |
+| mime_b64 | text | NO |
+| is_active | boolean | NO |
+| uploaded_by | uuid | YES |
+| uploaded_at | timestamp with time zone | NO |
 
 ## v_access
 | column | type | nullable |
@@ -1731,6 +1771,31 @@
 | created_at | timestamp with time zone | YES |
 | status | text | YES |
 
+## v_quote_acceptances
+| column | type | nullable |
+|---|---|---|
+| id | uuid | YES |
+| workspace_id | uuid | YES |
+| case_id | uuid | YES |
+| channel | text | YES |
+| terms_document_id | uuid | YES |
+| terms_version | integer | YES |
+| quote_total | numeric | YES |
+| status | text | YES |
+| needs_review | boolean | YES |
+| review_reason | text | YES |
+| expires_at | timestamp with time zone | YES |
+| expired | boolean | YES |
+| sent_by | uuid | YES |
+| sent_at | timestamp with time zone | YES |
+| delivery_status | text | YES |
+| delivery_error | text | YES |
+| responded_at | timestamp with time zone | YES |
+| accepted_by_name | text | YES |
+| accepted_relationship | text | YES |
+| reject_reason | text | YES |
+| reject_note | text | YES |
+
 ## v_referrals
 | column | type | nullable |
 |---|---|---|
@@ -1853,6 +1918,20 @@
 | actual_arrival_at | timestamp with time zone | YES |
 | checkin_distance_m | integer | YES |
 | distance_to_patient_m | integer | YES |
+
+## v_terms_documents
+| column | type | nullable |
+|---|---|---|
+| id | uuid | YES |
+| workspace_id | uuid | YES |
+| version | integer | YES |
+| title | text | YES |
+| file_name | text | YES |
+| size_bytes | integer | YES |
+| is_active | boolean | YES |
+| uploaded_by | uuid | YES |
+| uploaded_at | timestamp with time zone | YES |
+| uploaded_by_name | text | YES |
 
 ## v_whatsapp_chats
 | column | type | nullable |

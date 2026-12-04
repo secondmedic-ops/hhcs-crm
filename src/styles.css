@@ -939,6 +939,11 @@ textarea.input { height: auto; padding: 8px 9px; resize: vertical; min-height: 6
 .feedback-public { max-width: 540px; margin: 40px auto; padding: 24px; border: 1px solid var(--line); background: var(--paper); }
 .feedback-public h1 { font-size: 25px; margin: 18px 0; }
 .feedback-public p { line-height: 1.6; }
+.quote-public { max-width: 640px; }
+.quote-public-table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+.quote-public-table th, .quote-public-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+.quote-public-table .num { text-align: right; white-space: nowrap; }
+.quote-public-table tfoot th { border-bottom: 0; font-size: 15px; }
 .feedback-stars { margin: 20px 0; padding: 12px; border: 1px solid var(--line); }
 .feedback-stars label { display: grid; justify-items: center; gap: 4px; padding: 6px; cursor: pointer; }
 .feedback-stars span { font-size: 27px; color: var(--muted); }

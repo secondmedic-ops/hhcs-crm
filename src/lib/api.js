@@ -7,7 +7,15 @@ const demo = async (path, body) => { const { demoApi } = await import('../demo/s
 
 // {case_id} | {patient_id} | {callback_id}. The server calls MyOperator; the agent answers on their phone.
 export const dial = (target) => (isDemo ? demo('/calls/dial', target) : server.dial(target));
-export const sendQuote = (caseId, templateId) => (isDemo ? demo(`/cases/${caseId}/quote`, { template_id: templateId }) : server.sendQuote(caseId, templateId));
+export const sendQuote = (caseId, templateId, quotePdf = null) => (isDemo ? demo(`/cases/${caseId}/quote`, { template_id: templateId }) : server.sendQuote(caseId, templateId, quotePdf));
+// Terms & Conditions PDF of one version, opened in a new tab (staff)
+export const openTermsPdf = async (id) => {
+  if (isDemo) throw new Error('The Terms PDF opens on the live site, not the demo');
+  const res = await server.termsPdf(id);
+  const url = URL.createObjectURL(await res.blob());
+  window.open(url, '_blank', 'noopener');
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+};
 export const sendMessage = (caseId, templateId) => (isDemo ? demo(`/cases/${caseId}/message`, { template_id: templateId }) : server.sendMessage(caseId, templateId));
 export const confirmAssignedPerson = (deploymentId, note = null) => (isDemo ? demo(`/deployments/${deploymentId}/confirm-person`, { note }) : server.confirmAssignedPerson(deploymentId, note));
 export const setAssignedPerson = (deploymentId, p = {}) => (isDemo ? demo(`/deployments/${deploymentId}/set-person`, p) : server.setAssignedPerson(deploymentId, p));

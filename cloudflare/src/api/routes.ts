@@ -9,6 +9,7 @@ import { batch, rpc, write, READ, WRITE, RPC } from '../services/data';
 import { confirmDeploymentPerson, dial, recording, sendMessage, sendQuote, sendWhatsAppChat, setDeploymentPerson } from '../services/calls';
 import { sendEmailChat, syncEmailChat } from '../services/emailChat';
 import { issueFeedbackLink } from '../services/feedback';
+import { termsPdf } from '../services/quote-terms';
 import { whatsappSession, whatsappSessionAction, testWaba } from '../services/myoperator';
 import { pingLocation } from '../services/field';
 import { adviceCheckList, adviceCheckRun, aiStatus, careAdvice, caseBrief, command, extractEnquiry, rephraseRequirements, summariseCall, liveCallToken, saveLiveTranscript } from '../services/ai';
@@ -44,6 +45,10 @@ export const routes: Route[] = [
   { method: 'POST', path: '/api/v1/admin/ivr', access: TECH, handler: (c, b) => saveIvrSettings(c, b), summary: 'Save workspace IVR mapping; provider publishing is separate' },
   { method: 'POST', path: '/api/v1/feedback/open', access: 'feedback-token', summary: 'Validate a single-use customer feedback capability' },
   { method: 'POST', path: '/api/v1/feedback/submit', access: 'feedback-token', summary: 'Submit call experience feedback using a single-use capability' },
+  { method: 'POST', path: '/api/v1/quote-terms/open', access: 'feedback-token', summary: 'Customer: open a single-use quote and terms link' },
+  { method: 'POST', path: '/api/v1/quote-terms/pdf', access: 'feedback-token', summary: 'Customer: the Terms & Conditions PDF behind a quote link' },
+  { method: 'POST', path: '/api/v1/quote-terms/respond', access: 'feedback-token', summary: 'Customer: accept or reject the quote and terms (single use)' },
+  { method: 'GET', path: '/api/v1/terms/{id}/pdf', access: ALL, handler: (c) => termsPdf(c), summary: 'Terms & Conditions PDF of one version (own workspace)' },
   { method: 'POST', path: '/api/v1/feedback/link', access: CALL_VIEW, handler: (c, b) => issueFeedbackLink(c, b), summary: 'Generate a new feedback link for a visible request, invalidating the previous link' },
   { method: 'GET', path: '/api/v1/health', access: 'public', summary: 'Service and database status' },
   { method: 'GET', path: '/api/version', access: 'public', summary: 'Deployed commit' },
@@ -70,7 +75,7 @@ export const routes: Route[] = [
   { method: 'POST', path: '/api/v1/field/ping-location', access: [...FIELD_ROLES, 'supervisor', 'coordinator'], handler: (c, b) => pingLocation(c, b), summary: 'Persist field staff location ping and breadcrumbs' },
   { method: 'POST', path: '/api/v1/calls/dial', access: OPS, handler: (c, b) => dial(c, b ?? {}), summary: 'MyOperator click-to-call' },
   { method: 'GET', path: '/api/v1/calls/{id}/recording', access: RECORDINGS, handler: (c) => recording(c), summary: 'Call recording audio (logged)' },
-  { method: 'POST', path: '/api/v1/cases/{id}/quote', access: OPS, handler: (c, b) => sendQuote(c, b ?? {}), summary: 'Send the quote on an approved template' },
+  { method: 'POST', path: '/api/v1/cases/{id}/quote', access: OPS, handler: (c, b) => sendQuote(c, b ?? {}), summary: 'Send the quote and the Terms & Conditions (e-mail with PDFs, or WhatsApp) with a 24-hour Accept / Reject link' },
   { method: 'POST', path: '/api/v1/cases/{id}/message', access: OPS, handler: (c, b) => sendMessage(c, b ?? {}), summary: 'Send an approved template message' },
   { method: 'POST', path: '/api/v1/deployments/{id}/confirm-person', access: ['agent', 'coordinator'], handler: (c, b) => confirmDeploymentPerson(c, b ?? {}), summary: 'Confirm assigned provider person and send WhatsApp caregiver_assigned template if configured' },
   { method: 'POST', path: '/api/v1/deployments/{id}/set-person', access: ['agent', 'coordinator', 'supervisor', 'provider'], handler: (c, b) => setDeploymentPerson(c, b ?? {}), summary: 'Edit the assigned person name / phone / role / start on a work order' },

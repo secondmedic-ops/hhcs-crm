@@ -57,6 +57,11 @@ export interface BatchOp { kind?: 'select' | 'rpc'; spec?: unknown; fn?: string;
 export const api = {
   feedbackOpen: (token: string) => request<{ ok: boolean; experience: string }>('/api/v1/feedback/open', { method: 'POST', body: { token }, capability: true }),
   feedbackSubmit: (token: string, rating: number, comment: string) => request<{ ok: boolean }>('/api/v1/feedback/submit', { method: 'POST', body: { token, rating, comment }, capability: true }),
+  quoteTermsOpen: (token: string) => request<Record<string, any>>('/api/v1/quote-terms/open', { method: 'POST', body: { token }, capability: true }),
+  quoteTermsPdf: (token: string) => request<Response>('/api/v1/quote-terms/pdf', { method: 'POST', body: { token }, capability: true, raw: true }),
+  quoteTermsRespond: (token: string, answer: { response: 'accepted' | 'rejected'; agreed?: boolean; name?: string; relationship?: string; reason?: string; note?: string | null }) =>
+    request<{ ok: boolean; status: string; needs_review: boolean }>('/api/v1/quote-terms/respond', { method: 'POST', body: { token, ...answer }, capability: true }),
+  termsPdf: (id: string) => request<Response>(`/api/v1/terms/${id}/pdf`, { raw: true }),
   feedbackLink: (request_id: string) => request<{ url: string; expires_at: string; message: string }>('/api/v1/feedback/link', { method: 'POST', body: { request_id } }),
   health: () => request<{ status: string; database: string; auth: string }>('/api/v1/health'),
   me: () => request<{ userId: string; role: string; workspaceId: string; fullName: string; authMode: string; staffSession?: { id: string; staffName: string; supervisorName: string; expiresAt: string } | null }>('/api/v1/me'),
@@ -71,7 +76,7 @@ export const api = {
 
   dial: (target: Record<string, unknown>) => request<{ ok: boolean; call_id: string; mode: 'api' }>('/api/v1/calls/dial', { method: 'POST', body: target }),
   recording: (callId: string) => request<Response>(`/api/v1/calls/${callId}/recording`, { raw: true }),
-  sendQuote: (caseId: string, templateId: string) => request<Record<string, unknown>>(`/api/v1/cases/${caseId}/quote`, { method: 'POST', body: { template_id: templateId } }),
+  sendQuote: (caseId: string, templateId: string, quotePdf?: string | null) => request<Record<string, any>>(`/api/v1/cases/${caseId}/quote`, { method: 'POST', body: { template_id: templateId, quote_pdf: quotePdf ?? null } }),
   sendMessage: (caseId: string, templateId: string) => request<Record<string, unknown>>(`/api/v1/cases/${caseId}/message`, { method: 'POST', body: { template_id: templateId } }),
   confirmAssignedPerson: (deploymentId: string, note?: string | null) => request<Record<string, unknown>>(`/api/v1/deployments/${deploymentId}/confirm-person`, { method: 'POST', body: { note: note ?? null } }),
   setAssignedPerson: (deploymentId: string, p: { assigned_person_name?: string; assigned_person_phone?: string; assigned_person_role?: string; assigned_person_start?: string }) => request<Record<string, unknown>>(`/api/v1/deployments/${deploymentId}/set-person`, { method: 'POST', body: p }),

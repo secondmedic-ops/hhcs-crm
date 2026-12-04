@@ -23,6 +23,7 @@ import { runScheduled } from './services/cron';
 import { handleEmail } from './services/email';
 import { resolveStaffSession, logStaffRequest } from './services/staff-session';
 import { publicFeedback } from './services/feedback';
+import { publicQuoteTerms } from './services/quote-terms';
 import { corsOrigin, httpsRedirect, isScannerProbe, publicRateLimit, checkUserRateLimit, secure } from './security';
 
 export { LiveHub } from './services/live';
@@ -93,6 +94,12 @@ async function api(req: Request, env: Env, exec: ExecutionContext): Promise<Resp
     const limited = await publicRateLimit(req, url, env);
     if (limited) return limited;
     return publicFeedback(req, env, exec, path === '/api/v1/feedback/submit');
+  }
+  if (typeof found !== 'number' && found.route.access === 'feedback-token' && req.method === 'POST'
+    && (path === '/api/v1/quote-terms/open' || path === '/api/v1/quote-terms/pdf' || path === '/api/v1/quote-terms/respond')) {
+    const limited = await publicRateLimit(req, url, env);
+    if (limited) return limited;
+    return publicQuoteTerms(req, env, exec, path.slice('/api/v1/quote-terms/'.length) as 'open' | 'pdf' | 'respond');
   }
   if (typeof found !== 'number' && found.route.access === 'public') {
     const limited = await publicRateLimit(req, url, env);
