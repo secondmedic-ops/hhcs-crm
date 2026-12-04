@@ -805,8 +805,9 @@ export async function careAdvice(env0: Env, sql: Sql, userId: string, b: J) {
  *  No new facts, no invented details, drugs/doses/numbers kept exact, max ~3 sentences or bullets.
  *  One Gemini call per edit, no polling. If AI is off, over quota or fails, the original text is returned
  *  unchanged so the screen can keep it silently. */
-export async function rephraseRequirements(env0: Env, sql: Sql, caseId: string, text: string): Promise<{ text: string }> {
-  const [seen] = await sql`select can_see_case(${caseId}::uuid) as ok`;
+export async function rephraseRequirements(env0: Env, sql: Sql, userId: string, caseId: string, text: string): Promise<{ text: string }> {
+  // can_see_case() reads app_uid(), which is only set inside readAsUser: outside it every case looked "not yours".
+  const [seen] = await readAsUser(sql, userId, (tx) => tx`select can_see_case(${caseId}::uuid) as ok`);
   if (!seen?.ok) throw new ApiError(403, 'Case not found or not yours to rephrase');
   const env = await aiEnv(env0, sql);
   if (!env.GEMINI_API_KEY && !env.AI) return { text };
