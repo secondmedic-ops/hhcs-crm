@@ -13,7 +13,7 @@ import {
 } from '../components/ui.jsx';
 
 const LIMIT = 200;
-const COLS = 'id,case_no,patient_id,patient_name,patient_age,patient_gender,service_names,services_requested,stage,priority,zone_name,sla_state,next_sla_due,next_sla_key,total,owner_id,owner_code,owner_name,coordinator_id,coordinator_name,intake_agent_id,intake_agent_name,requirements_reviewed_at,needs_coordinator,created_at,source_channel,referral_subtype,quote_status,payment_status,open_escalations,open_complaints,branch,provider_names,hospital_building,hospital_floor,hospital_ward,hospital_bed,referring_doctor_id,referring_doctor_name,review_outcome,pending_with,pending_with_user,pending_manual';
+const COLS = 'id,case_no,patient_id,patient_name,patient_age,patient_gender,service_names,services_requested,stage,priority,zone_name,sla_state,next_sla_due,next_sla_key,total,owner_id,owner_code,owner_name,coordinator_id,coordinator_name,intake_agent_id,intake_agent_name,requirements_reviewed_at,needs_coordinator,created_at,source_channel,referral_subtype,quote_status,payment_status,open_escalations,open_complaints,branch,provider_names,hospital_building,hospital_floor,hospital_ward,hospital_bed,referring_doctor_id,referring_doctor_name,review_outcome,pending_with,pending_with_user,pending_manual,on_hold';
 
 const VIEWS = [
   ['open', 'All open'], ['mine', 'My cases'],
@@ -242,7 +242,7 @@ export default function Cases() {
                       </td>
                       <td style={{ maxWidth: 210 }}><div className="truncate small" title={r.service_names || r.services_requested || ''}>{r.service_names || r.services_requested || <span className="faint">–</span>}</div>
                         {r.provider_names && <div className="tiny muted truncate">{r.provider_names}</div>}</td>
-                      <td><div className="row wrap gap-4"><StageBadge stage={r.stage} /><PriorityBadge p={r.priority} />{r.needs_coordinator && <Badge kind="warn">No coordinator</Badge>}{r.quote_status === 'pending_approval' && <Badge kind="warn" title="Discount awaiting approval">Approval</Badge>}{r.review_outcome === 'recheck_with_patient' && ['enquiry', 'pricing'].includes(r.stage) && <Badge kind="warn" title="Re-check with patient callback pending">Re-check with patient</Badge>}</div></td>
+                      <td><div className="row wrap gap-4"><StageBadge stage={r.stage} /><PriorityBadge p={r.priority} />{r.on_hold && <Badge kind="warn">On hold</Badge>}{r.needs_coordinator && <Badge kind="warn">No coordinator</Badge>}{r.quote_status === 'pending_approval' && <Badge kind="warn" title="Discount awaiting approval">Approval</Badge>}{r.review_outcome === 'recheck_with_patient' && ['enquiry', 'pricing'].includes(r.stage) && <Badge kind="warn" title="Re-check with patient callback pending">Re-check with patient</Badge>}</div></td>
                       <td className="nowrap">
                         {r.pending_with && (
                           <span className="row gap-4 items-center">

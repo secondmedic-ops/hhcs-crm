@@ -6,7 +6,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { db, q, rpc } from '../lib/db.js';
 import { useLoad, useNow } from '../lib/hooks.js';
 import { useAuth } from '../lib/auth.jsx';
-import { sendQuote, sendMessage, sendWhatsAppChat, aiBrief, aiRephrase, recordingUrl, confirmAssignedPerson, setAssignedPerson } from '../lib/api.js';
+import { sendQuote, sendMessage, sendWhatsAppChat, aiBrief, aiRephrase, recordingUrl, confirmAssignedPerson, setAssignedPerson, pullBackToCoordinator } from '../lib/api.js';
 import { useDial } from '../lib/useDial.js';
 import {
   inr, ago, time, date, dateTime, dur, STAGES, STAGE_LABEL, HOLDER_LABEL, STEP_LABEL, SLA_LABEL, CHANNEL_LABEL, toLocalInput, fromLocalInput, dayStr, dayLong, isDay, REFERRAL_SOURCES,
@@ -359,7 +359,7 @@ export default function CaseDetail() {
         <div className="col gap-12 cd-main">
           {!can('provider') && <GateCard c={c} gates={gates} canAct={canAct} fixes={gateFixes} onFix={onGateFix} onRaiseException={() => setModal({ k: 'esc', type: 'operational', text: 'Closure exception: Pending service or payment justification for supervisor approval.' })} />}
           {!can('provider') && (c.stage === 'enquiry' || c.requirements_reviewed_at) && (
-            <CoordinatorReviewPanel c={c} calls={calls.data || []} profile={profile} open={open} fix={gateFix} onDone={() => { cs.reload(); gates.reload(); assessments.reload(); }} assessmentsData={assessments.data} />
+            <CoordinatorReviewPanel c={c} calls={calls.data || []} profile={profile} open={open} fix={gateFix} onDone={() => { cs.reload(); gates.reload(); assessments.reload(); }} assessmentsData={assessments.data} canPullBack={(c.coordinator_id === profile?.id || can('supervisor', 'admin', 'administrator')) && open && !c.on_hold && ['enquiry', 'pricing'].includes(c.stage)} roundsUsed={roundsUsed} roundLimit={roundLimit} onPullBack={() => setModal({ k: 'pull_back' })} />
           )}
           {!can('provider') && <AssessmentHistory assessments={assessments} />}
           {!can('provider') && <TransitionPanel c={c} services={services.data || []} people={people.data || []} items={items.data || []} canAct={canAct && open} can={can} profile={profile} templates={tpl} fix={gateFix} />}
@@ -417,6 +417,13 @@ export default function CaseDetail() {
         <SendBackModal c={c} round={Math.min(roundsUsed + 1, roundLimit)} limit={roundLimit} busy={busy} onClose={() => setModal(null)}
           onSave={async (reason, note) => {
             const r = await run(() => rpc('send_back_to_coordinator', { p_case: id, p_reason: reason, p_note: note.trim() || null }), 'Sent back to coordinator');
+            if (r !== undefined) { setModal(null); cs.reload(); extra.reload(); handoffs.reload(); }
+          }} />
+      )}
+      {modal?.k === 'pull_back' && (
+        <PullBackModal c={c} round={Math.min(roundsUsed + 1, roundLimit)} limit={roundLimit} busy={busy} onClose={() => setModal(null)}
+          onSave={async (reason) => {
+            const r = await run(() => pullBackToCoordinator(id, reason), 'Pulled back to coordinator');
             if (r !== undefined) { setModal(null); cs.reload(); extra.reload(); handoffs.reload(); }
           }} />
       )}
@@ -555,7 +562,19 @@ function HandOffModal({ c, people, onClose, onSave, busy }) {
   );
 }
 
-function CoordinatorReviewPanel({ c, calls, profile, open, fix, onDone, assessmentsData }) {
+function PullBackModal({ c, round, limit, busy, onClose, onSave }) {
+  const [reason, setReason] = useState('');
+  return (
+    <Modal title={`Pull back to Coordinator · ${c.case_no}`} onClose={onClose}
+      footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={!reason.trim() || busy} onClick={() => onSave(reason)}>Pull back · Round {round} of {limit}</Button></>}>
+      <Field label="Reason for pulling back" hint="Required (max 2000 chars)">
+        <Textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why are you pulling this case back to review?" maxLength={2000} />
+      </Field>
+    </Modal>
+  );
+}
+
+function CoordinatorReviewPanel({ c, calls, profile, open, fix, onDone, assessmentsData, canPullBack, roundsUsed, roundLimit, onPullBack }) {
   const [clinicalNotes, setClinicalNotes] = useState(c.review_note || c.clinical_notes || '');
   const [assessmentDiagnosis, setAssessmentDiagnosis] = useState(c.assessment_diagnosis || '');
   const [outcome, setOutcome] = useState('confirm_service');
@@ -603,16 +622,27 @@ function CoordinatorReviewPanel({ c, calls, profile, open, fix, onDone, assessme
         actions={c.requirements_reviewed_at ? <Badge kind="ok">Reviewed</Badge> : <Badge kind="warn">Awaiting review</Badge>}
       >
         {c.requirements_reviewed_at ? (
-          <dl className="kv">
-            <dt>Reviewed by</dt><dd>{c.requirements_reviewed_by_name || c.coordinator_name || DASH}</dd>
-            <dt>Reviewed at</dt><dd>{dateTime(c.requirements_reviewed_at)}</dd>
-            <dt>Outcome</dt><dd><Badge kind={c.review_outcome === 'recheck_with_patient' ? 'warn' : 'ok'}>
-              {c.review_outcome === 'recheck_with_patient' ? 'Check with patient again' : 'Confirmed, provide service'}
-            </Badge></dd>
-            <dt>Intake agent</dt><dd>{c.intake_agent_name || DASH}</dd>
-            {c.review_note && <><dt>Clinical notes</dt><dd className="small">{c.review_note}</dd></>}
-            {c.assessment_diagnosis && <><dt>Assessment & diagnosis</dt><dd className="small">{c.assessment_diagnosis}</dd></>}
-          </dl>
+          <div className="col gap-12">
+            <dl className="kv">
+              <dt>Reviewed by</dt><dd>{c.requirements_reviewed_by_name || c.coordinator_name || DASH}</dd>
+              <dt>Reviewed at</dt><dd>{dateTime(c.requirements_reviewed_at)}</dd>
+              <dt>Outcome</dt><dd><Badge kind={c.review_outcome === 'recheck_with_patient' ? 'warn' : 'ok'}>
+                {c.review_outcome === 'recheck_with_patient' ? 'Check with patient again' : 'Confirmed, provide service'}
+              </Badge></dd>
+              <dt>Intake agent</dt><dd>{c.intake_agent_name || DASH}</dd>
+              {c.review_note && <><dt>Clinical notes</dt><dd className="small">{c.review_note}</dd></>}
+              {c.assessment_diagnosis && <><dt>Assessment & diagnosis</dt><dd className="small">{c.assessment_diagnosis}</dd></>}
+            </dl>
+            {canPullBack && (
+              <div className="row mt-8">
+                {roundsUsed >= roundLimit ? (
+                  <Button size="sm" kind="ghost" disabled title="Round limit reached. Ask a supervisor to allow an extra round.">Round limit reached ({roundsUsed}/{roundLimit})</Button>
+                ) : (
+                  <Button size="sm" kind="primary" onClick={onPullBack}>Pull back to Coordinator (Round {roundsUsed + 1} of {roundLimit})</Button>
+                )}
+              </div>
+            )}
+          </div>
         ) : (
           <div className="col gap-12">
             <div className="small muted">

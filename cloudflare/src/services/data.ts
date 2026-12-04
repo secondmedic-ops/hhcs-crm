@@ -160,6 +160,7 @@ export const RPC: Record<string, readonly Role[]> = {
   assign_case_coordinator: ['coordinator', 'supervisor', 'admin'],
   claim_case_coordinator: ['coordinator'],
   coordinator_complete_review: ['coordinator'],
+  pull_back_to_coordinator: ['coordinator', 'supervisor', 'admin', 'administrator'],
   record_quote_response: ['agent', 'coordinator'],
   set_provider_zones: ['admin', 'coordinator', 'supervisor'],
   confirm_assigned_person: ['agent', 'coordinator'],

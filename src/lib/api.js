@@ -62,6 +62,8 @@ export const linkMoUsers = (body) => (isDemo ? demoOnly() : server.linkMoUsers(b
 export const sendBackToCoordinator = (caseId, reason, note = null) => (isDemo ? demo('/rpc/send_back_to_coordinator', { p_case: caseId, p_reason: reason, p_note: note }) : server.rpc('send_back_to_coordinator', { p_case: caseId, p_reason: reason, p_note: note }));
 // Coordinator review completion with outcome
 export const coordinatorCompleteReview = (caseId, note, outcome) => (isDemo ? demo('/rpc/coordinator_complete_review', { p_case: caseId, p: { note, outcome } }) : server.rpc('coordinator_complete_review', { p_case: caseId, p: { note, outcome } }));
+// Coordinator pull back case
+export const pullBackToCoordinator = (caseId, reason) => (isDemo ? demo('/rpc/pull_back_to_coordinator', { p_case: caseId, p_reason: reason }) : server.rpc('pull_back_to_coordinator', { p_case: caseId, p_reason: reason }));
 
 // Returns an object URL for the call recording (fetched with the login, so the provider link is never exposed)
 export async function recordingUrl(callId) {
