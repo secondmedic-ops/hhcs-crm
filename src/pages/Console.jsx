@@ -513,21 +513,23 @@ export default function Console() {
       items: toBaseItems(x).map((it) => it.entry_id === entryId ? { ...it, visit_time: time || null } : it),
     }));
   };
-  const updateItemDutyLocation = (entryId, location) => setF((x) => {
-    const base = toBaseItems(x);
-    const item = base.find((it) => it.entry_id === entryId);
-    if (!item?.split_group) return x;
-    const groupId = item.split_group;
-    // When one row is set to hospital, the other must be home
-    return {
-      ...x,
-      items: base.map((it) => {
-        if (it.split_group !== groupId) return it;
-        if (it.entry_id === entryId) return { ...it, duty_location: location };
-        return { ...it, duty_location: location === 'hospital' ? 'home' : 'hospital' };
-      }),
-    };
-  });
+  const updateItemDutyLocation = (entryId, location) => setF((x) => ({
+    ...x,
+    items: toBaseItems(x).map((it) => {
+      if (it.entry_id !== entryId) return it;
+      return {
+        ...it,
+        duty_location: location,
+        ...(location === 'home' ? {
+          pickup_hospital_location_id: '',
+          pickup_ward: '',
+          pickup_room: '',
+          pickup_bed: '',
+          discharge_at: '',
+        } : {}),
+      };
+    }),
+  }));
   const updateItemPickupHospital = (entryId, id) => setF((x) => ({
     ...x,
     items: toBaseItems(x).map((it) => it.entry_id === entryId ? { ...it, pickup_hospital_location_id: id || null } : it),
@@ -574,18 +576,21 @@ export default function Console() {
     const dayStaff = Math.ceil(staff / 2);
     const nightStaff = Math.floor(staff / 2);
     const groupId = `split-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const defaultDuty = item.duty_location || (f.service_location === 'hospital' ? 'hospital' : 'home');
     const dayItem = {
       ...item,
       entry_id: `${item.service_id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       shift: 'day',
       staff_count: dayStaff,
       split_group: groupId,
-      duty_location: 'hospital',
-      pickup_hospital_location_id: '',
-      pickup_ward: '',
-      pickup_room: '',
-      pickup_bed: '',
-      discharge_at: '',
+      duty_location: defaultDuty,
+      ...(defaultDuty === 'home' ? {
+        pickup_hospital_location_id: '',
+        pickup_ward: '',
+        pickup_room: '',
+        pickup_bed: '',
+        discharge_at: '',
+      } : {}),
     };
     const nightItem = {
       ...item,
@@ -593,7 +598,14 @@ export default function Console() {
       shift: 'night',
       staff_count: nightStaff,
       split_group: groupId,
-      duty_location: 'home',
+      duty_location: defaultDuty,
+      ...(defaultDuty === 'home' ? {
+        pickup_hospital_location_id: '',
+        pickup_ward: '',
+        pickup_room: '',
+        pickup_bed: '',
+        discharge_at: '',
+      } : {}),
     };
     const nextItems = [
       ...base.slice(0, idx),
@@ -619,6 +631,12 @@ export default function Console() {
     if (pair.length !== 2) return x;
     const dayItem = pair.find((it) => it.shift === 'day');
     const nightItem = pair.find((it) => it.shift === 'night');
+    const dayDuty = dayItem?.duty_location || (f.service_location === 'hospital' ? 'hospital' : 'home');
+    const nightDuty = nightItem?.duty_location || (f.service_location === 'hospital' ? 'hospital' : 'home');
+    if (dayDuty !== nightDuty) {
+      toast.error('Set both shifts to the same place before merging');
+      return x;
+    }
     const mergedStaff = (Number(dayItem?.staff_count) || 1) + (Number(nightItem?.staff_count) || 1);
     const mergedItem = {
       ...dayItem || nightItem,
@@ -626,12 +644,14 @@ export default function Console() {
       shift: x.nursing_shift || 'day',
       staff_count: mergedStaff,
       split_group: null,
-      duty_location: '',
-      pickup_hospital_location_id: '',
-      pickup_ward: '',
-      pickup_room: '',
-      pickup_bed: '',
-      discharge_at: '',
+      duty_location: dayDuty,
+      ...(dayDuty === 'home' ? {
+        pickup_hospital_location_id: '',
+        pickup_ward: '',
+        pickup_room: '',
+        pickup_bed: '',
+        discharge_at: '',
+      } : {}),
     };
     const nextItems = base.filter((it) => !it || it.split_group !== groupId);
     const insertIdx = base.findIndex((it) => it && it.split_group === groupId);
@@ -703,6 +723,20 @@ export default function Console() {
   if (req.services && !f.service_ids.length) problems.push({ key: 'service_ids', label: 'services' });
   if (req.nursing_shift && !nursingShiftLabel) problems.push({ key: 'nursing_shift', label: 'nursing shift' });
   if (badItems.length) problems.push({ key: 'items', label: `service days (1 to 365) for ${badItems.map((it) => svcById[it.service_id]?.name).filter(Boolean).join(', ')}` });
+  (selectedItems ?? []).forEach((it) => {
+    const s = svcById[it.service_id];
+    if (!s) return;
+    const isManpowerLine = isManpowerPick(s) || isShiftService(s);
+    const quantityLine = isEquipment(s) || !needsPeriod(s);
+    if (isManpowerLine && !quantityLine) {
+      const rowDuty = it.duty_location || (f.service_location === 'hospital' ? 'hospital' : 'home');
+      if (rowDuty === 'hospital' && !it.pickup_hospital_location_id) {
+        const shiftLabel = it.shift === 'day' ? 'Day' : it.shift === 'night' ? 'Night' : it.shift ? it.shift : '';
+        const labelSuffix = shiftLabel ? ` (${shiftLabel} shift)` : '';
+        problems.push({ key: `pickup_hospital_${it.entry_id}`, label: `${s.name}${labelSuffix}: pickup hospital` });
+      }
+    }
+  });
   if (f.caller_mobile && !normMobile(f.caller_mobile)) problems.push({ key: 'caller_mobile', label: 'valid caller mobile' });
   if (req.referral_subtype && !f.referral_subtype) problems.push({ key: 'referral_subtype', label: 'referring source' });
   const baseItems = toBaseItems(f);
@@ -1314,32 +1348,41 @@ export default function Console() {
                                             <Select value={item.visit_time || ''} onChange={(e) => updateItemVisitTime(item.entry_id, e.target.value)} options={(VISIT_TIME_SLOTS ?? []).map((t) => [t, t])} placeholder="Select visit time" style={{ width: 140 }} />
                                           </div>
                                         )}
-                                        {isManpowerLine && !quantityLine && item.split_group && (
+                                        {isManpowerLine && !quantityLine && (
                                           <div className="row gap-4 items-center ml-auto flex-wrap" style={{ minWidth: 0 }} title="Duty location">
                                             <span className="tiny muted">Duty at:</span>
                                             <Segmented
-                                              value={item.duty_location || (item.shift === 'day' ? 'hospital' : 'home')}
+                                              value={item.duty_location || (f.service_location === 'hospital' ? 'hospital' : 'home')}
                                               onChange={(v) => updateItemDutyLocation(item.entry_id, v)}
                                               options={[['hospital', 'Hospital'], ['home', 'Home']]}
                                             />
+                                            {item.split_group && (
+                                              <Button size="xs" kind="ghost" onClick={() => undoSplit(item.entry_id)}>Merge shifts</Button>
+                                            )}
                                           </div>
                                         )}
-                                        {isManpowerLine && !quantityLine && item.split_group && item.duty_location === 'hospital' && (
-                                          <div className="row gap-4 items-center flex-wrap mt-4" style={{ gap: 8, borderTop: '1px solid var(--line-2)', paddingTop: 8 }}>
-                                            <span className="badge outline">Hospital pickup</span>
-                                            <Select value={item.pickup_hospital_location_id || ''} onChange={(e) => updateItemPickupHospital(item.entry_id, e.target.value)} options={(hospitalLocations.data ?? []).map((h) => [h.id, `${h.branch} · ${h.building} · ${h.floor} · ${h.ward}`])} placeholder="Choose hospital" aria-label="Hospital for pickup" style={{ minWidth: 200 }}>
-                                            </Select>
-                                            <Input type="text" value={item.pickup_ward || ''} onChange={(v) => updateItemPickupWard(item.entry_id, v)} placeholder="Ward" aria-label="Ward" style={{ width: 100 }} />
-                                            <Input type="text" value={item.pickup_room || ''} onChange={(v) => updateItemPickupRoom(item.entry_id, v)} placeholder="Room" aria-label="Room" style={{ width: 100 }} />
-                                            <Input type="text" value={item.pickup_bed || ''} onChange={(v) => updateItemPickupBed(item.entry_id, v)} placeholder="Bed" aria-label="Bed" style={{ width: 80 }} />
-                                            <Input type="datetime-local" value={item.discharge_at ? item.discharge_at.slice(0, 16) : ''} onChange={(v) => updateItemDischargeAt(item.entry_id, v)} placeholder="Discharge date-time" aria-label="Expected discharge date-time" style={{ width: 180 }} />
-                                          </div>
-                                        )}
-                                        {isManpowerLine && !quantityLine && item.split_group && item.duty_location === 'home' && (
-                                          <div className="row gap-4 items-center ml-auto flex-wrap" style={{ minWidth: 0 }}>
-                                            <span className="badge outline">Home</span>
-                                          </div>
-                                        )}
+                                        {isManpowerLine && !quantityLine && (() => {
+                                          const rowDuty = item.duty_location || (f.service_location === 'hospital' ? 'hospital' : 'home');
+                                          if (rowDuty === 'hospital') {
+                                            const hasErr = activeErrors[`pickup_hospital_${item.entry_id}`];
+                                            return (
+                                              <div className={`row gap-4 items-center flex-wrap mt-4 ${hasErr ? 'field-error' : ''}`} style={{ gap: 8, borderTop: '1px solid var(--line-2)', paddingTop: 8 }} data-field={`pickup_hospital_${item.entry_id}`}>
+                                                <span className="badge outline">Hospital pickup</span>
+                                                <Select value={item.pickup_hospital_location_id || ''} onChange={(e) => updateItemPickupHospital(item.entry_id, e.target.value)} options={(hospitalLocations.data ?? []).map((h) => [h.id, `${h.branch} · ${h.building} · ${h.floor} · ${h.ward}`])} placeholder="Choose hospital" aria-label="Hospital for pickup" style={{ minWidth: 200 }}>
+                                                </Select>
+                                                <Input type="text" value={item.pickup_ward || ''} onChange={(v) => updateItemPickupWard(item.entry_id, v)} placeholder="Ward" aria-label="Ward" style={{ width: 100 }} />
+                                                <Input type="text" value={item.pickup_room || ''} onChange={(v) => updateItemPickupRoom(item.entry_id, v)} placeholder="Room" aria-label="Room" style={{ width: 100 }} />
+                                                <Input type="text" value={item.pickup_bed || ''} onChange={(v) => updateItemPickupBed(item.entry_id, v)} placeholder="Bed" aria-label="Bed" style={{ width: 80 }} />
+                                                <Input type="datetime-local" value={item.discharge_at ? item.discharge_at.slice(0, 16) : ''} onChange={(v) => updateItemDischargeAt(item.entry_id, v)} placeholder="Discharge date-time" aria-label="Expected discharge date-time" style={{ width: 180 }} />
+                                              </div>
+                                            );
+                                          }
+                                          return (
+                                            <div className="row gap-4 items-center ml-auto flex-wrap mt-4" style={{ minWidth: 0 }}>
+                                              <span className="badge outline">Home</span>
+                                            </div>
+                                          );
+                                        })()}
                                       </div>
                                     )}
                                   </div>
