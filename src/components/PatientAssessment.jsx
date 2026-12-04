@@ -104,7 +104,6 @@ const PatientAssessment = forwardRef(function PatientAssessment({ caseId, patien
   // ---- Section 2: Diagnosis ----
   const [primaryDiag, setPrimaryDiag] = useState('');
   const [secondaryDiags, setSecondaryDiags] = useState(['']);
-  const [diagNotes, setDiagNotes] = useState('');
 
   // ---- Section 4: Observations ----
   const [obsNote, setObsNote] = useState('');
@@ -145,7 +144,6 @@ const PatientAssessment = forwardRef(function PatientAssessment({ caseId, patien
     const d = latestAssessment.diagnosis || {};
     if (d.primary) setPrimaryDiag(d.primary);
     if (Array.isArray(d.secondary) && d.secondary.length > 0) setSecondaryDiags(d.secondary);
-    if (d.notes) setDiagNotes(d.notes);
     const ex = latestAssessment.exam || {};
     if (ex.bp_sys) setBpSys(String(ex.bp_sys));
     if (ex.bp_dia) setBpDia(String(ex.bp_dia));
@@ -164,7 +162,6 @@ const PatientAssessment = forwardRef(function PatientAssessment({ caseId, patien
 
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
-  const [diagSaved, setDiagSaved] = useState(false);
 
   const addSecondary = () => setSecondaryDiags([...secondaryDiags, '']);
   const removeSecondary = (idx) => setSecondaryDiags(secondaryDiags.filter((_, i) => i !== idx));
@@ -189,7 +186,7 @@ const PatientAssessment = forwardRef(function PatientAssessment({ caseId, patien
       if (lines.length > 0) exam.lines = lines;
 if (examNotes.trim()) exam.notes = examNotes.trim();
 
-      const diagHasData = primaryDiag.trim() || secondaryDiags.some((s) => s.trim()) || diagNotes.trim();
+      const diagHasData = primaryDiag.trim() || secondaryDiags.some((s) => s.trim());
       const examHasData = Object.keys(exam).length > 0;
 
       const p = {
@@ -206,7 +203,6 @@ if (examNotes.trim()) exam.notes = examNotes.trim();
            diagnosis: {
             primary: primaryDiag.trim() || null,
             secondary: secondaryDiags.map((s) => s.trim()).filter(Boolean),
-            notes: diagNotes.trim() || null,
           },
         } : {}),
         ...(examHasData ? { exam } : {}),
@@ -216,7 +212,6 @@ if (examNotes.trim()) exam.notes = examNotes.trim();
       await rpc('save_patient_assessment', { p_case: caseId, p });
       setObsNote('');
       observations.reload();
-      setDiagSaved(true);
       onSaved?.();
     } catch (e) {
       setErr(e.message || String(e));
@@ -285,17 +280,6 @@ if (examNotes.trim()) exam.notes = examNotes.trim();
               ))}
               <div><Button size="xs" kind="ghost" onClick={addSecondary}>Add secondary</Button></div>
             </div>
-          </Field>
-          <Field label="Notes">
-            <AIRephraseTextarea
-              caseId={caseId}
-              value={diagNotes}
-              onChange={(v) => { setDiagNotes(v); setDiagSaved(false); }}
-              placeholder="Clinical assessment notes..."
-              rows={3}
-              maxLength={2000}
-              saved={diagSaved}
-            />
           </Field>
         </div>
       </div>

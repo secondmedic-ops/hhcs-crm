@@ -32,8 +32,9 @@ async function geminiFetch(url: string, init: RequestInit): Promise<Response> {
 
 /** Mint a single-session token. The REST AuthToken pins the whole setup; the permanent key stays in the Worker. */
 export async function transcribeToken(env: Env, handle = '') {
-  if (isGroqKey(env.GEMINI_API_KEY) || (!env.GEMINI_API_KEY && env.AI)) return { token: 'builtin-live-n/a', setup: {} };
-  if (!env.GEMINI_API_KEY) throw new ApiError(503, NOT_CONFIGURED);
+  if (isGroqKey(env.GEMINI_API_KEY) || !env.GEMINI_API_KEY) {
+    throw new ApiError(503, 'Live transcription needs a Google Gemini API key (starts with AIza). Paste it in Settings > Telephony & integrations > AI call summaries. Recorded-call summaries still work with the current key.');
+  }
   const setup = { model: `models/${LIVE_TRANSCRIBE_MODEL}`, generationConfig: { responseModalities: ['TEXT'] },
     inputAudioTranscription: { languageCodes: [], mode: 'VERBATIM', customVocabulary: ['Hinduja', 'SecondMedic', 'MyOperator'] },
     sessionResumption: handle ? { handle } : {} };

@@ -51,7 +51,14 @@ export function createLiveTranscription(callId, onUpdate, onError) {
     ready = false;
     tokenRequest = api.liveToken(callId, handle);
     let token;
-    try { token = await tokenRequest; } finally { tokenRequest = null; }
+    try {
+      token = await tokenRequest;
+    } catch (e) {
+      fail(e.message || 'Could not connect to Gemini live transcription.');
+      throw e;
+    } finally {
+      tokenRequest = null;
+    }
     hasSession = true;
     if (!transcript) { transcript = token.transcript; saved = transcript; }
     if (stopping) return;

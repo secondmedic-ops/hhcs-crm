@@ -333,7 +333,7 @@ export async function testAi(c: Ctx) {
     const r = await gemini(env, [{ text: 'Reply with the JSON {"ok": true}.' }], { temperature: 0 });
     if (r?.ok !== true) return { ok: false, message: 'Gemini answered, but not as expected' };
     if (isGroqKey(env.GEMINI_API_KEY)) {
-      return { ok: true, message: 'Groq connected successfully (openai/gpt-oss-20b + whisper-large-v3-turbo). About 1,000 free requests per day.' };
+      return { ok: true, message: 'Summaries: OK (Groq). Live transcription: needs a Gemini key' };
     }
     await transcribeToken(env);
     return { ok: true, message: `Summary model ${(await describeAi(c.env, c.sql)).model} answered; ${LIVE_TRANSCRIBE_MODEL} token created. Test live audio on a call to verify streaming access.` };
