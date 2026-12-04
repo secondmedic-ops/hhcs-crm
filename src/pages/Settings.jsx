@@ -1259,16 +1259,6 @@ function RestoreVendorModal({ provider, onClose, onSaved }) {
     </Modal>
   );
 }
-          provider={editing.provider}
-          initialZones={editing.selected}
-          allZones={zones.data || []}
-          onClose={() => setEditing(null)}
-          onSaved={() => { setEditing(null); pz.reload(); }}
-        />
-      )}
-    </div>
-  );
-}
 
 function ProviderZoneModal({ provider, initialZones, allZones, onClose, onSaved }) {
   const [selected, setSelected] = useState(() => new Set(initialZones));
