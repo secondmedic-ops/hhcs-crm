@@ -33,7 +33,7 @@ const TABS = [
   ['sla', 'SLA policies', ALL],
   ['escalation', 'Escalation matrix', ALL],
   ['zones', 'Zones', ['supervisor', 'admin']],
-  ['providers', 'Providers', ['admin', 'supervisor', 'coordinator']],
+  ['providers', 'Vendors', ['admin', 'supervisor', 'coordinator', 'administrator']],
   ['users', 'Staff & Logins', ['admin', 'supervisor']],
   ['panels', 'Side panels', ['admin']],
   ['departments', 'Departments & staff', ['admin', 'supervisor']],
@@ -941,14 +941,21 @@ function ZonesTab() {
   );
 }
 
-// ------------------------------------------------------------------ providers & service zones
+// ------------------------------------------------------------------ vendors & service zones (administrator admin)
 function ProvidersTab() {
-  const { can } = useAuth();
-  const canEdit = can('admin', 'supervisor', 'coordinator');
-  const prov = useLoad(() => q(db.from('providers').select('id,code,name,categories,contact_phone,active').order('name')), [], ['providers']);
+  const { profile, can } = useAuth();
+  const isAdministrator = profile?.role === 'administrator';
+  const canEdit = can('admin', 'supervisor', 'coordinator', 'administrator');
+  const [showArchived, setShowArchived] = useState(false);
+  const [addModal, setAddModal] = useState(false);
+  const [archiveModal, setArchiveModal] = useState(null); // provider
+  const [restoreModal, setRestoreModal] = useState(null); // provider
+  const [editing, setEditing] = useState(null);
+
+  const prov = useLoad(() => q(db.from('providers').select('*').order('name')), [], ['providers']);
   const zones = useLoad(() => q(db.from('zones').select('id,name,active').is('active', true).order('name')), [], ['zones']);
   const pz = useLoad(() => q(db.from('provider_zones').select('provider_id,zone_id')), [], ['provider_zones']);
-  const [editing, setEditing] = useState(null);
+
   const zonesByProv = {};
   for (const row of pz.data || []) {
     if (!zonesByProv[row.provider_id]) zonesByProv[row.provider_id] = [];
@@ -956,33 +963,302 @@ function ProvidersTab() {
   }
   const zoneName = Object.fromEntries((zones.data || []).map((z) => [z.id, z.name]));
 
+  const allProviders = prov.data || [];
+  const rows = allProviders.filter((p) => showArchived ? !p.active : p.active);
+
   return (
     <div className="grid g-main-side">
-      <Panel tight title="Service providers & service zones">
+      <Panel tight title="Vendors & Service Zones"
+        actions={<div className="row gap-8 items-center">
+          {isAdministrator && <Check label="Show archived" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />}
+          {isAdministrator && <Button size="sm" kind="primary" icon="plus" onClick={() => setAddModal(true)}>Add vendor</Button>}
+        </div>}>
         <ErrorNote error={prov.error || pz.error} />
-        {prov.loading || pz.loading ? <TableSkeleton rows={4} cols={4} /> : prov.data?.length ? (
+        {prov.loading || pz.loading ? <TableSkeleton rows={4} cols={5} /> : rows.length ? (
           <div className="table-wrap"><table className="t">
-            <thead><tr><th>Provider</th><th>Categories</th><th>Service zones</th><th>Status</th>{canEdit && <th />}</tr></thead>
-            <tbody>{prov.data.map((p) => {
+            <thead><tr><th>Vendor</th><th>Categories</th><th>Service zones</th><th>Status</th><th className="right">Actions</th></tr></thead>
+            <tbody>{rows.map((p) => {
               const ids = zonesByProv[p.id] || [];
               return (
-                <tr key={p.id}>
-                  <td><strong>{p.name}</strong> <span className="mono tiny muted">({p.code})</span></td>
+                <tr key={p.id} className={p.active ? '' : 'muted'}>
+                  <td><strong>{p.name}</strong> <span className="mono tiny muted">({p.code})</span>{p.archive_reason && <div className="tiny danger-text">Archived: {p.archive_reason}</div>}</td>
                   <td className="small muted">{(p.categories || []).join(', ') || '–'}</td>
                   <td className="small">{ids.length ? ids.map((id) => zoneName[id] || id).join(', ') : <span className="muted">All areas (none pinned)</span>}</td>
-                  <td>{p.active ? <Badge kind="ok">Active</Badge> : <Badge>Inactive</Badge>}</td>
-                  {canEdit && <td className="right"><Button size="xs" onClick={() => setEditing({ provider: p, selected: ids })}>Edit zones</Button></td>}
+                  <td>{p.active ? <Badge kind="ok">Active</Badge> : <Badge kind="danger">Archived</Badge>}</td>
+                  <td className="right nowrap">
+                    <Button size="xs" className="mr-4" onClick={() => setEditing({ provider: p, selected: ids })}>Zones</Button>
+                    {isAdministrator && p.active && (
+                      <Button size="xs" kind="danger" onClick={() => setArchiveModal(p)}>Archive</Button>
+                    )}
+                    {isAdministrator && !p.active && (
+                      <Button size="xs" kind="primary" onClick={() => setRestoreModal(p)}>Restore</Button>
+                    )}
+                  </td>
                 </tr>
               );
             })}</tbody>
           </table></div>
-        ) : <Empty title="No providers configured" />}
+        ) : <Empty title={showArchived ? "No archived vendors" : "No active vendors"} />}
       </Panel>
-      <Panel title="How provider zones work">
-        <div className="small">Pin which zones each provider services. Cases resolve their zone automatically from the patient pincode. On the quotation vendor matrix, providers serving the case area are listed first; outside-area vendors require a coordinator to assign.</div>
+      <Panel title="Vendor administration notes">
+        <div className="small">Only the <strong>administrator</strong> role may add, archive, or restore vendors. Archiving a vendor requires backing up their price sheets, checking open cases, and providing a reason; staff logins linked to the vendor are automatically deactivated.</div>
       </Panel>
+      {addModal && <AddVendorModal allZones={zones.data || []} onClose={() => setAddModal(false)} onSaved={() => { setAddModal(false); prov.reload(); }} />}
+      {archiveModal && <ArchiveVendorModal provider={archiveModal} zones={zones.data || []} onClose={() => setArchiveModal(null)} onSaved={() => { setArchiveModal(null); prov.reload(); }} />}
+      {restoreModal && <RestoreVendorModal provider={restoreModal} onClose={() => setRestoreModal(null)} onSaved={() => { setRestoreModal(null); prov.reload(); }} />}
       {editing && (
         <ProviderZoneModal
+          provider={editing.provider}
+          initialZones={editing.selected}
+          allZones={zones.data || []}
+          onClose={() => setEditing(null)}
+          onSaved={() => { setEditing(null); pz.reload(); }}
+        />
+      )}
+    </div>
+  );
+}
+
+function AddVendorModal({ allZones, onClose, onSaved }) {
+  const [f, setF] = useState({ code: '', name: '', contact_phone: '', categories: 'nursing, physio' });
+  const [selectedZones, setSelectedZones] = useState(() => new Set());
+  const [step, setStep] = useState(1); // 1 = form, 2 = confirmation summary
+  const [run, busy] = useAction();
+  const toast = useToast();
+
+  const toggleZone = (id) => setSelectedZones((prev) => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+
+  const handleNext = () => {
+    const code = String(f.code || '').trim().toUpperCase();
+    if (!code || !/^[A-Z0-9_-]+$/.test(code)) {
+      toast.error('Code must be uppercase letters, numbers, hyphens or underscores without spaces');
+      return;
+    }
+    if (!f.name.trim()) {
+      toast.error('Vendor name is required');
+      return;
+    }
+    setStep(2);
+  };
+
+  const save = () => run(async () => {
+    const cats = f.categories.split(',').map((x) => x.trim()).filter(Boolean);
+    await rpc('admin_add_vendor', {
+      p: {
+        code: String(f.code || '').trim().toUpperCase(),
+        name: f.name.trim(),
+        contact_phone: f.contact_phone.trim() || null,
+        categories: cats,
+        zone_ids: [...selectedZones],
+      }
+    });
+    onSaved();
+  }, 'Vendor added successfully');
+
+  return (
+    <Modal title={step === 1 ? 'Add vendor' : 'Confirm new vendor summary'} onClose={onClose}
+      footer={step === 1 ? (
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button kind="primary" onClick={handleNext}>Review summary</Button>
+        </>
+      ) : (
+        <>
+          <Button onClick={() => setStep(1)}>Back</Button>
+          <Button kind="primary" disabled={busy} onClick={save}>Save vendor</Button>
+        </>
+      )}>
+      {step === 1 ? (
+        <div className="form-grid">
+          <Field label="Vendor code" hint="e.g. BMM, uppercase, no spaces" required>
+            <Input className="mono" value={f.code} onChange={(e) => setF({ ...f, code: e.target.value.toUpperCase() })} placeholder="ABC" autoFocus />
+          </Field>
+          <Field label="Vendor name" required>
+            <Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Vendor company name" />
+          </Field>
+          <Field label="Contact phone">
+            <Input className="mono" value={f.contact_phone} onChange={(e) => setF({ ...f, contact_phone: e.target.value })} placeholder="+91..." />
+          </Field>
+          <Field label="Categories" hint="Comma-separated (e.g. nursing, physio, beds)">
+            <Input value={f.categories} onChange={(e) => setF({ ...f, categories: e.target.value })} />
+          </Field>
+          <div className="span2">
+            <div className="small font-weight-600 mb-6">Service zones covered:</div>
+            <div className="col gap-4">
+              {allZones.map((z) => (
+                <Check key={z.id} label={z.name} checked={selectedZones.has(z.id)} onChange={() => toggleZone(z.id)} />
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="col gap-12 small">
+          <div className="p-10 bg-subtle radius-4">
+            <div><strong>Code:</strong> <span className="mono">{f.code}</span></div>
+            <div><strong>Name:</strong> {f.name}</div>
+            <div><strong>Contact phone:</strong> {f.contact_phone || '–'}</div>
+            <div><strong>Categories:</strong> {f.categories || '–'}</div>
+            <div><strong>Zones covered:</strong> {selectedZones.size ? [...selectedZones].map((id) => allZones.find((z) => z.id === id)?.name).filter(Boolean).join(', ') : 'All areas'}</div>
+          </div>
+          <div className="muted">Click Save vendor to add this vendor to the system.</div>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+function ArchiveVendorModal({ provider, zones, onClose, onSaved }) {
+  const [reason, setReason] = useState('');
+  const [confirmCode, setConfirmCode] = useState('');
+  const [loadingImpact, setLoadingImpact] = useState(true);
+  const [impact, setImpact] = useState({ offersCount: 0, ratesCount: 0, staffCount: 0, openCases: [], staffList: [], offersList: [] });
+  const [run, busy] = useAction();
+  const toast = useToast();
+
+  useEffect(() => {
+    async function checkImpact() {
+      try {
+        const [offersRes, ratesRes, staffRes, casesRes, refRes] = await Promise.all([
+          q(db.from('vendor_offers').select('*').eq('provider_id', provider.id)),
+          q(db.from('provider_rates').select('*').eq('provider_id', provider.id)).catch(() => ({ data: [] })),
+          q(db.from('profiles').select('id,full_name,role,active').eq('provider_id', provider.id)),
+          q(db.from('case_items').select('case_id,cases(case_no,stage)').eq('vendor_id', provider.id)),
+          q(db.from('case_referrals').select('case_id,cases(case_no,stage)').eq('provider_id', provider.id)),
+        ]);
+        const openCasesSet = new Set();
+        for (const item of casesRes.data || []) {
+          if (item.cases && !['closed', 'cancelled'].includes(item.cases.stage)) {
+            openCasesSet.add(item.cases.case_no);
+          }
+        }
+        for (const ref of refRes.data || []) {
+          if (ref.cases && !['closed', 'cancelled'].includes(ref.cases.stage)) {
+            openCasesSet.add(ref.cases.case_no);
+          }
+        }
+        setImpact({
+          offersCount: offersRes.data?.length || 0,
+          ratesCount: ratesRes.data?.length || 0,
+          staffCount: staffRes.data?.length || 0,
+          openCases: [...openCasesSet],
+          staffList: staffRes.data || [],
+          offersList: offersRes.data || [],
+          ratesList: ratesRes.data || [],
+        });
+      } catch (e) {
+        console.error(e);
+      } finally {
+        setLoadingImpact(false);
+      }
+    }
+    checkImpact();
+  }, [provider.id]);
+
+  const handleArchive = () => run(async () => {
+    if (confirmCode.trim().toUpperCase() !== provider.code) {
+      throw new Error(`Type vendor code "${provider.code}" to confirm archiving`);
+    }
+    if (!reason.trim()) {
+      throw new Error('Provide a reason for archiving');
+    }
+    if (impact.openCases.length > 0) {
+      throw new Error(`Cannot archive: open cases found (${impact.openCases.join(', ')}). Reassign these first.`);
+    }
+
+    // 1. Generate Backup Excel: Vendor-backup-<CODE>-<YYYY-MM-DD>.xlsx
+    const wb = XLSX.utils.book_new();
+    const dt = new Date().toISOString().slice(0, 10);
+
+    const vendorSheet = XLSX.utils.json_to_sheet([provider]);
+    XLSX.utils.book_append_sheet(wb, vendorSheet, 'Vendor');
+
+    const offersSheet = XLSX.utils.json_to_sheet(impact.offersList.length ? impact.offersList : [{ note: 'No offers' }]);
+    XLSX.utils.book_append_sheet(wb, offersSheet, 'Vendor prices');
+
+    const ratesSheet = XLSX.utils.json_to_sheet(impact.ratesList.length ? impact.ratesList : [{ note: 'No buying rates' }]);
+    XLSX.utils.book_append_sheet(wb, ratesSheet, 'Buying rates');
+
+    const staffSheet = XLSX.utils.json_to_sheet(impact.staffList.length ? impact.staffList.map(s => ({ id: s.id, full_name: s.full_name, role: s.role, active: s.active })) : [{ note: 'No linked staff' }]);
+    XLSX.utils.book_append_sheet(wb, staffSheet, 'Linked staff');
+
+    XLSX.writeFile(wb, `Vendor-backup-${provider.code}-${dt}.xlsx`);
+
+    // Log export in access_log
+    await rpc('log_access', { p_action: 'export', p_entity: 'vendor_backup', p_entity_id: provider.id, p_meta: { code: provider.code, format: 'xlsx' } });
+
+    // 2. Call archive RPC
+    await rpc('archive_vendor', { p_provider: provider.id, p_reason: reason.trim() });
+    toast.ok(`Vendor ${provider.code} archived successfully. Backup downloaded.`);
+    onSaved();
+  });
+
+  return (
+    <Modal title={`Archive vendor · ${provider.code} (${provider.name})`} onClose={onClose}
+      footer={<>
+        <Button onClick={onClose}>Cancel</Button>
+        <Button kind="danger" disabled={busy || loadingImpact || impact.openCases.length > 0 || confirmCode.trim().toUpperCase() !== provider.code || !reason.trim()} onClick={handleArchive}>
+          Download backup & archive vendor
+        </Button>
+      </>}>
+    {loadingImpact ? <Skeleton lines={4} /> : (
+      <div className="col gap-12 small">
+        {impact.openCases.length > 0 ? (
+          <div className="badge danger p-10 mb-8" style={{ whiteSpace: 'normal', height: 'auto' }}>
+            <strong>Refused:</strong> This vendor has open cases ({impact.openCases.join(', ')}). Reassign these case lines or referrals first before archiving.
+          </div>
+        ) : (
+          <div className="p-10 bg-subtle radius-4">
+            <div><strong>Impact summary:</strong></div>
+            <div>· Active vendor prices in force: {impact.offersCount}</div>
+            <div>· Buying rates in force: {impact.ratesCount}</div>
+            <div>· Linked staff logins to deactivate: {impact.staffCount}</div>
+            <div>· Open cases: none (safe to archive)</div>
+          </div>
+        )}
+        <Field label={`Type vendor code "${provider.code}" to confirm`} required>
+          <Input className="mono" value={confirmCode} onChange={(e) => setConfirmCode(e.target.value)} placeholder={provider.code} />
+        </Field>
+        <Field label="Archive reason" required>
+          <Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Vendor terminated contract" />
+        </Field>
+        <div className="tiny muted">An Excel backup file (Vendor-backup-{provider.code}-YYYY-MM-DD.xlsx) will be automatically downloaded to your computer before archiving completes.</div>
+      </div>
+    )}
+    </Modal>
+  );
+}
+
+function RestoreVendorModal({ provider, onClose, onSaved }) {
+  const [reason, setReason] = useState('');
+  const [run, busy] = useAction();
+  const toast = useToast();
+
+  const handleRestore = () => run(async () => {
+    if (!reason.trim()) throw new Error('Provide a reason for restoration');
+    await rpc('restore_vendor', { p_provider: provider.id, p_reason: reason.trim() });
+    toast.ok(`Vendor ${provider.code} restored successfully.`);
+    onSaved();
+  });
+
+  return (
+    <Modal title={`Restore vendor · ${provider.code} (${provider.name})`} onClose={onClose}
+      footer={<>
+        <Button onClick={onClose}>Cancel</Button>
+        <Button kind="primary" disabled={busy || !reason.trim()} onClick={handleRestore}>Restore vendor</Button>
+      </>}>
+      <div className="col gap-12 small">
+        <div>Restoring this vendor will reactivate their profile and reactivate the staff logins that were deactivated when archived. Prices must be re-uploaded.</div>
+        <Field label="Restoration reason" required>
+          <Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Contract renewed" />
+        </Field>
+      </div>
+    </Modal>
+  );
+}
           provider={editing.provider}
           initialZones={editing.selected}
           allZones={zones.data || []}
