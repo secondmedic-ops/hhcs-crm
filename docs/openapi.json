@@ -3395,6 +3395,15 @@
     "upload_terms_document": [
       "admin",
       "administrator"
+    ],
+    "admin_add_vendor": [
+      "administrator"
+    ],
+    "archive_vendor": [
+      "administrator"
+    ],
+    "restore_vendor": [
+      "administrator"
     ]
   }
 }

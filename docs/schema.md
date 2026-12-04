@@ -874,6 +874,10 @@
 | contact_email | text | YES |
 | active | boolean | NO |
 | created_at | timestamp with time zone | NO |
+| archived_at | timestamp with time zone | YES |
+| archived_by | uuid | YES |
+| archive_reason | text | YES |
+| deactivated_staff_ids | ARRAY | YES |
 
 ## qa_reviews
 | column | type | nullable |
