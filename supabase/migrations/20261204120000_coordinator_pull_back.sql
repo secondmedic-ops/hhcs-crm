@@ -6,7 +6,7 @@
 
 alter table public.case_handoffs drop constraint if exists case_handoffs_kind_check;
 alter table public.case_handoffs add constraint case_handoffs_kind_check
-  check (kind in ('coordinator_changed', 'review_done', 'sent_back', 'extra_round', 'review_outcome', 'pulled_back'));
+  check (kind in ('coordinator_changed', 'review_done', 'sent_back', 'extra_round', 'review_outcome', 'pulled_back', 'manual_hand_off'));
 
 create or replace function pull_back_to_coordinator(p_case uuid, p_reason text) returns jsonb
 language plpgsql security definer set search_path = public as $$
