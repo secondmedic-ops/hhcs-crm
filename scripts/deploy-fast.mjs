@@ -4,15 +4,17 @@
 // What it does, in order (stops at the first failure; nothing in production changes before step 6):
 //  1. commits your changes (with the Shipped-With trailer, so a later push passes the pipeline guard)
 //  2. safety: the live site must be running a commit you already have, so you never roll back someone else's deploy
-//  3. quick checks: lint, frontend API calls vs the Worker, both typechecks   (--full adds unit tests + rehearsal, ~7 min)
+//  3. checks: lint, frontend API calls vs the Worker, both typechecks, plus the unit tests + rehearsal (~10 min)
+//     whenever anything other than screens (src/pages), styles or docs changed since the live commit
+//     (--full forces them), so a pushed commit passes the GitHub pipeline too
 //  4. production build with the real Supabase settings (refuses a build that would show the in-browser demo)
 //  5. new migrations since the live commit -> production Supabase (asks for the DB connection string, hidden;
 //     --skip-db skips this step when the migrations were already applied another way, e.g. the Supabase connector)
 //  6. wrangler deploy (frontend + API, one Worker; existing Worker secrets stay)  7. live smoke test  8. local deploy-* tag
 //
 // It does NOT push to GitHub unless you add --push. Until it is pushed, the next SHIP.bat / AI Studio push from anyone
-// deploys main without your change. Skipped compared with the pipeline: unit tests, rehearsal and the deployments row
-// (use --full for the tests, or SHIP.bat for the whole thing).
+// deploys main without your change. Skipped compared with the pipeline: the deployments row (and the tests, but only
+// for screen/style/doc-only changes; SHIP.bat for the whole thing).
 import { execSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
@@ -100,12 +102,21 @@ const running = tryOut(`gh run list --repo ${REPO} --workflow ship.yml --status 
 if (running) console.log(`Note: a GitHub ship is running ("${running.split(/\r?\n/)[0]}"). When it finishes it deploys main OVER this deploy.`);
 
 // ---------------------------------------------------------------- 3. checks
-step(3, flag("--full") ? "Checks (full: lint, API contract, typechecks, unit tests, rehearsal)" : "Quick checks (lint, API contract, typechecks)");
+// The tests GitHub runs on every push (step 3b/3c of ship.yml) run here too whenever the change can break them,
+// so a push never lands a commit that fails on GitHub. Only screens, styles and docs skip them: no test reads those.
+const changed = base ? tryOut(`git diff --name-only ${base} HEAD`).split(/\r?\n/).filter(Boolean) : null;
+const SAFE = /^(src\/pages\/|src\/[^/]+\.css$|docs\/|public\/|[^/]+\.(md|bat)$|\.claude\/)/;
+const needTests = flag("--full") || !changed || changed.some((f) => !SAFE.test(f));
+if (needTests && !flag("--full")) {
+  const why = changed ? changed.filter((f) => !SAFE.test(f)).slice(0, 5).join(", ") : "can't tell what changed since the live commit";
+  console.log(`Running the unit tests and rehearsal too (as --full), because of: ${why}`);
+}
+step(3, needTests ? "Checks (full: lint, API contract, typechecks, unit tests, rehearsal)" : "Quick checks (lint, API contract, typechecks; only screens/styles/docs changed)");
 sh("node", ["scripts/lint.mjs"], { env: { ...process.env, BEFORE_SHA: base || "HEAD~1" } });
 sh("node", ["scripts/check-api.mjs"]);
 sh("npx", ["tsc", "--noEmit", "-p", "."], { cwd: "cloudflare", why: "Worker typecheck failed." });
 sh("npx", ["tsc", "--noEmit", "-p", "."], { why: "frontend typecheck failed." });
-if (flag("--full")) {
+if (needTests) {
   sh("npm", ["test"], { cwd: "cloudflare", why: "unit tests failed." });
   sh("npm", ["run", "rehearse"], { cwd: "cloudflare", why: "rehearsal failed." });
 }

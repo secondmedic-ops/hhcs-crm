@@ -56,6 +56,8 @@ jobs:
       - name: 3b. API (Worker) - typecheck and the case-workflow database test
         working-directory: cloudflare
         run: |
+          # Some Worker tests render frontend components (src/), which need React from the root install.
+          npm ci --prefix .. --no-audit --no-fund
           npm ci --no-audit --no-fund
           npx tsc --noEmit -p .
           npx vitest run
@@ -69,7 +71,6 @@ jobs:
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
         run: |
           node scripts/check-api.mjs
-          npm ci --no-audit --no-fund
           npx -y -p typescript@5 tsc --noEmit -p .
           npm run build
 

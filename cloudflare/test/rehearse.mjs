@@ -207,7 +207,8 @@ const stop = () => {
   } catch {}
   jwks.close();
   authDb.end({ timeout: 1 }).catch(() => {});
-  rmSync(tmp, { recursive: true, force: true });
+  // On Windows the just-killed Worker can still hold files in tmp (EPERM); a leftover temp folder is not a failure.
+  try { rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {}
   localDb?.stop().catch(() => {});
 };
 const fail = (m) => {
