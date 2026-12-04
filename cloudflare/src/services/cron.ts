@@ -19,6 +19,18 @@ import { deliverFeedbackEmail, type FeedbackEmailClaim } from './feedback';
 import { deliverPatientFollowup, type PatientFollowupClaim } from './patient-followup';
 import { sendWhatsApp } from './myoperator';
 
+/** The inbox reader's last result (integration_settings 'imap_status'): written when it changes, or every 15 minutes
+ *  (shared Hyperdrive budget), so a refused login is visible instead of silent. */
+let lastImapStatus = { key: '', at: 0 };
+async function saveImapStatus(sql: Sql, ok: boolean, error: string | null, fetched: number) {
+  const key = `${ok}|${error ?? ''}`;
+  if (key === lastImapStatus.key && Date.now() - lastImapStatus.at < 15 * 60e3 && !fetched) return;
+  await sql`insert into integration_settings (provider, settings, updated_at)
+    values ('imap_status', ${sql.json({ ok, error, fetched, at: new Date().toISOString() })}, now())
+    on conflict (provider) do update set settings = excluded.settings, updated_at = now()`;
+  lastImapStatus = { key, at: Date.now() };
+}
+
 const istDate = (offsetDays = 0) => new Date(Date.now() + 5.5 * 3600e3 + offsetDays * 86400e3).toISOString().slice(0, 10);
 
 /** Outside 08:00-20:00 IST the minute job runs every 5th minute only: the Worker wakes each minute but opens no database
@@ -150,8 +162,12 @@ export async function runScheduled(cron: string, env: Env, exec: ExecutionContex
               console.log('gmail imap fetched', imapRes.fetched);
               changed.push('interactions', 'cases', 'patients', 'inbound_emails');
             }
+            // a refused login or a closed INBOX comes back as {ok:false,error}, not a throw: say so every run
+            if (!imapRes.ok) console.log('gmail imap sync error', imapRes.error);
+            await saveImapStatus(sql, imapRes.ok, imapRes.ok ? null : imapRes.error || 'Inbox could not be read', imapRes.fetched);
           } catch (e) {
             console.log('gmail imap sync error', (e as Error).message);
+            await saveImapStatus(sql, false, 'Inbox could not be read (connection failed)', 0).catch(() => {});
           }
         }
       }
