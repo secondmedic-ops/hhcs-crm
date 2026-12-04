@@ -280,11 +280,9 @@ export default function Console() {
       ...(k === 'caller_name' ? {
         // Only copy caller_name to full_name when relation is "self"
         full_name: x.caller_relation === 'self' ? v : x.full_name,
-        decision_maker_name: x.decision_maker_name || v,
       } : {}),
       ...(k === 'caller_mobile' ? {
         mobile: v,
-        decision_maker_mobile: x.decision_maker_mobile || v,
       } : {}),
     }));
     setAiKeys((a) => (a[k] ? { ...a, [k]: false } : a));
@@ -671,7 +669,7 @@ export default function Console() {
     hospital_mrn: f.service_location === 'hospital' && !useKnown,
     hospital_dm_name: f.service_location === 'hospital',
     hospital_dm_mobile: f.service_location === 'hospital',
-    hospital_dm_relation_other: f.service_location === 'hospital' && f.decision_maker_relation === 'other',
+    hospital_dm_relation_other: f.service_location === 'hospital' && f.caller_relation === 'self' && f.decision_maker_relation === 'other',
     services: !f.service_ids.length,
     nursing_shift: hasShiftSvc,
     service_days: timedSelected.length > 0 || isTimed(pickedSvc),
@@ -692,9 +690,15 @@ export default function Console() {
   if (f.pincode && !/^\d{6}$/.test(f.pincode)) problems.push({ key: 'pincode', label: '6-digit pincode' });
   if (req.hospital_branch && !f.branch) problems.push({ key: 'branch', label: 'hospital branch' });
   if (req.hospital_mrn && !f.mrn.trim()) problems.push({ key: 'mrn', label: 'MRN / IP number' });
-  if (req.hospital_dm_name && !f.decision_maker_name.trim()) problems.push({ key: 'decision_maker_name', label: 'family contact name' });
-  const cleanDmMobile = normMobile(f.decision_maker_mobile);
-  if (req.hospital_dm_mobile && !cleanDmMobile) problems.push({ key: 'decision_maker_mobile', label: 'valid 10-digit family mobile' });
+  // the family contact is the relative on the call unless the caller is the patient (same rule as submit)
+  const dmFromCaller = f.caller_relation !== 'self';
+  if (req.hospital_dm_name && !(dmFromCaller ? f.caller_name : f.decision_maker_name).trim()) {
+    problems.push(dmFromCaller ? { key: 'caller_name', label: 'relative name' } : { key: 'decision_maker_name', label: 'family contact name' });
+  }
+  if (req.hospital_dm_mobile) {
+    if (!dmFromCaller && !normMobile(f.decision_maker_mobile)) problems.push({ key: 'decision_maker_mobile', label: 'valid 10-digit family mobile' });
+    else if (dmFromCaller && !f.caller_mobile) problems.push({ key: 'caller_mobile', label: 'relative mobile' });
+  }
   if (req.hospital_dm_relation_other && !f.decision_maker_relation_other?.trim()) problems.push({ key: 'decision_maker_relation_other', label: 'specific relationship for Other' });
   if (req.services && !f.service_ids.length) problems.push({ key: 'service_ids', label: 'services' });
   if (req.nursing_shift && !nursingShiftLabel) problems.push({ key: 'nursing_shift', label: 'nursing shift' });
@@ -914,7 +918,7 @@ export default function Console() {
                         <Input className={cls('caller_relation_other')} value={f.caller_relation_other} onChange={set('caller_relation_other')} placeholder="e.g. Neighbor, Friend, Guardian" required />
                       </Field>
                     )}
-                    <Field label={f.caller_relation === 'self' ? 'Self mobile' : 'Relative mobile'} hint={c ? 'from call' : 'optional'} fieldKey="caller_mobile" error={activeErrors.caller_mobile}>
+                    <Field label={f.caller_relation === 'self' ? 'Self mobile' : 'Relative mobile'} hint={c ? 'from call' : (f.service_location === 'hospital' && f.caller_relation !== 'self' ? undefined : 'optional')} required={f.service_location === 'hospital' && f.caller_relation !== 'self'} fieldKey="caller_mobile" error={activeErrors.caller_mobile}>
                       {!c ? (
                         <div className="row gap-4" style={{ alignItems: 'stretch' }}>
                           <Input inputMode="tel" className="grow" value={f.caller_mobile} onChange={set('caller_mobile')} placeholder="98XXXXXXXX" />
