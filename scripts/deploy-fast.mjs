@@ -4,19 +4,20 @@
 // What it does, in order (stops at the first failure; nothing in production changes before step 6):
 //  1. commits your changes (with the Shipped-With trailer, so a later push passes the pipeline guard)
 //  2. safety: the live site must be running a commit you already have, so you never roll back someone else's deploy
-//  3. checks: lint, frontend API calls vs the Worker, both typechecks, plus the unit tests + rehearsal (~10 min)
-//     whenever anything other than screens (src/pages), styles or docs changed since the live commit
-//     (--full forces them), so a pushed commit passes the GitHub pipeline too
+//  3. quick checks: lint, frontend API calls vs the Worker, both typechecks (the unit tests + rehearsal run here too
+//     with --full, or when the previous background check failed)
 //  4. production build with the real Supabase settings (refuses a build that would show the in-browser demo)
 //  5. new migrations since the live commit -> production Supabase (asks for the DB connection string, hidden;
 //     --skip-db skips this step when the migrations were already applied another way, e.g. the Supabase connector)
 //  6. wrangler deploy (frontend + API, one Worker; existing Worker secrets stay)  7. live smoke test  8. local deploy-* tag
+//  9. with --push: screens/styles/docs-only changes are pushed at once; anything else starts scripts/verify-and-push.mjs
+//     in the background (unit tests + rehearsal on a clean copy, ~3-5 min), which pushes ONLY if they pass
 //
 // It does NOT push to GitHub unless you add --push. Until it is pushed, the next SHIP.bat / AI Studio push from anyone
-// deploys main without your change. Skipped compared with the pipeline: the deployments row (and the tests, but only
-// for screen/style/doc-only changes; SHIP.bat for the whole thing).
-import { execSync, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+// deploys main without your change. Skipped compared with the pipeline: the deployments row (SHIP.bat for the whole thing).
+import { execSync, spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, openSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 
 const APP_URL = "https://hhcs-caredesk.secondmedichost.workers.dev";
@@ -44,6 +45,16 @@ const die = (m) => { console.error(`\nSTOPPED: ${m}\nNothing after this step was
 function sh(cmd, a, opts = {}) {
   const r = spawnSync(cmd, a, { stdio: "inherit", shell: win && /^(npm|npx)$/.test(cmd), ...opts });
   if (r.status !== 0) die(opts.why || `${cmd} ${a.join(" ")} failed.`);
+}
+/** Folder shared by all worktrees of this repo where the background test check keeps its status and logs. */
+function verifyDir() {
+  const d = join(resolve(out("git rev-parse --git-common-dir")), "caredesk-verify");
+  mkdirSync(d, { recursive: true });
+  return d;
+}
+/** The last background check: { sha, status: running | pushed | failed | push-failed, reason, log } or null. */
+function readLastCheck() {
+  try { return JSON.parse(readFileSync(join(verifyDir(), "last.json"), "utf8")); } catch { return null; }
 }
 function ask(q) {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
@@ -87,6 +98,13 @@ let base = "";
 if (known && isAncestor(live)) { base = live; console.log(`Live runs ${live.slice(0, 7)}, which your commit contains. OK.`); }
 else if (known) {
   console.error(`Live runs ${live.slice(0, 7)} (${tryOut(`git log -1 --format=%s ${live}`)}), which your commit does NOT contain.`);
+  const pending = readLastCheck();
+  if (pending?.sha === live && pending.status === "running") {
+    console.error("It was deployed a few minutes ago and its background test check has not pushed it to GitHub yet.");
+    console.error(`Wait until it does (${join(verifyDir(), "last.json")} shows "pushed"), then: git pull --rebase origin main`);
+  } else if (pending?.sha === live && /failed/.test(pending.status)) {
+    console.error(`Its background check ${pending.status} (${pending.reason || ""}), so it is not on GitHub. Bring it in with: git rebase ${live.slice(0, 7)}`);
+  }
   console.error("Deploying now would remove that work from the live site. Bring it in first:  git pull --rebase origin main");
   if (!flag("--force")) die("live site has work you don't have (add --force only if you are sure).");
 } else {
@@ -102,21 +120,24 @@ const running = tryOut(`gh run list --repo ${REPO} --workflow ship.yml --status 
 if (running) console.log(`Note: a GitHub ship is running ("${running.split(/\r?\n/)[0]}"). When it finishes it deploys main OVER this deploy.`);
 
 // ---------------------------------------------------------------- 3. checks
-// The tests GitHub runs on every push (step 3b/3c of ship.yml) run here too whenever the change can break them,
-// so a push never lands a commit that fails on GitHub. Only screens, styles and docs skip them: no test reads those.
+// The unit tests + rehearsal (what GitHub runs, ship.yml 3b/3c) take ~5 min here, so they normally run AFTER the
+// deploy, in the background (scripts/verify-and-push.mjs), which pushes to GitHub only if they pass: the deploy stays
+// 1-2 min and GitHub never gets a failing commit. Screens, styles and docs need no tests (no test reads them).
+// They run here, before deploying, with --full or when the previous background check failed (until it passes).
 const changed = base ? tryOut(`git diff --name-only ${base} HEAD`).split(/\r?\n/).filter(Boolean) : null;
 const SAFE = /^(src\/pages\/|src\/[^/]+\.css$|docs\/|public\/|[^/]+\.(md|bat)$|\.claude\/)/;
-const needTests = flag("--full") || !changed || changed.some((f) => !SAFE.test(f));
-if (needTests && !flag("--full")) {
-  const why = changed ? changed.filter((f) => !SAFE.test(f)).slice(0, 5).join(", ") : "can't tell what changed since the live commit";
-  console.log(`Running the unit tests and rehearsal too (as --full), because of: ${why}`);
+const needTests = !changed || changed.some((f) => !SAFE.test(f));
+const lastCheck = readLastCheck();
+const testsFirst = flag("--full") || (needTests && /failed/.test(lastCheck?.status || ""));
+if (testsFirst && !flag("--full")) {
+  console.log(`The last background check (${lastCheck.sha.slice(0, 7)}) ${lastCheck.status}: ${lastCheck.reason || ""}\n  Log: ${lastCheck.log}\n  So this deploy runs the unit tests and rehearsal first.`);
 }
-step(3, needTests ? "Checks (full: lint, API contract, typechecks, unit tests, rehearsal)" : "Quick checks (lint, API contract, typechecks; only screens/styles/docs changed)");
+step(3, testsFirst ? "Checks (full: lint, API contract, typechecks, unit tests, rehearsal)" : "Quick checks (lint, API contract, typechecks)" + (needTests ? "; unit tests + rehearsal run in the background after the deploy" : ""));
 sh("node", ["scripts/lint.mjs"], { env: { ...process.env, BEFORE_SHA: base || "HEAD~1" } });
 sh("node", ["scripts/check-api.mjs"]);
 sh("npx", ["tsc", "--noEmit", "-p", "."], { cwd: "cloudflare", why: "Worker typecheck failed." });
 sh("npx", ["tsc", "--noEmit", "-p", "."], { why: "frontend typecheck failed." });
-if (needTests) {
+if (testsFirst) {
   sh("npm", ["test"], { cwd: "cloudflare", why: "unit tests failed." });
   sh("npm", ["run", "rehearse"], { cwd: "cloudflare", why: "rehearsal failed." });
 }
@@ -189,10 +210,20 @@ if (smoke.status !== 0) {
 }
 const tag = "deploy-" + new Date().toISOString().replace(/\D/g, "").slice(0, 12);
 tryOut(`git tag ${tag} ${sha}`);
-if (flag("--push")) {
+let background = false;
+if (flag("--push") && needTests && !testsFirst) {
+  step(8, "Push to GitHub after the tests (background)");
+  const logFd = openSync(join(verifyDir(), `${sha.slice(0, 12)}.log`), "a");
+  spawn(process.execPath, ["scripts/verify-and-push.mjs", sha, tag], { detached: true, windowsHide: true, stdio: ["ignore", logFd, logFd] }).unref();
+  background = true;
+} else if (flag("--push")) {
   step(8, "Push to GitHub");
   sh("git", ["push", "origin", "HEAD:main"], { why: "push failed (the deploy itself is live). Run: git pull --rebase origin main, then push." });
   tryOut(`git push origin ${tag}`);
 }
 console.log(`\nLIVE in ${secs()}: ${APP_URL} serves ${sha.slice(0, 7)} (tag ${tag}).`);
+if (background) {
+  console.log(`Unit tests + rehearsal now run in the background (~5 min) on a clean copy of ${sha.slice(0, 7)}; it is pushed to GitHub main only if they pass.`);
+  console.log(`No need to wait. Result: ${join(verifyDir(), "last.json")} (the next deploy also reports it).`);
+}
 if (!flag("--push")) console.log("Not pushed to GitHub yet. Push it (SHIP.bat, or: git push origin HEAD:main) before anyone else ships, or their ship removes this change.");

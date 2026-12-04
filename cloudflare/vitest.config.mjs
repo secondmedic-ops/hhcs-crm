@@ -1,11 +1,13 @@
 import { defineConfig } from 'vitest/config';
 
-// The same settings as `npm test`, so `npx vitest run` (the GitHub pipeline) behaves the same:
-// every file builds a database from all migrations, which takes longer than vitest's 5 s default.
+// Used by both `npm test` and `npx vitest run` (the GitHub pipeline), so they behave the same.
+// globalSetup builds the migrated test database once per run; every database test loads that copy (pglite.mjs).
 export default defineConfig({
   test: {
+    globalSetup: ['./test/snapshot-setup.mjs'],
     testTimeout: 120000,
     hookTimeout: 120000,
-    fileParallelism: false,
+    fileParallelism: true,
+    maxWorkers: 4,
   },
 });

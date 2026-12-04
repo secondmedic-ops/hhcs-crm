@@ -4,7 +4,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { createTestDb } from './pglite.mjs';
+import { createRawTestDb as createTestDb } from './pglite.mjs';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 
 export async function startLocalDb({ root, port = 54330, demoData = false }) {
