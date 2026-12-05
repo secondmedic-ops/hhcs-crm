@@ -41,18 +41,18 @@ export async function resolveStaffSession(c: Ctx, principal: User) {
   if (!UUID.test(id)) throw new ApiError(409, 'Staff session has ended. Return to your supervisor account.');
   const { result } = await asSystem(c.sql, async (tx) => {
     const [r] = await tx`select s.id as session_id, s.expires_at, st.id, st.email, st.role, st.workspace_id, st.full_name, st.agent_code,
-        st.myoperator_user_id, sp.full_name as supervisor_name
+        st.myoperator_user_id, st.provider_id::text as provider_id, sp.full_name as supervisor_name
       from staff_sessions s join profiles sp on sp.id = s.supervisor_id join profiles st on st.id = s.staff_id
       where s.id = ${id}::uuid and s.supervisor_id = ${principal.id}::uuid and s.ended_at is null and s.expires_at > now()
         and sp.active and sp.role::text in ('supervisor', 'administrator') and st.active
         and sp.workspace_id = s.workspace_id and st.workspace_id = s.workspace_id
-        and st.role::text in ('agent','coordinator','medical_desk','field_staff','provider')`;
+        and st.role::text in ('agent','coordinator','dispatcher','medical_desk','field_staff','provider')`;
     return r;
   });
   if (!result) throw new ApiError(409, 'Staff session has ended. Return to your supervisor account.');
   setStaffSession(c.sql, id);
   c.user = { id: result.id, email: result.email, role: result.role, workspaceId: result.workspace_id,
-    fullName: result.full_name, agentCode: result.agent_code, myoperatorUserId: result.myoperator_user_id, authMode: principal.authMode };
+    fullName: result.full_name, agentCode: result.agent_code, myoperatorUserId: result.myoperator_user_id, providerId: result.provider_id || null, authMode: principal.authMode };
   return { id, staffName: result.full_name, supervisorName: result.supervisor_name, expiresAt: result.expires_at };
 }
 

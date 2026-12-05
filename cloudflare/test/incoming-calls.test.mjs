@@ -12,10 +12,10 @@ test('live popup feed enforces roles, tenancy, masking, terminal states and sepa
     const otherWs = (await db.query("insert into workspaces(code,name,brand_name) values ('TEST2','Test workspace','Test') returning id")).rows[0].id;
     const provider = (await db.query("select id from providers where code='BMM' and workspace_id=$1", [ws])).rows[0].id;
     const users = {};
-    for (const role of ['agent','telecaller','coordinator','supervisor','administrator','admin','medical_desk','provider','field_staff','client_manager']) {
+    for (const role of ['agent','telecaller','coordinator','supervisor','administrator','admin','medical_desk','field_staff','client_manager']) {
       const id = crypto.randomUUID(); users[role] = id;
       await db.query('insert into profiles(id,workspace_id,full_name,role,provider_id) values ($1,$2,$3,$4,$5)',
-        [id, ws, 'Test staff', role, role === 'provider' ? provider : null]);
+        [id, ws, 'Test staff', role, role === 'field_staff' ? provider : null]);
     }
     const add = async (agent, { workspace = ws, status = 'ringing', age = '0 minutes', direction = 'inbound', ended = false } = {}) =>
       (await db.query(`insert into calls(workspace_id,agent_id,direction,status,started_at,ended_at,customer_number)

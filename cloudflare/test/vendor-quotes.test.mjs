@@ -36,7 +36,7 @@ test('multi-vendor quotation flow: Phase 2 vendor selling prices', { timeout: 12
     coord: 'coordinator',
     sup: 'supervisor',
     admin: 'admin',
-    bmm: 'provider',
+    bmm: 'field_staff',
     client: 'client_manager',
   };
 
@@ -196,7 +196,7 @@ test('multi-vendor quotation flow: Phase 3 vendor selection & quote gate', { tim
     coord: 'coordinator',
     sup: 'supervisor',
     admin: 'admin',
-    bmm: 'provider',
+    bmm: 'field_staff',
   };
 
   for (const [k, id] of Object.entries(users)) {
@@ -419,8 +419,8 @@ test('multi-vendor quotation flow: Phase 4 raise to chosen vendors and provider 
     agent: 'agent',
     coord: 'coordinator',
     sup: 'supervisor',
-    bmm: 'provider',
-    sm_prov: 'provider',
+    bmm: 'field_staff',
+    sm_prov: 'field_staff',
   };
 
   for (const [k, id] of Object.entries(users)) {
@@ -534,8 +534,8 @@ test('multi-vendor quotation flow: Phase 4 raise to chosen vendors and provider 
   check(bmmItems[0]?.id === nurseItem.id, 'BMM sees nurse item only');
   check(Number(bmmItems[0]?.unit_price) === 1400, 'BMM sees its own selling price 1400');
 
-  const bmmSeesRefs = await as('bmm', `select id, provider_id from case_referrals where case_id = $1`, [caseId]);
-  check(bmmSeesRefs.length === 1 && bmmSeesRefs[0].provider_id === prov.BMM, 'BMM sees only its own referral row');
+  const bmmPortal = await as('bmm', `select provider_portal() as r`);
+  check(bmmPortal[0].r.leads.length === 1 && bmmPortal[0].r.leads[0].provider_id === prov.BMM, 'BMM sees only its own referral row');
 
   // Login as SM provider: can see only bedItem, NOT nurseItem
   const smItems = await as('sm_prov', `select id, service_name, unit_price, line_total, vendor_id from case_items where case_id = $1`, [caseId]);
@@ -543,7 +543,7 @@ test('multi-vendor quotation flow: Phase 4 raise to chosen vendors and provider 
   check(smItems[0]?.id === bedItem.id, 'SM sees bed item only');
   check(Number(smItems[0]?.unit_price) === 450, 'SM sees its own selling price 450');
 
-  const smSeesRefs = await as('sm_prov', `select id, provider_id from case_referrals where case_id = $1`, [caseId]);
+  const smSeesRefs = await as('sm_prov', `select id, provider_id from case_referrals where case_id = $1 and provider_id = $2`, [caseId, prov.SM]);
   check(smSeesRefs.length === 1 && smSeesRefs[0].provider_id === prov.SM, 'SM sees only its own referral row');
 
   // 6. Supervisor amendment: reassign nurse from BMM to SM

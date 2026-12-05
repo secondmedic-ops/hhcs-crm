@@ -165,7 +165,7 @@ export default function CaseDetail() {
   }
 
   const canAct = isOps;                                   // agents, coordinators, supervisors, medical desk
-  const canDispatch = can('agent', 'supervisor'); // the agent assigns field staff after booking, not the coordinator
+  const canDispatch = can('agent', 'supervisor', 'dispatcher'); // the agent/dispatcher assigns field staff after booking, not the coordinator
   const canReopen = can('coordinator', 'supervisor');
   const canDial = can('agent', 'coordinator', 'supervisor', 'medical_desk');
   const roundLimit = (Number(workspace?.settings?.coordinator_round_limit) || 3) + (Number(extra.data?.extra_rounds) || 0);
@@ -377,7 +377,7 @@ export default function CaseDetail() {
 
         <div className="col gap-12 cd-side">
           {!can('provider') && <BriefCard c={c} brief={brief} canAct={canAct} />}
-          <ProvidersPanel c={c} refs={refs} canRefer={can('agent') && open} />
+          <ProvidersPanel c={c} refs={refs} canRefer={can('agent', 'dispatcher') && open} />
           <RequirementsPanel c={c} canEdit={canAct && open} branches={workspace?.settings?.branches || []} fix={gateFix} />
           <PatientPanel c={c} canAct={canAct && open} />
           {!can('provider') && <SlaPanel timers={timers} />}
@@ -1777,7 +1777,7 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
 
         {/* Multi-vendor selection component */}
         {activeItems.length > 0 && (
-          <VendorSelection c={c} items={rows} canAct={canAct && profile?.role === 'agent'} onReload={items.reload} />
+          <VendorSelection c={c} items={rows} canAct={canAct && (profile?.role === 'agent' || profile?.role === 'dispatcher')} onReload={items.reload} />
         )}
 
         {canAct && c.stage === 'enquiry' && (

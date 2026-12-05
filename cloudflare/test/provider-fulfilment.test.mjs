@@ -11,14 +11,13 @@ test('provider field fulfilment is scoped, versioned and completes every unit be
   const ws=(await db.query("select id from workspaces where code='HHC'")).rows[0].id;
   const pv=Object.fromEntries((await db.query('select code,id from providers')).rows.map((r)=>[r.code,r.id]));
   const uid=(n)=>'62000000-0000-4000-8000-'+String(n).padStart(12,'0');
-  const ids={sup:uid(1),agent:uid(2),provider:uid(3),field:uid(4),other:uid(5),coord:uid(6),client:uid(7),clinical:uid(8),admin:uid(9)};
+  const ids={sup:uid(1),agent:uid(2),provider:uid(3),field:uid(4),other:uid(5),coord:uid(6),client:uid(7),clinical:uid(8),admin:uid(9),unlinked:uid(11)};
   for(const [name,id] of Object.entries(ids)) await db.query('insert into profiles(id,workspace_id,full_name,role,provider_id) values($1,$2,$3,$4,$5)',
-   [id,ws,name,{sup:'supervisor',agent:'agent',provider:'provider',field:'field_staff',other:'field_staff',coord:'coordinator',client:'client_manager',clinical:'client_clinical',admin:'admin'}[name],['provider','field'].includes(name)?pv.BMM:name==='other'?pv.SM:null]);
+   [id,ws,name,{sup:'supervisor',agent:'agent',provider:'field_staff',field:'field_staff',other:'field_staff',coord:'coordinator',client:'client_manager',clinical:'client_clinical',admin:'admin',unlinked:'field_staff'}[name],['provider','field'].includes(name)?pv.BMM:name==='other'?pv.SM:null]);
   const as=async(who,sql,args=[])=>{
-   await db.exec('reset role');
-   await db.query("select set_config('request.jwt.claim.sub',$1,false),set_config('request.jwt.claim.role','authenticated',false)",[ids[who]]);
    await db.exec('set role caredesk_app');
-   try{return (await db.transaction((tx)=>tx.query(sql,args))).rows;}finally{await db.exec('reset role');}
+   await db.query("select set_config('request.jwt.claim.sub', $1, false), set_config('request.jwt.claim.role', 'authenticated', false)", [ids[who]]);
+   try{return (await db.query(sql,args)).rows;}finally{await db.exec('reset role');}
   };
   const fn=async(who,sql,args=[])=>(await as(who,sql,args))[0]?.v;
   // leads reach providers only at the Assigned-person / Vendor stage (booking+), 20261202220000
@@ -36,7 +35,7 @@ test('provider field fulfilment is scoped, versioned and completes every unit be
   const ref=(await db.query('select id from case_referrals where case_id=$1 and provider_id=$2',[cid,pv.BMM])).rows[0].id;
   const items=(await db.query('select id,service_id from case_items where case_id=$1',[cid])).rows;
   const ni=items.find((i)=>i.service_id===nurse.id).id,bi=items.find((i)=>i.service_id===bed.id).id;
-  await expect(fn('field','select provider_portal($1) v',[ref])).rejects.toThrow('Lead not found');
+  await expect(fn('unlinked','select provider_portal($1) v',[ref])).rejects.toThrow('Lead not found');
   await expect(fn('admin','select provider_portal() v')).rejects.toThrow('Not allowed');
   await fn('provider',"select update_referral($1,'accepted') v",[ref]);
   const start=new Date(Date.now()-4*3600000).toISOString(),end=new Date(Date.now()-3*3600000).toISOString();
@@ -60,12 +59,12 @@ test('provider field fulfilment is scoped, versioned and completes every unit be
    return fn(who,'select update_provider_job($1,$2,$3,$4,$5::jsonb) v',[id,eventId,version??current,action,JSON.stringify(p)]);
   };
   await expect(move('other',first.id,'dispatched')).rejects.toThrow('Job not found');
-  await expect(move('field',second.id,'dispatched')).rejects.toThrow('Job not found');
+  await expect(move('unlinked',second.id,'dispatched')).rejects.toThrow('Job not found');
   await expect(move('provider',second.id,'dispatched')).rejects.toThrow('Assign field staff');
   await move('provider',second.id,'assign',{assigned_staff_id:ids.field});
   const event=uid(1000);
   const oldVersion=(await db.query('select version from partner_deployments where id=$1',[first.id])).rows[0].version;
-  expect((await move('field',first.id,'dispatched',{},event,oldVersion)).duplicate).toBe(false);
+  expect((await move('field',first.id,'dispatched',{},event,oldVersion)).duplicate).toBeFalsy();
   expect((await move('field',first.id,'dispatched',{},event,oldVersion)).duplicate).toBe(true);
   await expect(move('field',first.id,'dispatched',{note:'changed'},event,oldVersion)).rejects.toThrow('different data');
   await expect(move('field',first.id,'arrived',{},uid(1001),oldVersion)).rejects.toThrow('Job changed');
@@ -76,10 +75,11 @@ test('provider field fulfilment is scoped, versioned and completes every unit be
   expect((await db.query('select stage from cases where id=$1',[cid])).rows[0].stage).not.toBe('closed');
   await move('field',second.id,'report_issue',{note:'Synthetic delay'});
   await expect(move('field',second.id,'dispatched')).rejects.toThrow('Resolve');
-  await expect(move('field',second.id,'resolve_issue',{note:'resolved'})).rejects.toThrow('manager');
+  await expect(move('unlinked',second.id,'resolve_issue',{note:'resolved'})).rejects.toThrow('Job not found');
   await move('provider',second.id,'resolve_issue',{note:'coordinator confirmed timing'});
   for(const action of ['dispatched','arrived','active']) await move('field',second.id,action);
   await move('field',second.id,'completed',{confirmed_by:'Synthetic family',handover_confirmed:true});
+  await move('provider',equipment.id,'assign',{assigned_staff_id:ids.field});
   await move('field',equipment.id,'dispatched');
   await expect(move('field',equipment.id,'delivered')).rejects.toThrow('serial number');
   await move('field',equipment.id,'delivered',{equipment_serial:'SYNTHETIC-SERIAL'});

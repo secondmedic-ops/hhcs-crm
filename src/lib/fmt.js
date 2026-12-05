@@ -80,7 +80,7 @@ export const SLA_LABEL = {
   complaint_ack: 'Complaint ack', complaint_resolve: 'Complaint resolution', critical_finding: 'Critical finding',
 };
 export const ROLE_LABEL = {
-  agent: 'Contact centre agent', coordinator: 'coordinator', supervisor: 'Supervisor', field_staff: 'Field staff',
+  agent: 'Contact centre agent', coordinator: 'coordinator', dispatcher: 'Dispatcher', supervisor: 'Supervisor', field_staff: 'Field staff',
   medical_desk: 'Medical desk', client_manager: 'Hinduja management', client_clinical: 'Hinduja clinical', admin: 'Platform admin', provider: 'Service provider',
   administrator: 'Administrator', phlebotomist: 'Phlebotomist', nurse: 'Nurse', physiotherapist: 'Physiotherapist', icu_nurse: 'ICU / Critical-care nurse', eldercare_attendant: 'Elder-care attendant', delivery_executive: 'Delivery / Pickup executive', doctor: 'Doctor', ward_doctor: 'Hospital doctor', telecaller: 'Tele-calling agent', lab_staff: 'Lab / Sample-tracking staff', accounts: 'Accounts / Billing',
 };
@@ -88,6 +88,7 @@ export const DEPARTMENTS = [
   ['administrator', 'Administration', 'Full access: everything supervisors, Hinduja management and the platform admin can do; creates staff of any role.'],
   ['agent', 'Contact centre', 'Calls and WhatsApp, new enquiries, quotes, the callback queue. Sees masked phone numbers.'],
   ['coordinator', 'Coordination', 'All active cases, booking, field and hospital-visit assignment, reconciliation.'],
+  ['dispatcher', 'Dispatch', 'Dispatcher role (SecondMedic staff): case dispatch, vendor coordination, manpower and equipment allocation.'],
   ['supervisor', 'Supervision', 'Everything operational: recordings, QA, MIS, audit, controlled export.'],
   ['field_staff', 'Field team', 'Only their assigned visits: check-in, samples, payment collection, hospital validation visits.'],
   ['phlebotomist', 'Phlebotomy team', 'Home sample collection, tube barcoding and cold-chain lab handover.'],

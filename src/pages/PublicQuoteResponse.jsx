@@ -34,12 +34,22 @@ export default function PublicQuoteResponse() {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(null);
+  const [choices, setChoices] = useState({});
 
   useEffect(() => {
     window.history.replaceState(null, '', '/quote-response');
     let url = '';
     api.quoteTermsOpen(link.token).then((r) => {
       setQuote(r);
+      const init = {};
+      (r.items || []).forEach((it) => {
+        const opts = it.options || [];
+        if (opts.length) {
+          const keep = it.vendor_offer_id && opts.some((o) => o.offer_id === it.vendor_offer_id);
+          init[it.id] = keep ? it.vendor_offer_id : opts[0].offer_id;
+        }
+      });
+      setChoices(init);
       setState(r.state === 'pending' ? 'ready' : r.state);
       api.quoteTermsPdf(link.token).then((res) => res.blob()).then((b) => { url = URL.createObjectURL(b); setPdfUrl(url); }).catch(() => {});
     }).catch((e) => { setError(e.message); setState('unavailable'); });
@@ -47,12 +57,14 @@ export default function PublicQuoteResponse() {
   }, [link.token]);
 
   const relationship = relation === 'Other' ? otherRelation.trim() : relation;
-  const canAccept = agreed && name.trim().length >= 2 && relationship.length >= 2;
+  const needsChoice = (quote?.items || []).some((it) => (it.options || []).length && !choices[it.id]);
+  const canAccept = agreed && name.trim().length >= 2 && relationship.length >= 2 && !needsChoice;
   const submit = async (e) => {
     e.preventDefault(); setBusy(true); setError('');
     try {
+      const choiceList = Object.entries(choices).map(([item_id, offer_id]) => ({ item_id, offer_id }));
       const answer = mode === 'accept'
-        ? { response: 'accepted', agreed, name: name.trim(), relationship }
+        ? { response: 'accepted', agreed, name: name.trim(), relationship, choices: choiceList }
         : { response: 'rejected', reason, note: note.trim() || null };
       const r = await api.quoteTermsRespond(link.token, answer);
       setDone(r.status);
@@ -80,7 +92,18 @@ export default function PublicQuoteResponse() {
       <table className="quote-public-table">
         <thead><tr><th>Service</th><th className="num">Qty</th><th className="num">Amount (Rs.)</th></tr></thead>
         <tbody>
-          {(quote.items || []).map((it, i) => <tr key={i}><td>{it.name}</td><td className="num">{it.qty}</td><td className="num">{money(it.amount)}</td></tr>)}
+          {(quote.items || []).map((it, i) => <tr key={i}>
+            <td>{it.name}
+              {(it.options || []).length > 0 && <div className="mt-8">
+                <Select
+                  value={choices[it.id] || ''}
+                  onChange={(e) => setChoices((c) => ({ ...c, [it.id]: e.target.value }))}
+                  options={(it.options || []).map((o) => [o.offer_id, `${o.provider_name} · Rs. ${money(o.price)}`])}
+                />
+              </div>}
+            </td>
+            <td className="num">{it.qty}</td><td className="num">{money(it.amount)}</td>
+          </tr>)}
         </tbody>
         <tfoot>
           {Number(quote.discount) > 0 && <tr><td colSpan={2}>Discount</td><td className="num">- {money(quote.discount)}</td></tr>}
@@ -88,6 +111,7 @@ export default function PublicQuoteResponse() {
           <tr><th colSpan={2}>Total payable</th><th className="num">Rs. {money(quote.total)}</th></tr>
         </tfoot>
       </table>
+      {(quote.items || []).some((it) => (it.options || []).length > 0) && <p className="small muted">You may choose the provider for each service above. The total payable does not change with your choice.</p>}
       <p className="small">
         {pdfUrl
           ? <a href={pdfUrl} target="_blank" rel="noopener noreferrer">Read the {quote.terms_title || 'Terms & Conditions'} (PDF, version {quote.terms_version})</a>

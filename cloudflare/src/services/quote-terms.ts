@@ -144,7 +144,7 @@ export async function publicQuoteTerms(req: Request, env: Env, exec: ExecutionCo
     const { result, changed } = await asSystem(sql, async (tx) => {
       const [r] = action === 'open'
         ? await tx`select quote_terms_open(${hash}) as r`
-        : await tx`select quote_terms_respond(${hash}, ${body.response}, ${body.name ?? null}, ${body.relationship ?? null}, ${body.reason ?? null}, ${body.note ?? null}) as r`;
+        : await tx`select quote_terms_respond(${hash}, ${body.response}, ${body.name ?? null}, ${body.relationship ?? null}, ${body.reason ?? null}, ${body.note ?? null}, ${tx.json(Array.isArray(body.choices) ? body.choices : [])}) as r`;
       return r.r as Record<string, any>;
     });
     if (result.error) {

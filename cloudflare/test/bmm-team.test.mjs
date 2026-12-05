@@ -21,7 +21,7 @@ test('BMM supervisor team creation & role locking', { timeout: 30000 }, async ()
 
   const bmmCoordId = 'b3333333-3333-4333-8333-333333333333';
   await db.query(`insert into profiles(id, workspace_id, full_name, email, role, provider_id, active)
-    values ($1, $2, 'BMM coordinator', 'bmm.coord@test.com', 'provider', $3, true)`,
+    values ($1, $2, 'BMM coordinator', 'bmm.coord@test.com', 'field_staff', $3, true)`,
     [bmmCoordId, ws, bmm.id]);
 
   const origFetch = globalThis.fetch;
@@ -74,7 +74,7 @@ test('BMM supervisor team creation & role locking', { timeout: 30000 }, async ()
     const cProvider = {
       sql: mockSql,
       env: { SUPABASE_URL: 'https://test.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'test-key' },
-      user: { id: bmmCoordId, workspaceId: ws, role: 'provider' },
+      user: { id: bmmCoordId, workspaceId: ws, role: 'field_staff', providerId: bmm.id },
       changed: [],
     };
 

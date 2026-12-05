@@ -116,3 +116,7 @@ Tracks the vendor and offer chosen for each case line:
 - **Quotation PDF (`src/lib/quotation-pdf.js`)**:
   - Renders combined case lines with vendor-specific pricing.
   - Optionally renders provider name when `quote_show_vendor` is enabled in workspace settings.
+
+## Dispatcher & Vendor Administration
+- **Dispatcher Role**: Coordinates resource allocation (manpower, equipment, vendor referral execution) after customer quote acceptance.
+- **Vendor Administration (`docs/VENDOR-ADMIN.md`)**: Administrator-only capability to add, archive (with automated Excel backup and staff deactivation), and restore vendors, as well as per-vendor Excel price uploads (`vendor_price_import_check`, `submit_vendor_price_import`). Vendor logins are disabled; field staff linked to vendors handle operational visits.

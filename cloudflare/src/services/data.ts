@@ -19,11 +19,11 @@ import {
 
 const FIELD_ROLES: readonly Role[] = ['field_staff', 'phlebotomist', 'nurse', 'physiotherapist', 'icu_nurse', 'eldercare_attendant', 'delivery_executive', 'doctor'];
 const ALL: readonly Role[] = [
-  'agent', 'telecaller', 'coordinator', 'supervisor', 'medical_desk',
+  'agent', 'telecaller', 'coordinator', 'dispatcher', 'supervisor', 'medical_desk',
   'client_manager', 'client_clinical', 'admin', 'accounts', 'lab_staff',
   ...FIELD_ROLES,
 ];
-const OPS: readonly Role[] = ['agent', 'telecaller', 'coordinator', 'supervisor', 'medical_desk'];
+const OPS: readonly Role[] = ['agent', 'telecaller', 'coordinator', 'dispatcher', 'supervisor', 'medical_desk'];
 const MANAGERS: readonly Role[] = ['supervisor', 'client_manager'];
 /** Manage the rate card and buying rates (platform admin: configuration only, no case data). */
 const RATE_MANAGERS: readonly Role[] = ['supervisor', 'admin'];
@@ -100,8 +100,8 @@ export const RPC: Record<string, readonly Role[]> = {
   record_consent: OPS, callback_update: OPS, callback_close: OPS, set_my_availability: OPS,
   set_autodial: ['supervisor', 'admin', 'client_manager'], set_webhook_alert_hours: ['supervisor'], autodial_settings: [...OPS, 'admin', 'client_manager'], capture_feedback: OPS, trigger_patient_followup: OPS, set_report_status: [...OPS, 'lab_staff'],
   cleanup_whatsapp_autogen: ['admin', 'supervisor'],
-  assign_staff: ['agent', 'supervisor'],
-  reassign_staff: ['agent', 'supervisor'],
+  assign_staff: ['agent', 'supervisor', 'dispatcher'],
+  reassign_staff: ['agent', 'supervisor', 'dispatcher'],
   field_update: [...FIELD_ROLES, 'coordinator', 'supervisor'],
   upsert_sample: [...OPS, 'lab_staff', ...FIELD_ROLES],
   record_payment: [...OPS, ...FIELD_ROLES, 'accounts'],
@@ -115,22 +115,22 @@ export const RPC: Record<string, readonly Role[]> = {
   set_nav_preset: ['admin'],
   set_business_dashboard_share: ['admin'],
   purge_archived_logs: MANAGERS,
-  my_team: ['admin', 'supervisor', 'coordinator'],
+  my_team: ['admin', 'supervisor', 'coordinator', 'dispatcher'],
   decide_approval: ['client_manager', 'client_clinical', 'supervisor', 'coordinator', 'admin'],
   request_rate_change: ['admin', 'supervisor'],
   submit_template: ['admin', 'supervisor'],
-  update_referral: ['provider', 'supervisor', 'client_manager', 'coordinator'],
-  refer_case: ['agent', 'supervisor'], // only the agent selects vendors
+  update_referral: ['provider', 'field_staff', 'dispatcher', 'supervisor', 'client_manager', 'coordinator'],
+  refer_case: ['dispatcher'], // dispatcher assigns/changes the vendor on a case line (administrator passes)
   import_cases: ['supervisor', 'client_manager'],
   set_intake: OPS, set_item_scope: OPS, set_item_period: OPS, set_item_schedule: OPS, record_signoff: OPS, set_case_requirements: OPS, wrap_up_call: OPS, my_pending_wrapup: OPS, assign_coordinator: ['coordinator', 'supervisor'],
   schedule_validation: ['coordinator', 'supervisor', 'medical_desk'],
   record_validation: ['coordinator', 'supervisor', 'medical_desk', ...FIELD_ROLES],
-  import_referral_updates: ['provider', 'supervisor', 'client_manager'],
+  import_referral_updates: ['provider', 'field_staff', 'supervisor', 'client_manager'],
   provider_portal: ['provider','field_staff','supervisor','coordinator','agent','client_manager','client_clinical','medical_desk'],
-  accept_provider_lead: ['provider','supervisor','coordinator'],
-  plan_provider_job: ['provider','supervisor','coordinator'], update_provider_job: ['provider','field_staff','supervisor','coordinator'],
-  set_location_sharing: ['provider', 'supervisor', 'admin'],
-  log_deployment: ['provider', 'supervisor', 'client_manager'], set_payment_schedule: OPS,
+  accept_provider_lead: ['provider','field_staff','supervisor','coordinator'],
+  plan_provider_job: ['provider','field_staff','supervisor','coordinator'], update_provider_job: ['provider','field_staff','supervisor','coordinator'],
+  set_location_sharing: ['provider', 'field_staff', 'supervisor', 'admin'],
+  log_deployment: ['provider', 'field_staff', 'supervisor', 'client_manager'], set_payment_schedule: OPS,
   transition_metrics: ['supervisor', 'coordinator', 'client_manager', 'client_clinical'],
   care_plan_sheet: ['coordinator', 'field_staff', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'],
   case_gates: WITH_PROVIDER, render_template: ALL, log_access: WITH_PROVIDER,
@@ -154,8 +154,8 @@ export const RPC: Record<string, readonly Role[]> = {
   email_intake_settings_set: ['admin', 'client_manager'],
   set_vendor_offer: ['coordinator', 'supervisor', 'admin'],
   vendor_offers_for: WITH_PROVIDER,
-  choose_item_vendor: ['agent', 'supervisor'], // only the agent selects vendors (supervisor: amendments / outside-zone approval)
-  clear_item_vendor: ['agent', 'supervisor'],
+  choose_item_vendor: ['dispatcher'], // dispatcher assigns/changes the vendor on a case line (administrator passes)
+  clear_item_vendor: ['dispatcher'],
   case_vendor_matrix: OPS,
   assign_case_coordinator: ['coordinator', 'supervisor', 'admin'],
   claim_case_coordinator: ['coordinator'],

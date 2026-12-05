@@ -25,7 +25,7 @@ const users = {
   clinical: 'caaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', coord2: 'cbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
 };
 const roles = { agent: 'agent', coord: 'coordinator', sup: 'supervisor', field: 'field_staff', client: 'client_manager', admin: 'admin',
-  medical: 'medical_desk', bmm: 'provider', administrator: 'administrator', clinical: 'client_clinical', coord2: 'coordinator' };
+  medical: 'medical_desk', bmm: 'field_staff', administrator: 'administrator', clinical: 'client_clinical', coord2: 'coordinator' };
 for (const [k, id] of Object.entries(users)) {
   await db.query(`insert into profiles(id, workspace_id, full_name, role, provider_id) values ($1,$2,$3,$4,$5)`,
     [id, ws, k.toUpperCase() + ' user', roles[k], k === 'bmm' ? prov.BMM : null]);

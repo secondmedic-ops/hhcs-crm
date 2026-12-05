@@ -40,7 +40,7 @@ test('Role health check: 6-role RLS verification, phone masking and 403 assertio
     agent: 'agent',
     coordinator: 'coordinator',
     medical_desk: 'medical_desk',
-    provider: 'provider',
+    provider: 'field_staff',
     client_manager: 'client_manager',
     agent2: 'agent',
   };

@@ -18,9 +18,10 @@ export async function createUser(c: Ctx, b: J) {
   if (!c.env.SUPABASE_SERVICE_ROLE_KEY) throw new ApiError(503, 'New logins need the Supabase service key: run START-HERE.bat and add it, or add the user in Supabase > Authentication.');
   if (!b?.email || !b?.password || !b?.full_name) throw new ApiError(400, 'Email, password and name are required', { email: 'must not be blank' });
   if (!(ROLES as readonly string[]).includes(b.role)) throw new ApiError(400, 'Unknown role');
+  if (b.role === 'provider') throw new ApiError(403, 'Provider logins are disabled. Use field staff linked to a provider instead.');
   if (String(b.password).length < 10) throw new ApiError(400, 'Password must be at least 10 characters');
   let targetProviderId: string | null = null;
-  if (c.user.role === 'provider') {
+  if (c.user.role === 'provider' || (c.user.role === 'field_staff' && c.user.providerId)) {
     if (b.role !== 'field_staff') throw new ApiError(403, 'Provider coordinators can only create field staff logins');
     const [callerProf] = await c.sql`select provider_id from profiles where id = ${c.user.id}::uuid and workspace_id = ${c.user.workspaceId}::uuid and active`;
     if (!callerProf?.provider_id) throw new ApiError(403, 'Your login is not linked to an active provider');
@@ -35,7 +36,7 @@ export async function createUser(c: Ctx, b: J) {
     }
   }
   // Reports to: the new login's manager, saved with the profile (Settings > Team shows the line). Partner logins stay out.
-  const managerId = c.user.role !== 'provider' && b.role !== 'provider' && b.manager_id ? String(b.manager_id) : null;
+  const managerId = c.user.role !== 'provider' && !(c.user.role === 'field_staff' && c.user.providerId) && b.role !== 'provider' && b.manager_id ? String(b.manager_id) : null;
   if (managerId) {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(managerId)) throw new ApiError(400, 'Choose a valid manager');
     const [m] = await c.sql`select role, active, integration_only from profiles where id = ${managerId}::uuid and workspace_id = ${c.user.workspaceId}::uuid`;
@@ -53,8 +54,8 @@ export async function createUser(c: Ctx, b: J) {
     const rawSkills = Array.isArray(b.skills) ? b.skills : typeof b.skills === 'string' ? b.skills.split(',').map((s) => s.trim()).filter(Boolean) : [];
     const rawPins = Array.isArray(b.pincodes) ? b.pincodes : typeof b.pincodes === 'string' ? b.pincodes.split(',').map((s) => s.trim()).filter(Boolean) : [];
     const [p] = await tx`insert into profiles (id, workspace_id, full_name, email, phone, role, agent_code, myoperator_user_id, myoperator_extension, skills, pincodes, area, shift_timings, provider_id)
-      values (${u.id}, ${c.user.workspaceId}, ${b.full_name}, ${b.email}, ${normMobile(b.phone)}, ${b.role}, ${c.user.role === 'provider' ? null : (b.agent_code || null)},
-        ${c.user.role === 'provider' ? null : (b.myoperator_user_id || null)}, ${c.user.role === 'provider' ? null : (b.myoperator_extension || null)}, ${pgArray((rawSkills as string[]).map(String))}::text[],
+      values (${u.id}, ${c.user.workspaceId}, ${b.full_name}, ${b.email}, ${normMobile(b.phone)}, ${b.role}, ${c.user.role === 'provider' || (c.user.role === 'field_staff' && c.user.providerId) ? null : (b.agent_code || null)},
+        ${c.user.role === 'provider' || (c.user.role === 'field_staff' && c.user.providerId) ? null : (b.myoperator_user_id || null)}, ${c.user.role === 'provider' || (c.user.role === 'field_staff' && c.user.providerId) ? null : (b.myoperator_extension || null)}, ${pgArray((rawSkills as string[]).map(String))}::text[],
         ${pgArray((rawPins as string[]).map(String))}::text[], ${b.area ? String(b.area).trim() : null}, ${b.shift_timings ? String(b.shift_timings).trim() : null},
         ${['provider','field_staff'].includes(b.role) ? (targetProviderId || null) : null}::uuid) returning *`;
     if (managerId) {

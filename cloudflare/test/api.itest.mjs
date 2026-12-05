@@ -19,7 +19,7 @@ const U = {
   telecaller: 'b0c01100-0000-4000-8000-000000000001',
 };
 const ROLE = { agent: 'agent', agent2: 'agent', coord: 'coordinator', sup: 'supervisor', field: 'field_staff', client: 'client_manager',
-  clinical: 'client_clinical', admin: 'admin', medical: 'medical_desk', bmm: 'provider', administrator: 'administrator', telecaller: 'telecaller' };
+  clinical: 'client_clinical', admin: 'admin', medical: 'medical_desk', bmm: 'field_staff', administrator: 'administrator', telecaller: 'telecaller' };
 
 export async function runApiTests({ base, token, sql, wrongKey, obdCalls, geminiCalls = [], webhookKey }) {
   const failed = [];

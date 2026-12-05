@@ -18,7 +18,7 @@ test('product knowledge: seed, read access, edit and import rules', async () => 
   const prov = (await db.query(`select id from providers where workspace_id=$1 order by code limit 1`, [ws])).rows[0].id;
   const users = { agent: 'b1111111-1111-4111-8111-111111111111', sup: 'b3333333-3333-4333-8333-333333333333',
     admin: 'b6666666-6666-4666-8666-666666666666', provider: 'b7777777-7777-4777-8777-777777777777', coord: 'b2222222-2222-4222-8222-222222222222' };
-  const roles = { agent: 'agent', sup: 'supervisor', admin: 'admin', provider: 'provider', coord: 'coordinator' };
+  const roles = { agent: 'agent', sup: 'supervisor', admin: 'admin', provider: 'field_staff', coord: 'coordinator' };
   for (const [k, id] of Object.entries(users)) {
     await db.query(`insert into profiles(id, workspace_id, full_name, role, provider_id) values ($1,$2,$3,$4,$5)`, [id, ws, k + ' user', roles[k], k === 'provider' ? prov : null]);
   }

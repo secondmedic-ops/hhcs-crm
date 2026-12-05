@@ -32,7 +32,7 @@ test('Audit requirements 3-7: intake, call wrap-up, hospital validation, commerc
     coord1: { role: 'coordinator' },
     coord2: { role: 'coordinator' },
     nurse: { role: 'field_staff', provider_id: pv.SM },
-    bmm_prov: { role: 'provider', provider_id: pv.BMM },
+    bmm_prov: { role: 'field_staff', provider_id: pv.BMM },
     bmm_field: { role: 'field_staff', provider_id: pv.BMM },
   };
 
@@ -530,6 +530,7 @@ test('Audit requirements 3-7: intake, call wrap-up, hospital validation, commerc
   const bmmCfg = await fn('sup', 'select bmm_settings() v');
   expect(bmmCfg.enabled).toBe(false);
 
-  // Calling machine API while disabled throws error
-  await expect(fn('bmm_prov', 'select bmm_leads() v')).rejects.toThrow('disabled');
+  // Calling the legacy machine API is refused: provider logins are gone, and a field_staff
+  // login linked to BMM is not a 'provider' role, so bmm_provider() rejects it.
+  await expect(fn('bmm_prov', 'select bmm_leads() v')).rejects.toThrow('BMM provider access required');
 }, 60000);

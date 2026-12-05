@@ -6,7 +6,7 @@ import { useLoad } from '../lib/hooks.js';
 import { DEPARTMENTS } from '../lib/fmt.js';
 import { Panel, Select, Field, Button, Skeleton, ErrorNote, useAction } from './ui.jsx';
 
-export const STAFF_ROLES = ['agent', 'coordinator', 'medical_desk', 'field_staff', 'provider'];
+export const STAFF_ROLES = ['agent', 'coordinator', 'dispatcher', 'medical_desk', 'field_staff'];
 
 export default function StaffWorkspace() {
   const { switchUser } = useAuth();
