@@ -25,9 +25,10 @@ const users = {
   client: '55555555-5555-5555-5555-555555555555',
   admin: '66666666-6666-6666-6666-666666666666',
   agent2: '77777777-7777-7777-7777-777777777777',
+  dispatcher: '77777777-7777-7777-7777-777777777778',
   administrator: 'adadadad-adad-4dad-8dad-adadadadadad',
 };
-const roles = { agent: 'agent', coord: 'coordinator', sup: 'supervisor', field: 'field_staff', client: 'client_manager', admin: 'admin', agent2: 'agent', administrator: 'administrator' };
+const roles = { agent: 'agent', coord: 'coordinator', sup: 'supervisor', field: 'field_staff', client: 'client_manager', admin: 'admin', agent2: 'agent', dispatcher: 'dispatcher', administrator: 'administrator' };
 for (const [k, id] of Object.entries(users)) {
   await db.query(`insert into profiles(id, workspace_id, full_name, role, agent_code) values ($1,$2,$3,$4,$5)`,
     [id, ws, k.toUpperCase() + ' user', roles[k], k.startsWith('agent') ? 'A-0' + (k === 'agent' ? 7 : 8) : null]);
@@ -376,6 +377,51 @@ old1?.stage === 'closed' && old1.branch === 'Khar' && old1.d === '2026-08-01' &&
   ? ok('imported case keeps old ID, date, branch, status; routed to its provider') : fail(JSON.stringify(old1));
 const [old2] = await as('agent', `select stage, case_no from v_cases where external_ref = 'OLD-1002'`);
 old2?.stage === 'enquiry' && /^HHC-/.test(old2.case_no) ? ok('open imported case visible to agents with a new Case ID') : fail(JSON.stringify(old2));
+
+console.log('\nDispatcher role: login, staff workspace, dispatch board and RPCs');
+// dispatcher can read own profile, workspaces, v_assignments, v_staff_locations, v_cases
+const [dispMe] = await as('dispatcher', `select id, full_name, role from profiles where id=$1`, [users.dispatcher]);
+dispMe.role === 'dispatcher' ? ok('dispatcher profile reads back role') : fail('dispatcher profile: ' + JSON.stringify(dispMe));
+const [dispWs] = await as('dispatcher', `select id, name from workspaces where id=$1`, [(await as('dispatcher', `select workspace_id from profiles where id=$1`, [users.dispatcher]))[0].workspace_id]);
+dispWs ? ok('dispatcher reads workspace') : fail('dispatcher workspace');
+const [dispCases] = await as('dispatcher', `select count(*)::int n from v_cases`);
+ok(typeof dispCases.n === 'number', 'dispatcher reads v_cases');
+const [dispAsg] = await as('dispatcher', `select count(*)::int n from v_assignments`);
+ok(typeof dispAsg.n === 'number', 'dispatcher reads v_assignments');
+const [dispLocs] = await as('dispatcher', `select count(*)::int n from v_staff_locations`);
+ok(typeof dispLocs.n === 'number', 'dispatcher reads v_staff_locations');
+
+// dispatcher cannot read restricted tables (RLS returns zero rows, not errors)
+const [auditN] = await as('dispatcher', `select count(*)::int n from audit_log`);
+ok(Number(auditN.n) === 0, 'dispatcher sees no audit_log rows');
+const [rateN] = await as('dispatcher', `select count(*)::int n from rate_imports`);
+ok(Number(rateN.n) === 0, 'dispatcher sees no rate_imports rows');
+
+// dispatcher can call dispatch-related RPCs (role gate passes; business logic may reject for missing preconditions)
+// Use invalid args so they reach business logic but not the role gate
+const smId = (await db.query(`select id from providers where code='SM' limit 1`)).rows[0].id;
+async function dispatcherRpcOk(fn, sqlCall, params) {
+  try { await as('dispatcher', sqlCall, params); ok(true, `dispatcher ${fn} passes role gate`); }
+  catch (e) { /role|Not allowed for your role/i.test(e.message) ? fail(`dispatcher ${fn} blocked by role gate: ${e.message.slice(0,80)}`) : ok(true, `dispatcher ${fn} passes role gate (business error)`); }
+}
+await dispatcherRpcOk('assign_staff', `select assign_staff('00000000-0000-0000-0000-000000000000',$1,'visit')`, [users.field]);
+await dispatcherRpcOk('reassign_staff', `select reassign_staff('00000000-0000-0000-0000-000000000000','00000000-0000-0000-0000-000000000000',$1,'x')`, [users.field]);
+await dispatcherRpcOk('refer_case', `select refer_case('00000000-0000-0000-0000-000000000000',$1,'x')`, [smId]);
+await dispatcherRpcOk('choose_item_vendor', `select choose_item_vendor('00000000-0000-0000-0000-000000000000','00000000-0000-0000-0000-000000000000','x')`, []);
+await dispatcherRpcOk('clear_item_vendor', `select clear_item_vendor('00000000-0000-0000-0000-000000000000','x')`, []);
+await as('dispatcher', `select my_team()`); ok(true, 'dispatcher my_team passes role gate');
+try { await as('dispatcher', `select confirm_assigned_person('00000000-0000-0000-0000-000000000000', null)`); ok(true, 'dispatcher confirm_assigned_person passes role gate'); }
+catch (e) { /role|Not allowed for your role/i.test(e.message) ? fail('dispatcher confirm_assigned_person blocked by role gate') : ok(true, 'dispatcher confirm_assigned_person passes role gate (business error)'); }
+try { await as('dispatcher', `select set_assigned_person('00000000-0000-0000-0000-000000000000', '{}'::jsonb)`); ok(true, 'dispatcher set_assigned_person passes role gate'); }
+catch (e) { /role|Not allowed for your role/i.test(e.message) ? fail('dispatcher set_assigned_person blocked by role gate') : ok(true, 'dispatcher set_assigned_person passes role gate (business error)'); }
+
+// Worker-level 403 checks for margin/rate/purge/business_dashboard are in api.itest.mjs
+
+
+// dispatcher staff session: supervisor can start a session on an active dispatcher profile
+await as('sup', 'select assign_reporting($1, $2, $3)', [users.dispatcher, users.sup, 'Dispatcher under supervisor']);
+const [dirDisp] = await as('sup', `select id from profiles where id=$1 and role='dispatcher' and active`, [users.dispatcher]);
+ok(!!dirDisp, 'dispatcher appears in staff directory');
 
 console.log('\nScenario: callback auto-dialer (30 / 45 / 60 min buffer, agent availability, reached on connect, closed with an outcome)');
 async function system(sql, params = []) {

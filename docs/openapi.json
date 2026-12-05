@@ -107,6 +107,7 @@
           "agent",
           "telecaller",
           "coordinator",
+          "dispatcher",
           "supervisor",
           "medical_desk",
           "client_manager",
@@ -244,6 +245,7 @@
           "agent",
           "telecaller",
           "coordinator",
+          "dispatcher",
           "supervisor",
           "medical_desk",
           "client_manager",
@@ -276,6 +278,7 @@
           "agent",
           "telecaller",
           "coordinator",
+          "dispatcher",
           "supervisor",
           "medical_desk",
           "client_manager",
@@ -308,6 +311,7 @@
           "agent",
           "telecaller",
           "coordinator",
+          "dispatcher",
           "supervisor",
           "medical_desk",
           "client_manager",
@@ -340,6 +344,7 @@
           "agent",
           "telecaller",
           "coordinator",
+          "dispatcher",
           "supervisor",
           "medical_desk",
           "client_manager",
@@ -372,6 +377,7 @@
           "agent",
           "telecaller",
           "coordinator",
+          "dispatcher",
           "supervisor",
           "medical_desk",
           "client_manager",
@@ -426,6 +432,7 @@
           "agent",
           "telecaller",
           "coordinator",
+          "dispatcher",
           "supervisor",
           "medical_desk"
         ],
@@ -460,6 +467,7 @@
           "agent",
           "telecaller",
           "coordinator",
+          "dispatcher",
           "supervisor",
           "medical_desk"
         ],
@@ -477,6 +485,7 @@
           "agent",
           "telecaller",
           "coordinator",
+          "dispatcher",
           "supervisor",
           "medical_desk"
         ],
@@ -524,6 +533,7 @@
           "agent",
           "telecaller",
           "coordinator",
+          "dispatcher",
           "supervisor",
           "medical_desk",
           "client_manager",
@@ -553,6 +563,7 @@
         "x-access": [
           "agent",
           "coordinator",
+          "dispatcher",
           "supervisor",
           "medical_desk",
           "client_manager",
@@ -571,6 +582,7 @@
         "x-access": [
           "agent",
           "coordinator",
+          "dispatcher",
           "supervisor",
           "medical_desk",
           "client_manager",
@@ -589,6 +601,7 @@
         "x-access": [
           "agent",
           "coordinator",
+          "dispatcher",
           "supervisor",
           "medical_desk",
           "client_manager",
@@ -607,6 +620,7 @@
         "x-access": [
           "agent",
           "coordinator",
+          "dispatcher",
           "supervisor",
           "medical_desk",
           "client_manager",
@@ -643,6 +657,7 @@
           "agent",
           "telecaller",
           "coordinator",
+          "dispatcher",
           "supervisor",
           "medical_desk"
         ],
@@ -660,6 +675,7 @@
           "agent",
           "telecaller",
           "coordinator",
+          "dispatcher",
           "supervisor",
           "medical_desk"
         ],
@@ -695,6 +711,7 @@
           "agent",
           "telecaller",
           "coordinator",
+          "dispatcher",
           "supervisor",
           "medical_desk",
           "client_manager",
@@ -727,6 +744,7 @@
           "agent",
           "telecaller",
           "coordinator",
+          "dispatcher",
           "supervisor",
           "medical_desk",
           "client_manager",
@@ -759,6 +777,7 @@
           "agent",
           "telecaller",
           "coordinator",
+          "dispatcher",
           "supervisor",
           "medical_desk"
         ],
@@ -776,6 +795,7 @@
           "agent",
           "telecaller",
           "coordinator",
+          "dispatcher",
           "supervisor",
           "medical_desk"
         ],
@@ -1101,6 +1121,7 @@
       "agent",
       "telecaller",
       "coordinator",
+      "dispatcher",
       "supervisor",
       "medical_desk",
       "client_manager",
@@ -3412,12 +3433,14 @@
     ],
     "confirm_assigned_person": [
       "agent",
-      "coordinator"
+      "coordinator",
+      "dispatcher"
     ],
     "set_assigned_person": [
       "agent",
       "coordinator",
       "supervisor",
+      "dispatcher",
       "provider"
     ],
     "provider_mark_reached": [

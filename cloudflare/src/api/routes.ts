@@ -27,9 +27,9 @@ export interface Route {
 }
 
 const FIELD_ROLES: readonly Role[] = ['field_staff', 'phlebotomist', 'nurse', 'physiotherapist', 'icu_nurse', 'eldercare_attendant', 'delivery_executive', 'doctor'];
-const ALL: readonly Role[] = ['agent', 'telecaller', 'coordinator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical', 'admin', 'provider', 'accounts', 'lab_staff', 'ward_doctor', ...FIELD_ROLES];
-const OPS: readonly Role[] = ['agent', 'telecaller', 'coordinator', 'supervisor', 'medical_desk'];
-const WA_OPS: readonly Role[] = ['agent', 'coordinator', 'supervisor', 'medical_desk', 'client_manager', 'admin'];
+const ALL: readonly Role[] = ['agent', 'telecaller', 'coordinator', 'dispatcher', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical', 'admin', 'provider', 'accounts', 'lab_staff', 'ward_doctor', ...FIELD_ROLES];
+const OPS: readonly Role[] = ['agent', 'telecaller', 'coordinator', 'dispatcher', 'supervisor', 'medical_desk'];
+const WA_OPS: readonly Role[] = ['agent', 'coordinator', 'dispatcher', 'supervisor', 'medical_desk', 'client_manager', 'admin'];
 const RECORDINGS: readonly Role[] = ['supervisor', 'coordinator', 'client_manager', 'client_clinical', 'medical_desk'];
 const AI_CALLS: readonly Role[] = ['supervisor', 'coordinator', 'agent', 'client_manager', 'medical_desk'];
 /** Staff who see calls (never provider logins). */

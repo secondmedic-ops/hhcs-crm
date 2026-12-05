@@ -17,9 +17,10 @@ const U = {
   medical: 'b0000000-0000-4000-8000-000000000009', nobody: 'b0000000-0000-4000-8000-000000000010',
   bmm: 'b0000000-0000-4000-8000-000000000011', administrator: 'b0000000-0000-4000-8000-000000000012',
   telecaller: 'b0c01100-0000-4000-8000-000000000001',
+  dispatcher: 'b0000000-0000-5000-8000-000000000013',
 };
 const ROLE = { agent: 'agent', agent2: 'agent', coord: 'coordinator', sup: 'supervisor', field: 'field_staff', client: 'client_manager',
-  clinical: 'client_clinical', admin: 'admin', medical: 'medical_desk', bmm: 'field_staff', administrator: 'administrator', telecaller: 'telecaller' };
+  clinical: 'client_clinical', admin: 'admin', medical: 'medical_desk', bmm: 'field_staff', administrator: 'administrator', telecaller: 'telecaller', dispatcher: 'dispatcher' };
 
 export async function runApiTests({ base, token, sql, wrongKey, obdCalls, geminiCalls = [], webhookKey }) {
   const failed = [];
@@ -74,10 +75,22 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   check((await call(null, 'GET', '/api/v1/health')).status === 200, 'health is public');
 
   // ---- 2. who am I
-  for (const k of ['agent', 'client', 'admin', 'field']) {
+  for (const k of ['agent', 'client', 'admin', 'field', 'dispatcher']) {
     const r = await call(k, 'GET', '/api/v1/me');
     check(r.status === 200 && r.body.role === ROLE[k], `/me returns role for ${k}`, JSON.stringify(r.body));
   }
+
+  // ---- 2b. dispatcher can read dispatch-board data
+  check((await call('dispatcher', 'GET', '/api/v1/me')).status === 200, 'dispatcher /api/v1/me -> 200');
+  check((await batch('dispatcher', [sel('workspaces')])).status === 200, 'dispatcher reads workspaces');
+  check((await batch('dispatcher', [sel('v_assignments')])).status === 200, 'dispatcher reads v_assignments');
+  check((await batch('dispatcher', [sel('v_staff_locations')])).status === 200, 'dispatcher reads v_staff_locations');
+  check((await batch('dispatcher', [sel('v_cases')])).status === 200, 'dispatcher reads v_cases');
+  check((await batch('dispatcher', [sel('profiles')])).status === 200, 'dispatcher reads profiles');
+
+  // ---- 2c. supervisor can start a staff session on an active dispatcher profile
+  check((await call('sup', 'POST', '/api/v1/staff-sessions/start', { staff_id: U.dispatcher })).status === 200, 'supervisor starts staff session on dispatcher');
+  check((await call('sup', 'GET', '/api/v1/staff-sessions/staff')).body.some((p) => p.id === U.dispatcher && p.role === 'dispatcher'), 'staff directory lists dispatcher');
 
   // ---- 3. role rules on endpoints
   check((await rpc('client', 'create_enquiry', { p: {} })).status === 403, 'Hinduja management cannot create enquiries');
@@ -106,6 +119,24 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   const mailTest = await call('sup', 'POST', '/api/v1/admin/email/test', {});
   check(mailTest.status === 200 && mailTest.body?.ok === false && /not configured/.test(mailTest.body?.message), 'e-mail test without SMTP_PASSWORD fails safely, nothing marked sent', JSON.stringify(mailTest.body));
   check((await call('sup', 'POST', '/api/v1/admin/users', { email: 'x@y.z', password: 'longenough1', full_name: 'X', role: 'agent' })).status === 403, 'only admin creates users');
+
+  // ---- 3b. dispatcher RPC permissions and 403 restrictions
+  // dispatcher can call dispatch-related RPCs (role gate passes; business logic may still reject for missing preconditions)
+  check((await rpc('dispatcher', 'assign_staff', {})).status !== 403, 'dispatcher assign_staff passes role gate');
+  check((await rpc('dispatcher', 'reassign_staff', {})).status !== 403, 'dispatcher reassign_staff passes role gate');
+  check((await rpc('dispatcher', 'choose_item_vendor', {})).status !== 403, 'dispatcher choose_item_vendor passes role gate');
+  check((await rpc('dispatcher', 'clear_item_vendor', {})).status !== 403, 'dispatcher clear_item_vendor passes role gate');
+  check((await rpc('dispatcher', 'refer_case', {})).status !== 403, 'dispatcher refer_case passes role gate');
+  check((await rpc('dispatcher', 'my_team', {})).status !== 403, 'dispatcher my_team passes role gate');
+  check((await rpc('dispatcher', 'confirm_assigned_person', {})).status !== 403, 'dispatcher confirm_assigned_person passes role gate');
+  check((await rpc('dispatcher', 'set_assigned_person', {})).status !== 403, 'dispatcher set_assigned_person passes role gate');
+  // restricted endpoints return 403 for dispatcher
+  check((await batch('dispatcher', [sel('audit_log')])).status === 403, 'dispatcher cannot read audit_log');
+  check((await batch('dispatcher', [sel('case_margins')])).status === 403, 'dispatcher cannot read case_margins');
+  check((await batch('dispatcher', [sel('margin_report')])).status === 403, 'dispatcher cannot read margin_report');
+  check((await batch('dispatcher', [sel('rate_imports')])).status === 403, 'dispatcher cannot read rate_imports');
+  check((await rpc('dispatcher', 'purge_archived_logs', {})).status === 403, 'dispatcher cannot purge_archived_logs');
+  check((await rpc('dispatcher', 'business_dashboard', {})).status === 403, 'dispatcher cannot business_dashboard');
 
   // ---- 4. names are checked, values are parameters
   check((await batch('agent', [sel('cases; drop table cases')])).status === 403, 'odd table name refused');

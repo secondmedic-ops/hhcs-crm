@@ -38,7 +38,7 @@ const WITH_PROVIDER: readonly Role[] = [...ALL, 'provider'];
 export const READ: Record<string, readonly Role[]> = {
   v_customer_feedback: ['agent', 'coordinator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'],
   v_terms_documents: ALL,
-  v_quote_acceptances: ['agent', 'telecaller', 'coordinator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'],
+  v_quote_acceptances: ['agent', 'telecaller', 'coordinator', 'dispatcher', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'],
   // hospital doctors: own workspace and own profile only (RLS profiles_ward_doctor_self), needed to sign in
   workspaces: [...WITH_PROVIDER, 'ward_doctor'], zones: WITH_PROVIDER, profiles: [...WITH_PROVIDER, 'ward_doctor'], services: WITH_PROVIDER, v_services: WITH_PROVIDER, templates: WITH_PROVIDER, sla_policies: WITH_PROVIDER, escalation_matrix: WITH_PROVIDER,
   patients: WITH_PROVIDER, cases: WITH_PROVIDER, case_items: WITH_PROVIDER, case_stage_history: WITH_PROVIDER, calls: ALL, interactions: WITH_PROVIDER, callbacks: WITH_PROVIDER,
@@ -163,8 +163,8 @@ export const RPC: Record<string, readonly Role[]> = {
   pull_back_to_coordinator: ['coordinator', 'supervisor', 'admin', 'administrator'],
   record_quote_response: ['agent', 'coordinator'],
   set_provider_zones: ['admin', 'coordinator', 'supervisor'],
-  confirm_assigned_person: ['agent', 'coordinator'],
-  set_assigned_person: ['agent', 'coordinator', 'supervisor', 'provider'],
+  confirm_assigned_person: ['agent', 'coordinator', 'dispatcher'],
+  set_assigned_person: ['agent', 'coordinator', 'supervisor', 'dispatcher', 'provider'],
   provider_mark_reached: ['provider', 'coordinator', 'supervisor'],
   confirm_reached_patient: ['agent', 'coordinator'],
   resend_security_mail: ['agent', 'coordinator', 'supervisor'],
