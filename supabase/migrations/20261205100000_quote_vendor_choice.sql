@@ -2,6 +2,7 @@
 -- The price the customer pays stays locked to the quotation that was sent; the choice only
 -- records which vendor fulfils each line (vendor_id / vendor_offer_id) and the internal cost.
 -- 1. trg_item_price(): honour app.customer_choice so a customer's vendor pick never re-prices a line.
+--    (Based on the latest definition in 20261126200000_service_renewal, keeping app.renewing / app.price_refresh.)
 -- 2. quote_terms_open(): return per-line vendor options (offer id + provider name + price) and the current choice.
 -- 3. quote_terms_respond(): accept p_choices (array of {item_id, offer_id}) and apply them on acceptance.
 
@@ -14,26 +15,62 @@ declare
   vo record;
   v_base_rental numeric;
   v_surcharge numeric;
+  v_old_service_id uuid;
+  v_old_vendor_offer_id uuid;
+  v_old_vendor_id uuid;
+  v_old_vendor_price numeric;
+  v_old_vendor_variant text;
+  v_old_vendor_chosen_at timestamptz;
+  v_old_vendor_chosen_by uuid;
+  v_old_unit_price numeric;
+  v_old_service_code text;
+  v_old_service_name text;
+  v_old_category text;
+  v_old_unit text;
+  v_old_price_version int;
+  v_old_price_tax_basis text;
+  v_old_priced_at timestamptz;
   v_customer boolean := coalesce(current_setting('app.customer_choice', true), '') = 'on';
 begin
   select * into c from cases where id = new.case_id;
-  if c.stage not in ('enquiry','pricing') and not is_service()
+  if c.stage not in ('enquiry','pricing')
+     and not is_service()
      and coalesce(current_setting('app.vendor_select', true), '') <> 'on'
+     and coalesce(current_setting('app.renewing', true), '') <> 'on'
      and not v_customer then
     raise exception 'Services can only be changed during Enquiry or Pricing';
   end if;
 
+  if tg_op = 'UPDATE' then
+    v_old_service_id := old.service_id;
+    v_old_vendor_offer_id := old.vendor_offer_id;
+    v_old_vendor_id := old.vendor_id;
+    v_old_vendor_price := old.vendor_price;
+    v_old_vendor_variant := old.vendor_variant;
+    v_old_vendor_chosen_at := old.vendor_chosen_at;
+    v_old_vendor_chosen_by := old.vendor_chosen_by;
+    v_old_unit_price := old.unit_price;
+    v_old_service_code := old.service_code;
+    v_old_service_name := old.service_name;
+    v_old_category := old.category;
+    v_old_unit := old.unit;
+    v_old_price_version := old.price_version;
+    v_old_price_tax_basis := old.price_tax_basis;
+    v_old_priced_at := old.priced_at;
+  end if;
+
   if v_customer then
     -- Customer's fulfilment-vendor pick: keep every pricing field from the sent quote, take the vendor from NEW.
-    new.unit_price := old.unit_price;
-    new.price_tax_basis := old.price_tax_basis;
-    new.service_code := old.service_code; new.service_name := old.service_name;
-    new.category := old.category; new.unit := old.unit;
-    new.price_version := old.price_version; new.priced_at := old.priced_at;
-  elsif tg_op = 'INSERT' or new.service_id is distinct from old.service_id
-     or new.vendor_offer_id is distinct from old.vendor_offer_id
-     or new.vendor_id is distinct from old.vendor_id
-     or current_setting('app.price_refresh', true) = 'on' then
+    new.unit_price := v_old_unit_price;
+    new.price_tax_basis := v_old_price_tax_basis;
+    new.service_code := v_old_service_code; new.service_name := v_old_service_name;
+    new.category := v_old_category; new.unit := v_old_unit;
+    new.price_version := v_old_price_version; new.priced_at := v_old_priced_at;
+  elsif tg_op = 'INSERT'
+     or new.service_id is distinct from v_old_service_id
+     or new.vendor_offer_id is distinct from v_old_vendor_offer_id
+     or new.vendor_id is distinct from v_old_vendor_id
+     or coalesce(current_setting('app.price_refresh', true), '') = 'on' then
 
     select * into s from services where id = new.service_id and workspace_id = c.workspace_id and active;
     if not found then raise exception 'Service is not on the approved rate card'; end if;
@@ -46,14 +83,18 @@ begin
       new.vendor_price := vo.price;
       new.vendor_id := vo.provider_id;
       new.vendor_variant := vo.variant;
-    elsif (new.vendor_id is not null or (tg_op = 'UPDATE' and old.vendor_id is not null)) and current_setting('app.price_refresh', true) = 'on' then
+    elsif (new.vendor_id is not null or v_old_vendor_id is not null)
+       and coalesce(current_setting('app.price_refresh', true), '') = 'on' then
       select * into vo from vendor_offers
-      where workspace_id = c.workspace_id and provider_id = coalesce(new.vendor_id, old.vendor_id) and service_id = new.service_id
+      where workspace_id = c.workspace_id
+        and provider_id = coalesce(new.vendor_id, v_old_vendor_id)
+        and service_id = new.service_id
         and status = 'active'
         and ws_today(c.workspace_id) >= effective_from
         and (effective_to is null or ws_today(c.workspace_id) < effective_to)
         and (c.zone_id is null or zone_ids is null or c.zone_id = any(zone_ids))
-        and (old.vendor_variant is null or variant is not distinct from old.vendor_variant)
+        and (coalesce(new.vendor_variant, v_old_vendor_variant) is null
+             or variant is not distinct from coalesce(new.vendor_variant, v_old_vendor_variant))
       order by price asc limit 1;
       if found then
         new.vendor_offer_id := vo.id;
@@ -64,8 +105,8 @@ begin
         new.vendor_variant := vo.variant;
       else
         new.vendor_offer_id := null;
-        new.unit_price := coalesce(old.vendor_price, old.unit_price, s.price);
-        new.price_tax_basis := coalesce(old.price_tax_basis, s.tax_basis);
+        new.unit_price := coalesce(v_old_vendor_price, v_old_unit_price, s.price);
+        new.price_tax_basis := coalesce(v_old_price_tax_basis, s.tax_basis);
       end if;
     else
       new.unit_price := s.price;
@@ -81,12 +122,12 @@ begin
     new.service_code := s.code; new.service_name := s.name; new.category := s.category;
     new.unit := coalesce(new.unit, s.unit); new.price_version := s.version; new.priced_at := now();
   else
-    new.unit_price := old.unit_price; new.service_code := old.service_code; new.service_name := old.service_name;
-    new.category := old.category; new.unit := old.unit; new.price_version := old.price_version;
-    new.price_tax_basis := old.price_tax_basis; new.priced_at := old.priced_at;
-    new.vendor_offer_id := old.vendor_offer_id; new.vendor_id := old.vendor_id;
-    new.vendor_price := old.vendor_price; new.vendor_variant := old.vendor_variant;
-    new.vendor_chosen_at := old.vendor_chosen_at; new.vendor_chosen_by := old.vendor_chosen_by;
+    new.unit_price := v_old_unit_price; new.service_code := v_old_service_code; new.service_name := v_old_service_name;
+    new.category := v_old_category; new.unit := v_old_unit; new.price_version := v_old_price_version;
+    new.price_tax_basis := v_old_price_tax_basis; new.priced_at := v_old_priced_at;
+    new.vendor_offer_id := v_old_vendor_offer_id; new.vendor_id := v_old_vendor_id;
+    new.vendor_price := v_old_vendor_price; new.vendor_variant := v_old_vendor_variant;
+    new.vendor_chosen_at := v_old_vendor_chosen_at; new.vendor_chosen_by := v_old_vendor_chosen_by;
   end if;
 
   new.staff_count := greatest(1, coalesce(new.staff_count, 1));
