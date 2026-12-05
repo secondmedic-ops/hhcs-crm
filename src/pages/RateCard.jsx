@@ -148,6 +148,8 @@ function VendorPrices() {
   const { profile, can } = useAuth();
   const isProvider = profile?.role === 'provider';
   const manager = can('coordinator', 'supervisor', 'admin') && !isProvider;
+  // Uploading / downloading a vendor's price sheet is administrator only.
+  const adminVendor = can('administrator') && !isProvider;
   const today = istDateStr(0);
 
   const [groupBy, setGroupBy] = useState('service');
@@ -157,8 +159,36 @@ function VendorPrices() {
   const [find, setFind] = useState('');
   const [edit, setEdit] = useState(null);
   const [ending, setEnding] = useState(null);
+  const [uploadModal, setUploadModal] = useState(false);
 
-  const offers = useLoad(() => q(db.from('vendor_offers').select('*').order('effective_from', { ascending: false }).range(0, 4999)), [], ['vendor_offers']);
+  const downloadPriceSheet = () => {
+    const p = P[prov];
+    if (!p) return;
+    const wb = XLSX.utils.book_new();
+    const rows = (svcs.data || []).filter((s) => s.active).map((s) => {
+      const offer = (offers.data || []).find((o) => o.provider_id === prov && o.service_id === s.id && o.status === 'active' && o.effective_from <= today && (!o.effective_to || o.effective_to > today));
+      return {
+        'Service Code': s.code,
+        'Service Name': s.name,
+        'Variant': offer?.variant || 'Standard',
+        'Unit': offer?.unit || s.unit,
+        'Vendor price (B2C)': offer?.price || '',
+        'B2C GST basis': offer?.tax_basis || s.tax_basis || 'incl_gst',
+        'Buying rate (B2B)': '',
+        'B2B GST basis': 'incl_gst',
+        'Lead time (hours)': offer?.lead_time_hours || '',
+        'Effective From': today,
+      };
+    });
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Prices');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+      ['Instructions'],
+      ['1. Edit Vendor price (B2C) or Buying rate (B2B) as needed.'],
+      ['2. Empty price cell = leave price unchanged.'],
+      ['3. Do not change Service Code or Unit.'],
+    ]), 'Instructions');
+    XLSX.writeFile(wb, `Vendor-price-sheet-${p.code}.xlsx`);
+  };
   const svcs = useLoad(() => q(db.from('services').select('id,code,name,category,unit,price,tax_basis,active').order('code')), [], ['services']);
   const provs = useLoad(() => q(db.from('providers').select('id,code,name,active').order('code')), [], ['providers']);
   const zones = useLoad(() => q(db.from('zones').select('id,name,code').order('name')), [], ['zones']);
@@ -237,7 +267,17 @@ function VendorPrices() {
             />
           </div>
         }
-        actions={manager && <Button size="sm" kind="primary" icon="plus" onClick={() => setEdit({})}>Set vendor price</Button>}
+        actions={
+          <div className="row gap-8 items-center">
+            {prov && (
+              <>
+                {adminVendor && <Button size="sm" icon="download" onClick={downloadPriceSheet}>Download price sheet</Button>}
+                {adminVendor && <Button size="sm" icon="upload" onClick={() => setUploadModal(true)}>Upload prices</Button>}
+              </>
+            )}
+            {manager && <Button size="sm" kind="primary" icon="plus" onClick={() => setEdit({})}>Set vendor price</Button>}
+          </div>
+        }
         sub="Patient-facing selling prices by vendor. Each line on a case is priced according to the vendor chosen by the agent."
       >
         <ErrorNote error={offers.error} />
@@ -347,7 +387,109 @@ function VendorPrices() {
           onDone={() => { setEnding(null); offers.reload(); }}
         />
       )}
+      {uploadModal && P[prov] && (
+        <UploadVendorPricesModal
+          provider={P[prov]}
+          services={(svcs.data || []).filter((s) => s.active)}
+          onClose={() => setUploadModal(false)}
+          onDone={() => { setUploadModal(false); offers.reload(); }}
+        />
+      )}
     </div>
+  );
+}
+
+function UploadVendorPricesModal({ provider, services, onClose, onDone }) {
+  const [file, setFile] = useState(null);
+  const [sheetName, setSheetName] = useState('');
+  const [sheets, setSheets] = useState([]);
+  const [rawRows, setRawRows] = useState([]);
+  const [check, setCheck] = useState(null);
+  const [run, busy] = useAction();
+  const toast = useToast();
+
+  const handleFile = async (e) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    setFile(f);
+    const buf = await f.arrayBuffer();
+    const wb = XLSX.read(buf);
+    setSheets(wb.SheetNames);
+    const targetSheet = wb.SheetNames[0];
+    setSheetName(targetSheet);
+    const json = XLSX.utils.sheet_to_json(wb.Sheets[targetSheet], { defval: '' });
+    setRawRows(json);
+  };
+
+  const runCheck = () => run(async () => {
+    if (!rawRows.length) throw new Error('No rows found in sheet');
+    const mappedRows = rawRows.map((r) => ({
+      service_code: String(r['Service Code'] || r['service_code'] || ''),
+      variant: String(r['Variant'] || r['variant'] || 'Standard'),
+      unit: String(r['Unit'] || r['unit'] || ''),
+      b2c: r['Vendor price (B2C)'] !== '' ? r['Vendor price (B2C)'] : (r['b2c'] !== '' ? r['b2c'] : null),
+      b2c_tax: String(r['B2C GST basis'] || r['b2c_tax'] || 'incl_gst'),
+      b2b: r['Buying rate (B2B)'] !== '' ? r['Buying rate (B2B)'] : (r['b2b'] !== '' ? r['b2b'] : null),
+      b2b_tax: String(r['B2B GST basis'] || r['b2b_tax'] || 'incl_gst'),
+      effective_from: String(r['Effective From'] || r['effective_from'] || istDateStr(0)),
+    }));
+    const res = await rpc('vendor_price_import_check', { p_provider: provider.id, p_rows: mappedRows, p_options: {} });
+    setCheck(res);
+  }, 'Prices checked');
+
+  const submitImport = () => run(async () => {
+    const wb = XLSX.utils.book_new();
+    const today = istDateStr(0);
+    const backupRows = services.map((s) => ({
+      'Service Code': s.code,
+      'Service Name': s.name,
+    }));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(backupRows), 'Current Prices');
+    XLSX.writeFile(wb, `Vendor-prices-backup-${provider.code}-${today}.xlsx`);
+
+    const mappedRows = rawRows.map((r) => ({
+      service_code: String(r['Service Code'] || r['service_code'] || ''),
+      variant: String(r['Variant'] || r['variant'] || 'Standard'),
+      unit: String(r['Unit'] || r['unit'] || ''),
+      b2c: r['Vendor price (B2C)'] !== '' ? r['Vendor price (B2C)'] : (r['b2c'] !== '' ? r['b2c'] : null),
+      b2c_tax: String(r['B2C GST basis'] || r['b2c_tax'] || 'incl_gst'),
+      b2b: r['Buying rate (B2B)'] !== '' ? r['Buying rate (B2B)'] : (r['b2b'] !== '' ? r['b2b'] : null),
+      b2b_tax: String(r['B2B GST basis'] || r['b2b_tax'] || 'incl_gst'),
+      effective_from: String(r['Effective From'] || r['effective_from'] || istDateStr(0)),
+    }));
+    await rpc('submit_vendor_price_import', { p_provider: provider.id, p_rows: mappedRows, p_file_name: file.name, p_options: {} });
+    toast.ok('Vendor prices imported successfully. Backup downloaded.');
+    onDone();
+  }, 'Prices imported');
+
+  return (
+    <Modal title={`Upload prices · ${provider.code} (${provider.name})`} onClose={onClose}
+      footer={<>
+        <Button onClick={onClose}>Cancel</Button>
+        {check && check.ok && (
+          <Button kind="primary" disabled={busy} onClick={submitImport}>Download backup & Submit import</Button>
+        )}
+      </>}>
+      <div className="col gap-12 small">
+        <Field label="Price sheet file (.xlsx or .csv)">
+          <input type="file" accept=".xlsx,.xls,.csv" onChange={handleFile} />
+        </Field>
+        {file && (
+          <div className="row gap-8 items-center">
+            <Field label="Worksheet">
+              <Select value={sheetName} onChange={(e) => setSheetName(e.target.value)} options={sheets.map((s) => [s, s])} />
+            </Field>
+            <Button size="sm" kind="primary" disabled={busy || !rawRows.length} onClick={runCheck}>Check file</Button>
+          </div>
+        )}
+        {check && (
+          <div className="p-10 bg-subtle radius-4">
+            <div><strong>Check result:</strong> {check.ok ? <Badge kind="ok">Passed validation</Badge> : <Badge kind="danger">Has errors</Badge>}</div>
+            <div>Total rows checked: {check.rows?.length || 0}</div>
+          </div>
+        )}
+      </div>
+    </Modal>
   );
 }
 

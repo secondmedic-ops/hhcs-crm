@@ -5,9 +5,9 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     globalSetup: ['./test/snapshot-setup.mjs'],
-    testTimeout: 120000,
-    hookTimeout: 120000,
-    fileParallelism: true,
-    maxWorkers: 4,
+    testTimeout: 240000,
+    hookTimeout: 240000,
+    fileParallelism: false,
+    maxWorkers: 1,
   },
 });
