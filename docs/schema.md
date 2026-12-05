@@ -1996,6 +1996,20 @@
 | created_at | timestamp with time zone | NO |
 | replaced_at | timestamp with time zone | YES |
 
+## vendor_price_imports
+| column | type | nullable |
+|---|---|---|
+| id | uuid | NO |
+| workspace_id | uuid | NO |
+| provider_id | uuid | NO |
+| file_name | text | NO |
+| row_count | integer | NO |
+| changed_count | integer | NO |
+| options | jsonb | YES |
+| content_hash | text | NO |
+| imported_by | uuid | YES |
+| imported_at | timestamp with time zone | NO |
+
 ## webhook_events
 | column | type | nullable |
 |---|---|---|

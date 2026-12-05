@@ -3404,6 +3404,12 @@
     ],
     "restore_vendor": [
       "administrator"
+    ],
+    "vendor_price_import_check": [
+      "administrator"
+    ],
+    "submit_vendor_price_import": [
+      "administrator"
     ]
   }
 }
