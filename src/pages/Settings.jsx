@@ -1,6 +1,6 @@
 // Settings: profile & MFA, workspace policy, rate card (selling, buying, import: RateCard.jsx), templates, SLAs, escalation matrix, zones, users,
 // telephony & integrations, and the data-exit export. Each tab is shown only to the roles that can use it.
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import { db, q, rpc, supabase } from '../lib/db.js';
