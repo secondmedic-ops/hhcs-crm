@@ -190,6 +190,16 @@ export const READ_RPC = new Set(['my_live_calls', 'customer_feedback_summary', '
 const allowed = (roles: readonly Role[] | undefined, role: Role | null) => allows(roles, role);
 const deny = (what: string) => new ApiError(403, `Your role does not allow ${what}. Ask a supervisor.`);
 
+// Ship 3: a provider-linked field_staff login is a partner (it replaces the old provider login). RLS already scopes
+// its rows to its own provider; here it is also kept out of internal confidential tables and clinical/finance actions.
+const PARTNER_DENY_TABLES = new Set(['calls', 'v_calls', 'discharge_assessments', 'v_assessments', 'payment_schedule', 'v_payment_schedule', 'patient_observations']);
+const PARTNER_DENY_RPC = new Set(['record_validation', 'care_plan_sheet']);
+// Provider-job actions a field_staff login may use only when it is linked to a provider (a partner); internal field staff cannot.
+const PARTNER_ONLY_RPC = new Set(['update_referral', 'import_referral_updates', 'accept_provider_lead', 'plan_provider_job', 'update_provider_job', 'set_location_sharing', 'log_deployment']);
+const partnerTableBlocked = (u: Ctx['user'], t: string | undefined) => u.role === 'field_staff' && !!u.providerId && !!t && PARTNER_DENY_TABLES.has(t);
+const partnerRpcBlocked = (u: Ctx['user'], fn: string | undefined) => u.role === 'field_staff' && !!u.providerId && !!fn && PARTNER_DENY_RPC.has(fn);
+const fieldOnlyPartnerRpc = (u: Ctx['user'], fn: string | undefined) => u.role === 'field_staff' && !u.providerId && !!fn && PARTNER_ONLY_RPC.has(fn);
+
 /** Postgres error -> the message the screen shows (RPCs raise readable business messages). */
 export function dbMessage(e: unknown): ApiError | null {
   const pg = e as { code?: string; message?: string };
@@ -278,9 +288,9 @@ export async function batch(c: Ctx, body: { ops?: BatchOp[] }) {
   // A read this role may not make fails only itself: the screen's other reads (and the sidebar's) still load.
   // It used to fail the whole batch with 403, so one badge or panel the role could not read left a tab blank.
   const denied = ops.map((op) => {
-    if (op.kind === 'rpc') return !op.fn || !READ_RPC.has(op.fn) || !allowed(RPC[op.fn], c.user.role) ? deny(`"${op.fn}"`).message : null;
+    if (op.kind === 'rpc') return !op.fn || !READ_RPC.has(op.fn) || !allowed(RPC[op.fn], c.user.role) || partnerRpcBlocked(c.user, op.fn) || fieldOnlyPartnerRpc(c.user, op.fn) ? deny(`"${op.fn}"`).message : null;
     const t = op.spec?.table;
-    return !t || !allowed(READ[t], c.user.role) ? deny(`reading "${t}"`).message : null;
+    return !t || !allowed(READ[t], c.user.role) || partnerTableBlocked(c.user, t) ? deny(`reading "${t}"`).message : null;
   });
   const allowedOps = ops.filter((_, i) => !denied[i]);
   const merge = (answers: { data: unknown; count: number | null; error: string | null }[]): { data: unknown; count: number | null; error: string | null }[] => {
@@ -317,11 +327,11 @@ export async function batch(c: Ctx, body: { ops?: BatchOp[] }) {
 export async function write(c: Ctx, table: string, spec: QuerySpec) {
   const op = spec?.op;
   if (!op || op === 'select') {
-    if (!allowed(READ[table], c.user.role)) throw deny(`reading "${table}"`);
+    if (!allowed(READ[table], c.user.role) || partnerTableBlocked(c.user, table)) throw deny(`reading "${table}"`);
     const r = await readAsUser(c.sql, c.user.id, (tx) => runSelect(tx, { ...spec, table }, c.user.role)).catch(wrap);
     return { body: r, changed: [] as string[] };
   }
-  if (!allowed(WRITE[table]?.[op], c.user.role)) throw deny(`changing "${table}"`);
+  if (!allowed(WRITE[table]?.[op], c.user.role) || partnerTableBlocked(c.user, table)) throw deny(`changing "${table}"`);
   const q = buildQuery({ ...spec, table }, 'raw');
   const { result, changed } = await asUser(c.sql, c.user.id, async (tx) => tx.unsafe(q.text, q.params as never[])).catch(wrap);
   return { body: shape({ ...spec, table }, result as unknown as Record<string, unknown>[], null), changed };
@@ -415,7 +425,7 @@ async function enforceRateImportRules(tx: Tx, fn: string, args: Record<string, u
 import { sendSecurityMail } from './security-mail.js';
 
 export async function rpc(c: Ctx, fn: string, args: Record<string, unknown>) {
-  if (!allowed(RPC[fn], c.user.role)) throw deny(`"${fn}"`);
+  if (!allowed(RPC[fn], c.user.role) || partnerRpcBlocked(c.user, fn) || fieldOnlyPartnerRpc(c.user, fn)) throw deny(`"${fn}"`);
   if (fn === 'rate_import_check') {
     const result = await readAsUser(c.sql, c.user.id, async (tx) => {
       await enforceRateImportRules(tx, fn, args, c.user);

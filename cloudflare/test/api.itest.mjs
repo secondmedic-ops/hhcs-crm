@@ -639,7 +639,7 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   // leads reach providers only at the Assigned-person / Vendor stage (booking+), 20261202220000
   if (pcid) await sql.unsafe(`do $$ begin perform rpc_on(); update cases set stage = 'booking' where id = '${pcid}'; perform route_case('${pcid}'); end $$`);
   const me = await call('bmm', 'GET', '/api/v1/me');
-  check(me.status === 200 && me.body?.role === 'provider', 'Book My Medicare login works', JSON.stringify(me.body));
+  check(me.status === 200 && me.body?.role === 'field_staff', 'Book My Medicare login works', JSON.stringify(me.body));
   const leads = await batch('bmm', [sel('v_referrals', { cols: 'id,case_no,patient_mobile,status,provider_code,branch,additional_info' }), sel('v_cases', { cols: 'id' })]);
   const lead = (leads.body?.results?.[0]?.data || []).find((r) => r.branch === 'Mahim');
   check(leads.status === 200 && lead?.status === 'new' && lead.provider_code === 'BMM' && lead.patient_mobile === '+919811177001' && lead.additional_info,
