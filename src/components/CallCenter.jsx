@@ -2,7 +2,8 @@
 // Fed by realtime changes on `calls` (MyOperator webhooks write them; demo mode simulates them).
 import { createContext, useContext, useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { db, q, rpc, isDemo, isLocal, subscribe } from '../lib/db.js';
+import { db, q, rpc, subscribe } from '../lib/db.js';
+import { useMode } from '../lib/ModeContext.jsx';
 import { roleAllows, useAuth } from '../lib/auth.jsx';
 import { useNow } from '../lib/hooks.js';
 import { dur, date, dateTime, STAGE_LABEL, CALL_OUTCOMES } from '../lib/fmt.js';
@@ -17,6 +18,7 @@ export const useCalls = () => useContext(Ctx);
 
 export function CallProvider({ children }) {
   const { profile } = useAuth();
+  const { isDemo, isLocal } = useMode();
   const owner = profile ? `${profile.id}:${profile.role}:${profile.workspace_id}` : null;
   const [snapshot, setSnapshot] = useState({ owner: null, rows: [] });
   const [dismissed, setDismissed] = useState({});

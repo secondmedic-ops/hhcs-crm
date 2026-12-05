@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { db, isDemo, isLocal, q } from '../lib/db.js';
+import { db, q } from '../lib/db.js';
+import { useMode } from '../lib/ModeContext.jsx';
 import { homeFor, useAuth } from '../lib/auth.jsx';
 import { ROLE_LABEL, DEPARTMENTS } from '../lib/fmt.js';
 import { DEMO_USERS } from '../demo/seed.js';
@@ -8,6 +9,7 @@ import { Button, Field, Input, ErrorNote, Badge } from '../components/ui.jsx';
 
 export default function Login({ next }) {
   const { signIn, signInDemo, mfa, noProfile, verifyMfa, signOut, retry } = useAuth();
+  const { isDemo, isLocal } = useMode();
   const [code, setCode] = useState('');
   const idle = (() => { try { const v = sessionStorage.getItem('caredesk.idle'); sessionStorage.removeItem('caredesk.idle'); return v; } catch { return null; } })();
   const [idleNote] = useState(idle);
@@ -17,7 +19,8 @@ export default function Login({ next }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
 
-  const [authMode, setAuthMode] = useState(isDemo || isLocal ? 'dept' : 'password');
+  const [authMode, setAuthMode] = useState(() => (isDemo || isLocal ? 'dept' : 'password'));
+  useEffect(() => { setAuthMode(isDemo || isLocal ? 'dept' : 'password'); }, [isDemo, isLocal]);
   const [dept, setDept] = useState('agent');
   const [find, setFind] = useState('');
   const [staffList, setStaffList] = useState(DEMO_USERS);

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { db, q, rpc, isDemo, isLocal, resetDemo, subscribe } from '../lib/db.js';
+import { db, q, rpc, resetDemo, subscribe } from '../lib/db.js';
+import { useMode } from '../lib/ModeContext.jsx';
 import { homeFor, navFor, NAV_GROUPS as GROUPS, roleAllows, useAuth } from '../lib/auth.jsx';
 import { useKey, useLoad } from '../lib/hooks.js';
 import { ago, dayLong, dayStr, istDateStr, PRODUCT_CATEGORIES, ROLE_LABEL } from '../lib/fmt.js';
@@ -13,6 +14,7 @@ import { alertNotification, prepareCallAlerts } from '../lib/call-alerts.js';
 
 export default function Shell() {
   const { profile, workspace, signOut, staffSession } = useAuth();
+  const { isDemo, isLocal } = useMode();
   const [cmd, setCmd] = useState(false);
   const [menu, setMenu] = useState(false);
   const loc = useLocation();

@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import * as XLSX from 'xlsx';
-import { db, q, rpc, isDemo, supabase } from '../lib/db.js';
+import { db, q, rpc, supabase } from '../lib/db.js';
+import { useMode } from '../lib/ModeContext.jsx';
 import { openTermsPdf, createUser, webhookEvents, webhookHealth, integrations, moSettings, saveMoSettings, testMo, testWaba, moUsers, linkMoUsers, setTelephony, syncMo, aiSettings, saveAiSettings, testAi, emailStatus, saveEmailSettings, testEmail, syncEmail } from '../lib/api.js';
 import { useLoad } from '../lib/hooks.js';
 import { homeFor, roleAllows, useAuth } from '../lib/auth.jsx';
@@ -21,7 +22,7 @@ import AdvisorCheck from '../components/AdvisorCheck.jsx';
 import TeamTab from './TeamTab.jsx';
 import PanelsTab from './PanelsTab.jsx';
 
-const ALL = ['agent', 'coordinator', 'supervisor', 'field_staff', 'medical_desk', 'client_manager', 'client_clinical', 'admin', 'provider', 'administrator', 'ward_doctor'];
+const ALL = ['agent', 'coordinator', 'dispatcher', 'supervisor', 'field_staff', 'medical_desk', 'client_manager', 'client_clinical', 'admin', 'provider', 'administrator', 'ward_doctor'];
 const TABS = [
   ['profile', 'Profile & security', ALL],
   ['workspace', 'Workspace', ['client_manager', 'admin']],
@@ -116,6 +117,7 @@ function ProfileTab() {
 
 function MfaPanel() {
   const toast = useToast();
+  const { isDemo } = useMode();
   const [run, busy] = useAction();
   const [factors, setFactors] = useState(null);
   const [enroll, setEnroll] = useState(null); // {id, qr, secret}

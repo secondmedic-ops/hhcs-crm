@@ -12,6 +12,10 @@ export let isDemo = false;      // true only in the in-browser demo (kept for th
 export let isLocal = false;     // local test against the real Worker, login off
 export { supabase };
 
+function notifyModeChange() {
+  window.dispatchEvent(new Event('mode-change'));
+}
+
 export let db = null;
 export let pg = null;           // demo only
 
@@ -53,15 +57,18 @@ export async function initDb(onStep) {
     try {
       if (mode === 'live') {
         db = createApiClient();
+        notifyModeChange();
         return db;
       }
       onStep?.('Looking for the local test server');
       if (await localWorker()) {
         mode = 'local'; isLocal = true;
+        notifyModeChange();
         db = createApiClient();
         return db;
       }
       mode = 'demo'; isDemo = true;
+      notifyModeChange();
       const { bootDemo } = await import('../demo/boot.js');
       onStep?.('Starting demo database');
       pg = await bootDemo(onStep);

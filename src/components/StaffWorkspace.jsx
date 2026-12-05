@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api } from '../api.ts';
-import { isDemo } from '../lib/db.js';
+import { useMode } from '../lib/ModeContext.jsx';
 import { useAuth } from '../lib/auth.jsx';
 import { useLoad } from '../lib/hooks.js';
 import { DEPARTMENTS } from '../lib/fmt.js';
@@ -10,6 +10,7 @@ export const STAFF_ROLES = ['agent', 'coordinator', 'dispatcher', 'medical_desk'
 
 export default function StaffWorkspace() {
   const { switchUser } = useAuth();
+  const { isDemo } = useMode();
   const [department, setDepartment] = useState('coordinator');
   const [staffId, setStaffId] = useState('');
   const [run, busy] = useAction();

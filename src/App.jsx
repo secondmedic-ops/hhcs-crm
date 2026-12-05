@@ -1,6 +1,7 @@
 import { Component, lazy, Suspense, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { initDb, isDemo } from './lib/db.js';
+import { ModeProvider } from './lib/ModeContext.jsx';
 import { AuthProvider, hiddenPanels, homeOf, NAV, roleAllows, useAuth } from './lib/auth.jsx';
 import { ToastProvider, Skeleton } from './components/ui.jsx';
 import { CallProvider } from './components/CallCenter.jsx';
@@ -106,7 +107,7 @@ function Boot({ children }) {
   const [step, setStep] = useState(isDemo ? 'Starting demo database' : 'Connecting');
   const [err, setErr] = useState(null);
   useEffect(() => { initDb(setStep).then(() => setReady(true)).catch((e) => setErr(e.message)); }, []);
-  if (ready) return children;
+  if (ready) return <ModeProvider>{children}</ModeProvider>;
   return (
     <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 24 }}>
       <div style={{ width: 360 }}>

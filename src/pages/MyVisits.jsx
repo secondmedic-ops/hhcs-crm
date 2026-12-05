@@ -2,7 +2,8 @@
 // (chain of custody starts here), payment and patient sign-off. Built for a phone held in one hand.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.ts';
-import { db, q, rpc, isDemo } from '../lib/db.js';
+import { db, q, rpc } from '../lib/db.js';
+import { useMode } from '../lib/ModeContext.jsx';
 import { useLoad, useNow } from '../lib/hooks.js';
 import { useAuth } from '../lib/auth.jsx';
 import { ago, time, date, inr, istDayRange, toLocalInput, fromLocalInput } from '../lib/fmt.js';
@@ -38,6 +39,7 @@ const mapsUrl = (a) => (a.patient_lat != null
 
 function useFieldStaffTracking(activeAssignment, reload) {
   const [gpsState, setGpsState] = useState({ active: false, accuracy: null, error: null, lastSent: null });
+  const { isDemo } = useMode();
 
   useEffect(() => {
     if (isDemo || !navigator.geolocation) {
@@ -125,6 +127,7 @@ function useFieldStaffTracking(activeAssignment, reload) {
 
 export default function MyVisits() {
   const { profile } = useAuth();
+  const { isDemo } = useMode();
   const now = useNow(30000);
   const [tab, setTab] = useState('today');
   const [openId, setOpenId] = useState(null);

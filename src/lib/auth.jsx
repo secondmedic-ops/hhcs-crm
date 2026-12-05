@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, useCallback } from 'react';
-import { db, isDemo, isLocal, supabase, demoSession, q } from './db.js';
+import { db, supabase, demoSession, q } from './db.js';
+import { useMode } from './ModeContext.jsx';
 import { setQueryCacheIdentity } from './hooks.js';
 import { DEMO_USERS } from '../demo/seed.js';
 import { api, setStaffSession as saveStaffSession } from '../api.ts';
@@ -70,6 +71,7 @@ export const homeOf = (p, ws) => {
 };
 
 export function AuthProvider({ children }) {
+  const { isDemo, isLocal } = useMode();
   const [profile, setProfile] = useState(null);
   const [workspace, setWorkspace] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -115,7 +117,7 @@ export function AuthProvider({ children }) {
       try { ws = await q(db.from('workspaces').select('*').eq('id', p.workspace_id).maybeSingle()); } catch {}
       setWorkspace(ws || { id: p.workspace_id, name: 'Hinduja Hospital', settings: {} });
     }
-  }, []);
+  }, [isDemo, isLocal]);
 
   useEffect(() => {
     (async () => {
@@ -132,7 +134,7 @@ export function AuthProvider({ children }) {
         }
       } finally { setLoading(false); }
     })();
-  }, [load]);
+  }, [load, isDemo, isLocal]);
 
   // Slide 20: multi-factor login. A user with a verified authenticator must pass it before any data loads.
   async function gate(userId) {

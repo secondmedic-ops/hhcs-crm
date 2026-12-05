@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api } from '../api.ts';
-import { db, q, isDemo } from '../lib/db.js';
+import { db, q } from '../lib/db.js';
+import { useMode } from '../lib/ModeContext.jsx';
 import { useLoad } from '../lib/hooks.js';
 import { dateTime } from '../lib/fmt.js';
 import { Panel, Button, Empty, TableSkeleton, ErrorNote, Input, Textarea, useAction } from './ui.jsx';
@@ -9,6 +10,7 @@ export default function FeedbackRequests({ patientId }) {
   const [page, setPage] = useState(0);
   const [link, setLink] = useState(null);
   const [run, busy] = useAction();
+  const { isDemo } = useMode();
   const load = useLoad(() => q(db.from('v_customer_feedback').select('*').eq('patient_id',patientId).eq('status','pending')
     .order('requested_at',{ ascending:false }).range(page*20,page*20+19)),[patientId,page],['feedback_requests']);
   const generate = r => run(async () => {

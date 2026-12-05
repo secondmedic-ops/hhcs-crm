@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../api.ts';
-import { db, q, rpc, isDemo } from '../lib/db.js';
+import { db, q, rpc } from '../lib/db.js';
+import { useMode } from '../lib/ModeContext.jsx';
 import { useAuth, roleAllows } from '../lib/auth.jsx';
 import { useLoad } from '../lib/hooks.js';
 import { dateTime, toLocalInput, fromLocalInput } from '../lib/fmt.js';
@@ -11,8 +12,9 @@ const NEXT = { staff: { scheduled: 'dispatched', dispatched: 'arrived', arrived:
 const ACTION = { dispatched: 'Dispatch / en route', arrived: 'Check in', delivered: 'Confirm delivery', installed: 'Confirm installation', active: 'Start service', completed: 'Complete service', returned: 'Confirm return', assign: 'Assign field staff', reschedule: 'Reschedule job', report_issue: 'Report a problem', resolve_issue: 'Resolve problem', cancelled: 'Cancel job' };
 /** embedded: inside the BMM workspace (no page head); providerId: only that provider's leads and jobs. */
 export default function ProviderFulfilment({ embedded = false, providerId = null } = {}) {
- const { profile } = useAuth();
- const [sp,setSp] = useSearchParams(), referral = sp.get('referral') || '';
+  const { profile } = useAuth();
+  const { isDemo } = useMode();
+  const [sp,setSp] = useSearchParams(), referral = sp.get('referral') || '';
  const [filter,setFilter] = useState('open'), [dialog,setDialog] = useState(null);
  const [run,busy] = useAction();
  const board = useLoad(() => rpc('provider_portal',{p_referral:referral || null}),[referral],['partner_deployments','provider_fulfilment_events','case_referrals','case_items','cases','profiles']);
@@ -83,15 +85,16 @@ const UNDER_WAY=['dispatched','arrived','delivered','installed','active'];
 /** Partner field staff: while the manager has switched live location on (profiles.location_sharing) and one of their
  *  jobs is under way, the latest GPS fix goes to the BMM team tracker once a minute (free-plan query budget). */
 function LiveLocation({jobs}) {
- const {profile}=useAuth();
- const me=useLoad(() => q(db.from('profiles').select('location_sharing').eq('id',profile.id).maybeSingle()),[profile.id],['profiles']);
- const on=!!me.data?.location_sharing;
- const mine=jobs.filter((j) => j.assigned_staff_id===profile.id);
- const job=mine.find((j) => j.status==='dispatched') || mine.find((j) => UNDER_WAY.includes(j.status));
- const [state,setState]=useState({kind:'waiting'});
- const fix=useRef(null);
- useEffect(() => {
-  if(!on || !job || isDemo) return;
+  const {profile}=useAuth();
+  const { isDemo } = useMode();
+  const me=useLoad(() => q(db.from('profiles').select('location_sharing').eq('id',profile.id).maybeSingle()),[profile.id],['profiles']);
+  const on=!!me.data?.location_sharing;
+  const mine=jobs.filter((j) => j.assigned_staff_id===profile.id);
+  const job=mine.find((j) => j.status==='dispatched') || mine.find((j) => UNDER_WAY.includes(j.status));
+  const [state,setState]=useState({kind:'waiting'});
+  const fix=useRef(null);
+  useEffect(() => {
+   if(!on || !job || isDemo) return;
   if(!navigator.geolocation) { setState({kind:'error',text:'This browser cannot share location.'}); return; }
   let last=0;
   const send=async () => {

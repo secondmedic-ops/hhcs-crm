@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { isDemo } from '../lib/db.js';
+import { useMode } from '../lib/ModeContext.jsx';
 import { createLiveTranscription } from '../lib/live-transcription.js';
 import { Button, Badge, Skeleton } from './ui.jsx';
 
 export default function LiveTranscription({ call }) {
+  const { isDemo } = useMode();
   const session = useRef(null);
   const callId = useRef(null);
   const [state, setState] = useState('idle');

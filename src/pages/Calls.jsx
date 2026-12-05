@@ -1,7 +1,8 @@
 // Calls & recordings (slides 10, 12): MyOperator call log, recordings for authorised roles, AI call intelligence and QA.
 import { Fragment, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { db, q, rpc, isDemo } from '../lib/db.js';
+import { db, q, rpc } from '../lib/db.js';
+import { useMode } from '../lib/ModeContext.jsx';
 import { useLoad, useDebounced } from '../lib/hooks.js';
 import { roleAllows, useAuth } from '../lib/auth.jsx';
 import { aiCall, recordingUrl } from '../lib/api.js';
@@ -22,6 +23,7 @@ const COLS = 'id,direction,customer_number,patient_id,patient_name,agent_id,agen
 
 export default function Calls() {
   const { profile } = useAuth();
+  const { isDemo } = useMode();
   const [sp, setSp] = useSearchParams();
   const [range, setRange] = useState('today');
   const [direction, setDirection] = useState('');
