@@ -19,7 +19,7 @@ const U = {
   telecaller: 'b0c01100-0000-4000-8000-000000000001',
   dispatcher: 'b0000000-0000-5000-8000-000000000013',
 };
-const ROLE = { agent: 'agent', agent2: 'agent', coord: 'investigator', sup: 'supervisor', field: 'field_staff', client: 'client_manager',
+const ROLE = { agent: 'agent', agent2: 'agent', coord: 'coordinator', sup: 'supervisor', field: 'field_staff', client: 'client_manager',
   clinical: 'client_clinical', admin: 'admin', medical: 'medical_desk', bmm: 'field_staff', administrator: 'administrator', telecaller: 'telecaller', dispatcher: 'dispatcher' };
 
 export async function runApiTests({ base, token, sql, wrongKey, obdCalls, geminiCalls = [], webhookKey }) {
@@ -184,7 +184,7 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   const ins = await data('agent', 'case_items', { op: 'insert', rows: [{ case_id: cid, service_id: svc['VISIT-STD'], unit_price: 1 }], returning: true });
   check(ins.status === 200 && Number(ins.body?.data?.[0]?.unit_price) === 150, 'price typed by the agent is replaced by the rate card', JSON.stringify(ins.body));
   await sql`insert into calls(workspace_id, direction, customer_number, status, case_id) values (${ws}, 'inbound', '+919820012012', 'completed', ${cid})`;
-  check((await rpc('coord', 'investigator_complete_review', { p_case: cid, p: { outcome: 'confirm_service' } })).status === 200, 'investigator completes review and hands back to agent');
+  check((await rpc('coord', 'coordinator_complete_review', { p_case: cid, p: { outcome: 'confirm_service' } })).status === 200, 'coordinator completes review and hands back to agent');
   check((await rpc('agent', 'advance_case', { p_case: cid, p_note: null })).status === 200, 'enquiry -> pricing');
   check((await rpc('agent', 'override_payment_guard', { p_case: cid, p_reason: 'test' })).status === 403, 'agent cannot override payment guard');
   check((await rpc('sup', 'override_payment_guard', { p_case: cid, p_reason: 'Supervisor override approved' })).status === 200, 'supervisor can override payment guard');
@@ -527,7 +527,7 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
     && got('agent2').body.includes('+919876500002') && got('administrator').body.includes('+919876500002')
     && /^Missed call/.test(got('agent').title), 'new caller from the call log: every agent and administrator told with the full number (never telecaller/investigator/supervisor/admin/medical/field/provider)', JSON.stringify(fresh).slice(0, 600));
   const [{ id: ownPat }] = await sql`insert into patients (workspace_id, full_name, mobile) values (${ws}, 'Routing Patient', '+919876500004') returning id::text`;
-  await sql`insert into cases (workspace_id, patient_id, owner_id, investigator_id, stage) values (${ws}, ${ownPat}, ${U.agent2}, ${U.coord}, 'enquiry')`;
+  await sql`insert into cases (workspace_id, patient_id, owner_id, coordinator_id, stage) values (${ws}, ${ownPat}, ${U.agent2}, ${U.coord}, 'enquiry')`;
   const t5 = Math.floor(Date.now() / 1000) - 60;
   await hookAs(JSON.stringify({ myoperator: JSON.stringify({ _ai: 'log-route-own', _cl: '+919876500004', _ev: 1, _su: 1, _st: t5, _et: t5 + 40, _dr: 40, _ld: [] }) }), { auth: true });
   const ownCall = await one(`select id::text from calls where session_id = 'log-route-own'`);
@@ -1063,7 +1063,7 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   const admSess = await call('administrator', 'POST', '/api/v1/staff-sessions/start', { staff_id: U.coord });
   const admH = { 'X-Staff-Session': admSess.body?.id };
   const admMe = await call('administrator', 'GET', '/api/v1/me', undefined, admH);
-  check(admSess.status === 200 && admMe.body?.role === 'investigator' && admMe.body.staffSession?.supervisorName === 'ADMINISTRATOR user',
+  check(admSess.status === 200 && admMe.body?.role === 'coordinator' && admMe.body.staffSession?.supervisorName === 'ADMINISTRATOR user',
     'administrator opens a staff workspace', JSON.stringify({ s: admSess.body, me: admMe.body }));
   await call('administrator', 'POST', '/api/v1/data/interactions', { table: 'interactions', op: 'insert', rows: [{ workspace_id: ws, case_id: cid, channel: 'note', direction: 'internal', actor_id: U.coord, summary: 'Administrator workspace test' }] }, admH);
   const [admNote] = await sql`select actor_label from interactions where summary = 'Administrator workspace test'`;
@@ -1078,3 +1078,4 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   await emailIntakeApiTests({ call, sql, check, U, ws });
   return { total, failed };
 }
+
