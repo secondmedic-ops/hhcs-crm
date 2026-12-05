@@ -311,7 +311,7 @@ check(m.totals.status === 'complete' && m.totals.lines === 2 && Number(m.totals.
 await as('coord', `select set_item_provider($1, $2, null)`, [bl['ECG-12'].item_id, prov.SM]);
 const [{ r: refreshed }] = await as('agent', `select refresh_case_prices($1) r`, [B]);
 bl = byCode(await margins(B));
-check(Number(refreshed.total) === 7198 && Number(bl['NURSE-12H'].sell_rate) === 2600 && Number(bl['NURSE-12H'].buy_rate) === 1600 && bl['ECG-12'].provider_code === 'SM',
+check(Number(refreshed.total) === 6262 && Number(bl['NURSE-12H'].sell_rate) === 2600 && Number(bl['NURSE-12H'].buy_rate) === 1600 && bl['ECG-12'].provider_code === 'SM',
   'explicit refresh takes today\'s rates and keeps the chosen provider', { refreshed, n: bl['NURSE-12H'] });
 
 console.log('\nDiscount allocation reconciles to the paisa');

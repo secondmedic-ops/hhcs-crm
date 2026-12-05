@@ -849,8 +849,8 @@ e2eItems.length === 4
   : fail('case_items rate card snapshot failed: ' + JSON.stringify(e2eItems));
 
 const [e2eCasePriced] = await as('agent', `select subtotal, total from cases where id = $1`, [e2eCid]);
-Number(e2eCasePriced.subtotal) === 52500 && Number(e2eCasePriced.total) === 61950
-  ? ok('server-side subtotal computation: ₹52,500 across all 4 items, with 18% GST total ₹61,950')
+Number(e2eCasePriced.subtotal) === 52500 && Number(e2eCasePriced.total) === 53580
+  ? ok('server-side subtotal computation: ₹52,500 across all 4 items, no GST on manpower, total ₹53,580')
   : fail('subtotal mismatch: ' + JSON.stringify(e2eCasePriced));
 
 // coordinator review & advance to pricing stage
@@ -878,7 +878,7 @@ const cpsSuctionOpt = e2eCps?.options?.find((o) => o.code === 'SUCTION');
 // - per_day: 52500 / 30 = 1750
 // - options scaling: nursing 30 shifts @ 2300 = 69000, physio 3/wk (13 sessions) @ 2000 = 26000, suction 1 month @ 1500 = 1500
 e2eCps?.days === 30
-  && cpsCase && Number(cpsCase.subtotal) === 52500 && Number(cpsCase.total) === 61950 && Number(cpsCase.per_day) === 2065
+  && cpsCase && Number(cpsCase.subtotal) === 52500 && Number(cpsCase.total) === 53580 && Number(cpsCase.per_day) === 1786
   && cpsCase.items.length === 4
   && cpsNurseOpt && Number(cpsNurseOpt.qty) === 30 && Number(cpsNurseOpt.plan_total) === 69000
   && cpsPhysioOpt && Number(cpsPhysioOpt.qty) === 13 && Number(cpsPhysioOpt.plan_total) === 26000
@@ -910,8 +910,8 @@ const [e2eCaseBlocked] = await as('agent', `select quote_status, discount_pct, d
 e2eCaseBlocked.quote_status === 'pending_approval'
   && Number(e2eCaseBlocked.discount_pct) === 15
   && Number(e2eCaseBlocked.discount_amount) === 7875
-  && Number(e2eCaseBlocked.total) === 52657.50
-  ? ok('server-side discount calculation: 15% of ₹52,500 = ₹7,875, net total with 18% GST = ₹52,657.50')
+  && Number(e2eCaseBlocked.total) === 44625
+  ? ok('server-side discount calculation: 15% of ₹52,500 = ₹7,875, no GST on manpower, net total ₹44,625')
   : fail('discount calculation: ' + JSON.stringify(e2eCaseBlocked));
 
 // Verification of stage gates while approval is pending:
@@ -927,8 +927,8 @@ e2eCaseApproved.quote_status === 'approved' ? ok('client manager approved discou
 
 // Now send_quote passes
 const [e2eQuoteSent] = await as('agent', `select send_quote($1, $2) r`, [e2eCid, tpl]);
-e2eQuoteSent.r.text.includes('Total payable: ₹52657.50') && e2eQuoteSent.r.text.includes('Reference: ' + e2eCno)
-  ? ok('quote sent with approved discounted payable ₹52,657.50: ' + e2eQuoteSent.r.text.split('\n')[4])
+e2eQuoteSent.r.text.includes('Total payable: ₹44625.00') && e2eQuoteSent.r.text.includes('Reference: ' + e2eCno)
+  ? ok('quote sent with approved discounted payable ₹44,625.00: ' + e2eQuoteSent.r.text.split('\n')[4])
   : fail('sent quote text: ' + e2eQuoteSent.r.text);
 
 // 5. Generate pro-forma invoice and verify tax calculation (tax_basis)
