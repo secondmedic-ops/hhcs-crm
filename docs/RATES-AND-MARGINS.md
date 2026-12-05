@@ -17,6 +17,7 @@ Migration `20261015130000_buying_rates_margins.sql`. Screens: `src/pages/RateCar
 |---|---|---|---|---|---|
 | supervisor (SecondMedic) | read, request change | read, set, end | yes | read; amend after agreement (with reason) | yes |
 | coordinator (SecondMedic) | read | read | no | read (cases they can see); choose provider on drafts | yes |
+| dispatcher (SecondMedic) | read | read | no | read | yes |
 | admin (platform) | read, request change | read, set, end | yes | **no** (no patient data) | no |
 | administrator | as supervisor | as supervisor | yes | as supervisor | yes |
 | client_manager (Hinduja) | read; **approves** selling changes | no | no | no | no |

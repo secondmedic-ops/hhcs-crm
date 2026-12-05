@@ -180,6 +180,8 @@ export const RPC: Record<string, readonly Role[]> = {
   admin_add_vendor: ['administrator'],
   archive_vendor: ['administrator'],
   restore_vendor: ['administrator'],
+  vendor_price_import_check: ['administrator'],
+  submit_vendor_price_import: ['administrator'],
 };
 /** Read-only actions that may ride in a batch. */
 export const READ_RPC = new Set(['my_live_calls', 'customer_feedback_summary', 'provider_portal','case_gates', 'render_template', 'dashboard_kpis', 'mis_report', 'autodial_settings', 'transition_metrics', 'care_plan_sheet',
