@@ -65,7 +65,7 @@ export const HOLDER_LABEL = {
   agent: 'Agent', coordinator: 'Coordinator', bmm: 'Book My Medicare', doctor: 'Doctor', field: 'Field Staff',
 };
 export const STEP_LABEL = {
-  E1: 'Enquiry created', E2: 'Coordinator assignment', E3: 'Bedside review',
+  E1: 'Enquiry created', E2: 'Coordinator assessment', E3: 'Bedside review',
   P1: 'Rate card & vendor', P2: 'Discount approval', P3: 'Sent back to coordinator', P4: 'Quote sent', P5: 'Patient decision',
   B1: 'Leads routed', B2: 'Vendor accepts & assigns', B3: 'Confirm assigned person',
   D1: 'Visit / deliver equipment', D2: 'Vendor marks reached', D3: 'Agent confirms arrival',
