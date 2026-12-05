@@ -172,7 +172,7 @@ function VendorPrices() {
         'Service Name': s.name,
         'Variant': offer?.variant || 'Standard',
         'Unit': offer?.unit || s.unit,
-        'Vendor price (B2C)': offer?.price || '',
+        'Vendor price (B2C)': offer?.price ?? '',
         'B2C GST basis': offer?.tax_basis || s.tax_basis || 'incl_gst',
         'Buying rate (B2B)': '',
         'B2B GST basis': 'incl_gst',
@@ -189,6 +189,7 @@ function VendorPrices() {
     ]), 'Instructions');
     XLSX.writeFile(wb, `Vendor-price-sheet-${p.code}.xlsx`);
   };
+  const offers = useLoad(() => q(db.from('vendor_offers').select('*').order('effective_from', { ascending: false }).range(0, 4999)), [], ['vendor_offers']);
   const svcs = useLoad(() => q(db.from('services').select('id,code,name,category,unit,price,tax_basis,active').order('code')), [], ['services']);
   const provs = useLoad(() => q(db.from('providers').select('id,code,name,active').order('code')), [], ['providers']);
   const zones = useLoad(() => q(db.from('zones').select('id,name,code').order('name')), [], ['zones']);
@@ -405,8 +406,8 @@ function UploadVendorPricesModal({ provider, services, onClose, onDone }) {
   const [sheets, setSheets] = useState([]);
   const [rawRows, setRawRows] = useState([]);
   const [check, setCheck] = useState(null);
+  const [wb, setWb] = useState(null);
   const [run, busy] = useAction();
-  const toast = useToast();
 
   const handleFile = async (e) => {
     const f = e.target.files?.[0];
@@ -414,11 +415,23 @@ function UploadVendorPricesModal({ provider, services, onClose, onDone }) {
     setFile(f);
     const buf = await f.arrayBuffer();
     const wb = XLSX.read(buf);
+    setWb(wb);
     setSheets(wb.SheetNames);
     const targetSheet = wb.SheetNames[0];
     setSheetName(targetSheet);
     const json = XLSX.utils.sheet_to_json(wb.Sheets[targetSheet], { defval: '' });
     setRawRows(json);
+    setCheck(null);
+  };
+
+  const changeSheet = (nextSheet) => {
+    setSheetName(nextSheet);
+    setCheck(null);
+    if (wb && wb.Sheets[nextSheet]) {
+      setRawRows(XLSX.utils.sheet_to_json(wb.Sheets[nextSheet], { defval: '' }));
+    } else {
+      setRawRows([]);
+    }
   };
 
   const runCheck = () => run(async () => {
@@ -458,7 +471,6 @@ function UploadVendorPricesModal({ provider, services, onClose, onDone }) {
       effective_from: String(r['Effective From'] || r['effective_from'] || istDateStr(0)),
     }));
     await rpc('submit_vendor_price_import', { p_provider: provider.id, p_rows: mappedRows, p_file_name: file.name, p_options: {} });
-    toast.ok('Vendor prices imported successfully. Backup downloaded.');
     onDone();
   }, 'Prices imported');
 
@@ -477,7 +489,7 @@ function UploadVendorPricesModal({ provider, services, onClose, onDone }) {
         {file && (
           <div className="row gap-8 items-center">
             <Field label="Worksheet">
-              <Select value={sheetName} onChange={(e) => setSheetName(e.target.value)} options={sheets.map((s) => [s, s])} />
+              <Select value={sheetName} onChange={(e) => changeSheet(e.target.value)} options={sheets.map((s) => [s, s])} />
             </Field>
             <Button size="sm" kind="primary" disabled={busy || !rawRows.length} onClick={runCheck}>Check file</Button>
           </div>
@@ -486,6 +498,19 @@ function UploadVendorPricesModal({ provider, services, onClose, onDone }) {
           <div className="p-10 bg-subtle radius-4">
             <div><strong>Check result:</strong> {check.ok ? <Badge kind="ok">Passed validation</Badge> : <Badge kind="danger">Has errors</Badge>}</div>
             <div>Total rows checked: {check.rows?.length || 0}</div>
+            {check.rows?.some((r) => (r.errors?.length || 0) > 0 || (r.warnings?.length || 0) > 0) && (
+              <div className="col gap-6 mt-8">
+                {check.rows.map((r) => (
+                  (r.errors?.length || 0) > 0 || (r.warnings?.length || 0) > 0 ? (
+                    <div key={r.row_num} className="small">
+                      <strong>Row {r.row_num}{r.service_code ? ` · ${r.service_code}` : ''}</strong>
+                      {r.errors?.map((e, i) => <div key={`e${i}`} className="danger-text">Error: {e}</div>)}
+                      {r.warnings?.map((w, i) => <div key={`w${i}`} className="warn-text">Warning: {w}</div>)}
+                    </div>
+                  ) : null
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>
