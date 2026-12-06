@@ -200,9 +200,9 @@ function RateChange({ s, onClose, onDone }) {
 function VendorPrices() {
   const { profile, can } = useAuth();
   const isProvider = profile?.role === 'provider';
-  const manager = can('coordinator', 'supervisor', 'admin') && !isProvider;
-  // Uploading / downloading a vendor's price sheet is administrator only.
-  const adminVendor = can('administrator') && !isProvider;
+  const manager = can('coordinator', 'supervisor', 'admin', 'dispatcher') && !isProvider;
+  // Uploading / downloading a vendor's price sheet is allowed for rate managers, supervisors, dispatchers, admins and administrators.
+  const adminVendor = can('coordinator', 'supervisor', 'admin', 'dispatcher', 'administrator') && !isProvider;
   const today = istDateStr(0);
 
   const [groupBy, setGroupBy] = useState('service');

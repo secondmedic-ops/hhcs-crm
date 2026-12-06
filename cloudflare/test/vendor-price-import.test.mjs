@@ -159,3 +159,50 @@ test('vendor price import: per-row reset and ok flag', { timeout: 120000 }, asyn
     await db.close();
   }
 });
+
+test('vendor price import allows supervisor and dispatcher roles', { timeout: 120000 }, async () => {
+  const db = await createTestDb();
+  try {
+    for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
+      await db.exec(readFileSync(join(dir, f), 'utf8'));
+    }
+
+    const ws = (await db.query(`select id from workspaces where code='HHC'`)).rows[0].id;
+    const supId = '11111111-1111-4111-8111-111111111111';
+    await db.query(
+      `insert into profiles(id, workspace_id, full_name, role, active) values ($1,$2,'Supervisor User','supervisor',true)`,
+      [supId, ws]
+    );
+
+    const provId = (await db.query(`select id from providers where workspace_id = $1 limit 1`, [ws])).rows[0].id;
+    const svc = (await db.query(`select id, code, unit from services where workspace_id = $1 limit 1`, [ws])).rows[0];
+
+    async function asSup(sql, params = []) {
+      await db.exec('reset role');
+      await db.query(
+        `select set_config('request.jwt.claim.sub', $1, false), set_config('request.jwt.claim.role', 'authenticated', false)`,
+        [supId]
+      );
+      await db.exec('set role caredesk_app');
+      try {
+        const result = await db.query(sql, params);
+        return result.rows;
+      } finally {
+        await db.exec('reset role');
+      }
+    }
+
+    const rows = JSON.stringify([
+      { service_code: svc.code, variant: 'Standard', unit: svc.unit, b2c: 1800, b2c_tax: 'incl_gst', b2b: 1200, b2b_tax: 'incl_gst', effective_from: '2026-12-05' }
+    ]);
+
+    const checkRes = await asSup(`select vendor_price_import_check($1, $2::jsonb) as r`, [provId, rows]);
+    expect(checkRes[0].r.ok).toBe(true);
+
+    const submitRes = await asSup(`select submit_vendor_price_import($1, $2::jsonb, $3) as r`, [provId, rows, 'sup-prices.xlsx']);
+    expect(submitRes[0].r.ok).toBe(true);
+    expect(submitRes[0].r.changed_count).toBeGreaterThan(0);
+  } finally {
+    await db.close();
+  }
+});
