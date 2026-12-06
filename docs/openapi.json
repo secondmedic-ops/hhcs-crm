@@ -2082,11 +2082,13 @@
     ],
     "rate_imports": [
       "supervisor",
-      "admin"
+      "admin",
+      "dispatcher"
     ],
     "rate_unit_mappings": [
       "supervisor",
-      "admin"
+      "admin",
+      "dispatcher"
     ],
     "service_price_history": [
       "agent",
@@ -2690,36 +2692,43 @@
     "rate_unit_mappings": {
       "insert": [
         "supervisor",
-        "admin"
+        "admin",
+        "dispatcher"
       ],
       "update": [
         "supervisor",
-        "admin"
+        "admin",
+        "dispatcher"
       ],
       "upsert": [
         "supervisor",
-        "admin"
+        "admin",
+        "dispatcher"
       ],
       "delete": [
         "supervisor",
-        "admin"
+        "admin",
+        "dispatcher"
       ]
     },
     "vendor_offers": {
       "insert": [
         "coordinator",
         "supervisor",
-        "admin"
+        "admin",
+        "dispatcher"
       ],
       "update": [
         "coordinator",
         "supervisor",
-        "admin"
+        "admin",
+        "dispatcher"
       ],
       "delete": [
         "coordinator",
         "supervisor",
-        "admin"
+        "admin",
+        "dispatcher"
       ]
     }
   },
@@ -3272,31 +3281,38 @@
     ],
     "rate_import_check": [
       "supervisor",
-      "admin"
+      "admin",
+      "dispatcher"
     ],
     "submit_rate_import": [
       "supervisor",
-      "admin"
+      "admin",
+      "dispatcher"
     ],
     "set_provider_rate": [
       "supervisor",
-      "admin"
+      "admin",
+      "dispatcher"
     ],
     "end_provider_rate": [
       "supervisor",
-      "admin"
+      "admin",
+      "dispatcher"
     ],
     "save_rate_unit_mapping": [
       "supervisor",
-      "admin"
+      "admin",
+      "dispatcher"
     ],
     "save_service_knowledge": [
       "supervisor",
-      "admin"
+      "admin",
+      "dispatcher"
     ],
     "import_service_knowledge": [
       "supervisor",
-      "admin"
+      "admin",
+      "dispatcher"
     ],
     "doctor_raise_requirement": [
       "ward_doctor"
@@ -3367,7 +3383,8 @@
     "set_vendor_offer": [
       "coordinator",
       "supervisor",
-      "admin"
+      "admin",
+      "dispatcher"
     ],
     "vendor_offers_for": [
       "agent",
@@ -3535,13 +3552,16 @@
       "administrator"
     ],
     "admin_add_vendor": [
-      "administrator"
+      "administrator",
+      "dispatcher"
     ],
     "archive_vendor": [
-      "administrator"
+      "administrator",
+      "dispatcher"
     ],
     "restore_vendor": [
-      "administrator"
+      "administrator",
+      "dispatcher"
     ],
     "vendor_price_import_check": [
       "administrator"

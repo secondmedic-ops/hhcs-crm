@@ -953,6 +953,7 @@ function ProvidersTab() {
   const [archiveModal, setArchiveModal] = useState(null); // provider
   const [restoreModal, setRestoreModal] = useState(null); // provider
   const [editing, setEditing] = useState(null);
+  const [editModal, setEditModal] = useState(null);
 
   const prov = useLoad(() => q(db.from('providers').select('*').order('name')), [], ['providers']);
   const zones = useLoad(() => q(db.from('zones').select('id,name,active').is('active', true).order('name')), [], ['zones']);
@@ -990,7 +991,10 @@ function ProvidersTab() {
                   <td className="right nowrap">
                     <Button size="xs" className="mr-4" onClick={() => setEditing({ provider: p, selected: ids })}>Zones</Button>
                     {isAdministrator && p.active && (
-                      <Button size="xs" kind="danger" onClick={() => setArchiveModal(p)}>Archive</Button>
+                      <>
+                        <Button size="xs" className="mr-4" onClick={() => setEditModal(p)}>Edit</Button>
+                        <Button size="xs" kind="danger" onClick={() => setArchiveModal(p)}>Archive</Button>
+                      </>
                     )}
                     {isAdministrator && !p.active && (
                       <Button size="xs" kind="primary" onClick={() => setRestoreModal(p)}>Restore</Button>
@@ -1017,6 +1021,7 @@ function ProvidersTab() {
           onSaved={() => { setEditing(null); pz.reload(); }}
         />
       )}
+      {editModal && <EditVendorModal provider={editModal} onClose={() => setEditModal(null)} onSaved={() => { setEditModal(null); prov.reload(); }} />}
     </div>
   );
 }
@@ -1109,6 +1114,62 @@ function AddVendorModal({ allZones, onClose, onSaved }) {
           <div className="muted">Click Save vendor to add this vendor to the system.</div>
         </div>
       )}
+    </Modal>
+  );
+}
+
+function EditVendorModal({ provider, onClose, onSaved }) {
+  const [f, setF] = useState({ name: '', contact_phone: '', categories: '' });
+  const [run, busy] = useAction();
+  const toast = useToast();
+
+  useEffect(() => {
+    if (provider) {
+      setF({
+        name: provider.name || '',
+        contact_phone: provider.contact_phone || '',
+        categories: (provider.categories || []).join(', '),
+      });
+    }
+  }, [provider]);
+
+  const save = () => run(async () => {
+    if (!f.name.trim()) {
+      toast.error('Vendor name is required');
+      return;
+    }
+    const cats = f.categories.split(',').map((x) => x.trim()).filter(Boolean);
+    await rpc('admin_update_vendor', {
+      p: {
+        id: provider.id,
+        name: f.name.trim(),
+        contact_phone: f.contact_phone.trim() || null,
+        categories: cats,
+      }
+    });
+    onSaved();
+  }, 'Vendor updated successfully');
+
+  return (
+    <Modal title={`Edit vendor · ${provider.code}`} onClose={onClose}
+      footer={<>
+        <Button onClick={onClose}>Cancel</Button>
+        <Button kind="primary" disabled={busy} onClick={save}>Save changes</Button>
+      </>}>
+      <div className="form-grid">
+        <Field label="Vendor code" hint="Cannot be changed">
+          <Input className="mono" value={provider.code} readOnly />
+        </Field>
+        <Field label="Vendor name" required>
+          <Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Vendor company name" autoFocus />
+        </Field>
+        <Field label="Contact phone">
+          <Input className="mono" value={f.contact_phone} onChange={(e) => setF({ ...f, contact_phone: e.target.value })} placeholder="+91..." />
+        </Field>
+        <Field label="Categories" hint="Comma-separated (e.g. nursing, physio, beds)">
+          <Input value={f.categories} onChange={(e) => setF({ ...f, categories: e.target.value })} />
+        </Field>
+      </div>
     </Modal>
   );
 }

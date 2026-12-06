@@ -24,6 +24,32 @@ import {
   Panel, Badge, Button, Modal, Field, Input, Select, Textarea, Segmented, Kpi, TableSkeleton, Skeleton, Empty, ErrorNote, useAction,
 } from '../components/ui.jsx';
 
+function normKey(s) {
+  return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+}
+
+const VENDOR_COL_MAP = {
+  service_code: ['servicecode', 'service_code', 'code', 'itemcode', 'item_code', 'serviceequipment', 'service_equipment', 'service/equipment'],
+  variant: ['variant', 'type'],
+  unit: ['unit', 'billingunit', 'billing_unit', 'uom'],
+  b2c: ['vendorpriceb2c', 'vendor_price_b2c', 'b2c', 'sellingprice', 'selling_price', 'patientprice', 'patient_price', 'rate', 'vendorprice', 'vendor_price'],
+  b2c_tax: ['b2cgstbasis', 'b2c_gst_basis', 'b2c_tax', 'gstbasisb2c', 'gst_basis_b2c'],
+  b2b: ['buyingrateb2b', 'buying_rate_b2b', 'b2b', 'buyingrate', 'buying_rate', 'costprice', 'cost_price'],
+  b2b_tax: ['b2bgstbasis', 'b2b_gst_basis', 'b2b_tax', 'gstbasisb2b', 'gst_basis_b2b'],
+  effective_from: ['effectivefrom', 'effective_from', 'fromdate', 'from_date', 'effectivedate', 'effective_date'],
+};
+
+function findCol(row, keys) {
+  const normRow = {};
+  for (const k of Object.keys(row)) {
+    normRow[normKey(k)] = row[k];
+  }
+  for (const key of keys) {
+    if (normRow[key] !== undefined && normRow[key] !== '') return normRow[key];
+  }
+  return '';
+}
+
 export const RATE_MANAGERS = ['supervisor', 'admin', 'dispatcher'];
 const BUYING_VIEWERS = ['supervisor', 'coordinator', 'admin'];
 const CAT = { lab: 'Sample collection', xray: 'Portable X-ray', ecg: 'ECG at home', visit: 'Visit charges', nursing: 'Nursing', physio: 'Physiotherapy',
@@ -421,6 +447,10 @@ function UploadVendorPricesModal({ provider, services, onClose, onDone }) {
     setSheetName(targetSheet);
     const json = XLSX.utils.sheet_to_json(wb.Sheets[targetSheet], { defval: '' });
     setRawRows(json);
+    if (json.length > 0) {
+      const cols = Object.keys(json[0]).filter(k => k && String(k).trim() !== '');
+      console.log('Detected columns:', cols);
+    }
     setCheck(null);
   };
 
@@ -437,14 +467,14 @@ function UploadVendorPricesModal({ provider, services, onClose, onDone }) {
   const runCheck = () => run(async () => {
     if (!rawRows.length) throw new Error('No rows found in sheet');
     const mappedRows = rawRows.map((r) => ({
-      service_code: String(r['Service Code'] || r['service_code'] || ''),
-      variant: String(r['Variant'] || r['variant'] || 'Standard'),
-      unit: String(r['Unit'] || r['unit'] || ''),
-      b2c: r['Vendor price (B2C)'] !== '' ? r['Vendor price (B2C)'] : (r['b2c'] !== '' ? r['b2c'] : null),
-      b2c_tax: String(r['B2C GST basis'] || r['b2c_tax'] || 'incl_gst'),
-      b2b: r['Buying rate (B2B)'] !== '' ? r['Buying rate (B2B)'] : (r['b2b'] !== '' ? r['b2b'] : null),
-      b2b_tax: String(r['B2B GST basis'] || r['b2b_tax'] || 'incl_gst'),
-      effective_from: String(r['Effective From'] || r['effective_from'] || istDateStr(0)),
+      service_code: String(findCol(r, VENDOR_COL_MAP.service_code)),
+      variant: String(findCol(r, VENDOR_COL_MAP.variant) || 'Standard'),
+      unit: String(findCol(r, VENDOR_COL_MAP.unit)),
+      b2c: findCol(r, VENDOR_COL_MAP.b2c) !== '' ? findCol(r, VENDOR_COL_MAP.b2c) : null,
+      b2c_tax: String(findCol(r, VENDOR_COL_MAP.b2c_tax) || 'incl_gst'),
+      b2b: findCol(r, VENDOR_COL_MAP.b2b) !== '' ? findCol(r, VENDOR_COL_MAP.b2b) : null,
+      b2b_tax: String(findCol(r, VENDOR_COL_MAP.b2b_tax) || 'incl_gst'),
+      effective_from: String(findCol(r, VENDOR_COL_MAP.effective_from) || istDateStr(0)),
     }));
     const res = await rpc('vendor_price_import_check', { p_provider: provider.id, p_rows: mappedRows, p_options: {} });
     setCheck(res);
@@ -461,14 +491,14 @@ function UploadVendorPricesModal({ provider, services, onClose, onDone }) {
     XLSX.writeFile(wb, `Vendor-prices-backup-${provider.code}-${today}.xlsx`);
 
     const mappedRows = rawRows.map((r) => ({
-      service_code: String(r['Service Code'] || r['service_code'] || ''),
-      variant: String(r['Variant'] || r['variant'] || 'Standard'),
-      unit: String(r['Unit'] || r['unit'] || ''),
-      b2c: r['Vendor price (B2C)'] !== '' ? r['Vendor price (B2C)'] : (r['b2c'] !== '' ? r['b2c'] : null),
-      b2c_tax: String(r['B2C GST basis'] || r['b2c_tax'] || 'incl_gst'),
-      b2b: r['Buying rate (B2B)'] !== '' ? r['Buying rate (B2B)'] : (r['b2b'] !== '' ? r['b2b'] : null),
-      b2b_tax: String(r['B2B GST basis'] || r['b2b_tax'] || 'incl_gst'),
-      effective_from: String(r['Effective From'] || r['effective_from'] || istDateStr(0)),
+      service_code: String(findCol(r, VENDOR_COL_MAP.service_code)),
+      variant: String(findCol(r, VENDOR_COL_MAP.variant) || 'Standard'),
+      unit: String(findCol(r, VENDOR_COL_MAP.unit)),
+      b2c: findCol(r, VENDOR_COL_MAP.b2c) !== '' ? findCol(r, VENDOR_COL_MAP.b2c) : null,
+      b2c_tax: String(findCol(r, VENDOR_COL_MAP.b2c_tax) || 'incl_gst'),
+      b2b: findCol(r, VENDOR_COL_MAP.b2b) !== '' ? findCol(r, VENDOR_COL_MAP.b2b) : null,
+      b2b_tax: String(findCol(r, VENDOR_COL_MAP.b2b_tax) || 'incl_gst'),
+      effective_from: String(findCol(r, VENDOR_COL_MAP.effective_from) || istDateStr(0)),
     }));
     await rpc('submit_vendor_price_import', { p_provider: provider.id, p_rows: mappedRows, p_file_name: file.name, p_options: {} });
     onDone();
@@ -493,6 +523,16 @@ function UploadVendorPricesModal({ provider, services, onClose, onDone }) {
             </Field>
             <Button size="sm" kind="primary" disabled={busy || !rawRows.length} onClick={runCheck}>Check file</Button>
           </div>
+        )}
+        {rawRows.length > 0 && (
+          <details className="small">
+            <summary>Detected columns in file ({Object.keys(rawRows[0]).filter(k => k && String(k).trim() !== '').length})</summary>
+            <div className="mt-4 tiny muted">
+              {Object.keys(rawRows[0]).filter(k => k && String(k).trim() !== '').map((k, i) => (
+                <span key={i} className="badge" style={{marginRight: 4, marginBottom: 4}}>{k}</span>
+              ))}
+            </div>
+          </details>
         )}
         {check && (
           <div className="p-10 bg-subtle radius-4">
