@@ -6,6 +6,7 @@ import { db, q, rpc } from '../lib/db.js';
 import { useLoad, useNow } from '../lib/hooks.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useDial } from '../lib/useDial.js';
+import { sendWhatsAppChat } from '../lib/api.js';
 import { inr, num, pct, dur, time, ago, istDayRange, istDateStr, toLocalInput, fromLocalInput, isDay, REFERRAL_SOURCES, isTimed, PRODUCT_CATEGORIES, unitKey, daySpan, PERIOD_PRESETS } from '../lib/fmt.js';
 import {
   PageHead, Panel, Kpi, Button, Badge, StageBadge, Countdown, TableSkeleton, Skeleton, Empty, AiTag,
@@ -377,23 +378,6 @@ export default function Console() {
     || isTimed(pickedSvc)
     || selectedServices.some((svc) => isManpowerCat(svc.category) || isTimed(svc));
 
-  const handleStartChange = (e) => {
-    const val = e.target.value;
-    setF((x) => {
-      const next = { ...x, requested_service_start_on: val };
-      const days = pickDays || (x.items && x.items.find((it) => it.period_days)?.period_days) || defaultDays;
-      if (val && isDay(val) && days && validDays(days) && !x.requested_service_end_on) {
-        next.requested_service_end_on = addDays(val, days);
-      } else if (val && isDay(val) && pickDays && validDays(pickDays)) {
-        next.requested_service_end_on = addDays(val, pickDays);
-      } else if (val && x.requested_service_end_on && isDay(val) && isDay(x.requested_service_end_on)) {
-        const span = daySpan(val, x.requested_service_end_on);
-        if (span) setPickDays(span);
-      }
-      return next;
-    });
-  };
-
   const handleEndChange = (e) => {
     const val = e.target.value;
     setF((x) => {
@@ -686,7 +670,7 @@ export default function Console() {
     service_location: true,
     home_address: false,
     hospital_branch: f.service_location === 'hospital',
-    hospital_mrn: f.service_location === 'hospital' && !useKnown,
+    // hospital_mrn removed - HHNumber is now optional
     hospital_dm_name: f.service_location === 'hospital',
     hospital_dm_mobile: f.service_location === 'hospital',
     hospital_dm_relation_other: f.service_location === 'hospital' && f.caller_relation === 'self' && f.decision_maker_relation === 'other',
@@ -709,7 +693,7 @@ export default function Console() {
   if (req.home_address && !effectiveHomeAddress) problems.push({ key: 'address', label: 'home address' });
   if (f.pincode && !/^\d{6}$/.test(f.pincode)) problems.push({ key: 'pincode', label: '6-digit pincode' });
   if (req.hospital_branch && !f.branch) problems.push({ key: 'branch', label: 'hospital branch' });
-  if (req.hospital_mrn && !f.mrn.trim()) problems.push({ key: 'mrn', label: 'MRN / IP number' });
+  // HHNumber (mrn) is optional - no validation required
   // the family contact is the relative on the call unless the caller is the patient (same rule as submit)
   const dmFromCaller = f.caller_relation !== 'self';
   if (req.hospital_dm_name && !(dmFromCaller ? f.caller_name : f.decision_maker_name).trim()) {
@@ -887,6 +871,8 @@ export default function Console() {
   const validMobile = normMobile(f.mobile);
   const validCallerMobile = normMobile(f.caller_mobile);
 
+  const isCoordinator = profile?.role === 'coordinator';
+
   const dialMobile = (targetNumber, label = 'patient') => {
     const num = targetNumber;
     if (!num) return;
@@ -894,6 +880,23 @@ export default function Console() {
       const r = await doDial({ number: num }, num);
       if (r?.mobile) toast('Opening your phone dialer');
     }, `Dialling ${label} · your phone rings first`);
+  };
+
+  const openWhatsApp = (targetNumber, message = '') => {
+    const num = targetNumber;
+    if (!num) return;
+    const cleanNum = String(num).replace(/\D/g, '');
+    const fullNum = cleanNum.length === 10 ? '91' + cleanNum : cleanNum;
+    const url = `https://wa.me/${fullNum}${message ? `?text=${encodeURIComponent(message)}` : ''}`;
+    if (isCoordinator) {
+      window.location.href = url;
+      toast('Opening WhatsApp');
+    } else {
+      // For non-coordinators, use integrated WhatsApp
+      run(async () => {
+        await sendWhatsAppChat({ number: num, message: message || undefined });
+      }, 'Opening WhatsApp chat');
+    }
   };
 
   const liveIsLinked = active && active.id === c?.id;
@@ -967,12 +970,27 @@ export default function Console() {
                                 ? 'Enter a valid 10-digit mobile number to call'
                                 : active
                                 ? 'Already on an active call'
+                                : isCoordinator
+                                ? 'Call caller via phone dialer'
                                 : 'Call caller via MyOperator'
                             }
                             style={{ height: 32, flexShrink: 0 }}
                           >
                             Call
                           </Button>
+                          {isCoordinator && validCallerMobile && (
+                            <Button
+                              type="button"
+                              kind="outline"
+                              icon="message-square"
+                              disabled={busy || !!active}
+                              onClick={() => openWhatsApp(validCallerMobile)}
+                              title="Open WhatsApp chat with caller"
+                              style={{ height: 32, flexShrink: 0 }}
+                            >
+                              WhatsApp
+                            </Button>
+                          )}
                         </div>
                       ) : (
                         <Input inputMode="tel" value={f.caller_mobile} onChange={set('caller_mobile')} placeholder={`On the call record (${c.customer_number})`} />
@@ -1026,12 +1044,27 @@ export default function Console() {
                                 ? 'Enter a valid 10-digit mobile number to call'
                                 : active
                                 ? 'Already on an active call'
+                                : isCoordinator
+                                ? 'Call patient via phone dialer'
                                 : 'Call patient via MyOperator'
                             }
                             style={{ height: 32, flexShrink: 0 }}
                           >
                             Call
                           </Button>
+                          {isCoordinator && validMobile && (
+                            <Button
+                              type="button"
+                              kind="outline"
+                              icon="message-square"
+                              disabled={busy || !!active}
+                              onClick={() => openWhatsApp(validMobile)}
+                              title="Open WhatsApp chat with patient"
+                              style={{ height: 32, flexShrink: 0 }}
+                            >
+                              WhatsApp
+                            </Button>
+                          )}
                         </div>
                       </Field>
                       <Field label="Email" hint="optional" fieldKey="email"><Input type="email" value={f.email} onChange={set('email')} /></Field>
@@ -1102,8 +1135,8 @@ export default function Console() {
                       {/* Ward request fields */}
                       <div className="section-title mb-8">Patient details (for ward request)</div>
                       <div className="form-grid">
-                        <Field label="MRN / IP number" hint="Hinduja registration or IPD number" fieldKey="mrn" error={activeErrors.mrn}>
-                          <Input value={f.mrn} onChange={set('mrn')} placeholder="e.g. IP-12345 or MRN" />
+                        <Field label="HHNumber" hint="Hinduja Hospital patient number (optional)" fieldKey="mrn">
+                          <Input value={f.mrn} onChange={set('mrn')} placeholder="e.g. HH-12345 or IP number" />
                         </Field>
                       </div>
 
@@ -1393,19 +1426,21 @@ export default function Console() {
                           </div>
 
                           <div className={`form-grid ${hasTimed ? 'g3' : ''} mt-10`}>
-                            <Field label="Preferred visit slot" hint="IST">
-                              <Input type="datetime-local" className={cls('preferred_slot')} value={f.preferred_slot} onChange={set('preferred_slot')} />
+                            <Field label="Service start date" hint="IST - when the first visit/service should begin">
+                              <Input type="datetime-local" className={cls('preferred_slot')} value={f.preferred_slot} onChange={(e) => {
+                                const val = e.target.value;
+                                setF((x) => ({ ...x, preferred_slot: val, requested_service_start_on: val ? val.slice(0, 10) : '' }));
+                              }} />
                             </Field>
                             {hasTimed && (
                               <>
-                                <Field label="Service start date" hint="when care should begin" fieldKey="requested_service_start_on" error={activeErrors.requested_service_start_on}>
-                                  <Input type="date" value={f.requested_service_start_on} onChange={handleStartChange} />
-                                </Field>
+                                {/* Hidden: legacy date-only Service start date - replaced by datetime field above */}
+                                <input type="hidden" name="requested_service_start_on" value={f.requested_service_start_on || ''} />
                                 <Field label="Service end / renewal date" hint="optional, when care ends or should be renewed" fieldKey="requested_service_end_on" error={activeErrors.requested_service_end_on}>
                                   <Input type="date" value={f.requested_service_end_on} onChange={handleEndChange} />
                                 </Field>
                                 <div className="tiny faint" style={{ gridColumn: '1 / -1' }}>
-                                  The visit slot is the first visit time; the dates define the service period.
+                                  The service start date above sets the authoritative start date and time. The end date defines the service period.
                                 </div>
                               </>
                             )}
