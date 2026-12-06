@@ -274,6 +274,7 @@ function ServiceEndingPop({ note, onClose }) {
 
 function DemoBar() {
   const { profile, signInDemo } = useAuth();
+  const { isDemo, isLocal } = useMode();
   const nav = useNavigate();
   const toast = useToast();
   const switchTo = async (id) => {

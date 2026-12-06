@@ -29,8 +29,8 @@ function normKey(s) {
 }
 
 const VENDOR_COL_MAP = {
-  service_code: ['servicecode', 'service_code', 'code', 'itemcode', 'item_code', 'serviceequipment', 'service_equipment'],
-  service_name: ['servicename', 'service_name', 'name', 'description', 'itemname', 'item_name', 'service/equipment'],
+  service_code: ['servicecode', 'code', 'itemcode'],
+  service_name: ['servicename', 'service', 'name', 'description', 'itemname', 'serviceequipment'],
   variant: ['variant', 'type'],
   unit: ['unit', 'billingunit', 'billing_unit', 'uom'],
   b2c: ['vendorpriceb2c', 'vendor_price_b2c', 'b2c', 'sellingprice', 'selling_price', 'patientprice', 'patient_price', 'rate', 'vendorprice', 'vendor_price'],
@@ -40,52 +40,39 @@ const VENDOR_COL_MAP = {
   effective_from: ['effectivefrom', 'effective_from', 'fromdate', 'from_date', 'effectivedate', 'effective_date'],
 };
 
-function findCol(row, keys) {
-  const normRow = {};
-  for (const k of Object.keys(row)) {
-    normRow[normKey(k)] = row[k];
-  }
-  for (const key of keys) {
-    if (normRow[key] !== undefined && normRow[key] !== '') return normRow[key];
-  }
-  return '';
+function mapVendorColumns(row) {
+  const cols = Object.keys(row || {});
+  return Object.fromEntries(Object.entries(VENDOR_COL_MAP).map(([field, aliases]) => [
+    field === 'b2c' || field === 'b2b' ? `${field}_col` : field,
+    cols.find(col => aliases.some(alias => normKey(alias) === normKey(col))) || '',
+  ]));
 }
 
 function findVendorCol(row, provider) {
-  const normRow = {};
-  for (const k of Object.keys(row)) {
-    normRow[normKey(k)] = k;
-  }
-  const provCode = normKey(provider.code);
-  const provName = normKey(provider.name);
-  for (const [normKey_, origKey] of Object.entries(normRow)) {
-    if (normKey_.includes(provCode) || normKey_.includes(provName)) {
-      return origKey;
-    }
-  }
-  return null;
+  const names = [provider?.code, provider?.name, `${provider?.code || ''} ${provider?.name || ''}`].map(normKey).filter(Boolean);
+  const matches = Object.keys(row || {}).filter(col => {
+    const key = normKey(col);
+    const heading = key.replace(/(?:(?:buying|selling|vendor)?(?:rate|price)|cost|b2b|b2c)+$/, '');
+    return names.includes(key) || names.includes(heading);
+  });
+  return matches.length === 1 ? matches[0] : null;
 }
 
 function resolveService(row, services, mappedCols) {
   const codeVal = mappedCols.service_code ? String(row[mappedCols.service_code] || '').trim() : '';
   const nameVal = mappedCols.service_name ? String(row[mappedCols.service_name] || '').trim() : '';
   const unitVal = mappedCols.unit ? String(row[mappedCols.unit] || '').trim() : '';
-  const variantVal = mappedCols.variant ? String(row[mappedCols.variant] || '').trim() : '';
-
   if (codeVal) {
-    const match = services.find(s => s.code === codeVal);
-    if (match) return { service: match, matchedBy: 'code' };
+    const match = services.find(s => s.code.toUpperCase() === codeVal.toUpperCase());
+    return { service: match || null, matchedBy: match ? 'code' : 'none' };
   }
   if (nameVal) {
-    const exact = services.find(s => s.name.toLowerCase() === nameVal.toLowerCase());
-    if (exact) return { service: exact, matchedBy: 'name' };
-    const partial = services.filter(s => s.name.toLowerCase().includes(nameVal.toLowerCase()) || nameVal.toLowerCase().includes(s.name.toLowerCase()));
-    if (partial.length === 1) return { service: partial[0], matchedBy: 'name_partial' };
-    if (partial.length > 1 && unitVal) {
-      const withUnit = partial.filter(s => s.unit && s.unit.toLowerCase() === unitVal.toLowerCase());
-      if (withUnit.length === 1) return { service: withUnit[0], matchedBy: 'name_unit' };
-    }
-    if (partial.length > 0) return { service: null, matchedBy: 'ambiguous', candidates: partial };
+    const nameKey = value => String(value || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    const unitKey = value => nameKey(value).replace(/^per\s+/, '');
+    const exact = services.filter(s => nameKey(s.name) === nameKey(nameVal));
+    const candidates = unitVal ? exact.filter(s => unitKey(s.unit) === unitKey(unitVal)) : exact;
+    if (candidates.length === 1) return { service: candidates[0], matchedBy: unitVal ? 'name_unit' : 'name' };
+    if (exact.length > 0) return { service: null, matchedBy: 'ambiguous', candidates: exact };
   }
   return { service: null, matchedBy: 'none' };
 }
@@ -471,23 +458,12 @@ function UploadVendorPricesModal({ provider, services, onClose, onDone }) {
   const [sheetName, setSheetName] = useState('');
   const [sheets, setSheets] = useState([]);
   const [rawRows, setRawRows] = useState([]);
-  const [check, setCheck] = useState(null);
+  const [validation, setCheck] = useState(null);
   const [wb, setWb] = useState(null);
   const [run, busy] = useAction();
-  const [mapping, setMapping] = useState({
-    service_code: '',
-    service_name: '',
-    variant: '',
-    unit: '',
-    b2c_col: '',
-    b2c_tax: '',
-    b2b_col: '',
-    b2b_tax: '',
-    effective_from: '',
-  });
+  const [mapping, setMapping] = useState(() => mapVendorColumns());
   const [rateType, setRateType] = useState({}); // vendor col -> 'b2c' | 'b2b'
-  const [serviceResolutions, setServiceResolutions] = useState({}); // rowIdx -> { service_id, matchedBy, candidates }
-  const [colKey, setColKey] = useState(0); // forces re-map when mapping changes
+  const [serviceResolutions, setServiceResolutions] = useState({}); // row index -> chosen service ID
 
   const detectCols = useMemo(() => {
     if (!rawRows.length) return [];
@@ -496,189 +472,113 @@ function UploadVendorPricesModal({ provider, services, onClose, onDone }) {
 
   const vendorCol = useMemo(() => findVendorCol(rawRows[0], provider), [rawRows, provider]);
 
-  const handleFile = async (e) => {
-    const f = e.target.files?.[0];
-    if (!f) return;
-    setFile(f);
-    const buf = await f.arrayBuffer();
-    const wb = XLSX.read(buf);
-    setWb(wb);
-    setSheets(wb.SheetNames);
-    const targetSheet = wb.SheetNames[0];
-    setSheetName(targetSheet);
-    const json = XLSX.utils.sheet_to_json(wb.Sheets[targetSheet], { defval: '' });
-    setRawRows(json);
+  const loadSheet = (book, name) => {
+    const rows = book.Sheets[name] ? XLSX.utils.sheet_to_json(book.Sheets[name], { defval: '' }) : [];
+    setSheetName(name);
+    setRawRows(rows);
+    setMapping(mapVendorColumns(rows[0]));
     setCheck(null);
-    setMapping({
-      service_code: '',
-      service_name: '',
-      variant: '',
-      unit: '',
-      b2c_col: '',
-      b2c_tax: '',
-      b2b_col: '',
-      b2b_tax: '',
-      effective_from: '',
-    });
     setRateType({});
     setServiceResolutions({});
-    setColKey(c => c + 1);
+  };
+
+  const handleFile = (e) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    e.target.value = '';
+    return run(async () => {
+      setCheck(null);
+      setRawRows([]);
+      setFile(null);
+      setWb(null);
+      setSheets([]);
+      if (!/\.(xlsx|xls|csv)$/i.test(f.name) || !f.size) throw new Error('Choose a non-empty Excel or CSV file.');
+      const book = XLSX.read(await f.arrayBuffer());
+      if (!book.SheetNames.length) throw new Error('No worksheets found in this file.');
+      setWb(book);
+      setSheets(book.SheetNames);
+      loadSheet(book, book.SheetNames[0]);
+      setFile(f);
+    });
   };
 
   const changeSheet = (nextSheet) => {
-    setSheetName(nextSheet);
-    setCheck(null);
-    if (wb && wb.Sheets[nextSheet]) {
-      setRawRows(XLSX.utils.sheet_to_json(wb.Sheets[nextSheet], { defval: '' }));
-    } else {
-      setRawRows([]);
-    }
-    setMapping({
-      service_code: '',
-      service_name: '',
-      variant: '',
-      unit: '',
-      b2c_col: '',
-      b2c_tax: '',
-      b2b_col: '',
-      b2b_tax: '',
-      effective_from: '',
-    });
-    setRateType({});
-    setServiceResolutions({});
-    setColKey(c => c + 1);
+    if (wb) loadSheet(wb, nextSheet);
   };
 
   const autoMap = () => {
-    if (!rawRows.length) return;
-    const row0 = rawRows[0];
-    const cols = detectCols;
-    const normCols = {};
-    for (const c of cols) normCols[normKey(c)] = c;
-
-    const newMapping = { ...mapping };
-    // service_code
-    for (const k of VENDOR_COL_MAP.service_code) if (normCols[k]) { newMapping.service_code = normCols[k]; break; }
-    // service_name
-    for (const k of VENDOR_COL_MAP.service_name) if (normCols[k] && normCols[k] !== newMapping.service_code) { newMapping.service_name = normCols[k]; break; }
-    // variant
-    for (const k of VENDOR_COL_MAP.variant) if (normCols[k]) { newMapping.variant = normCols[k]; break; }
-    // unit
-    for (const k of VENDOR_COL_MAP.unit) if (normCols[k]) { newMapping.unit = normCols[k]; break; }
-    // b2c
-    for (const k of VENDOR_COL_MAP.b2c) if (normCols[k]) { newMapping.b2c_col = normCols[k]; break; }
-    // b2c_tax
-    for (const k of VENDOR_COL_MAP.b2c_tax) if (normCols[k]) { newMapping.b2c_tax = normCols[k]; break; }
-    // b2b
-    for (const k of VENDOR_COL_MAP.b2b) if (normCols[k]) { newMapping.b2b_col = normCols[k]; break; }
-    // b2b_tax
-    for (const k of VENDOR_COL_MAP.b2b_tax) if (normCols[k]) { newMapping.b2b_tax = normCols[k]; break; }
-    // effective_from
-    for (const k of VENDOR_COL_MAP.effective_from) if (normCols[k]) { newMapping.effective_from = normCols[k]; break; }
-
-    // vendor-specific column
-    const vCol = vendorCol;
-    if (vCol && !normCols[vCol].includes('service') && !normCols[vCol].includes('code') && !normCols[vCol].includes('name')) {
-      // Check if it looks like a rate column (contains rate/price/cost or is numeric-heavy)
-      const sample = rawRows[1]?.[vCol];
-      const looksLikeRate = sample !== undefined && sample !== '' && !isNaN(Number(sample));
-      if (looksLikeRate) {
-        // Require explicit B2B/B2C selection
-      }
-    }
-
-    setMapping(newMapping);
-    setColKey(c => c + 1);
+    setMapping(mapVendorColumns(rawRows[0]));
+    setServiceResolutions({});
+    setCheck(null);
   };
+
+  const updateMapping = (key, value) => {
+    setMapping(m => ({ ...m, [key]: value }));
+    setServiceResolutions({});
+    setCheck(null);
+  };
+
+  const hasVendorCol = !!vendorCol && !mapping.b2c_col && !mapping.b2b_col;
+  const needsRateTypeSelection = hasVendorCol && rawRows.some(r => String(r[vendorCol] ?? '').trim() !== '');
 
   const buildMappedRows = () => {
     return rawRows.map((r, idx) => {
-      const res = serviceResolutions[idx];
       const svcCode = mapping.service_code ? String(r[mapping.service_code] || '').trim() : '';
       const svcName = mapping.service_name ? String(r[mapping.service_name] || '').trim() : '';
       const variant = mapping.variant ? String(r[mapping.variant] || '').trim() : 'Standard';
       const unit = mapping.unit ? String(r[mapping.unit] || '').trim() : '';
-
-      let service_id = res?.service?.id || null;
-      let matchedBy = res?.matchedBy || 'none';
-
-      // If no resolution yet, try auto-resolve
-      if (!service_id && (svcCode || svcName)) {
-        const resolved = resolveService(r, services, mapping);
-        if (resolved.service) {
-          service_id = resolved.service.id;
-          matchedBy = resolved.matchedBy;
-        } else if (resolved.candidates) {
-          matchedBy = 'ambiguous';
-        }
-      }
-
-      // Determine rate type for vendor column
-      let b2c = null, b2b = null, b2c_tax = 'incl_gst', b2b_tax = 'incl_gst';
-      const vCol = vendorCol;
-
-      if (vCol && r[vCol] !== undefined && r[vCol] !== '') {
-        const val = Number(r[vCol]);
-        if (!isNaN(val)) {
-          const rt = rateType[vCol] || 'b2c';
-          if (rt === 'b2c') {
-            b2c = val;
-            b2c_tax = mapping.b2c_tax ? String(r[mapping.b2c_tax] || 'incl_gst') : 'incl_gst';
-          } else {
-            b2b = val;
-            b2b_tax = mapping.b2b_tax ? String(r[mapping.b2b_tax] || 'incl_gst') : 'incl_gst';
-          }
-        }
-      } else {
-        // Standard columns
-        if (mapping.b2c_col && r[mapping.b2c_col] !== undefined && r[mapping.b2c_col] !== '') {
-          b2c = Number(r[mapping.b2c_col]);
-          b2c_tax = mapping.b2c_tax ? String(r[mapping.b2c_tax] || 'incl_gst') : 'incl_gst';
-        }
-        if (mapping.b2b_col && r[mapping.b2b_col] !== undefined && r[mapping.b2b_col] !== '') {
-          b2b = Number(r[mapping.b2b_col]);
-          b2b_tax = mapping.b2b_tax ? String(r[mapping.b2b_tax] || 'incl_gst') : 'incl_gst';
-        }
-      }
+      const selected = services.find(s => s.id === serviceResolutions[idx]);
+      const resolved = selected ? { service: selected, matchedBy: 'manual' } : resolveService(r, services, mapping);
+      const { service, matchedBy } = resolved;
+      // Preserve decimal text and zero; SQL validates and computes all money.
+      const price = col => col && String(r[col] ?? '').trim() !== '' ? String(r[col]).trim() : null;
+      let b2c = price(mapping.b2c_col), b2b = price(mapping.b2b_col);
+      if (hasVendorCol && rateType[vendorCol] === 'b2c') b2c = price(vendorCol);
+      if (hasVendorCol && rateType[vendorCol] === 'b2b') b2b = price(vendorCol);
+      const b2c_tax = mapping.b2c_tax ? String(r[mapping.b2c_tax] || 'incl_gst') : 'incl_gst';
+      const b2b_tax = mapping.b2b_tax ? String(r[mapping.b2b_tax] || 'incl_gst') : 'incl_gst';
 
       return {
         row_num: idx + 2,
-        service_code: svcCode,
-        service_name: svcName,
-        service_id,
+        service_code: service?.code || svcCode,
+        service_name: service?.name || svcName,
+        service_id: service?.id || null,
         matchedBy,
         variant,
-        unit,
+        unit: unit || service?.unit || '',
         b2c,
         b2c_tax,
         b2b,
         b2b_tax,
         effective_from: mapping.effective_from ? String(r[mapping.effective_from] || istDateStr(0)) : istDateStr(0),
-        _raw: r,
       };
     });
   };
 
-  const mappedRows = useMemo(buildMappedRows, [rawRows, mapping, rateType, serviceResolutions, colKey, vendorCol, services]);
+  const mappedRows = useMemo(buildMappedRows, [rawRows, mapping, rateType, serviceResolutions, vendorCol, hasVendorCol, services]);
+  const serverRows = useMemo(() => mappedRows.map(({ service_code, variant, unit, b2c, b2c_tax, b2b, b2b_tax, effective_from }) => ({
+    service_code, variant: variant || 'Standard', unit, b2c, b2c_tax, b2b, b2b_tax, effective_from,
+  })), [mappedRows]);
+  const signature = JSON.stringify([provider.id, serverRows]);
+  const check = validation?.signature === signature ? validation : null;
+  const hasAmbiguous = mappedRows.some(r => r.matchedBy === 'ambiguous');
+  const hasUnresolved = mappedRows.some(r => !r.service_id);
+  const previewRows = mappedRows.map((row, index) => ({ row, index }))
+    .filter(({ row, index }) => index < 50 || !row.service_id || serviceResolutions[index]);
+  const hasPrices = serverRows.some(r => r.b2c !== null || r.b2b !== null);
+  const duplicatePriceColumns = mapping.b2c_col && mapping.b2c_col === mapping.b2b_col;
+  const canCheck = rawRows.length > 0 && hasPrices && !duplicatePriceColumns && (!needsRateTypeSelection || !!rateType[vendorCol]);
+  const readyToSubmit = check?.ok && canCheck && !hasUnresolved;
 
   const runCheck = () => run(async () => {
-    if (!rawRows.length) throw new Error('No rows found in sheet');
-    const serverRows = mappedRows.map(r => ({
-      service_code: r.service_code,
-      service_id: r.service_id,
-      variant: r.variant || 'Standard',
-      unit: r.unit,
-      b2c: r.b2c,
-      b2c_tax: r.b2c_tax,
-      b2b: r.b2b,
-      b2b_tax: r.b2b_tax,
-      effective_from: r.effective_from,
-    }));
+    if (!canCheck) throw new Error('Map a price column and select its buying or selling rate type.');
+    setCheck(null);
     const res = await rpc('vendor_price_import_check', { p_provider: provider.id, p_rows: serverRows, p_options: {} });
-    setCheck(res);
+    setCheck({ ...res, signature, payload: serverRows });
   }, 'Prices checked');
 
   const submitImport = () => run(async () => {
+    if (!readyToSubmit) throw new Error('Check the current file and resolve its services before submitting.');
     const wb = XLSX.utils.book_new();
     const today = istDateStr(0);
     const backupRows = services.map((s) => ({
@@ -688,26 +588,9 @@ function UploadVendorPricesModal({ provider, services, onClose, onDone }) {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(backupRows), 'Current Prices');
     XLSX.writeFile(wb, `Vendor-prices-backup-${provider.code}-${today}.xlsx`);
 
-    const serverRows = mappedRows.map(r => ({
-      service_code: r.service_code,
-      service_id: r.service_id,
-      variant: r.variant || 'Standard',
-      unit: r.unit,
-      b2c: r.b2c,
-      b2c_tax: r.b2c_tax,
-      b2b: r.b2b,
-      b2b_tax: r.b2b_tax,
-      effective_from: r.effective_from,
-    }));
-    await rpc('submit_vendor_price_import', { p_provider: provider.id, p_rows: serverRows, p_file_name: file.name, p_options: {} });
+    await rpc('submit_vendor_price_import', { p_provider: provider.id, p_rows: check.payload, p_file_name: file.name, p_options: {} });
     onDone();
   }, 'Prices imported');
-
-  const hasVendorCol = vendorCol && mapping.b2c_col === '' && mapping.b2b_col === '';
-  const needsRateTypeSelection = hasVendorCol && rawRows.some(r => r[vendorCol] !== undefined && r[vendorCol] !== '' && !isNaN(Number(r[vendorCol])));
-  const hasAmbiguous = mappedRows.some(r => r.matchedBy === 'ambiguous' || r.matchedBy === 'none' && (r.service_code || r.service_name));
-  const hasUnresolved = mappedRows.some(r => !r.service_id && (r.service_code || r.service_name));
-  const readyToSubmit = check?.ok && !hasAmbiguous && !hasUnresolved && (!needsRateTypeSelection || (rateType[vendorCol] && Object.keys(rateType).length > 0));
 
   return (
     <Modal title={`Upload prices · ${provider.code} (${provider.name})`} onClose={onClose}
@@ -720,47 +603,48 @@ function UploadVendorPricesModal({ provider, services, onClose, onDone }) {
       </>}>
       <div className="col gap-12 small">
         <Field label="Price sheet file (.xlsx or .csv)">
-          <input type="file" accept=".xlsx,.xls,.csv" onChange={handleFile} />
+          <input type="file" accept=".xlsx,.xls,.csv" aria-label="Vendor price sheet file" disabled={busy} onChange={handleFile} />
         </Field>
         {file && (
           <div className="row gap-8 items-center">
             <Field label="Worksheet">
-              <Select value={sheetName} onChange={(e) => changeSheet(e.target.value)} options={sheets.map((s) => [s, s])} />
+              <Select value={sheetName} disabled={busy} onChange={(e) => changeSheet(e.target.value)} options={sheets.map((s) => [s, s])} />
             </Field>
-            <Button size="sm" kind="primary" disabled={busy || !rawRows.length} onClick={runCheck}>Check file</Button>
+            <Button size="sm" kind="primary" disabled={busy || !canCheck} onClick={runCheck}>Check file</Button>
           </div>
         )}
+        {file && !rawRows.length && <div className="muted">No data rows found in this worksheet.</div>}
         {rawRows.length > 0 && (
           <details className="small" open>
             <summary>Column mapping</summary>
             <div className="col gap-4 mt-4 p-8 bg-subtle radius-4">
               <div className="form-grid">
                 <Field label="Service Code column">
-                  <Select value={mapping.service_code} onChange={(e) => setMapping(m => ({ ...m, service_code: e.target.value }))} options={[['', '— auto —'], ...detectCols.map(c => [c, c])]} />
+                  <Select value={mapping.service_code} disabled={busy} onChange={(e) => updateMapping('service_code', e.target.value)} options={[['', '– not mapped –'], ...detectCols.map(c => [c, c])]} />
                 </Field>
                 <Field label="Service Name column">
-                  <Select value={mapping.service_name} onChange={(e) => setMapping(m => ({ ...m, service_name: e.target.value }))} options={[['', '— auto —'], ...detectCols.map(c => [c, c])]} />
+                  <Select value={mapping.service_name} disabled={busy} onChange={(e) => updateMapping('service_name', e.target.value)} options={[['', '– not mapped –'], ...detectCols.map(c => [c, c])]} />
                 </Field>
                 <Field label="Variant column">
-                  <Select value={mapping.variant} onChange={(e) => setMapping(m => ({ ...m, variant: e.target.value }))} options={[['', '— auto —'], ...detectCols.map(c => [c, c])]} />
+                  <Select value={mapping.variant} disabled={busy} onChange={(e) => updateMapping('variant', e.target.value)} options={[['', '– not mapped –'], ...detectCols.map(c => [c, c])]} />
                 </Field>
                 <Field label="Unit column">
-                  <Select value={mapping.unit} onChange={(e) => setMapping(m => ({ ...m, unit: e.target.value }))} options={[['', '— auto —'], ...detectCols.map(c => [c, c])]} />
+                  <Select value={mapping.unit} disabled={busy} onChange={(e) => updateMapping('unit', e.target.value)} options={[['', '– catalogue unit –'], ...detectCols.map(c => [c, c])]} />
                 </Field>
                 <Field label="B2C column (patient price)">
-                  <Select value={mapping.b2c_col} onChange={(e) => setMapping(m => ({ ...m, b2c_col: e.target.value }))} options={[['', '— auto —'], ...detectCols.map(c => [c, c])]} />
+                  <Select value={mapping.b2c_col} disabled={busy} onChange={(e) => updateMapping('b2c_col', e.target.value)} options={[['', '– not mapped –'], ...detectCols.map(c => [c, c])]} />
                 </Field>
                 <Field label="B2C GST basis column">
-                  <Select value={mapping.b2c_tax} onChange={(e) => setMapping(m => ({ ...m, b2c_tax: e.target.value }))} options={[['', '— auto —'], ...detectCols.map(c => [c, c])]} />
+                  <Select value={mapping.b2c_tax} disabled={busy} onChange={(e) => updateMapping('b2c_tax', e.target.value)} options={[['', '– includes GST –'], ...detectCols.map(c => [c, c])]} />
                 </Field>
                 <Field label="B2B column (buying rate)">
-                  <Select value={mapping.b2b_col} onChange={(e) => setMapping(m => ({ ...m, b2b_col: e.target.value }))} options={[['', '— auto —'], ...detectCols.map(c => [c, c])]} />
+                  <Select value={mapping.b2b_col} disabled={busy} onChange={(e) => updateMapping('b2b_col', e.target.value)} options={[['', '– not mapped –'], ...detectCols.map(c => [c, c])]} />
                 </Field>
                 <Field label="B2B GST basis column">
-                  <Select value={mapping.b2b_tax} onChange={(e) => setMapping(m => ({ ...m, b2b_tax: e.target.value }))} options={[['', '— auto —'], ...detectCols.map(c => [c, c])]} />
+                  <Select value={mapping.b2b_tax} disabled={busy} onChange={(e) => updateMapping('b2b_tax', e.target.value)} options={[['', '– includes GST –'], ...detectCols.map(c => [c, c])]} />
                 </Field>
                 <Field label="Effective From column">
-                  <Select value={mapping.effective_from} onChange={(e) => setMapping(m => ({ ...m, effective_from: e.target.value }))} options={[['', '— auto —'], ...detectCols.map(c => [c, c])]} />
+                  <Select value={mapping.effective_from} disabled={busy} onChange={(e) => updateMapping('effective_from', e.target.value)} options={[['', '– today (IST) –'], ...detectCols.map(c => [c, c])]} />
                 </Field>
               </div>
               {vendorCol && (
@@ -769,11 +653,11 @@ function UploadVendorPricesModal({ provider, services, onClose, onDone }) {
                   {needsRateTypeSelection && (
                     <div className="mt-4">
                       <label className="check inline">
-                        <input type="radio" name={`rateType-${vendorCol}`} checked={rateType[vendorCol] === 'b2c'} onChange={() => setRateType(rt => ({ ...rt, [vendorCol]: 'b2c' }))} />
+                        <input type="radio" name={`rateType-${vendorCol}`} disabled={busy} checked={rateType[vendorCol] === 'b2c'} onChange={() => { setRateType(rt => ({ ...rt, [vendorCol]: 'b2c' })); setCheck(null); }} />
                         This column is <strong>B2C (patient selling price)</strong>
                       </label>
                       <label className="check inline" style={{marginLeft: 16}}>
-                        <input type="radio" name={`rateType-${vendorCol}`} checked={rateType[vendorCol] === 'b2b'} onChange={() => setRateType(rt => ({ ...rt, [vendorCol]: 'b2b' }))} />
+                        <input type="radio" name={`rateType-${vendorCol}`} disabled={busy} checked={rateType[vendorCol] === 'b2b'} onChange={() => { setRateType(rt => ({ ...rt, [vendorCol]: 'b2b' })); setCheck(null); }} />
                         This column is <strong>B2B (buying rate)</strong>
                       </label>
                       <div className="tiny muted mt-2">Select exactly one. Vendor-name columns don't indicate B2B vs B2C.</div>
@@ -784,6 +668,8 @@ function UploadVendorPricesModal({ provider, services, onClose, onDone }) {
             </div>
           </details>
         )}
+        {rawRows.length > 0 && !hasPrices && <div className="warn-text">Map a price column, or select B2C or B2B for the detected vendor column.</div>}
+        {duplicatePriceColumns && <div className="warn-text">Choose separate columns for buying and selling prices.</div>}
         {rawRows.length > 0 && (
           <details className="small" open>
             <summary>Service resolution preview ({mappedRows.filter(r => r.service_id).length}/{mappedRows.length} resolved)</summary>
@@ -791,7 +677,7 @@ function UploadVendorPricesModal({ provider, services, onClose, onDone }) {
               <table className="t compact small">
                 <thead><tr><th>Row</th><th>Code</th><th>Name</th><th>Variant</th><th>Unit</th><th>Matched</th><th>B2C</th><th>B2B</th></tr></thead>
                 <tbody>
-                  {mappedRows.slice(0, 50).map((r, i) => (
+                  {previewRows.map(({ row: r, index: i }) => (
                     <tr key={r.row_num} className={r.matchedBy === 'ambiguous' ? 'warn-bg' : r.matchedBy === 'none' && (r.service_code || r.service_name) ? 'danger-bg' : ''}>
                       <td>{r.row_num}</td>
                       <td className="mono">{r.service_code || '—'}</td>
@@ -803,9 +689,13 @@ function UploadVendorPricesModal({ provider, services, onClose, onDone }) {
                         {r.matchedBy === 'name' && <Badge kind="ok">Name</Badge>}
                         {r.matchedBy === 'name_partial' && <Badge kind="info">Partial</Badge>}
                         {r.matchedBy === 'name_unit' && <Badge kind="info">Name+Unit</Badge>}
+                        {r.matchedBy === 'manual' && <Badge kind="ok">Selected</Badge>}
                         {r.matchedBy === 'ambiguous' && <Badge kind="warn">Ambiguous</Badge>}
                         {r.matchedBy === 'none' && !r.service_code && !r.service_name && <span className="muted">—</span>}
                         {r.matchedBy === 'none' && (r.service_code || r.service_name) && <Badge kind="danger">No match</Badge>}
+                        {(!r.service_id || serviceResolutions[i]) && <Select aria-label={`Service for row ${r.row_num}`} value={serviceResolutions[i] || ''} disabled={busy}
+                          onChange={(e) => { setServiceResolutions(prev => ({ ...prev, [i]: e.target.value })); setCheck(null); }}
+                          options={[['', 'Choose catalogue service'], ...services.map(s => [s.id, `${s.code}: ${s.name} · ${s.unit}`])]} />}
                       </td>
                       <td className="num">{r.b2c != null ? inr(r.b2c) : '—'}</td>
                       <td className="num">{r.b2b != null ? inr(r.b2b) : '—'}</td>
@@ -813,7 +703,7 @@ function UploadVendorPricesModal({ provider, services, onClose, onDone }) {
                   ))}
                 </tbody>
               </table>
-              {mappedRows.length > 50 && <div className="tiny muted mt-4">Showing first 50 of {mappedRows.length} rows</div>}
+              {mappedRows.length > 50 && <div className="tiny muted mt-4">Showing the first 50 rows and all services requiring review ({mappedRows.length} total).</div>}
             </div>
           </details>
         )}
@@ -837,7 +727,7 @@ function UploadVendorPricesModal({ provider, services, onClose, onDone }) {
             {needsRateTypeSelection && !rateType[vendorCol] && (
               <div className="warn-text mt-4">Select B2C or B2B for the vendor column to proceed.</div>
             )}
-            {hasAmbiguous && (
+            {(hasAmbiguous || hasUnresolved) && (
               <div className="warn-text mt-4">Resolve ambiguous or unmatched services before submitting.</div>
             )}
           </div>
