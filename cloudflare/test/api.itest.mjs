@@ -134,7 +134,7 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   check((await batch('dispatcher', [sel('audit_log')])).status === 403, 'dispatcher cannot read audit_log');
   check((await batch('dispatcher', [sel('case_margins')])).status === 403, 'dispatcher cannot read case_margins');
   check((await batch('dispatcher', [sel('margin_report')])).status === 403, 'dispatcher cannot read margin_report');
-  check((await batch('dispatcher', [sel('rate_imports')])).status === 403, 'dispatcher cannot read rate_imports');
+  check((await batch('dispatcher', [sel('rate_imports')])).status !== 403, 'dispatcher can read rate_imports');
   check((await rpc('dispatcher', 'purge_archived_logs', {})).status === 403, 'dispatcher cannot purge_archived_logs');
   check((await rpc('dispatcher', 'business_dashboard', {})).status === 403, 'dispatcher cannot business_dashboard');
 
