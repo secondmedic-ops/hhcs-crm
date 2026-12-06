@@ -34,7 +34,7 @@ const TABS = [
   ['sla', 'SLA policies', ALL],
   ['escalation', 'Escalation matrix', ALL],
   ['zones', 'Zones', ['supervisor', 'admin']],
-  ['providers', 'Vendors', ['admin', 'supervisor', 'coordinator', 'administrator']],
+  ['providers', 'Vendors', ['admin', 'supervisor', 'coordinator', 'administrator', 'dispatcher']],
   ['users', 'Staff & Logins', ['admin', 'supervisor']],
   ['panels', 'Side panels', ['admin']],
   ['departments', 'Departments & staff', ['admin', 'supervisor']],
@@ -946,7 +946,7 @@ function ZonesTab() {
 // ------------------------------------------------------------------ vendors & service zones (administrator admin)
 function ProvidersTab() {
   const { profile, can } = useAuth();
-  const isAdministrator = profile?.role === 'administrator';
+  const isAdministrator = profile?.role === 'administrator' || profile?.role === 'dispatcher';
   const canEdit = can('admin', 'supervisor', 'coordinator', 'administrator');
   const [showArchived, setShowArchived] = useState(false);
   const [addModal, setAddModal] = useState(false);

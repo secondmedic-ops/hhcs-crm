@@ -24,7 +24,7 @@ import {
   Panel, Badge, Button, Modal, Field, Input, Select, Textarea, Segmented, Kpi, TableSkeleton, Skeleton, Empty, ErrorNote, useAction,
 } from '../components/ui.jsx';
 
-export const RATE_MANAGERS = ['supervisor', 'admin'];
+export const RATE_MANAGERS = ['supervisor', 'admin', 'dispatcher'];
 const BUYING_VIEWERS = ['supervisor', 'coordinator', 'admin'];
 const CAT = { lab: 'Sample collection', xray: 'Portable X-ray', ecg: 'ECG at home', visit: 'Visit charges', nursing: 'Nursing', physio: 'Physiotherapy',
   beds: 'Hospital beds', eldercare: 'Elder care', homecare: 'Other home care', equipment: 'Equipment', icu: 'ICU setup', consumables: 'Consumables', other: 'Other',

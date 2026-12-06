@@ -26,7 +26,7 @@ const ALL: readonly Role[] = [
 const OPS: readonly Role[] = ['agent', 'telecaller', 'coordinator', 'dispatcher', 'supervisor', 'medical_desk'];
 const MANAGERS: readonly Role[] = ['supervisor', 'client_manager'];
 /** Manage the rate card and buying rates (platform admin: configuration only, no case data). */
-const RATE_MANAGERS: readonly Role[] = ['supervisor', 'admin'];
+const RATE_MANAGERS: readonly Role[] = ['supervisor', 'admin', 'dispatcher'];
 /** SecondMedic commercial staff: buying costs and margins of the cases they can see. Not Hinduja, agents, field, medical, partners. */
 const COMMERCIAL: readonly Role[] = ['supervisor', 'coordinator'];
 const COMMERCIAL_RATES: readonly Role[] = ['supervisor', 'coordinator', 'admin'];
@@ -89,7 +89,7 @@ export const WRITE: Record<string, Partial<Record<'insert' | 'update' | 'upsert'
   zones: { insert: ['admin', 'supervisor'], update: ['admin', 'supervisor'], delete: ['admin', 'supervisor'] },
   callbacks: { insert: OPS },
   rate_unit_mappings: { insert: RATE_MANAGERS, update: RATE_MANAGERS, upsert: RATE_MANAGERS, delete: RATE_MANAGERS },
-  vendor_offers: { insert: ['coordinator', 'supervisor', 'admin'], update: ['coordinator', 'supervisor', 'admin'], delete: ['coordinator', 'supervisor', 'admin'] },
+  vendor_offers: { insert: ['coordinator', 'supervisor', 'admin', 'dispatcher'], update: ['coordinator', 'supervisor', 'admin', 'dispatcher'], delete: ['coordinator', 'supervisor', 'admin', 'dispatcher'] },
 };
 
 /** Business actions and who may call them (each function checks again inside the database). */
@@ -152,7 +152,7 @@ export const RPC: Record<string, readonly Role[]> = {
   email_intake_decide: [...OPS, 'admin'],
   email_intake_settings_get: ['admin', 'supervisor', 'client_manager'],
   email_intake_settings_set: ['admin', 'client_manager'],
-  set_vendor_offer: ['coordinator', 'supervisor', 'admin'],
+  set_vendor_offer: ['coordinator', 'supervisor', 'admin', 'dispatcher'],
   vendor_offers_for: WITH_PROVIDER,
   choose_item_vendor: ['dispatcher'], // dispatcher assigns/changes the vendor on a case line (administrator passes)
   clear_item_vendor: ['dispatcher'],
@@ -177,9 +177,9 @@ export const RPC: Record<string, readonly Role[]> = {
   // permanent delete of a case + its patient (when no other case) + their log entries; the SQL allows administrators only
   purge_case: ['administrator'],
   upload_terms_document: ['admin', 'administrator'],
-  admin_add_vendor: ['administrator'],
-  archive_vendor: ['administrator'],
-  restore_vendor: ['administrator'],
+  admin_add_vendor: ['administrator', 'dispatcher'],
+  archive_vendor: ['administrator', 'dispatcher'],
+  restore_vendor: ['administrator', 'dispatcher'],
   vendor_price_import_check: ['administrator'],
   submit_vendor_price_import: ['administrator'],
 };
