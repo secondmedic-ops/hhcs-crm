@@ -19,8 +19,8 @@ async function runCapture() {
     shell: process.platform === 'win32'
   });
 
-  console.log('Starting Vite frontend dev server...');
-  const viteProc = spawn('npx', ['vite', '--port', '3000'], {
+  console.log('Starting Vite frontend dev server on port 3000...');
+  const viteProc = spawn('npx', ['vite', '--port', '3000', '--strictPort'], {
     stdio: 'inherit',
     shell: process.platform === 'win32'
   });
