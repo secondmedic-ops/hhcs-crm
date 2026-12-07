@@ -279,7 +279,7 @@ export function Segmented({ options = [], value, onChange }) {
   );
 }
 
-export function Confirm({ title, children, confirmLabel = 'Confirm', danger, onConfirm, onClose, busy, needReason, reasonLabel = 'Reason' }) {
+export function Confirm({ title, children, confirmLabel = 'Confirm', danger, onConfirm, onClose, busy, needReason, optionalReason, reasonLabel = 'Reason' }) {
   const [reason, setReason] = useState('');
   return (
     <Modal title={title} onClose={onClose} footer={<>
@@ -287,7 +287,7 @@ export function Confirm({ title, children, confirmLabel = 'Confirm', danger, onC
       <Button kind={danger ? 'danger' : 'primary'} disabled={busy || (needReason && !reason.trim())} onClick={() => onConfirm(reason)}>{confirmLabel}</Button>
     </>}>
       {children}
-      {needReason && <Field label={reasonLabel} className="mt-12"><Textarea value={reason} onChange={(e) => setReason(e.target.value)} autoFocus /></Field>}
+      {(needReason || optionalReason) && <Field label={reasonLabel} className="mt-12"><Textarea value={reason} onChange={(e) => setReason(e.target.value)} autoFocus /></Field>}
     </Modal>
   );
 }

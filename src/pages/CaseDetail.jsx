@@ -131,7 +131,7 @@ export default function CaseDetail() {
   const samples = L(() => q(db.from('samples').select('*').eq('case_id', id).order('collected_at')));
   const pays = L(() => q(db.from('payments').select('*').eq('case_id', id).order('collected_at')));
   const handoffs = L(() => q(db.from('v_case_handoffs').select('*').eq('case_id', id).order('at', { ascending: false })));
-  const extra = L(() => q(db.from('cases').select('send_back_reason,coordinator_rounds,extra_rounds,review_outcome').eq('id', id).maybeSingle()));
+  const extra = L(() => q(db.from('cases').select('send_back_reason,coordinator_rounds,extra_rounds,review_outcome,service_change_open,service_change_reason,service_change_confirmed_at').eq('id', id).maybeSingle()));
   const appr = L(() => q(db.from('v_approvals').select('*').eq('case_id', id).order('requested_at', { ascending: false })));
   const timers = L(() => q(db.from('sla_timers').select('id,policy_key,started_at,due_at,met_at,breached_at,status,complaint_id').eq('case_id', id).order('due_at')));
   const inter = L(() => q(db.from('interactions').select('id,channel,direction,actor_label,summary,body,evidence,occurred_at,call_id,template_id').eq('case_id', id).order('occurred_at', { ascending: false }).limit(300)));
@@ -173,6 +173,14 @@ export default function CaseDetail() {
   const sendBackReason = extra.data?.send_back_reason || null;
   const SEND_BACK_LABEL = { assessment_unclear: 'Did not understand the assessment', assessment_incomplete: 'Assessment needs to be completed' };
   const canSendBack = can('agent', 'telecaller') && !!c.requirements_reviewed_at && ['enquiry', 'pricing'].includes(c.stage) && roundsUsed < roundLimit;
+  // Booking or later -> Pricing so the agent can add the services the customer asked for (back to the Dispatcher
+  // when the customer accepts the revised quotation). Agent who owns the case, supervisor or dispatcher.
+  const canTakeBack = open && ['booking', 'deployment', 'completion', 'payment', 'closure'].includes(c.stage)
+    && (can('supervisor', 'dispatcher') || (can('agent') && (c.owner_id === profile?.id || c.intake_agent_id === profile?.id)));
+  // Changed requirement: the case coordinator (or a supervisor) confirms the services before the agent can submit
+  const changeOpen = Boolean(extra.data?.service_change_open) && c.stage === 'pricing';
+  const changeConfirmed = Boolean(extra.data?.service_change_confirmed_at);
+  const canConfirmChange = changeOpen && !changeConfirmed && (can('supervisor') || (can('coordinator') && c.coordinator_id === profile?.id));
   const agentHold = c.on_hold && can('agent', 'telecaller');
   const lastSentBack = (handoffs.data || []).find((h) => h.kind === 'sent_back');
   const open = isOpenStage(c.stage);
@@ -260,6 +268,7 @@ export default function CaseDetail() {
         </div>
         <div className="row wrap cd-actions">
           {canDial && open && <Button kind="call" icon="phone" disabled={busy || onCall} onClick={() => run(async () => { const r = await doDial({ case_id: id }, c.patient_mobile || c.caller_mobile_display); toast.ok(r?.mobile ? 'Opening your phone dialer' : 'Dialling through MyOperator · your phone rings first'); })}>Call patient</Button>}
+          {canTakeBack && <Button icon="return" onClick={() => setModal({ k: 'takeback' })}>Take back to add services</Button>}
           {canSendBack && <Button icon="return" onClick={() => setModal({ k: 'sendback' })}>Send back to coordinator · Round {Math.min(roundsUsed + 1, roundLimit)} of {roundLimit}</Button>}
           {!can('provider') && <Link to={`/whatsapp?patient=${c.patient_id}`} className="btn"><Icon name="chat" />WhatsApp chat</Link>}
           {canAct && open && updateTemplates.length > 0 && (
@@ -293,6 +302,17 @@ export default function CaseDetail() {
       </div>
 
       {onCall && <div className="mt-8"><LiveCallBar call={active} /></div>}
+      {changeOpen && (
+        <div className={`cd-banner ${changeConfirmed ? 'ok' : 'warn'} mt-8`}>
+          <Icon name={changeConfirmed ? 'check' : 'alert'} size={14} />
+          <div className="grow small">
+            {changeConfirmed
+              ? <><strong>Changed services confirmed by the coordinator.</strong> Send the revised quotation; the case returns to the Dispatcher when the customer accepts.</>
+              : <><strong>Service change: waiting for coordinator confirmation.</strong> {extra.data?.service_change_reason ? `“${extra.data.service_change_reason}”. ` : ''}The agent adds the services; the revised quotation can be sent only after the coordinator confirms them.</>}
+          </div>
+          {canConfirmChange && <Button size="sm" kind="primary" icon="check" onClick={() => setModal({ k: 'confirmchange' })}>Confirm changed services</Button>}
+        </div>
+      )}
       {!c.coordinator_id && open && (
         <div className="cd-banner warn mt-8">
           <Icon name="alert" size={14} />
@@ -405,6 +425,19 @@ export default function CaseDetail() {
             if (r !== undefined) { setModal(null); navigate('/cases'); }
           }}>
           <p className="small">This removes the case, its calls, timeline, payments, visits, referrals and history, and every audit and access log entry about them. If the patient has no other case, the patient record goes too. <strong>It cannot be undone.</strong></p>
+        </Confirm>
+      )}
+      {modal?.k === 'takeback' && (
+        <Confirm title={`Take ${c.case_no} back to add services?`} needReason reasonLabel="What does the customer want to add or change?"
+          confirmLabel="Take back to Pricing" busy={busy} onClose={() => setModal(null)}
+          onConfirm={async (reason) => { const r = await run(() => rpc('take_back_for_service_change', { p_case: id, p_reason: reason }), 'Case is back in Pricing: add the services, then the coordinator confirms them'); if (r !== undefined) { cs.reload(); extra.reload(); handoffs.reload(); } setModal(null); }}>
+          <p className="small">The case moves back to <strong>Pricing</strong>, so the agent can add or change services. The coordinator is notified and must <strong>confirm the changed services</strong> before the revised quotation can be sent. The earlier customer acceptance is cleared; the case returns to the Dispatcher when the customer accepts the revised quotation (online, or recorded by the agent after a call). Vendors, staff and the booked slot are kept.</p>
+        </Confirm>
+      )}
+      {modal?.k === 'confirmchange' && (
+        <Confirm title={`Confirm the changed services on ${c.case_no}?`} optionalReason reasonLabel="Coordinator observation (optional)" confirmLabel="Confirm changed services" busy={busy} onClose={() => setModal(null)}
+          onConfirm={async (note) => { const r = await run(() => rpc('confirm_service_change', { p_case: id, p_note: note || null }), 'Changed services confirmed: the agent can send the revised quotation'); if (r !== undefined) { extra.reload(); handoffs.reload(); } setModal(null); }}>
+          <p className="small">Check the services and quantities on this case. After you confirm, the agent can send the revised quotation. If the services change again, a new confirmation is needed.</p>
         </Confirm>
       )}
       {modal?.k === 'reopen' && (

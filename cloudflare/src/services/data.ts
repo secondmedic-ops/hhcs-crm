@@ -163,6 +163,10 @@ export const RPC: Record<string, readonly Role[]> = {
   coordinator_complete_review: ['coordinator'],
   pull_back_to_coordinator: ['coordinator', 'supervisor', 'admin', 'administrator'],
   record_quote_response: ['agent', 'coordinator'],
+  // Booking or later -> back to Pricing so the agent can add services; returns to the Dispatcher when the customer accepts
+  take_back_for_service_change: ['agent', 'supervisor', 'dispatcher'],
+  // the case coordinator (or a supervisor) confirms the changed services before the revised quotation can be sent
+  confirm_service_change: ['coordinator', 'supervisor'],
   set_provider_zones: ['admin', 'coordinator', 'supervisor'],
   confirm_assigned_person: ['agent', 'coordinator', 'dispatcher'],
   set_assigned_person: ['agent', 'coordinator', 'supervisor', 'dispatcher', 'provider'],
