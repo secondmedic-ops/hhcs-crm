@@ -1,0 +1,362 @@
+import { useState, useEffect } from 'react';
+import { db, q, rpc } from '../lib/db.js';
+import { useLoad } from '../lib/hooks.js';
+import { useAuth } from '../lib/auth.jsx';
+import { inr } from '../lib/fmt.js';
+import {
+  PageHead, Panel, Tabs, Badge, Button, Modal, Field, Input, Textarea, Check,
+  TableSkeleton, Skeleton, Empty, ErrorNote, useToast, useAction,
+} from '../components/ui.jsx';
+import Icon from '../components/icons.jsx';
+
+const GST = { incl_gst: 'Includes GST', excl_gst: 'GST extra', no_gst: 'No GST charged' };
+const VIEW_ROLES = ['dispatcher', 'administrator', 'supervisor', 'coordinator', 'client_manager'];
+const TODAY = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+
+export default function Vendors() {
+  const { profile } = useAuth();
+  const isWrite = profile?.role === 'administrator' || profile?.role === 'dispatcher';
+  const toast = useToast();
+  const [run, busy] = useAction();
+  const [showArchived, setShowArchived] = useState(false);
+  const [addModal, setAddModal] = useState(false);
+  const [editModal, setEditModal] = useState(null);
+  const [archiveModal, setArchiveModal] = useState(null);
+  const [restoreModal, setRestoreModal] = useState(null);
+  const [zoneModal, setZoneModal] = useState(null);
+  const [tab, setTab] = useState('');
+
+  const prov = useLoad(() => q(db.from('providers').select('id,code,name,active,categories,contact_phone,archive_reason').order('name')), [], ['providers']);
+  const offers = useLoad(() => q(db.from('vendor_offers').select('id,service_id,provider_id,price,unit,variant,status,effective_from,effective_to,zone_ids,lead_time_hours,note').order('effective_from', { ascending: false })), [], ['vendor_offers']);
+  const svcs = useLoad(() => q(db.from('services').select('id,code,name,category,unit,tax_basis').order('code')), [], ['services']);
+  const zones = useLoad(() => q(db.from('zones').select('id,name,active').is('active', true).order('name')), [], ['zones']);
+  const pz = useLoad(() => q(db.from('provider_zones').select('provider_id,zone_id')), [], ['provider_zones']);
+
+  const all = prov.data || [];
+  const active = all.filter((p) => p.active);
+  const archived = all.filter((p) => !p.active);
+  const S = Object.fromEntries((svcs.data || []).map((s) => [s.id, s]));
+  const Z = Object.fromEntries((zones.data || []).map((z) => [z.id, z.name]));
+
+  const zonesByProv = {};
+  for (const row of (pz.data || [])) {
+    if (!zonesByProv[row.provider_id]) zonesByProv[row.provider_id] = [];
+    zonesByProv[row.provider_id].push(row.zone_id);
+  }
+
+  const byProvider = {};
+  for (const o of (offers.data || [])) {
+    (byProvider[o.provider_id] = byProvider[o.provider_id] || []).push(o);
+  }
+  const activeByProvider = {};
+  for (const p of active) {
+    activeByProvider[p.id] = (byProvider[p.id] || []).filter((o) => o.status === 'active' && o.effective_from <= TODAY && (!o.effective_to || o.effective_to > TODAY));
+  }
+
+  const tabs = active.map((p) => [p.id, p.name, (activeByProvider[p.id] || []).length]);
+  useEffect(() => { if (tab === '' && active.length) setTab(active[0].id); }, [active, tab]);
+
+  const selected = () => all.find((p) => p.id === tab) || null;
+
+  const stateOf = (r) => {
+    if (r.status === 'replaced') return ['', 'Replaced'];
+    if (r.status === 'ended' || (r.effective_to && r.effective_to <= TODAY)) return ['', 'Ended'];
+    if (r.effective_from > TODAY) return ['info', 'Starts later'];
+    if (r.status === 'paused') return ['warn', 'Paused'];
+    return ['ok', 'Active today'];
+  };
+
+  const zoneNames = (ids) => (ids || []).map((zid) => Z[zid] || zid).join(', ') || 'All areas';
+
+  const pzIds = new Set(zonesByProv[tab] || []);
+  const [zoneSel, setZoneSel] = useState(() => new Set(pzIds));
+
+  const [addForm, setAddForm] = useState({ code: '', name: '', contact_phone: '', categories: 'nursing, physio' });
+  const [addZoneSel, setAddZoneSel] = useState(new Set());
+
+  const addSave = () => run(async () => {
+    const f = addForm;
+    const code = String(f.code || '').trim().toUpperCase();
+    if (!code || !/^[A-Z0-9_-]+$/.test(code)) { toast.error('Code must be uppercase letters, numbers, hyphens or underscores without spaces'); return; }
+    if (!f.name.trim()) { toast.error('Vendor name is required'); return; }
+    const cats = f.categories.split(',').map((x) => x.trim()).filter(Boolean);
+    await rpc('admin_add_vendor', { p: { code, name: f.name.trim(), contact_phone: f.contact_phone.trim() || null, categories: cats, zone_ids: addZoneSel.size ? [...addZoneSel] : null } });
+    setAddModal(false);
+    setAddForm({ code: '', name: '', contact_phone: '', categories: 'nursing, physio' });
+    setAddZoneSel(new Set());
+    prov.reload();
+  }, 'Vendor added successfully');
+
+  const [editForm, setEditForm] = useState({ name: '', contact_phone: '', categories: '' });
+
+  const editSave = () => run(async () => {
+    const p = editModal;
+    const f = editForm;
+    if (!f.name.trim()) { toast.error('Vendor name is required'); return; }
+    const cats = f.categories.split(',').map((x) => x.trim()).filter(Boolean);
+    await rpc('admin_update_vendor', { p: { id: p.id, name: f.name.trim(), contact_phone: f.contact_phone.trim() || null, categories: cats } });
+    setEditModal(null);
+    prov.reload();
+  }, 'Vendor updated successfully');
+
+  const [confirmCode, setConfirmCode] = useState('');
+  const [archiveReason, setArchiveReason] = useState('');
+
+  const archiveSave = () => run(async () => {
+    const p = archiveModal;
+    if (confirmCode.trim().toUpperCase() !== p.code) { toast.error(`Type vendor code "${p.code}" to confirm archiving`); return; }
+    if (!archiveReason.trim()) { toast.error('Provide a reason for archiving'); return; }
+    await rpc('archive_vendor', { p_provider: p.id, p_reason: archiveReason.trim() });
+    setArchiveModal(null);
+    setConfirmCode('');
+    setArchiveReason('');
+    prov.reload();
+  }, 'Vendor archived successfully');
+
+  const [restoreReason, setRestoreReason] = useState('');
+
+  const restoreSave = () => run(async () => {
+    const p = restoreModal;
+    if (!restoreReason.trim()) { toast.error('Provide a reason for restoration'); return; }
+    await rpc('restore_vendor', { p_provider: p.id, p_reason: restoreReason.trim() });
+    setRestoreModal(null);
+    setRestoreReason('');
+    prov.reload();
+  }, 'Vendor restored successfully');
+
+  const zoneSave = () => run(async () => {
+    const p = zoneModal;
+    await rpc('set_provider_zones', { p_provider: p.id, p_zone_ids: zoneSel.size ? [...zoneSel] : null });
+    setZoneModal(null);
+    pz.reload();
+    prov.reload();
+  }, 'Service zones updated');
+
+  if (prov.loading || offers.loading || svcs.loading || zones.loading || pz.loading) return <div className="page"><Skeleton lines={6} /></div>;
+  if (prov.error || offers.error || svcs.error || zones.error || pz.error) return <ErrorNote error={prov.error || offers.error || svcs.error || zones.error || pz.error} />;
+
+  const viewOK = VIEW_ROLES.includes(profile?.role) || profile?.role === 'administrator';
+  if (!viewOK) return <Empty title="Not available to your role" />;
+
+  const p = selected();
+
+  return (
+    <>
+      <PageHead title="Vendors" sub="Every added vendor gets its own tab with its active selling prices. Vendor add / edit / archive is handled by Dispatcher and Administrator.">
+        <div className="row gap-8 items-center">
+          {isWrite && <Check label="Show archived" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />}
+          {isWrite && <Button size="sm" kind="primary" icon="plus" disabled={busy} onClick={() => { setAddForm({ code: '', name: '', contact_phone: '', categories: 'nursing, physio' }); setAddZoneSel(new Set()); setAddModal(true); }}>Add vendor</Button>}
+        </div>
+      </PageHead>
+
+      {active.length === 0
+        ? <Empty title="No vendors">No active vendors. Dispatcher or Administrator can add a vendor using &quot;Add vendor&quot; above.</Empty>
+        : (
+          <div className="grid g-main-side">
+            <Panel tight title="Vendors">
+              <Tabs tabs={tabs} value={tab} onChange={setTab} />
+              {showArchived && archived.length && (
+                <div className="col gap-8 mt-12">
+                  <Panel tight title="Archived vendors">
+                    <div className="table-wrap"><table className="t compact">
+                      <thead><tr><th>Vendor</th><th>Categories</th><th className="right">Actions</th></tr></thead>
+                      <tbody>
+                        {archived.map((row) => (
+                          <tr key={row.id}>
+                            <td><strong>{row.name}</strong> <span className="mono tiny muted">({row.code})</span><div className="tiny danger-text">Archived: {row.archive_reason || '–'}</div></td>
+                            <td className="small muted">{ (row.categories || []).join(', ') || '–' }</td>
+                            <td className="right nowrap">{isWrite && <Button size="xs" kind="primary" onClick={() => { setRestoreModal(row); setRestoreReason(''); }}>Restore</Button>}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table></div>
+                  </Panel>
+                </div>
+              )}
+            </Panel>
+
+            {p && (
+              <Panel tight>
+                <div className="row between wrap gap-8 items-center mb-10">
+                  <div>
+                    <strong className="upper small">Vendor · {p.name}</strong>
+                    <div className="tiny muted">Active selling prices for this vendor. Each line on a case is priced according to the vendor chosen on the case.</div>
+                  </div>
+                  <div className="row gap-8 items-center">
+                    {isWrite && <Button size="sm" icon="edit" onClick={() => { setEditModal(p); setEditForm({ name: p.name || '', contact_phone: p.contact_phone || '', categories: (p.categories || []).join(', ') }); }}>Edit vendor</Button>}
+                    {isWrite && p.active && <Button size="xs" kind="danger" onClick={() => { setArchiveModal(p); setConfirmCode(''); setArchiveReason(''); }}>Archive</Button>}
+                    {isWrite && p.active && <Button size="sm" icon="pin" onClick={() => { setZoneModal(p); setZoneSel(new Set(zonesByProv[tab] || [])); }}>Service zones</Button>}
+                  </div>
+                </div>
+
+                <div className="col gap-12">
+                  <div className="panel-body col gap-10">
+                    <dl className="kv grid g2">
+                      <dt>Vendor</dt><dd><strong>{p.name}</strong> <span className="mono">({p.code})</span></dd>
+                      <dt>Code</dt><dd className="mono">{p.code}</dd>
+                      <dt>Categories</dt><dd>{(p.categories || []).join(', ') || '–'}</dd>
+                      <dt>Service zones</dt><dd>{zoneNames(zonesByProv[tab] || [])}</dd>
+                      <dt>Contact phone</dt><dd className="mono">{p.contact_phone || '–'}</dd>
+                      <dt>Status</dt><dd>{p.active ? <Badge kind="ok">Active</Badge> : <Badge kind="danger">Archived</Badge>}</dd>
+                      {p.archive_reason && (
+                        <>
+                          <dt>Archive reason</dt>
+                          <dd className="tiny danger-text">{p.archive_reason}</dd>
+                        </>
+                      )}
+                    </dl>
+                  </div>
+
+                  <Panel tight title={`Prices · ${p.name}`}>
+                    {activeByProvider[tab] && activeByProvider[tab].length
+                      ? (
+                        <div className="table-wrap"><table className="t compact">
+                          <thead>
+                            <tr>
+                              <th>Service</th><th>Variant</th><th className="nowrap">Unit</th><th className="num nowrap">Patient price</th><th className="nowrap">GST</th><th className="nowrap">Lead time</th><th>Zones</th><th className="nowrap">From</th><th className="nowrap">To</th><th className="nowrap">State</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {activeByProvider[tab].map((r) => {
+                              const s = S[r.service_id] || {};
+                              const [k, l] = stateOf(r);
+                              const zoneNamesRow = zoneNames(r.zone_ids || []);
+                              return (
+                                <tr key={r.id} className={r.status === 'replaced' ? 'muted' : ''}>
+                                  <td><span className="mono small">{s.code}</span> {s.name}</td>
+                                  <td className="small">{r.variant || 'Standard'}</td>
+                                  <td className="small nowrap">per {r.unit}</td>
+                                  <td className="num font-bold">{inr(r.price)}</td>
+                                  <td className="small nowrap">{GST[r.tax_basis] || r.tax_basis || '–'}</td>
+                                  <td className="small">{r.lead_time_hours != null ? `${r.lead_time_hours}h` : '–'}</td>
+                                  <td className="small" title={zoneNamesRow || 'All zones'}>{zoneNamesRow ? (zoneNamesRow.length > 20 ? zoneNamesRow.slice(0, 20) + '…' : zoneNamesRow) : <span className="faint">All</span>}</td>
+                                  <td className="small nowrap">{r.effective_from ? r.effective_from.slice(0, 10) : '–'}</td>
+                                  <td className="small nowrap">{r.effective_to ? r.effective_to.slice(0, 10) : <span className="faint">open</span>}</td>
+                                  <td><Badge kind={k}>{l}</Badge></td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table></div>
+                      )
+                      : <Empty title="No active prices">This vendor has no active selling prices. Set them in Settings &gt; Rate card &gt; Vendor prices.</Empty>
+                    }
+                  </Panel>
+                </div>
+              </Panel>
+            )}
+          </div>
+        )
+      }
+
+      {addModal && (
+        <Modal title="Add vendor" onClose={() => setAddModal(false)}
+          footer={<>
+            <Button onClick={() => setAddModal(false)}>Cancel</Button>
+            <Button kind="primary" disabled={busy} onClick={addSave}>Save vendor</Button>
+          </>}>
+          <div className="form-grid">
+            <Field label="Vendor code" hint="e.g. BMM, uppercase, no spaces" required>
+              <Input className="mono" value={addForm.code} onChange={(e) => setAddForm({ ...addForm, code: e.target.value.toUpperCase() })} placeholder="ABC" autoFocus />
+            </Field>
+            <Field label="Vendor name" required>
+              <Input value={addForm.name} onChange={(e) => setAddForm({ ...addForm, name: e.target.value })} placeholder="Vendor company name" />
+            </Field>
+            <Field label="Contact phone">
+              <Input className="mono" value={addForm.contact_phone} onChange={(e) => setAddForm({ ...addForm, contact_phone: e.target.value })} placeholder="+91..." />
+            </Field>
+            <Field label="Categories" hint="Comma-separated (e.g. nursing, physio, beds)">
+              <Input value={addForm.categories} onChange={(e) => setAddForm({ ...addForm, categories: e.target.value })} />
+            </Field>
+            <div className="span2">
+              <div className="small font-weight-600 mb-6">Service zones covered:</div>
+              <div className="col gap-4">
+                {(zones.data || []).map((z) => (
+                  <Check key={z.id} label={z.name} checked={addZoneSel.has(z.id)} onChange={() => setAddZoneSel((prev) => { const next = new Set(prev); if (next.has(z.id)) next.delete(z.id); else next.add(z.id); return next; })} />
+                ))}
+              </div>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {editModal && (
+        <Modal title={`Edit vendor · ${editModal.code}`} onClose={() => setEditModal(null)}
+          footer={<>
+            <Button onClick={() => setEditModal(null)}>Cancel</Button>
+            <Button kind="primary" disabled={busy} onClick={editSave}>Save changes</Button>
+          </>}>
+          <div className="form-grid">
+            <Field label="Vendor code" hint="Cannot be changed">
+              <Input className="mono" value={editModal.code} readOnly />
+            </Field>
+            <Field label="Vendor name" required>
+              <Input value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} placeholder="Vendor company name" autoFocus />
+            </Field>
+            <Field label="Contact phone">
+              <Input className="mono" value={editForm.contact_phone} onChange={(e) => setEditForm({ ...editForm, contact_phone: e.target.value })} placeholder="+91..." />
+            </Field>
+            <Field label="Categories" hint="Comma-separated (e.g. nursing, physio, beds)">
+              <Input value={editForm.categories} onChange={(e) => setEditForm({ ...editForm, categories: e.target.value })} />
+            </Field>
+          </div>
+        </Modal>
+      )}
+
+      {archiveModal && (
+        <Modal title={`Archive vendor · ${archiveModal.code} (${archiveModal.name})`} onClose={() => setArchiveModal(null)}
+          footer={<>
+            <Button onClick={() => setArchiveModal(null)}>Cancel</Button>
+            <Button kind="danger" disabled={busy || confirmCode.trim().toUpperCase() !== archiveModal.code || !archiveReason.trim()} onClick={archiveSave}>
+              Archive vendor
+            </Button>
+          </>}>
+          <div className="col gap-12 small">
+            <div className="badge danger p-10 mb-8" style={{ whiteSpace: 'normal', height: 'auto' }}>
+              <strong>Archiving removes this vendor from all tabs.</strong> Staff logins linked to the vendor are deactivated. Prices stay on record but are no longer offered.
+            </div>
+            <Field label={`Type vendor code "${archiveModal.code}" to confirm`} required>
+              <Input className="mono" value={confirmCode} onChange={(e) => setConfirmCode(e.target.value)} placeholder={archiveModal.code} />
+            </Field>
+            <Field label="Archive reason" required>
+              <Textarea rows={2} value={archiveReason} onChange={(e) => setArchiveReason(e.target.value)} placeholder="e.g. Vendor terminated contract" />
+            </Field>
+          </div>
+        </Modal>
+      )}
+
+      {restoreModal && (
+        <Modal title={`Restore vendor · ${restoreModal.code} (${restoreModal.name})`} onClose={() => setRestoreModal(null)}
+          footer={<>
+            <Button onClick={() => setRestoreModal(null)}>Cancel</Button>
+            <Button kind="primary" disabled={busy || !restoreReason.trim()} onClick={restoreSave}>Restore vendor</Button>
+          </>}>
+          <div className="col gap-12 small">
+            <div>Restoring this vendor reactivates its profile so it appears as a tab again. Prices must be re-uploaded.</div>
+            <Field label="Restoration reason" required>
+              <Textarea rows={2} value={restoreReason} onChange={(e) => setRestoreReason(e.target.value)} placeholder="e.g. Contract renewed" />
+            </Field>
+          </div>
+        </Modal>
+      )}
+
+      {zoneModal && (
+        <Modal title={`Service zones · ${zoneModal.code}`} onClose={() => setZoneModal(null)}
+          footer={<>
+            <Button onClick={() => setZoneModal(null)}>Cancel</Button>
+            <Button kind="primary" disabled={busy} onClick={zoneSave}>Save zones</Button>
+          </>}>
+          <div className="col gap-8">
+            <div className="small muted">Select the service zones covered by {zoneModal.name}.</div>
+            {(zones.data || []).length
+              ? (zones.data || []).map((z) => (
+                <Check key={z.id} label={z.name} checked={zoneSel.has(z.id)} onChange={() => setZoneSel((prev) => { const next = new Set(prev); if (next.has(z.id)) next.delete(z.id); else next.add(z.id); return next; })} />
+              ))
+              : <div className="small muted">No active zones configured. Add zones in Settings &gt; Zones first.</div>
+            }
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}

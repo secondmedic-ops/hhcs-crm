@@ -13,6 +13,7 @@ export const NAV = [
   { to: '/feedback-list', label: 'Customer feedback', icon: 'chat', roles: ['agent', 'telecaller', 'coordinator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'] },
   // Book My Medicare's own workspace (leads, jobs, products, team). `when` hides it from field staff with no provider.
   { to: '/bmm', label: 'BMM workspace', icon: 'board', roles: ['provider', 'field_staff', 'supervisor', 'coordinator', 'client_manager'], when: (p) => p.role !== 'field_staff' || !!p.provider_id },
+  { to: '/vendors', label: 'Vendors', icon: 'store', roles: ['dispatcher', 'administrator', 'supervisor', 'coordinator', 'client_manager'] },
   { to: '/fulfilment', label: 'Provider fulfilment', icon: 'swap', roles: ['provider','field_staff','supervisor','coordinator','agent','client_manager','client_clinical','medical_desk'] },
   { to: '/', label: 'Live dashboard', icon: 'pulse', roles: ['supervisor', 'coordinator', 'client_manager', 'client_clinical', 'medical_desk'] },
   // Seniors only, and only when the admin switched it on for the login (profiles.business_dashboard); administrators always.
@@ -41,7 +42,7 @@ export const NAV = [
 
 // Sidebar groups, in order (Shell, Settings > Side panels).
 export const NAV_GROUPS = [
-  ['Book My Medicare', ['/bmm']],
+  ['Book My Medicare', ['/bmm', '/vendors']],
   ['Operate', ['/', '/business', '/activated-cases', '/fulfilment', '/leads', '/console', '/cases', '/callbacks', '/calls', '/whatsapp', '/email', '/patients', '/field', '/my-visits', '/checklist', '/knowledge']],
   ['Govern', ['/approvals', '/escalations', '/complaints', '/feedback-list', '/mis', '/audit']],
   ['Configure', ['/settings']],

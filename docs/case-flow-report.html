@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>CareDesk CRM – Live Case Flow & Role Interaction Report</title>
+  <style>
+    @page {
+      size: A4;
+      margin: 20mm;
+      @bottom-right {
+        content: "Page " counter(page) " of " counter(pages);
+        font-family: Arial, sans-serif;
+        font-size: 9pt;
+        color: #666;
+      }
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: #1a1a1a;
+      line-height: 1.5;
+      margin: 0;
+      padding: 0;
+      font-size: 10.5pt;
+    }
+    h1 { font-size: 24pt; color: #0f172a; margin-bottom: 4px; border-bottom: 3px solid #2563eb; padding-bottom: 8px; }
+    h2 { font-size: 16pt; color: #1e293b; margin-top: 28px; border-bottom: 1px solid #cbd5e1; padding-bottom: 6px; }
+    h3 { font-size: 12pt; color: #334155; margin-top: 18px; }
+    p { margin: 8px 0; }
+    .subtitle { font-size: 13pt; color: #475569; margin-bottom: 20px; font-weight: 500; }
+    .meta-box { background: #f8fafc; border: 1px solid #e2e8f0; border-left: 4px solid #2563eb; padding: 12px 16px; margin: 16px 0; border-radius: 4px; }
+    .meta-box table { width: 100%; border-collapse: collapse; }
+    .meta-box td { padding: 4px 8px; font-size: 10pt; }
+    .meta-box td.label { font-weight: bold; color: #475569; width: 25%; }
+    table.data-table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 9.5pt; }
+    table.data-table th, table.data-table td { border: 1px solid #cbd5e1; padding: 8px 10px; text-align: left; }
+    table.data-table th { background: #f1f5f9; color: #0f172a; font-weight: 600; }
+    table.data-table tr:nth-child(even) { background: #f8fafc; }
+    .badge { display: inline-block; padding: 2px 8px; font-size: 8.5pt; font-weight: 600; border-radius: 12px; background: #e2e8f0; color: #334155; }
+    .badge.agent { background: #dbeafe; color: #1e40af; }
+    .badge.coordinator { background: #fef3c7; color: #92400e; }
+    .badge.provider { background: #dcfce7; color: #166534; }
+    .badge.field { background: #f3e8ff; color: #6b21a8; }
+    .badge.supervisor { background: #fee2e2; color: #991b1b; }
+    .step-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 6px; padding: 14px 18px; margin: 14px 0; box-shadow: 0 1px 3px rgba(0,0,0,0.05); page-break-inside: avoid; }
+    .step-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #f1f5f9; padding-bottom: 8px; margin-bottom: 10px; }
+    .step-title { font-weight: bold; font-size: 11pt; color: #0f172a; }
+    .screenshot-mockup { background: #0f172a; color: #f8fafc; border-radius: 6px; padding: 12px; font-family: monospace; font-size: 8.5pt; margin: 10px 0; overflow-x: auto; border: 1px solid #334155; }
+    .screenshot-mockup .titlebar { color: #94a3b8; border-bottom: 1px solid #334155; padding-bottom: 4px; margin-bottom: 6px; font-weight: bold; }
+    .footer-note { text-align: center; font-size: 9pt; color: #64748b; margin-top: 40px; border-top: 1px solid #e2e8f0; padding-top: 12px; }
+  </style>
+</head>
+<body>
+
+  <h1>CareDesk CRM – Live Case Flow & Role Interaction Report</h1>
+  <div class="subtitle">Hindu Home Care Services (HHCS) × SecondMedic &middot; End-to-End Operational Lifecycle</div>
+
+  <div class="meta-box">
+    <table>
+      <tr>
+        <td class="label">Project:</td>
+        <td>CareDesk CRM (hhcs-crm)</td>
+        <td class="label">Architecture:</td>
+        <td>Supabase + Cloudflare Worker + React</td>
+      </tr>
+      <tr>
+        <td class="label">Data Fiduciary:</td>
+        <td>Hindu Home Care Services (Hinduja)</td>
+        <td class="label">Data Processor:</td>
+        <td>SecondMedic Operations</td>
+      </tr>
+      <tr>
+        <td class="label">Scope Covered:</td>
+        <td colspan="3">Enquiry Intake &rarr; Requirements Review &rarr; Pricing & Quote &rarr; Vendor Routing &rarr; Field Fulfillment & Assignment &rarr; Payment & Service Closure</td>
+      </tr>
+    </table>
+  </div>
+
+  <h2>Executive Summary</h2>
+  <p>
+    This report documents the complete, audited lifecycle of a home care case in CareDesk CRM from initial inbound contact by an intake agent until service delivery, reconciliation, and closure ("from agent till served"). Every action follows strict role-based access control (RBAC), Row Level Security (RLS) policies, and automated stage gates enforced in PostgreSQL and verified by the Cloudflare Worker API.
+  </p>
+
+  <h2>Role Matrix & Responsibilities</h2>
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th>Role</th>
+        <th>Primary Focus</th>
+        <th>Key Actions & Permissions</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><span class="badge agent">Agent</span></td>
+        <td>Contact Centre / Intake</td>
+        <td>Creates enquiries, logs patient details, adds rate-card items, sends quotes, manages callback queue.</td>
+      </tr>
+      <tr>
+        <td><span class="badge coordinator">Coordinator</span></td>
+        <td>Case Ownership & Review</td>
+        <td>Reviews requirements, handles review rounds, assigns branches/hospitals, manages hand-backs and overrides.</td>
+      </tr>
+      <tr>
+        <td><span class="badge provider">Provider / Partner</span></td>
+        <td>Partner Fulfilment</td>
+        <td>Accepts/declines routed leads, manages partner deployments, assigns field personnel, tracks service status.</td>
+      </tr>
+      <tr>
+        <td><span class="badge field">Field Staff</span></td>
+        <td>Caregiver / Delivery</td>
+        <td>Performs geo-tagged check-ins, records patient sign-offs, logs visit notes and completion checklists.</td>
+      </tr>
+      <tr>
+        <td><span class="badge supervisor">Supervisor / Admin</span></td>
+        <td>Quality, Billing & Audit</td>
+        <td>Approves discounts, reconciles payments, overrides payment guards, monitors MIS dashboards, audits logs.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>End-to-End Case Lifecycle & Task Flow</h2>
+
+  <!-- STEP 1 -->
+  <div class="step-card">
+    <div class="step-header">
+      <div class="step-title">Stage 1: Enquiry Intake & Creation (E1)</div>
+      <div><span class="badge agent">Role: Agent</span></div>
+    </div>
+    <p><strong>Objective:</strong> Capture inbound enquiry details, patient demographics, and initial service notes from phone or WhatsApp intake.</p>
+    <p><strong>Action:</strong> Agent uses the Agent Console (<code>/console</code>) to run <code>create_enquiry</code>. Address is optional at enquiry stage, but patient name, mobile, and consent are mandatory.</p>
+    <div class="screenshot-mockup">
+      <div class="titlebar">[Agent Console &middot; New Enquiry Form]</div>
+      Patient name: Rajesh Sharma      | Age: 68 | Mobile: 9820098200<br>
+      Address: 12 Link Road, Flat 4B   | Khar West, Mumbai 400052<br>
+      Request Note: Post-discharge nursing & oxygen concentrator hire<br>
+      [✓] Patient consent recorded for data processing under DPDP Act<br>
+      &gt; [ Create Enquiry ] &rarr; Generates unique Case UUID &amp; routes to coordinator
+    </div>
+  </div>
+
+  <!-- STEP 2 -->
+  <div class="step-card">
+    <div class="step-header">
+      <div class="step-title">Stage 2: Coordinator Requirements Review & Forwarding (E2)</div>
+      <div><span class="badge coordinator">Role: Coordinator</span></div>
+    </div>
+    <p><strong>Objective:</strong> Automatic assignment of case coordinator based on hospital location overrides, branch mappings, or load-balancing.</p>
+    <p><strong>Action:</strong> Coordinator reviews clinical requirements (<code>coordinator_complete_review</code>). Gate enforces at least one call log or discharge assessment before hand-back.</p>
+    <div class="screenshot-mockup">
+      <div class="titlebar">[Coordinator Review Panel &middot; Case #HHCS-2026-9981]</div>
+      Assigned Coordinator: Dr. Anjali Mehta (Khar Branch)<br>
+      Review Status: Pending Requirements Verification<br>
+      [✓] Discharge Summary Validated &nbsp;&nbsp; [✓] Call Log Verified<br>
+      &gt; [ Complete Review &amp; Hand Back to Agent ]
+    </div>
+  </div>
+
+  <!-- STEP 3 -->
+  <div class="step-card">
+    <div class="step-header">
+      <div class="step-title">Stage 3: Pricing, Rate Card Selection & Quote Approval (P1 - P5)</div>
+      <div><span class="badge agent">Agent</span> + <span class="badge supervisor">Hinduja Manager</span></div>
+    </div>
+    <p><strong>Objective:</strong> Add rate-card services, configure equipment rental days/quantities, apply discounts, and send approved quotation.</p>
+    <p><strong>Action:</strong> Agent selects rate-card items. If discount exceeds allowed band, system triggers approval workflow (<code>set_discount</code> &amp; <code>decide_approval</code>). Quote sent via WhatsApp/Email with terms PDF (<code>send_quote</code>).</p>
+    <div class="screenshot-mockup">
+      <div class="titlebar">[Case Pricing &amp; Quotation Gateway]</div>
+      Services: 1x ICU Nursing (12h) @ ₹1,500/day + 1x Oxygen Concentrator (30 days)<br>
+      Calculated Total: ₹60,000 | Discount Requested: 15% (Requires Approval)<br>
+      Status: [Approved by Hinduja Management]<br>
+      &gt; [ Send Quote via WhatsApp T-03 ] &rarr; Awaiting Customer Response
+    </div>
+  </div>
+
+  <!-- STEP 4 -->
+  <div class="step-card">
+    <div class="step-header">
+      <div class="step-title">Stage 4: Customer Quote Response & Booking (B1 - B3)</div>
+      <div><span class="badge agent">Agent</span> / <span class="badge coordinator">Coordinator</span></div>
+    </div>
+    <p><strong>Objective:</strong> Capture customer acceptance (<code>record_quote_response</code>) and advance case to Booking.</p>
+    <p><strong>Action:</strong> Customer clicks secure 24-hour tokenized link or agent records verbal acceptance. Acceptance triggers commercial sign-off and routing (<code>route_case</code>) to nearby vendors based on pincode zone matching (<code>provider_zones</code>).</p>
+    <div class="screenshot-mockup">
+      <div class="titlebar">[Quote Response &amp; Vendor Routing]</div>
+      Customer Response: ACCEPTED via Secure Token Link<br>
+      Commercial Sign-Off: Locked &amp; Verified<br>
+      Assigned Vendor: Book My Medicare (BMM) - Zone: Khar/Santacruz<br>
+      &gt; Advance to Booking &amp; Schedule Delivery Slot
+    </div>
+  </div>
+
+  <!-- STEP 5 -->
+  <div class="step-card">
+    <div class="step-header">
+      <div class="step-title">Stage 5: Field Fulfillment, Caregiver Assignment & Reached (D1 - D3)</div>
+      <div><span class="badge provider">Provider Partner</span> + <span class="badge field">Field Staff</span></div>
+    </div>
+    <p><strong>Objective:</strong> Assign specific caregiver / delivery personnel, confirm details (<code>confirm_assigned_person</code>), and track arrival (<code>provider_mark_reached</code>).</p>
+    <p><strong>Action:</strong> Partner records assigned personnel name, phone, and role. Field staff checks in with device GPS coordinates. Coordinator confirms arrival with family.</p>
+    <div class="screenshot-mockup">
+      <div class="titlebar">[Provider Fulfilment &amp; Caregiver Assignment Portal]</div>
+      Assigned Personnel: Ramesh Kumar (Senior Nursing Attendant, ID: BMM-884)<br>
+      Contact: +91 9811122233 | Shift: 12-hour Day Cover<br>
+      [✓] GPS Check-in Verified (Lat: 19.0718, Lng: 72.8362)<br>
+      &gt; [ Confirm Assigned Person &amp; Send WhatsApp T-12 Notice ]
+    </div>
+  </div>
+
+  <!-- STEP 6 -->
+  <div class="step-card">
+    <div class="step-header">
+      <div class="step-title">Stage 6: Payment, Reconciliation & Service Closure (Y1 - Z3)</div>
+      <div><span class="badge supervisor">Supervisor / Billing</span></div>
+    </div>
+    <p><strong>Objective:</strong> Ensure zero amount due, reconcile gateway/UPI payments (<code>reconcile_payment</code>), capture feedback (<code>capture_feedback</code>), and close case.</p>
+    <p><strong>Action:</strong> Payment gate blocks closure while <code>case_amount_due &gt; 0</code> unless overridden by coordinator (<code>override_payment_guard</code>). Feedback captured and case marked closed.</p>
+    <div class="screenshot-mockup">
+      <div class="titlebar">[Stage Gate &middot; Closure &amp; Feedback]</div>
+      Amount Due: ₹0.00 (Fully Reconciled via UPI Ref: E2E-UPI-449102)<br>
+      Customer Rating: 5 / 5 Stars ("Very professional and timely service")<br>
+      Audit Status: Encrypted &amp; Masked under DPDP Act compliance<br>
+      &gt; [ Close Case ] &rarr; State: CLOSED (Archived to audit logs)
+    </div>
+  </div>
+
+  <h2>System Architecture & Compliance Notes</h2>
+  <p>
+    <strong>Data Privacy & Security:</strong> As mandated by Hinduja (Data Fiduciary), all sensitive patient identifiers (full phone numbers, clinical notes, addresses) are automatically masked in audit logs and secondary views. Authentication is enforced via ES256 JWT tokens and TOTP two-factor authentication.
+  </p>
+  <p>
+    <strong>Automated Deployments:</strong> Changes are verified through automated test suites (<code>npm test</code>, rehearsal API integration checks, and Playwright e2e tests) before being deployed to the production Cloudflare Worker and Supabase database.
+  </p>
+
+  <div class="footer-note">
+    Generated automatically by CareDesk CRM Modernization Pipeline &nbsp;|&nbsp; Confidential &middot; For Internal Hinduja &amp; SecondMedic Operations Only
+  </div>
+
+</body>
+</html>
