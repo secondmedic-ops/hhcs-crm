@@ -2078,7 +2078,8 @@
     "provider_rates": [
       "supervisor",
       "coordinator",
-      "admin"
+      "admin",
+      "dispatcher"
     ],
     "rate_imports": [
       "supervisor",
@@ -2132,6 +2133,10 @@
       "delivery_executive",
       "doctor",
       "provider"
+    ],
+    "vendor_price_imports": [
+      "dispatcher",
+      "administrator"
     ],
     "service_knowledge": [
       "agent",
@@ -3564,9 +3569,11 @@
       "dispatcher"
     ],
     "vendor_price_import_check": [
+      "dispatcher",
       "administrator"
     ],
     "submit_vendor_price_import": [
+      "dispatcher",
       "administrator"
     ]
   }
