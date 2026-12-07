@@ -579,6 +579,23 @@ test('multi-vendor quotation flow: Phase 4 raise to chosen vendors and provider 
   const smItemsAfter = await as('sm_prov', `select id from case_items where case_id = $1`, [caseId]);
   check(smItemsAfter.length === 2, 'SM sees both items after amendment');
 
+  // 7. Agent & dispatcher can select/clear/custom-assign vendors on enquiry without overlap failures
+  const dispId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+  await db.query(`insert into profiles(id, workspace_id, full_name, role) values ($1, $2, 'Test Dispatcher', 'dispatcher')`, [dispId, ws]);
+  users.disp = dispId;
+  const case2Res = (await as('agent', `select create_enquiry($1::jsonb) as r`, [JSON.stringify({
+    patient: { full_name: 'Agent Select Test', mobile: '9820055444', address: '12 Main St', pincode: '400058' },
+    caller_name: 'Agent Caller', consent: true, services_requested: 'Nursing'
+  })]))[0].r;
+  const itemA = (await as('agent', `insert into case_items(case_id, service_id, qty) values ($1, $2, 1) returning id`, [case2Res.case_id, nurseSvc.id]))[0];
+  await as('agent', `select choose_custom_vendor($1::uuid, $2::uuid, 1450, 'Standard')`, [itemA.id, prov.BMM]);
+  // Updating the custom price on the same provider/service/variant/day replaces instead of raising overlap
+  await as('agent', `select choose_custom_vendor($1::uuid, $2::uuid, 1550, 'Standard')`, [itemA.id, prov.BMM]);
+  await as('disp', `select clear_item_vendor($1::uuid, null)`, [itemA.id]);
+  await as('disp', `select choose_item_vendor($1::uuid, $2::uuid, null)`, [itemA.id, offerSmNurse]);
+  const itemAAfter = (await as('agent', `select vendor_id, vendor_price from case_items where id = $1`, [itemA.id]))[0];
+  check(itemAAfter.vendor_id === prov.SM && Number(itemAAfter.vendor_price) === 1500, 'dispatcher assigned SM after clear', itemAAfter);
+
   if (problems.length) {
     throw new Error(`${problems.length} checks failed:\n` + problems.join('\n'));
   }

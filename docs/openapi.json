@@ -3032,6 +3032,7 @@
       "coordinator"
     ],
     "refer_case": [
+      "agent",
       "dispatcher"
     ],
     "import_cases": [
@@ -3414,10 +3415,19 @@
       "provider"
     ],
     "choose_item_vendor": [
-      "dispatcher"
+      "agent",
+      "dispatcher",
+      "supervisor"
     ],
     "clear_item_vendor": [
-      "dispatcher"
+      "agent",
+      "dispatcher",
+      "supervisor"
+    ],
+    "choose_custom_vendor": [
+      "agent",
+      "dispatcher",
+      "supervisor"
     ],
     "case_vendor_matrix": [
       "agent",

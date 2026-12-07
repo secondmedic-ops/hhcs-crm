@@ -120,7 +120,7 @@ export const RPC: Record<string, readonly Role[]> = {
   request_rate_change: ['admin', 'supervisor'],
   submit_template: ['admin', 'supervisor'],
   update_referral: ['provider', 'field_staff', 'dispatcher', 'supervisor', 'client_manager', 'coordinator'],
-  refer_case: ['dispatcher'], // dispatcher assigns/changes the vendor on a case line (administrator passes)
+  refer_case: ['agent', 'dispatcher'], // agent or dispatcher submits a case to a vendor (administrator passes)
   import_cases: ['supervisor', 'client_manager'],
   set_intake: OPS, set_item_scope: OPS, set_item_period: OPS, set_item_schedule: OPS, record_signoff: OPS, set_case_requirements: OPS, wrap_up_call: OPS, my_pending_wrapup: OPS, assign_coordinator: ['coordinator', 'supervisor'],
   schedule_validation: ['coordinator', 'supervisor', 'medical_desk'],
@@ -154,8 +154,9 @@ export const RPC: Record<string, readonly Role[]> = {
   email_intake_settings_set: ['admin', 'client_manager'],
   set_vendor_offer: ['coordinator', 'supervisor', 'admin', 'dispatcher'],
   vendor_offers_for: WITH_PROVIDER,
-  choose_item_vendor: ['dispatcher'], // dispatcher assigns/changes the vendor on a case line (administrator passes)
-  clear_item_vendor: ['dispatcher'],
+  choose_item_vendor: ['agent', 'dispatcher', 'supervisor'], // agent/dispatcher assigns vendor; supervisor amends after booking (administrator passes)
+  clear_item_vendor: ['agent', 'dispatcher', 'supervisor'],
+  choose_custom_vendor: ['agent', 'dispatcher', 'supervisor'],
   case_vendor_matrix: OPS,
   assign_case_coordinator: ['coordinator', 'supervisor', 'admin'],
   claim_case_coordinator: ['coordinator'],
