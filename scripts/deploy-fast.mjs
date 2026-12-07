@@ -215,6 +215,13 @@ const tcResults = await Promise.all(typechecks.map(([cwd, why]) => new Promise((
 })));
 for (const r of tcResults) if (r.code !== 0) { console.error(r.text); die(r.why); }
 if (testsFirst) {
+  // Two vitest runs at once on this PC break each other ("failed to find the current suite" in every file):
+  // wait while a background check (verify-and-push) holds its lock.
+  const vlock = join(verifyDir(), "lock");
+  for (let waited = 0; existsSync(vlock) && Date.now() - statSync(vlock).mtimeMs < 30 * 60e3; waited += 10) {
+    if (waited === 0) console.log("A background test check is running; waiting for it before running the tests ...");
+    await new Promise((r) => setTimeout(r, 10e3));
+  }
   sh("npm", ["test"], { cwd: "cloudflare", why: "unit tests failed." });
   sh("npm", ["run", "rehearse"], { cwd: "cloudflare", why: "rehearsal failed." });
 }
