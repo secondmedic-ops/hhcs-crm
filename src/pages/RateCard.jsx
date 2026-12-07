@@ -169,6 +169,14 @@ function VendorPrices() {
   const [ending, setEnding] = useState(null);
 
   const offers = useLoad(() => q(db.from('vendor_offers').select('*').order('effective_from', { ascending: false }).range(0, 4999)), [], ['vendor_offers']);
+  // Each vendor's buying rates (what SecondMedic pays them, e.g. from the Excel upload) are listed here too,
+  // labelled "Buying rate", for the roles allowed to see costs.
+  const seeBuying = roleAllows(BUYING_VIEWERS, profile?.role) && !isProvider;
+  const [show, setShow] = useState('all');
+  const rates = useLoad(
+    () => (seeBuying ? q(db.from('provider_rates').select('*').order('effective_from', { ascending: false }).range(0, 4999)) : Promise.resolve([])),
+    [seeBuying], ['provider_rates']
+  );
   const svcs = useLoad(() => q(db.from('services').select('id,code,name,category,unit,price,tax_basis,active').order('code')), [], ['services']);
   const provs = useLoad(() => q(db.from('providers').select('id,code,name,active').order('code')), [], ['providers']);
   const zones = useLoad(() => q(db.from('zones').select('id,name,code').order('name')), [], ['zones']);
@@ -186,11 +194,19 @@ function VendorPrices() {
   };
 
   const f = find.trim().toLowerCase();
-  const allRows = offers.data || [];
+  const allRows = [
+    ...(offers.data || []).map((r) => ({ ...r, kind: 'offer' })),
+    ...(rates.data || []).map((r) => ({
+      id: `b2b-${r.id}`, kind: 'buying', provider_id: r.provider_id, service_id: r.service_id, unit: r.unit,
+      price: r.rate, tax_basis: r.tax_basis, effective_from: r.effective_from, effective_to: r.effective_to,
+      status: r.status === 'valid' ? 'active' : r.status, note: r.note, variant: null, zone_ids: null, lead_time_hours: null,
+    })),
+  ];
 
   const filtered = allRows.filter((r) => {
     const s = S[r.service_id] || {};
     const p = P[r.provider_id] || {};
+    if (show !== 'all' && r.kind !== show) return false;
     if (prov && r.provider_id !== prov) return false;
     if (cat && serviceGroup(s) !== cat) return false;
 
@@ -217,6 +233,9 @@ function VendorPrices() {
         title={
           <div className="row wrap items-center" style={{ gap: 8 }}>
             <Segmented value={groupBy} onChange={setGroupBy} options={[['service', 'By service'], ['vendor', 'By vendor']]} />
+            {seeBuying && (
+              <Segmented value={show} onChange={setShow} options={[['all', 'All prices'], ['offer', 'Patient prices'], ['buying', 'Buying rates']]} />
+            )}
             <Segmented
               value={timing}
               onChange={setTiming}
@@ -252,10 +271,12 @@ function VendorPrices() {
             {manager && <Button size="sm" kind="primary" icon="plus" onClick={() => setEdit(prov ? { provider_id: prov } : {})}>Set vendor price</Button>}
           </div>
         }
-        sub="Patient-facing selling prices by vendor. Each line on a case is priced according to the vendor chosen by the agent."
+        sub={seeBuying
+          ? 'Per vendor: patient prices (what a case line is billed when the agent chooses that vendor) and buying rates (what SecondMedic pays the vendor, e.g. from the Excel upload).'
+          : 'Patient-facing selling prices by vendor. Each line on a case is priced according to the vendor chosen by the agent.'}
       >
-        <ErrorNote error={offers.error} />
-        {offers.loading || svcs.loading || provs.loading ? (
+        <ErrorNote error={offers.error || rates.error} />
+        {offers.loading || rates.loading || svcs.loading || provs.loading ? (
           <TableSkeleton rows={8} cols={9} />
         ) : filtered.length ? (
           <div className="table-wrap">
@@ -275,7 +296,8 @@ function VendorPrices() {
                   )}
                   <th>Variant</th>
                   <th>Unit</th>
-                  <th className="num">Patient price</th>
+                  {seeBuying && <th>Price type</th>}
+                  <th className="num">{seeBuying ? 'Price' : 'Patient price'}</th>
                   <th>GST</th>
                   <th>Lead time</th>
                   <th>Zones</th>
@@ -290,7 +312,7 @@ function VendorPrices() {
                   const s = S[r.service_id] || {};
                   const p = P[r.provider_id] || {};
                   const [k, l] = stateOf(r);
-                  const isEndingAllowed = r.status === 'active' && !(r.effective_to && r.effective_to <= today);
+                  const isEndingAllowed = r.kind === 'offer' && r.status === 'active' && !(r.effective_to && r.effective_to <= today);
                   const zoneNames = (r.zone_ids || []).map((zid) => Z[zid] || zid).join(', ');
                   return (
                     <tr key={r.id} className={r.status === 'replaced' ? 'muted' : ''}>
@@ -307,6 +329,9 @@ function VendorPrices() {
                       )}
                       <td className="small">{r.variant || '–'}</td>
                       <td className="small nowrap">per {r.unit}</td>
+                      {seeBuying && (
+                        <td>{r.kind === 'buying' ? <Badge kind="info">Buying rate</Badge> : <Badge kind="ok">Patient price</Badge>}</td>
+                      )}
                       <td className="num font-bold">{inr(r.price)}</td>
                       <td className="small nowrap">{GST[r.tax_basis] || r.tax_basis || '–'}</td>
                       <td className="small">{r.lead_time_hours != null ? `${r.lead_time_hours}h` : '–'}</td>
@@ -352,7 +377,10 @@ function VendorPrices() {
           providers={(provs.data || []).filter((p) => p.active)}
           zones={zones.data || []}
           onClose={() => setEdit(null)}
-          onDone={() => { setEdit(null); offers.reload(); }}
+          onDone={(vendorId) => {
+            setEdit(null); offers.reload(); rates.reload();
+            if (vendorId) { setProv(vendorId); setShow('all'); setTiming('active'); setGroupBy('vendor'); }
+          }}
         />
       )}
       {ending && (
@@ -704,6 +732,19 @@ function VendorB2BExcelModal({ provider, services, tabs, onClose, onDone }) {
   const submitImport = () => run(async () => {
     if (!readyToSubmit) throw new Error('Check the file first: no new or changed prices without problems to submit.');
     const payload = checkState.payload.filter((r) => !problemRows.has(Number(r.row)));
+    await rpc('submit_vendor_price_import', {
+      p_provider: provider.id,
+      p_rows: payload,
+      p_file_name: file.name,
+      p_options: checkState.options,
+    });
+    onDone(provider.id); // the Vendor prices list then opens on this vendor, showing the new buying rates
+  }, skipCount
+    ? `Buying rates saved for ${provider.code} (${skipCount} row(s) with problems skipped)`
+    : `Buying rates saved for ${provider.code}`);
+
+  // Optional backup of the vendor's current buying rates (was downloaded automatically on every Submit).
+  const downloadCurrentRates = () => run(async () => {
     const today = istDateStr(0);
     const currentRates = await q(
       db.from('provider_rates').select('service_id,unit,rate,tax_basis,effective_from,effective_to').eq('provider_id', provider.id).eq('status', 'valid')
@@ -723,15 +764,7 @@ function VendorB2BExcelModal({ provider, services, tabs, onClose, onDone }) {
     const backupWb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(backupWb, XLSX.utils.json_to_sheet(backupRows), 'Current B2B Rates');
     XLSX.writeFile(backupWb, `Vendor-prices-backup-${provider.code}-${today}.xlsx`);
-
-    await rpc('submit_vendor_price_import', {
-      p_provider: provider.id,
-      p_rows: payload,
-      p_file_name: file.name,
-      p_options: checkState.options,
-    });
-    onDone();
-  }, skipCount ? `Vendor prices set (${skipCount} row(s) with problems skipped)` : 'Vendor prices set');
+  });
 
   return (
     <Modal
@@ -746,7 +779,7 @@ function VendorB2BExcelModal({ provider, services, tabs, onClose, onDone }) {
           {check && (
             <Button kind="primary" disabled={busy || !readyToSubmit} onClick={submitImport}
               title={readyToSubmit ? undefined : 'No new or changed prices without problems'}>
-              {skipCount ? `Submit ${submitCount} vendor prices (skip ${skipCount})` : `Submit vendor prices${submitCount ? ` (${submitCount})` : ''}`}
+              {`Submit ${submitCount || ''} prices to ${provider.code}`.replace('  ', ' ')}{skipCount ? ` (skip ${skipCount})` : ''}
             </Button>
           )}
         </>
@@ -759,7 +792,10 @@ function VendorB2BExcelModal({ provider, services, tabs, onClose, onDone }) {
             <strong>Vendor:</strong> <span className="mono">{provider.code}</span> · {provider.name}
             <div className="tiny muted">Imports B2B buying rates for this vendor only, matched to existing catalogue services.</div>
           </div>
-          <Button size="sm" kind="ghost" icon="download" onClick={downloadTemplate}>Download template</Button>
+          <div className="row gap-4">
+            <Button size="sm" kind="ghost" icon="download" disabled={busy} onClick={downloadCurrentRates}>Download current rates</Button>
+            <Button size="sm" kind="ghost" icon="download" onClick={downloadTemplate}>Download template</Button>
+          </div>
         </div>
 
         <div className="row wrap gap-8 items-end">
