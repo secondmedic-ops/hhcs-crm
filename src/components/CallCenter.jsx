@@ -108,6 +108,7 @@ export function CallProvider({ children }) {
 function ScreenPop({ call }) {
   const nav = useNavigate();
   const toast = useToast();
+  const { isDemo, isLocal } = useMode();
   const { dismiss } = useCalls();
   const now = useNow(1000);
   const [history, setHistory] = useState(null);
@@ -209,6 +210,7 @@ function WrapUpGate() {
 
 // Bar shown on the console / case while a call is live
 export function LiveCallBar({ call }) {
+  const { isDemo, isLocal } = useMode();
   const now = useNow(1000);
   const [ending, setEnding] = useState(false);
   if (!call) return null;

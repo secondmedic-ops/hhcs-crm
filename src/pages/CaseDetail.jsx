@@ -1219,7 +1219,7 @@ const DECLINE_REASONS = [
 ];
 
 function ServicesQuote({ c, items, services, templates, approvals, canAct, band, workspace }) {
-  const { profile } = useAuth();
+  const { profile, can } = useAuth();
   const toast = useToast();
   const [run, busy] = useAction();
   const editable = canAct && ['enquiry', 'pricing'].includes(c.stage);

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { rpc, q } from '../lib/db.js';
+import { db, rpc, q } from '../lib/db.js';
 import { useLoad } from '../lib/hooks.js';
 import { useAuth } from '../lib/auth.jsx';
 import { inr, CAT_LABEL } from '../lib/fmt.js';
