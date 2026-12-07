@@ -3458,6 +3458,15 @@
       "agent",
       "coordinator"
     ],
+    "take_back_for_service_change": [
+      "agent",
+      "supervisor",
+      "dispatcher"
+    ],
+    "confirm_service_change": [
+      "coordinator",
+      "supervisor"
+    ],
     "set_provider_zones": [
       "admin",
       "coordinator",

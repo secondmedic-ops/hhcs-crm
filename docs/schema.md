@@ -436,6 +436,10 @@
 | pending_since | timestamp with time zone | YES |
 | pending_manual | boolean | NO |
 | on_hold | boolean | NO |
+| service_change_open | boolean | NO |
+| service_change_reason | text | YES |
+| service_change_confirmed_at | timestamp with time zone | YES |
+| service_change_confirmed_by | uuid | YES |
 
 ## complaints
 | column | type | nullable |
