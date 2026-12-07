@@ -83,8 +83,8 @@ async function runCapture() {
     async function loginAs(user, path) {
       await page.goto('http://localhost:3000/', { waitUntil: 'domcontentloaded' });
       await page.evaluate((id) => sessionStorage.setItem('caredesk-session-user', id), user.id);
-      await page.goto(`http://localhost:3000${path}`, { waitUntil: 'networkidle' });
-      await sleep(2000);
+      await page.goto(`http://localhost:3000${path}`, { waitUntil: 'domcontentloaded' });
+      await sleep(3000);
     }
 
     console.log('Capturing Live Dashboard...');
@@ -201,7 +201,7 @@ async function runCapture() {
 
     fs.writeFileSync(htmlReportPath, htmlContent, 'utf8');
     const pdfPage = await browser.newPage();
-    await pdfPage.goto(`file://${htmlReportPath}`, { waitUntil: 'networkidle' });
+    await pdfPage.goto(`file://${htmlReportPath}`, { waitUntil: 'domcontentloaded' });
     await pdfPage.pdf({
       path: pdfReportPath,
       format: 'A4',
