@@ -139,8 +139,10 @@ export default function Vendors() {
   const [importMap, setImportMap] = useState({});
   const [importHead, setImportHead] = useState(0);
   const [importSheet, setImportSheet] = useState('');
-  const [importResolutions, setImportResolutions] = useState({}); // row -> zones array override
-  const [importFilter, setImportFilter] = useState('all');
+  const [importEdits, setImportEdits] = useState({}); // row -> {code, name, phone, categories, zones}
+
+  const normalizeCode = (c) => String(c || '').trim().toUpperCase().replace(/[^A-Z0-9_-]+/g, '_').replace(/_+/g, '_').replace(/^_+|_+$/g, '');
+
 
   const sheetGrid = (ws) => {
     const range = XLSX.utils.decode_range(ws['!ref'] || 'A1');
@@ -199,14 +201,17 @@ export default function Vendors() {
         const idx = Number(importMap[k]);
         return importMap[k] !== '' && importMap[k] != null ? String(g.cells[idx] ?? '').trim() : '';
       };
-      const code = cell('code');
-      const name = cell('name');
+      const rawCode = cell('code');
+      const rawName = cell('name');
       const phone = cell('phone');
       const categories = cell('categories');
       const zoneText = cell('zones');
+      const edit = importEdits[g.n] || {};
+      const code = edit.code || normalizeCode(rawCode);
+      const name = edit.name || rawName;
       const errors = [];
-      if (!code) errors.push('Vendor code is required');
-      else if (!/^[A-Z0-9_-]+$/.test(code)) errors.push('Code must be uppercase letters, numbers, hyphens or underscores');
+      if (!rawCode) errors.push('Vendor code is required');
+      else if (!code) errors.push('Vendor code could not be normalized (use letters/numbers)');
       else if (existingCodes.has(code)) errors.push(`Code "${code}" already exists`);
       else if (codesInFile.has(code)) errors.push(`Duplicate code "${code}" in this file`);
       else codesInFile.add(code);
@@ -220,10 +225,10 @@ export default function Vendors() {
           if (z) zoneIds.push(z.id);
         }
       }
-      mapped.push({ row: g.n, code, name, phone, categories, zones: zoneText, zoneIds, errors, status: errors.length ? 'error' : 'new' });
+      mapped.push({ row: g.n, code, name, phone, categories, zones: zoneText, zoneIds, errors, status: errors.length ? 'error' : 'new', rawCode });
     }
     return mapped;
-  }, [importFile, importMap, zones.data, existingCodes]);
+  }, [importFile, importMap, zones.data, existingCodes, importEdits]);
 
   const canImport = importRows.length > 0 && !importRows.some((r) => r.status === 'error');
 
@@ -238,6 +243,7 @@ export default function Vendors() {
     setImportModal(false);
     setImportFile(null);
     setImportMap({});
+    setImportEdits({});
     prov.reload();
   }, `${importRows.length} vendor(s) imported`);
 
@@ -247,11 +253,11 @@ export default function Vendors() {
       const idx = heads.findIndex((h) => keywords.some((k) => String(h || '').toLowerCase().includes(k)));
       if (idx >= 0) map[key] = String(idx);
     };
-    guess('code', ['code', 'vendor code', 'vendor id', 'id']);
-    guess('name', ['name', 'vendor name', 'vendor']);
-    guess('phone', ['phone', 'contact', 'mobile']);
-    guess('categories', ['category', 'categories']);
-    guess('zones', ['zone', 'zones', 'area', 'areas']);
+    guess('code', ['code', 'vendor code', 'vendor id', 'vendor_code', 'vid', 'id', 'vendorid', 'vendor id']);
+    guess('name', ['name', 'vendor name', 'vendor', 'supplier', 'party', 'vendor_name', 'vendorname', 'firm', 'company']);
+    guess('phone', ['phone', 'contact', 'mobile', 'tel', 'telephone', 'cell', 'number']);
+    guess('categories', ['category', 'categories', 'service', 'type', 'segment']);
+    guess('zones', ['zone', 'zones', 'area', 'areas', 'location', 'city', 'region', 'pincode']);
     return map;
   };
 
@@ -558,18 +564,36 @@ export default function Vendors() {
                       <tr><th>Row</th><th>Code</th><th>Name</th><th>Phone</th><th>Categories</th><th>Zones</th><th>Status</th><th className="right">Errors</th></tr>
                     </thead>
                     <tbody>
-                      {importRows.map((r) => (
-                        <tr key={r.row} className={r.status === 'error' ? 'danger-bg' : ''}>
-                          <td className="mono">{r.row}</td>
-                          <td className="mono">{r.code || '–'}</td>
-                          <td>{r.name || '–'}</td>
-                          <td className="mono">{r.phone || '–'}</td>
-                          <td className="small">{r.categories || '–'}</td>
-                          <td className="small">{r.zones || 'All areas'}</td>
-                          <td>{r.status === 'error' ? <Badge kind="danger">Error</Badge> : <Badge kind="ok">New</Badge>}</td>
-                          <td className="right small danger-text">{r.errors.join('; ')}</td>
-                        </tr>
-                      ))}
+                      {importRows.map((r) => {
+                        const isErr = r.status === 'error';
+                        const codeChanged = r.rawCode && r.code !== r.rawCode;
+                        return (
+                          <tr key={r.row} className={isErr ? 'danger-bg' : ''}>
+                            <td className="mono">{r.row}</td>
+                            <td className="mono small">
+                              {isErr ? (
+                                <Input className="mono small" value={r.code} onChange={(e) => setImportEdit(r.row, 'code', e.target.value)} />
+                              ) : (
+                                <>{r.code}
+                                {codeChanged && <span className="tiny muted"> ← {r.rawCode}</span>}
+                                </>
+                              )}
+                            </td>
+                            <td>
+                              {isErr ? (
+                                <Input value={r.name} onChange={(e) => setImportEdit(r.row, 'name', e.target.value)} />
+                              ) : (
+                                r.name || '–'
+                              )}
+                            </td>
+                            <td className="mono small">{r.phone || '–'}</td>
+                            <td className="small">{r.categories || '–'}</td>
+                            <td className="small">{r.zones || 'All areas'}</td>
+                            <td>{isErr ? <Badge kind="danger">Error</Badge> : <Badge kind="ok">New</Badge>}</td>
+                            <td className="right small danger-text">{r.errors.join('; ')}</td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
