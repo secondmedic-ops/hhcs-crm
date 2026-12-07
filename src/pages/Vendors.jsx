@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
+import * as XLSX from 'xlsx';
 import { db, q, rpc } from '../lib/db.js';
 import { useLoad } from '../lib/hooks.js';
 import { useAuth } from '../lib/auth.jsx';
@@ -132,6 +133,129 @@ export default function Vendors() {
     prov.reload();
   }, 'Service zones updated');
 
+  // ------------------------------------------------------------------ vendor list extractor (CSV / Excel bulk import)
+  const [importModal, setImportModal] = useState(false);
+  const [importFile, setImportFile] = useState(null); // { name, wb, sheet, grid, head }
+  const [importMap, setImportMap] = useState({});
+  const [importHead, setImportHead] = useState(0);
+  const [importSheet, setImportSheet] = useState('');
+  const [importResolutions, setImportResolutions] = useState({}); // row -> zones array override
+  const [importFilter, setImportFilter] = useState('all');
+
+  const sheetGrid = (ws) => {
+    const range = XLSX.utils.decode_range(ws['!ref'] || 'A1');
+    const rows = [];
+    const cols = [];
+    for (let r = range.s.r; r <= range.e.r; r++) {
+      const cells = [];
+      for (let c = range.s.c; c <= range.e.c; c++) {
+        const cell = ws[XLSX.utils.encode_cell({ r, c })];
+        cells.push(cell ? (cell.v == null ? '' : String(cell.v)) : '');
+      }
+      rows.push({ n: r + 1, cells });
+    }
+    for (let c = range.s.c; c <= range.e.c; c++) {
+      const cell = ws[XLSX.utils.encode_cell({ r: range.s.r, c })];
+      cols.push(cell ? (cell.v == null ? '' : String(cell.v)) : '');
+    }
+    return { rows, cols };
+  };
+  const firstHeader = (rows) => rows.findIndex((g) => g.cells.some((c) => String(c).trim())) ;
+
+  const openImportFile = (e) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    e.target.value = '';
+    run(async () => {
+      setImportResolutions({});
+      setImportFile(null);
+      setImportMap({});
+      setImportHead(0);
+      setImportSheet('');
+      if (!/\.(xlsx|xls|csv)$/i.test(f.name) || !f.size) throw new Error('Choose a non-empty Excel or CSV file.');
+      const csv = /\.csv$/i.test(f.name);
+      const wb = XLSX.read(await f.arrayBuffer(), { type: 'array', cellDates: false, raw: csv });
+      if (!wb.SheetNames.length) throw new Error('No worksheets found in this file.');
+      const sheet = wb.SheetNames[0];
+      const grid = sheetGrid(wb.Sheets[sheet]);
+      const head = firstHeader(grid.rows);
+      setImportFile({ name: f.name, wb, sheet, grid, head: head >= 0 ? head : 0 });
+      setImportSheet(sheet);
+      setImportMap(autoImportMap(grid.rows[head >= 0 ? head : 0]?.cells || []));
+    }, 'File loaded');
+  };
+
+  const existingCodes = new Set((all || []).map((p) => String(p.code).toUpperCase()));
+  const codesInFile = new Set();
+
+  const importRows = useMemo(() => {
+    if (!importFile) return [];
+    const { grid, head } = importFile;
+    const rows = grid.rows.slice(head + 1).filter((g) => g.cells.some((c) => String(c).trim()));
+    const mapped = [];
+    codesInFile.clear();
+    for (const g of rows) {
+      const cell = (k) => {
+        const idx = Number(importMap[k]);
+        return importMap[k] !== '' && importMap[k] != null ? String(g.cells[idx] ?? '').trim() : '';
+      };
+      const code = cell('code');
+      const name = cell('name');
+      const phone = cell('phone');
+      const categories = cell('categories');
+      const zoneText = cell('zones');
+      const errors = [];
+      if (!code) errors.push('Vendor code is required');
+      else if (!/^[A-Z0-9_-]+$/.test(code)) errors.push('Code must be uppercase letters, numbers, hyphens or underscores');
+      else if (existingCodes.has(code)) errors.push(`Code "${code}" already exists`);
+      else if (codesInFile.has(code)) errors.push(`Duplicate code "${code}" in this file`);
+      else codesInFile.add(code);
+      if (!name) errors.push('Vendor name is required');
+      const zoneIds = [];
+      if (zoneText) {
+        for (const zname of zoneText.split(/[,\/;]/)) {
+          const trimmed = zname.trim();
+          if (!trimmed) continue;
+          const z = (zones.data || []).find((x) => x.name.toLowerCase() === trimmed.toLowerCase());
+          if (z) zoneIds.push(z.id);
+        }
+      }
+      mapped.push({ row: g.n, code, name, phone, categories, zones: zoneText, zoneIds, errors, status: errors.length ? 'error' : 'new' });
+    }
+    return mapped;
+  }, [importFile, importMap, zones.data, existingCodes]);
+
+  const canImport = importRows.length > 0 && !importRows.some((r) => r.status === 'error');
+
+  const runImport = () => run(async () => {
+    if (!canImport) throw new Error('Fix the row errors before importing.');
+    for (const r of importRows) {
+      const cats = r.categories.split(',').map((x) => x.trim()).filter(Boolean);
+      await rpc('admin_add_vendor', {
+        p: { code: r.code, name: r.name, contact_phone: r.phone || null, categories: cats, zone_ids: r.zoneIds.length ? r.zoneIds : null },
+      });
+    }
+    setImportModal(false);
+    setImportFile(null);
+    setImportMap({});
+    prov.reload();
+  }, `${importRows.length} vendor(s) imported`);
+
+  const autoImportMap = (heads) => {
+    const map = {};
+    const guess = (key, keywords) => {
+      const idx = heads.findIndex((h) => keywords.some((k) => String(h || '').toLowerCase().includes(k)));
+      if (idx >= 0) map[key] = String(idx);
+    };
+    guess('code', ['code', 'vendor code', 'vendor id', 'id']);
+    guess('name', ['name', 'vendor name', 'vendor']);
+    guess('phone', ['phone', 'contact', 'mobile']);
+    guess('categories', ['category', 'categories']);
+    guess('zones', ['zone', 'zones', 'area', 'areas']);
+    return map;
+  };
+
+
   if (prov.loading || offers.loading || svcs.loading || zones.loading || pz.loading) return <div className="page"><Skeleton lines={6} /></div>;
   if (prov.error || offers.error || svcs.error || zones.error || pz.error) return <ErrorNote error={prov.error || offers.error || svcs.error || zones.error || pz.error} />;
 
@@ -146,6 +270,7 @@ export default function Vendors() {
         <div className="row gap-8 items-center">
           {isWrite && <Check label="Show archived" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />}
           {isWrite && <Button size="sm" kind="primary" icon="plus" disabled={busy} onClick={() => { setAddForm({ code: '', name: '', contact_phone: '', categories: 'nursing, physio' }); setAddZoneSel(new Set()); setAddModal(true); }}>Add vendor</Button>}
+          {isWrite && <Button size="sm" icon="upload" onClick={() => setImportModal(true)}>Import vendor list</Button>}
         </div>
       </PageHead>
 
@@ -354,6 +479,109 @@ export default function Vendors() {
               ))
               : <div className="small muted">No active zones configured. Add zones in Settings &gt; Zones first.</div>
             }
+          </div>
+        </Modal>
+      )}
+
+      {importModal && (
+        <Modal title="Import vendor list (Excel / CSV)" wide onClose={() => setImportModal(false)}
+          footer={<>
+            <Button onClick={() => setImportModal(false)}>Cancel</Button>
+            {canImport && <Button kind="primary" disabled={busy} onClick={runImport}>Import vendors</Button>}
+          </>}>
+          <div className="col gap-12 small">
+            <div className="row wrap items-center gap-8 p-8 bg-subtle radius-4">
+              <div>
+                <strong>Vendor list file</strong>
+                <div className="tiny muted">Upload a CSV or Excel sheet with one vendor per row. Columns are auto-detected; remap any column below.</div>
+              </div>
+              <Button size="sm" kind="ghost" icon="download" onClick={() => {
+                const wb = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+                  ['Vendor code', 'Vendor name', 'Contact phone', 'Categories', 'Zones'],
+                  ['NURSECARE', 'Nurse Care Services', '+919800000000', 'nursing, physio', 'Khar, Bandra'],
+                  ['BEDRENT', 'Bed Rental Co', '+919800000001', 'beds, equipment', 'Mahim'],
+                ]), 'Vendors');
+                XLSX.writeFile(wb, 'vendor-list-template.xlsx');
+              }}>Download template</Button>
+            </div>
+
+            <div className="row wrap gap-8 items-end">
+              <Field label="Vendor list file (.xlsx or .csv)">
+                <input type="file" accept=".xlsx,.xls,.csv" aria-label="Vendor list file" disabled={busy} onChange={openImportFile} />
+              </Field>
+              {importFile && importFile.wb.SheetNames.length > 1 && (
+                <Field label="Worksheet">
+                  <Select value={importSheet} disabled={busy} onChange={(e) => {
+                    const grid = sheetGrid(importFile.wb.Sheets[e.target.value]);
+                    const head = firstHeader(grid.rows);
+                    setImportFile({ ...importFile, sheet: e.target.value, grid, head: head >= 0 ? head : 0 });
+                    setImportSheet(e.target.value);
+                    setImportMap(autoImportMap(grid.rows[head >= 0 ? head : 0]?.cells || []));
+                  }} options={importFile.wb.SheetNames.map((s) => [s, s])} />
+                </Field>
+              )}
+              {importFile && (
+                <Field label="Header row">
+                  <Select value={String(importHead)} disabled={busy} onChange={(e) => setImportHead(Number(e.target.value))}
+                    options={importFile.grid.rows.slice(0, 15).map((g, i) => [String(i), `Row ${g.n}: ${g.cells.filter(Boolean).slice(0, 4).join(', ').slice(0, 60) || '(empty)'}`])} />
+                </Field>
+              )}
+            </div>
+
+            {importFile && importRows.length === 0 && <div className="muted">No data rows found below header row {importHead + 1} in this worksheet.</div>}
+
+            {importFile && importRows.length > 0 && (
+              <>
+                <div className="row gap-8 items-center mb-6 p-8 bg-subtle radius-4">
+                  <div><strong>Column mapping ({importRows.length} rows)</strong></div>
+                  <div className="tiny muted">Unmapped columns are ignored.</div>
+                </div>
+                <div className="grid g4" style={{ gap: 10 }}>
+                  {[['code', 'Vendor code'], ['name', 'Vendor name'], ['phone', 'Contact phone'], ['categories', 'Categories'], ['zones', 'Zones']].map(([k, label]) => (
+                    <Field key={k} label={label}>
+                      <Select value={importMap[k] ?? ''} disabled={busy}
+                        onChange={(e) => { setImportMap((prev) => ({ ...prev, [k]: e.target.value })); }}
+                        placeholder="Not in this file"
+                        options={importFile.grid.rows[importHead]?.cells.map((h, i) => [String(i), `${importFile.grid.cols[i] || i}: ${h || '(no heading)'}`])} />
+                    </Field>
+                  ))}
+                </div>
+
+                {importRows.some((r) => r.status === 'error') && (
+                  <div className="danger-text">{importRows.filter((r) => r.status === 'error').length} row(s) have errors. Fix the file or mapping and re-check.</div>
+                )}
+
+                <div className="p-8 bg-subtle radius-4 max-h-72 overflow-auto">
+                  <table className="t compact small">
+                    <thead>
+                      <tr><th>Row</th><th>Code</th><th>Name</th><th>Phone</th><th>Categories</th><th>Zones</th><th>Status</th><th className="right">Errors</th></tr>
+                    </thead>
+                    <tbody>
+                      {importRows.map((r) => (
+                        <tr key={r.row} className={r.status === 'error' ? 'danger-bg' : ''}>
+                          <td className="mono">{r.row}</td>
+                          <td className="mono">{r.code || '–'}</td>
+                          <td>{r.name || '–'}</td>
+                          <td className="mono">{r.phone || '–'}</td>
+                          <td className="small">{r.categories || '–'}</td>
+                          <td className="small">{r.zones || 'All areas'}</td>
+                          <td>{r.status === 'error' ? <Badge kind="danger">Error</Badge> : <Badge kind="ok">New</Badge>}</td>
+                          <td className="right small danger-text">{r.errors.join('; ')}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {canImport && (
+                  <div className="row gap-8 items-center">
+                    <div><strong>{importRows.length} vendor(s) ready to import.</strong></div>
+                    <div className="tiny muted">Existing codes are skipped; new vendors are created active.</div>
+                  </div>
+                )}
+              </>
+            )}
           </div>
         </Modal>
       )}
