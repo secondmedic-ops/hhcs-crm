@@ -29,7 +29,7 @@ const MANAGERS: readonly Role[] = ['supervisor', 'client_manager'];
 const RATE_MANAGERS: readonly Role[] = ['supervisor', 'admin', 'dispatcher'];
 /** SecondMedic commercial staff: buying costs and margins of the cases they can see. Not Hinduja, agents, field, medical, partners. */
 const COMMERCIAL: readonly Role[] = ['supervisor', 'coordinator'];
-const COMMERCIAL_RATES: readonly Role[] = ['supervisor', 'coordinator', 'admin'];
+const COMMERCIAL_RATES: readonly Role[] = ['supervisor', 'coordinator', 'admin', 'dispatcher'];
 /** ALL staff plus service-provider logins (Book My Medicare): only what a provider needs for its leads. */
 const WITH_PROVIDER: readonly Role[] = [...ALL, 'provider'];
 
@@ -59,7 +59,7 @@ export const READ: Record<string, readonly Role[]> = {
   // buying rates and imports: SecondMedic rate managers (and coordinators for the buying card); RLS narrows again.
   // Booking costs and margins are not tables here: only case_margins / margin_report return them.
   provider_rates: COMMERCIAL_RATES, rate_imports: RATE_MANAGERS, rate_unit_mappings: RATE_MANAGERS, service_price_history: ALL,
-  vendor_offers: WITH_PROVIDER,
+  vendor_offers: WITH_PROVIDER, vendor_price_imports: ['dispatcher', 'administrator'],
   // product details: staff see all; provider logins (Book My Medicare) only their categories (RLS, provider_product_knowledge)
   service_knowledge: WITH_PROVIDER,
   staff_reporting: ['admin', 'supervisor', 'coordinator'], v_staff_hierarchy: ['admin', 'supervisor', 'coordinator'],
@@ -180,12 +180,12 @@ export const RPC: Record<string, readonly Role[]> = {
   admin_add_vendor: ['administrator', 'dispatcher'],
   archive_vendor: ['administrator', 'dispatcher'],
   restore_vendor: ['administrator', 'dispatcher'],
-  vendor_price_import_check: ['administrator'],
-  submit_vendor_price_import: ['administrator'],
+  vendor_price_import_check: ['dispatcher', 'administrator'],
+  submit_vendor_price_import: ['dispatcher', 'administrator'],
 };
 /** Read-only actions that may ride in a batch. */
 export const READ_RPC = new Set(['my_live_calls', 'customer_feedback_summary', 'provider_portal','case_gates', 'render_template', 'dashboard_kpis', 'mis_report', 'autodial_settings', 'transition_metrics', 'care_plan_sheet',
-  'rate_import_check', 'case_margins', 'margin_report', 'my_pending_wrapup', 'case_amount_due', 'my_team', 'doctor_form_options', 'my_ward_requests', 'email_intake_settings_get', 'activated_cases_dashboard', 'vendor_offers_for', 'case_vendor_matrix', 'coordinator_directory', 'business_dashboard']);
+  'rate_import_check', 'vendor_price_import_check', 'case_margins', 'margin_report', 'my_pending_wrapup', 'case_amount_due', 'my_team', 'doctor_form_options', 'my_ward_requests', 'email_intake_settings_get', 'activated_cases_dashboard', 'vendor_offers_for', 'case_vendor_matrix', 'coordinator_directory', 'business_dashboard']);
 
 const allowed = (roles: readonly Role[] | undefined, role: Role | null) => allows(roles, role);
 const deny = (what: string) => new ApiError(403, `Your role does not allow ${what}. Ask a supervisor.`);

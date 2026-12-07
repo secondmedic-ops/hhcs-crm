@@ -23,14 +23,15 @@ Vendor management in CareDesk CRM is restricted to the **administrator** role (a
 - **Role**: Administrator only.
 - **Behavior**: Restores active status (`active = true`), reactivates only the staff logins that were deactivated by the archive action. Prices must be re-uploaded.
 
-## 4. Per-Vendor Price Excel Upload (`vendor_price_import_check` & `submit_vendor_price_import`)
-- **Role**: Administrator / Rate manager.
-- **Sheet Structure**: One sheet carries both Vendor price (B2C) and Buying rate (B2B) for one chosen vendor.
-- **Columns**: `Service Code | Service Name | Variant | Unit | Vendor price (B2C) | B2C GST basis | Buying rate (B2B) | B2B GST basis | Lead time (hours) | Effective From`.
+## 4. Per-Vendor B2B Price Excel Upload (`vendor_price_import_check` & `submit_vendor_price_import`)
+- **Role**: Dispatcher and Administrator only.
+- **Location**: Settings > Rate card > Vendor prices -> select a specific vendor from the dropdown -> **Set vendor price** -> **Upload Excel** tab (for that selected vendor only).
+- **Sheet Structure**: Mirrors **Import rates** parsing (`Service/Equipment | Category | Type | Vendor price`, plus optional `Service Code`, `Unit`, `GST basis`, `Effective From`), mapping `Vendor price` to B2B buying rates (`provider_rates`) and matching existing catalogue services only.
 - **Workflow**:
-  - Download price sheet pre-filled with active services and current prices.
-  - Upload price sheet (.xlsx or .csv).
-  - Server validation: exact service code, unit matching card unit, GST basis required for given prices, date checks, duplicate checks.
-  - Check preview: shows new / changed / unchanged per row with old and new values, errors, and warnings.
+  - Download the vendor-specific template (`Vendor-B2B-template-<CODE>.xlsx`).
+  - Upload price sheet (.xlsx, .xls, or .csv), pick worksheet and header row, verify column mapping, and explicitly choose B2B GST basis and Effective From date.
+  - Resolve any unmatched rows to existing catalogue services (never creates global services).
+  - Server validation (`vendor_price_import_check`): exact service ID/code, unit matching catalogue unit, GST basis required, date & duplicate checks.
+  - Check preview: shows new / changed / unchanged B2B buying rates per row with old and new values, errors, and warnings, plus downloadable check report.
   - Before submit, browser auto-downloads a backup `Vendor-prices-backup-<CODE>-<YYYY-MM-DD>.xlsx`.
-  - Submit validates again and applies all rows in one transaction (idempotent).
+  - Submit validates again and writes B2B buying rates (`provider_rates`) in one transaction (idempotent).

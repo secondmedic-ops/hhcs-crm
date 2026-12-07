@@ -12,29 +12,27 @@ interface Service {
 }
 
 interface ImportRow {
+  service_id: string | null;
   service_code: string;
-  b2c: string | number | null;
-  b2b: string | number | null;
+  b2b: string | null;
+  b2b_tax: string | null;
 }
 
 function workbook(rows: (string | number)[][]) {
   const book = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet(rows), 'Prices');
   return {
-    name: 'sample-vendor-prices.xlsx',
+    name: 'vendor-b2b-rates.xlsx',
     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     buffer: XLSX.write(book, { type: 'buffer', bookType: 'xlsx' }),
   };
 }
 
-async function openUpload(page: Page, request: APIRequestContext) {
+async function createVendorWithService(request: APIRequestContext) {
   await assertLocalTest(request);
-  const liveHits = await blockLive(page);
-  const pageErrors: string[] = [];
-  page.on('pageerror', (error) => pageErrors.push(error.message));
-  const administrator = pick(await localUsers(request), 'administrator');
+  const users = await localUsers(request);
+  const administrator = pick(users, 'administrator');
   const services = await select<Service>(request, administrator, 'services', { active: true }, 'id,code,name,unit,category');
-  // Use an unambiguous catalogue name so this test exercises automatic name-to-code resolution.
   const service = services.find((candidate) => candidate.name && candidate.unit
     && services.filter((other) => other.name.trim().toLowerCase() === candidate.name.trim().toLowerCase()
       && other.unit === candidate.unit).length === 1);
@@ -44,21 +42,41 @@ async function openUpload(page: Page, request: APIRequestContext) {
   const vendorId = await rpc<string>(request, administrator, 'admin_add_vendor', {
     p: { code: vendorCode, name: `Upload sample ${suffix}`, categories: [service!.category] },
   });
-  await openAs(page, administrator, '/settings?tab=rates&view=vendor');
-  await page.getByRole('combobox', { name: 'Filter vendor', exact: true }).selectOption(vendorId);
-  await page.getByRole('button', { name: 'Upload prices', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: new RegExp(`^Upload prices · ${vendorCode}`) });
-  await expect(dialog).toBeVisible();
-  return { dialog, administrator, service: service!, vendorId, vendorCode, liveHits, pageErrors };
+  return { users, administrator, service: service!, vendorId, vendorCode };
 }
 
-function mapping(dialog: Locator, label: string) {
-  return dialog.getByRole('combobox', { name: label, exact: true });
+async function openSetVendorPriceUpload(page: Page, request: APIRequestContext, role: 'administrator' | 'dispatcher' = 'administrator') {
+  const { users, administrator, service, vendorId, vendorCode } = await createVendorWithService(request);
+  const liveHits = await blockLive(page);
+  const pageErrors: string[] = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+
+  const actor = pick(users, role);
+  await openAs(page, actor, '/settings?tab=rates&view=vendor');
+
+  // With "All vendors" selected, Set vendor price shows Single service only (no Upload Excel tab).
+  await page.getByRole('button', { name: 'Set vendor price', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Set vendor price', exact: true });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Upload Excel', exact: true })).not.toBeVisible();
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+
+  // Toolbar Upload prices / Download price sheet buttons are removed.
+  await page.getByRole('combobox', { name: 'Filter vendor', exact: true }).selectOption(vendorId);
+  await expect(page.getByRole('button', { name: 'Upload prices', exact: true })).not.toBeVisible();
+  await expect(page.getByRole('button', { name: 'Download price sheet', exact: true })).not.toBeVisible();
+
+  await page.getByRole('button', { name: 'Set vendor price', exact: true }).click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Upload Excel', exact: true }).click();
+  await expect(dialog.getByText(new RegExp(`${vendorCode}.*B2B buying rates`))).toBeVisible();
+
+  return { dialog, users, administrator, service, vendorId, vendorCode, liveHits, pageErrors };
 }
 
 async function checkFile(page: Page, dialog: Locator) {
   const responsePromise = page.waitForResponse((response) => response.url().endsWith('/api/v1/rpc/vendor_price_import_check'));
-  await dialog.getByRole('button', { name: 'Check file', exact: true }).click();
+  await dialog.getByRole('button', { name: /Check (file|again)/ }).click();
   const response = await responsePromise;
   expect(response.ok()).toBeTruthy();
   const body = await response.json();
@@ -67,89 +85,48 @@ async function checkFile(page: Page, dialog: Locator) {
   return response.request().postDataJSON().p_rows as ImportRow[];
 }
 
-test('vendor upload opens before a file is selected and handles an empty worksheet', async ({ page, request }) => {
+test('Set vendor price Upload Excel extracts Service/Equipment, Category, Type, Vendor price as B2B rates and requires GST basis', async ({ page, request }) => {
   test.setTimeout(180_000);
-  const { dialog, service, liveHits, pageErrors } = await openUpload(page, request);
-  await expect(dialog.getByLabel('Vendor price sheet file', { exact: true })).toBeVisible();
-  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await expect(dialog).not.toBeVisible();
-  await page.getByRole('button', { name: 'Upload prices', exact: true }).click();
-  await expect(dialog).toBeVisible();
+  const { dialog, administrator, service, vendorId, vendorCode, liveHits, pageErrors } = await openSetVendorPriceUpload(page, request, 'administrator');
+
+  // Empty file validation
   await dialog.getByLabel('Vendor price sheet file', { exact: true }).setInputFiles({
-    name: 'sample-vendor-prices.xlsx',
+    name: 'empty.xlsx',
     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     buffer: Buffer.alloc(0),
   });
   await expect(page.getByText('Choose a non-empty Excel or CSV file.', { exact: true })).toBeVisible();
-  // Reusing the same filename must still fire a fresh upload after a failed read.
-  await dialog.getByLabel('Vendor price sheet file', { exact: true }).setInputFiles(workbook([
-    ['Service Code', 'Unit', 'Vendor price (B2C)'],
-  ]));
-  await expect(dialog.getByText('No data rows found in this worksheet.', { exact: true })).toBeVisible();
-  await expect(dialog.getByRole('button', { name: 'Check file', exact: true })).toBeDisabled();
 
-  await dialog.getByLabel('Vendor price sheet file', { exact: true }).setInputFiles(workbook([
-    ['Service/ Equipment', 'Unit', 'Vendor price (B2C)'],
-    ...Array.from({ length: 50 }, () => [service.name, service.unit, '125.50']),
-    ['Unmatched sample service for manual selection', service.unit, '125.50'],
-  ]));
-  const laterService = dialog.getByRole('combobox', { name: 'Service for row 52', exact: true });
-  await expect(laterService).toBeVisible();
-  await laterService.selectOption(service.id);
-  await expect(laterService).toHaveValue(service.id);
-  const laterRow = dialog.getByRole('row').filter({ has: page.getByRole('combobox', { name: 'Service for row 52', exact: true }) });
-  await expect(laterRow.getByRole('cell', { name: service.code, exact: true })).toBeVisible();
-  await expect(laterRow.getByText('Selected', { exact: true })).toBeVisible();
-  await expect(page.getByText('This screen could not open', { exact: true })).not.toBeVisible();
-  expect(pageErrors).toEqual([]);
-  expect(liveHits).toEqual([]);
-});
+  const allServices = await select<Service>(request, administrator, 'services', { active: true }, 'id,code,name,unit,category');
+  const alt = allServices.find((candidate) => candidate.id !== service.id) || service;
 
-test('vendor-name Excel resolves service descriptions, requires a rate type, and invalidates changed checks', async ({ page, request }) => {
-  test.setTimeout(180_000);
-  const { dialog, service, vendorCode, liveHits, pageErrors } = await openUpload(page, request);
-  const vendorHeading = `  ${vendorCode.toLowerCase()} Rate  `;
+  // Excel with a title row above the header row: Service/Equipment | Category | Type | Vendor price
   await dialog.getByLabel('Vendor price sheet file', { exact: true }).setInputFiles(workbook([
-    ['Service/ Equipment', 'Unit', vendorHeading, 'OTHER_VENDOR'],
-    [service.name, service.unit, '125.50', '9999.99'],
+    ['Vendor Rate Sheet'],
+    ['Service/Equipment', 'Category', 'Type', 'Vendor price'],
+    [service.name, 'Manpower', service.unit, '1250.50'],
+    ['Unmatched vendor line item', 'Manpower', alt.unit, '950'],
   ]));
-  await expect(mapping(dialog, 'Service Code column')).toHaveValue('');
-  await expect(mapping(dialog, 'Service Name column')).toHaveValue('Service/ Equipment');
+
+  await expect(dialog.getByRole('combobox', { name: 'Service/Equipment column', exact: true })).toHaveValue('0');
+  await expect(dialog.getByRole('combobox', { name: 'Vendor price (B2B) column', exact: true })).toHaveValue('3');
+
+  // GST basis must be explicitly chosen before checking
   await expect(dialog.getByRole('button', { name: 'Check file', exact: true })).toBeDisabled();
-  await dialog.getByRole('button', { name: 'Auto-map columns', exact: true }).click();
-  await dialog.getByRole('radio', { name: 'This column is B2B (buying rate)', exact: true }).check();
+  await expect(dialog.getByText(/Choose the GST basis for B2B rates/)).toBeVisible();
+  await dialog.getByRole('combobox', { name: 'B2B GST basis', exact: true }).selectOption('excl_gst');
   await expect(dialog.getByRole('button', { name: 'Check file', exact: true })).toBeEnabled();
+
+  // Map the unmatched row to an existing catalogue service (no new service creation)
+  const unmatchedSelect = dialog.getByRole('combobox', { name: 'Service for row 4', exact: true });
+  await expect(unmatchedSelect).toBeVisible();
+  await unmatchedSelect.selectOption(alt.id);
+
   const checkedRows = await checkFile(page, dialog);
-  expect(checkedRows).toHaveLength(1);
+  expect(checkedRows).toHaveLength(2);
   expect(checkedRows[0].service_code).toBe(service.code);
-  expect(checkedRows[0].b2c).toBeNull();
-  expect(Number(checkedRows[0].b2b)).toBe(125.5);
-  const submit = dialog.getByRole('button', { name: 'Download backup & Submit import', exact: true });
-  await expect(submit).toBeVisible();
-
-  await dialog.getByRole('radio', { name: 'This column is B2C (patient selling price)', exact: true }).check();
-  await expect(submit).not.toBeVisible();
-  const recheckedRows = await checkFile(page, dialog);
-  expect(Number(recheckedRows[0].b2c)).toBe(125.5);
-  expect(recheckedRows[0].b2b).toBeNull();
-  await expect(submit).toBeVisible();
-  await mapping(dialog, 'Unit column').selectOption('');
-  await expect(submit).not.toBeVisible();
-  expect(pageErrors).toEqual([]);
-  expect(liveHits).toEqual([]);
-});
-
-test('standard Excel keeps selling and buying prices distinct through check and submission, including zero', async ({ page, request }) => {
-  test.setTimeout(180_000);
-  const { dialog, administrator, service, vendorId, vendorCode, liveHits, pageErrors } = await openUpload(page, request);
-  await dialog.getByLabel('Vendor price sheet file', { exact: true }).setInputFiles(workbook([
-    ['Service Code', 'Service Name', 'Unit', 'Vendor price (B2C)', 'B2C GST basis', 'Buying rate (B2B)', 'B2B GST basis'],
-    [service.code, service.name, service.unit, '725.25', 'incl_gst', 0, 'incl_gst'],
-  ]));
-  const checkedRows = await checkFile(page, dialog);
-  expect(checkedRows).toHaveLength(1);
-  expect(Number(checkedRows[0].b2c)).toBe(725.25);
-  expect(Number(checkedRows[0].b2b)).toBe(0);
+  expect(checkedRows[0].b2b).toBe('1250.50');
+  expect(checkedRows[0].b2b_tax).toBe('excl_gst');
 
   const submittedPromise = page.waitForResponse((response) => response.url().endsWith('/api/v1/rpc/submit_vendor_price_import'));
   const downloadPromise = page.waitForEvent('download');
@@ -157,19 +134,62 @@ test('standard Excel keeps selling and buying prices distinct through check and 
   const response = await submittedPromise;
   expect(response.ok()).toBeTruthy();
   expect((await response.json()).data.ok).toBe(true);
-  expect(response.request().postDataJSON().p_rows).toEqual(checkedRows);
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toContain(`Vendor-prices-backup-${vendorCode}`);
   await expect(dialog).not.toBeVisible();
 
-  const offers = await select<{ price: string | number }>(request, administrator, 'vendor_offers',
-    { provider_id: vendorId, service_id: service.id, status: 'active' }, 'price');
-  const buying = await select<{ rate: string | number }>(request, administrator, 'provider_rates',
-    { provider_id: vendorId, service_id: service.id }, 'rate');
-  expect(offers).toHaveLength(1);
-  expect(Number(offers[0].price)).toBe(725.25);
+  const buying = await select<{ rate: string | number; tax_basis: string }>(
+    request,
+    administrator,
+    'provider_rates',
+    { provider_id: vendorId, service_id: service.id, status: 'valid' },
+    'rate,tax_basis'
+  );
   expect(buying).toHaveLength(1);
-  expect(Number(buying[0].rate)).toBe(0);
+  expect(Number(buying[0].rate)).toBe(1250.5);
+  expect(buying[0].tax_basis).toBe('excl_gst');
+  expect(pageErrors).toEqual([]);
+  expect(liveHits).toEqual([]);
+});
+
+test('dispatcher can upload B2B Excel inside Set vendor price while supervisor only sees Single service', async ({ page, request }) => {
+  test.setTimeout(180_000);
+  const { users, administrator, service, vendorId, liveHits, pageErrors } = await openSetVendorPriceUpload(page, request, 'dispatcher');
+
+  await dialogSetAndSubmit();
+
+  async function dialogSetAndSubmit() {
+    const dialog = page.getByRole('dialog', { name: 'Set vendor price', exact: true });
+    await dialog.getByLabel('Vendor price sheet file', { exact: true }).setInputFiles(workbook([
+      ['Service/Equipment', 'Category', 'Type', 'Vendor price'],
+      [service.name, 'Manpower', service.unit, '800'],
+    ]));
+    await dialog.getByRole('combobox', { name: 'B2B GST basis', exact: true }).selectOption('incl_gst');
+    await checkFile(page, dialog);
+    const submittedPromise = page.waitForResponse((response) => response.url().endsWith('/api/v1/rpc/submit_vendor_price_import'));
+    await dialog.getByRole('button', { name: 'Download backup & Submit import', exact: true }).click();
+    expect((await submittedPromise).ok()).toBeTruthy();
+    await expect(dialog).not.toBeVisible();
+  }
+
+  const buying = await select<{ rate: string | number }>(
+    request,
+    administrator,
+    'provider_rates',
+    { provider_id: vendorId, service_id: service.id, status: 'valid' },
+    'rate'
+  );
+  expect(buying).toHaveLength(1);
+  expect(Number(buying[0].rate)).toBe(800);
+
+  // Supervisor does not see Upload Excel tab inside Set vendor price
+  const supervisor = pick(users, 'supervisor');
+  await openAs(page, supervisor, '/settings?tab=rates&view=vendor');
+  await page.getByRole('combobox', { name: 'Filter vendor', exact: true }).selectOption(vendorId);
+  await page.getByRole('button', { name: 'Set vendor price', exact: true }).click();
+  const supDialog = page.getByRole('dialog', { name: 'Set vendor price', exact: true });
+  await expect(supDialog).toBeVisible();
+  await expect(supDialog.getByRole('button', { name: 'Upload Excel', exact: true })).not.toBeVisible();
   expect(pageErrors).toEqual([]);
   expect(liveHits).toEqual([]);
 });

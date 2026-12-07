@@ -1,5 +1,11 @@
 import { test, expect } from 'vitest';
-import { mapRateHeaders, sheetCategory } from '../src/domain/rate-sheet';
+import {
+  mapRateHeaders,
+  mapVendorB2BHeaders,
+  resolveVendorB2BService,
+  normalizeTaxBasis,
+  sheetCategory,
+} from '../src/domain/rate-sheet';
 import { deriveUnit, deriveCode } from '../src/domain/rate-parser';
 import { SERVICE_GROUPS, serviceGroup } from '../../src/lib/service-groups.js';
 
@@ -60,4 +66,46 @@ test('latest diagnostic labels reuse exact catalogue codes and their units witho
     .toMatchObject({ code: 'XR-HOME', isExisting: true, serviceId: 'example' });
   expect(deriveCode(row.service_name, 'PER_MONTH', catalogue, new Set(), 'month').isExisting).toBe(false);
   expect(deriveUnit({ ...row, service_name: 'Unknown imaging service' }, {}, catalogue).unitLabel).toBe('');
+});
+
+test('vendor B2B upload maps Service/Equipment, Category, Type, Vendor price and matches existing services only', () => {
+  const map = mapVendorB2BHeaders(['Service/Equipment', 'Category', 'Type', 'Vendor price'], { code: 'SAGAR', name: 'Sagar Enterprise' });
+  expect(map).toMatchObject({
+    service_name: '0',
+    category: '1',
+    service_type: '2',
+    b2b: '3',
+    service_code: '',
+    unit: '',
+  });
+
+  const catalogue = [
+    { id: 's1', code: 'CARETAKER-12H', name: 'Caretaker /Attendant', unit: '12 hours', category: 'eldercare', active: true },
+    { id: 's2', code: 'O2-CONC-5L-PHILIPS', name: 'Oxygen Concentrator 5L – Philips', unit: 'month', category: 'equipment', active: true },
+    { id: 's3', code: 'HOLTER-24H', name: 'Holter Monitoring', unit: '24 hours', category: 'homecare', active: true },
+    { id: 's4', code: 'HOLTER-48H', name: 'Holter Monitoring', unit: '48 hours', category: 'homecare', active: true },
+  ];
+
+  const duCaretaker = deriveUnit({ service_name: 'Caretaker / Attendant', category: 'Manpower', service_type: '12 hours' }, {}, catalogue);
+  expect(duCaretaker.unitLabel).toBe('12 hours');
+  expect(resolveVendorB2BService({ service_name: 'Caretaker / Attendant', unit: duCaretaker.unitLabel, unitKey: duCaretaker.unitKey }, catalogue))
+    .toMatchObject({ service: catalogue[0], matchedBy: 'name_unit' });
+
+  const duEquip = deriveUnit({ service_name: 'Oxygen Concentrator 5L - Philips', category: 'Equipment Hire', service_type: 'Respiratory' }, {}, catalogue);
+  expect(duEquip.unitLabel).toBe('month');
+  expect(resolveVendorB2BService({ service_name: 'Oxygen Concentrator 5L - Philips', unit: duEquip.unitLabel, unitKey: duEquip.unitKey }, catalogue))
+    .toMatchObject({ service: catalogue[1], matchedBy: 'name_unit' });
+
+  const duHolter = deriveUnit({ service_name: 'Holter Monitoring', category: 'Diagnostics', service_type: '48 Hours' }, {}, catalogue);
+  expect(duHolter.unitLabel).toBe('48 hours');
+  expect(resolveVendorB2BService({ service_name: 'Holter Monitoring', unit: duHolter.unitLabel, unitKey: duHolter.unitKey }, catalogue))
+    .toMatchObject({ service: catalogue[3], matchedBy: 'name_unit' });
+
+  // Unmatched names stay unmatched (existing catalogue only; never creates new services)
+  expect(resolveVendorB2BService({ service_name: 'Brand New Unknown Service', unit: 'day' }, catalogue))
+    .toMatchObject({ service: null, matchedBy: 'none' });
+
+  expect(normalizeTaxBasis('Includes GST')).toBe('incl_gst');
+  expect(normalizeTaxBasis('GST extra')).toBe('excl_gst');
+  expect(normalizeTaxBasis('No GST charged')).toBe('no_gst');
 });
