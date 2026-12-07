@@ -738,7 +738,7 @@ function VendorB2BExcelModal({ provider, services, tabs, onClose, onDone }) {
           {check && <Button size="sm" icon="download" onClick={downloadCheckReport}>Download check report</Button>}
           <Button kind="outline" disabled={busy || !canCheck} onClick={runCheck}>{check ? 'Check again' : 'Check file'}</Button>
           {readyToSubmit && (
-            <Button kind="primary" disabled={busy} onClick={submitImport}>Download backup & Submit import</Button>
+            <Button kind="primary" disabled={busy} onClick={submitImport}>Submit Vendor details</Button>
           )}
         </>
       }

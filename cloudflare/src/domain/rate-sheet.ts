@@ -117,7 +117,7 @@ export function resolveVendorB2BService(
   const code = String(row.service_code || '').trim();
   if (code) {
     const match = services.find((s) => s.code.toUpperCase() === code.toUpperCase()) || null;
-    return { service: match, matchedBy: match ? 'code' : 'none' };
+    if (match) return { service: match, matchedBy: 'code' };
   }
   const name = String(row.service_name || '').trim();
   if (!name) return { service: null, matchedBy: 'none' };
@@ -133,7 +133,13 @@ export function resolveVendorB2BService(
   const targetRaw = rawMatchName(name);
   const targetClean = cleanMatchName(name);
   const exact = services.filter((s) => rawMatchName(s.name) === targetRaw || cleanMatchName(s.name) === targetClean);
-  if (!exact.length) return { service: null, matchedBy: 'none' };
+  if (!exact.length) {
+    // Fallback: fuzzy/substring match for names like "IV Drip with Cannula", "Physiotherapy – Ortho"
+    const upper = name.toUpperCase();
+    const subMatch = services.find((s) => s.name.toUpperCase().includes(upper) || upper.includes(s.name.toUpperCase()));
+    if (subMatch) return { service: subMatch, matchedBy: 'name' };
+    return { service: null, matchedBy: 'none' };
+  }
 
   if (unitLabel || unitKey) {
     const uNorm = normMatchUnit(unitLabel);

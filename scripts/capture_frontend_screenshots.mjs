@@ -80,11 +80,14 @@ async function runCapture() {
     const supervisor = users.find(u => u.role === 'supervisor') || users[0];
     const providerUser = users.find(u => u.role === 'provider') || users[0];
 
-    async function loginAs(user, path) {
-      await page.goto('http://localhost:3000/', { waitUntil: 'domcontentloaded' });
-      await page.evaluate((id) => sessionStorage.setItem('caredesk-session-user', id), user.id);
-      await page.goto(`http://localhost:3000${path}`, { waitUntil: 'domcontentloaded' });
-      await sleep(3000);
+    async function loginAs(user, targetPath) {
+      // Set init script so sessionStorage has the picked user before app scripts run
+      await context.addInitScript((userId) => {
+        sessionStorage.setItem('caredesk-session-user', userId);
+      }, user.id);
+
+      await page.goto(`http://localhost:3000${targetPath}`, { waitUntil: 'domcontentloaded' });
+      await sleep(4000); // Wait for React app to render data and state
     }
 
     console.log('Capturing Live Dashboard...');
