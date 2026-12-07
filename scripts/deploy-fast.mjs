@@ -16,7 +16,7 @@
 // It does NOT push to GitHub unless you add --push. Until it is pushed, the next SHIP.bat / AI Studio push from anyone
 // deploys main without your change. Skipped compared with the pipeline: the deployments row (SHIP.bat for the whole thing).
 import { execSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, openSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 
@@ -54,7 +54,49 @@ function verifyDir() {
 }
 /** The last background check: { sha, status: running | pushed | failed | push-failed, reason, log } or null. */
 function readLastCheck() {
-  try { return JSON.parse(readFileSync(join(verifyDir(), "last.json"), "utf8")); } catch { return null; }
+  try {
+    // PowerShell writes UTF-16: read either, so a hand-edited file can't silently hide a failed check.
+    const b = readFileSync(join(verifyDir(), "last.json"));
+    const text = b[0] === 0xff && b[1] === 0xfe ? b.toString("utf16le") : b.toString("utf8");
+    return JSON.parse(text.replace(/^﻿/, ""));
+  } catch { return null; }
+}
+/** Frontend files (src/...) the unit tests depend on: named in a test file's text (import or readFileSync), plus
+ *  everything those import. A change to any other src/ file can't change a unit test or rehearsal result. */
+function testReachableFrontend() {
+  const reached = new Set();
+  const listFiles = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? (e.name === "node_modules" ? [] : listFiles(join(d, e.name))) : [join(d, e.name).replace(/\\/g, "/")]);
+  const srcFiles = existsSync("src") ? listFiles("src") : [];
+  const byName = new Map();
+  for (const f of srcFiles) { const n = f.split("/").pop(); byName.set(n, [...(byName.get(n) || []), f]); }
+  const testText = listFiles("cloudflare/test").map((f) => { try { return readFileSync(f, "utf8"); } catch { return ""; } }).join("\n");
+  const queue = [];
+  const add = (f) => { if (!reached.has(f)) { reached.add(f); queue.push(f); } };
+  for (const [name, files] of byName) if (testText.includes(name)) files.forEach(add);
+  const IMPORT = /(?:from\s*|import\s*\(?\s*|require\(\s*)['"](\.{1,2}\/[^'"]+)['"]/g;
+  while (queue.length) {
+    const f = queue.pop();
+    let text = "";
+    try { text = readFileSync(f, "utf8"); } catch { continue; }
+    for (const m of text.matchAll(IMPORT)) {
+      const p = join(f, "..", m[1]).replace(/\\/g, "/");
+      const hit = [p, ...[".js", ".jsx", ".ts", ".tsx", ".mjs"].map((e) => p + e), ...["/index.js", "/index.jsx", "/index.ts"].map((e) => p + e)]
+        .find((c) => srcFiles.includes(c));
+      if (hit) add(hit);
+    }
+  }
+  return reached;
+}
+/** Supabase anon key for the build: env, else the GitHub variable (with the default gh login, then secondmedic-ops). */
+function anonKey() {
+  if (process.env.VITE_SUPABASE_ANON_KEY) return process.env.VITE_SUPABASE_ANON_KEY;
+  const get = `gh variable get VITE_SUPABASE_ANON_KEY --repo ${REPO}`;
+  const k = tryOut(get);
+  if (k) return k;
+  const token = tryOut("gh auth token --user secondmedic-ops");
+  if (!token) return "";
+  try { return out(get, { env: { ...process.env, GH_TOKEN: token } }); } catch { return ""; }
 }
 function ask(q) {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
@@ -84,8 +126,27 @@ else if (tryOut("git status --porcelain")) {
   // no shell: on Windows it would split a message with spaces into pathspecs
   sh("git", ["commit", "-q", "-m", msg, "-m", "Shipped-With: ship"], { shell: false });
   console.log("Committed: " + out('git log -1 --format="%h %s"'));
+  // Other AI sessions share this folder: show everything that went in, so swept-in work is noticed.
+  console.log(out("git show --stat --format= HEAD"));
 } else console.log("Nothing new to commit; deploying " + out('git log -1 --format="%h %s"'));
 const sha = out("git rev-parse HEAD");
+
+// One deploy at a time on this computer (several AI sessions deploy): wait for the other one (a lock older than
+// 15 min is left over from a crashed run and is taken over). Released when this script ends, however it ends.
+if (!DRY) {
+  const lockDir = join(verifyDir(), "deploy-lock");
+  for (let waited = 0; ; waited += 5) {
+    try { mkdirSync(lockDir); break; } catch {
+      let age = 0;
+      try { age = Date.now() - statSync(lockDir).mtimeMs; } catch { continue; }
+      if (age > 15 * 60e3) { rmSync(lockDir, { recursive: true, force: true }); continue; }
+      if (waited === 0) console.log("Another deploy is running on this computer; waiting for it to finish ...");
+      if (waited > 15 * 60) die("waited 15 minutes for the other deploy.");
+      await new Promise((r) => setTimeout(r, 5e3));
+    }
+  }
+  process.on("exit", () => { try { rmSync(lockDir, { recursive: true, force: true }); } catch {} });
+}
 
 // ---------------------------------------------------------------- 2. safety
 step(2, "Safety: is the live site's commit already in yours?");
@@ -125,8 +186,13 @@ if (running) console.log(`Note: a GitHub ship is running ("${running.split(/\r?\
 // 1-2 min and GitHub never gets a failing commit. Screens, styles and docs need no tests (no test reads them).
 // They run here, before deploying, with --full or when the previous background check failed (until it passes).
 const changed = base ? tryOut(`git diff --name-only ${base} HEAD`).split(/\r?\n/).filter(Boolean) : null;
-const SAFE = /^(src\/pages\/|src\/[^/]+\.css$|docs\/|public\/|[^/]+\.(md|bat)$|\.claude\/)/;
-const needTests = !changed || changed.some((f) => !SAFE.test(f));
+const SAFE = /^(src\/pages\/|src\/[^/]+\.css$|docs\/|public\/|e2e\/|\.playwright-mcp\/|[^/]+\.(md|bat|pdf|png|jpe?g|html)$|\.claude\/)/;
+// Any other frontend file is safe too when no unit test reaches it (imports, or its file name in a test's text).
+const testReached = testReachableFrontend();
+const safeFile = (f) => !testReached.has(f) && (SAFE.test(f) || f.startsWith("src/"));
+const needTests = !changed || changed.some((f) => !safeFile(f));
+if (changed && !needTests) console.log("Only screens / frontend files no unit test reads changed: no unit tests or rehearsal needed.");
+const touches = (re) => !changed || changed.some((f) => re.test(f));
 const lastCheck = readLastCheck();
 const testsFirst = flag("--full") || (needTests && /failed/.test(lastCheck?.status || ""));
 if (testsFirst && !flag("--full")) {
@@ -135,8 +201,19 @@ if (testsFirst && !flag("--full")) {
 step(3, testsFirst ? "Checks (full: lint, API contract, typechecks, unit tests, rehearsal)" : "Quick checks (lint, API contract, typechecks)" + (needTests ? "; unit tests + rehearsal run in the background after the deploy" : ""));
 sh("node", ["scripts/lint.mjs"], { env: { ...process.env, BEFORE_SHA: base || "HEAD~1" } });
 sh("node", ["scripts/check-api.mjs"]);
-sh("npx", ["tsc", "--noEmit", "-p", "."], { cwd: "cloudflare", why: "Worker typecheck failed." });
-sh("npx", ["tsc", "--noEmit", "-p", "."], { why: "frontend typecheck failed." });
+// Both typechecks at once (each ~20-40 s); one is skipped when nothing it reads changed.
+const typechecks = [];
+if (touches(/^(cloudflare\/|supabase\/|package|tsconfig)/)) typechecks.push(["cloudflare", "Worker typecheck failed."]);
+else console.log("Worker typecheck skipped: nothing in cloudflare/ changed.");
+if (touches(/^(src\/|cloudflare\/src\/|package|tsconfig|vite|index\.html)/)) typechecks.push([".", "frontend typecheck failed."]);
+else console.log("Frontend typecheck skipped: nothing in src/ changed.");
+const tcResults = await Promise.all(typechecks.map(([cwd, why]) => new Promise((res) => {
+  const p = spawn("npx", ["tsc", "--noEmit", "-p", "."], { cwd, shell: win });
+  let text = "";
+  p.stdout.on("data", (d) => (text += d)); p.stderr.on("data", (d) => (text += d));
+  p.on("close", (code) => res({ code, text, why }));
+})));
+for (const r of tcResults) if (r.code !== 0) { console.error(r.text); die(r.why); }
 if (testsFirst) {
   sh("npm", ["test"], { cwd: "cloudflare", why: "unit tests failed." });
   sh("npm", ["run", "rehearse"], { cwd: "cloudflare", why: "rehearsal failed." });
@@ -144,8 +221,8 @@ if (testsFirst) {
 
 // ---------------------------------------------------------------- 4. build
 step(4, "Production build");
-const anon = process.env.VITE_SUPABASE_ANON_KEY || tryOut(`gh variable get VITE_SUPABASE_ANON_KEY --repo ${REPO}`);
-if (!anon) die(`could not read the Supabase anon key (gh variable get VITE_SUPABASE_ANON_KEY --repo ${REPO}). Log in with: gh auth login`);
+const anon = anonKey();
+if (!anon) die(`could not read the Supabase anon key (gh variable get VITE_SUPABASE_ANON_KEY --repo ${REPO}). Log in with: gh auth login (as secondmedic-ops), or set VITE_SUPABASE_ANON_KEY`);
 sh("npm", ["run", "build"], { env: { ...process.env, VITE_SUPABASE_URL: SUPABASE_URL, VITE_SUPABASE_ANON_KEY: anon }, why: "build failed." });
 const js = readdirSync("dist/assets").filter((f) => f.endsWith(".js")).map((f) => readFileSync(`dist/assets/${f}`, "utf8")).join("");
 if (!js.includes(SUPABASE_REF)) die("the build does not contain the production Supabase address; it would show the demo. Not deployed.");
@@ -161,6 +238,11 @@ else {
   console.log(newMigrations ? "New migrations:\n  " + newMigrations.join("\n  ") : "Can't tell which migrations are new; supabase db push will apply any missing ones.");
   if (DRY) console.log("(dry run: not applied)");
   else {
+    if (!process.env.SUPABASE_DB_URL && !process.stdin.isTTY) {
+      die("new migrations, but no SUPABASE_DB_URL and no terminal to ask for it (an AI agent's shell).\n" +
+        "  Either set SUPABASE_DB_URL (Supabase > Connect > Session pooler URI) and run again, or apply each new migration\n" +
+        "  with the Supabase connector (apply_migration, name = file name without the timestamp) and run again with --skip-db.");
+    }
     const url = process.env.SUPABASE_DB_URL ||
       await askHidden("Supabase DB connection string (Supabase > Connect > Session pooler URI with password; hidden): ");
     if (!/^postgres(ql)?:\/\//.test(url)) die("that is not a postgresql:// connection string.");

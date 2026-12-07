@@ -56,10 +56,21 @@ try {
     let text = "";
     p.stdout.on("data", (d) => (text += d));
     p.stderr.on("data", (d) => (text += d));
-    p.on("close", (code) => { log(`--- ${name}: exit ${code} ---\n${text.split("\n").filter((l) => !/^\s+✓/.test(l)).slice(-80).join("\n")}`); res(code); });
+    p.on("close", (code) => { log(`--- ${name}: exit ${code} ---\n${text.split("\n").filter((l) => !/^\s+✓/.test(l)).slice(-80).join("\n")}`); res({ code, text }); });
   });
+  // A crash is not a test result: running both at once on a busy PC sometimes kills a vitest worker
+  // ("Worker exited unexpectedly", exit 2147483651) or the rehearsal's local Worker ("fetch failed").
+  // Such a step is run once more on its own; a real failing test (assertion, SQL error) is never retried.
+  const CRASH = /Worker exited unexpectedly|exit code 2147483651|fetch failed|ECONNREFUSED|ECONNRESET|EADDRINUSE|EPERM|out of memory|Zone Allocation failed/i;
+  const REAL = /AssertionError|expected .* to |PostgresError|error: .* does not exist|\bFAIL\b.*>/;
+  const crashed = (r) => { const t = r.text.replace(/\x1b\[[0-9;]*m/g, ""); return r.code !== 0 && CRASH.test(t) && !REAL.test(t); };
+  const steps = [["unit tests", "npx", ["vitest", "run"]], ["rehearsal", "node", ["test/rehearse.mjs", "--pglite"]]];
   const t0 = Date.now();
-  const [tests, rehearsal] = await Promise.all([run("unit tests", "npx", ["vitest", "run"]), run("rehearsal", "node", ["test/rehearse.mjs", "--pglite"])]);
+  const results = await Promise.all(steps.map((s) => run(...s)));
+  for (let i = 0; i < steps.length; i++) {
+    if (crashed(results[i])) { log(`${steps[i][0]} crashed (not a test failure); running it again on its own.`); results[i] = await run(...steps[i]); }
+  }
+  const [tests, rehearsal] = results.map((r) => r.code);
   log(`Checks took ${Math.round((Date.now() - t0) / 1000)} s.`);
   if (tests !== 0 || rehearsal !== 0) reason = [tests !== 0 && "unit tests failed", rehearsal !== 0 && "rehearsal failed"].filter(Boolean).join(", ");
   else ok = true;
