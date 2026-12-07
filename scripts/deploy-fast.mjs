@@ -27,6 +27,10 @@ const REPO = "secondmedic-ops/hhcs-crm";
 const CF_ACCOUNT = "dbfc3f01b445eaf2028db6f060be9ea8"; // SecondMedic Cloudflare account that owns Worker hhcs-caredesk
 const HYPERDRIVE_ID = process.env.HYPERDRIVE_ID || "bebdce35f60349119639992cd5120fb6"; // config hhcs-caredesk-db
 
+// Windows: started from "c:\..." (lowercase drive, as AI agents' shells often do), Vitest loads itself twice and
+// EVERY test file fails with "Vitest failed to find the current suite". Children inherit an upper-case drive.
+if (/^[a-z]:/.test(process.cwd())) process.chdir(process.cwd()[0].toUpperCase() + process.cwd().slice(1));
+
 const args = process.argv.slice(2);
 const flag = (f) => args.includes(f);
 const msg = args.filter((a) => !a.startsWith("--")).join(" ").trim() || "update";
@@ -222,8 +226,7 @@ if (testsFirst) {
     if (waited === 0) console.log("A background test check is running; waiting for it before running the tests ...");
     await new Promise((r) => setTimeout(r, 10e3));
   }
-  // A start-up crash is not a test result (seen on this PC: "Vitest failed to find the current suite" in every
-  // file at random, passing on the next run): run that step once more. A real failing test is never retried.
+  // A start-up crash is not a test result: run that step once more. A real failing test is never retried.
   const CRASH = /Vitest failed to find the current suite|Worker exited unexpectedly|exit code 2147483651|fetch failed|EADDRINUSE|EPERM/i;
   const REAL = /AssertionError|PostgresError|error: .* does not exist|\bFAIL\b.*>/;
   const runStep = (args, why) => {

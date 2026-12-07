@@ -12,6 +12,9 @@ import { join, resolve } from "node:path";
 const [sha, tag] = process.argv.slice(2);
 if (!/^[0-9a-f]{40}$/.test(sha || "")) { console.error("usage: verify-and-push.mjs <40-char sha> [tag]"); process.exit(2); }
 const out = (c, cwd) => execSync(c, { encoding: "utf8", cwd, stdio: ["ignore", "pipe", "pipe"] }).trim();
+// Upper-case drive letter: from "c:\..." Vitest fails every file with "failed to find the current suite".
+const upperDrive = (p) => p.replace(/^[a-z]:/, (d) => d.toUpperCase());
+process.chdir(upperDrive(process.cwd()));
 const repo = process.cwd();
 const dir = verifyDir();
 const logFile = join(dir, `${sha.slice(0, 12)}.log`);
@@ -38,7 +41,7 @@ for (let waited = 0; ; waited += 10) {
 status("running");
 log(`Checking ${sha.slice(0, 7)}: unit tests + rehearsal on a clean copy, then push to GitHub main if they pass.`);
 
-const work = join(tmpdir(), `caredesk-verify-${sha.slice(0, 7)}-${Date.now()}`);
+const work = join(upperDrive(tmpdir()),`caredesk-verify-${sha.slice(0, 7)}-${Date.now()}`);
 const links = [];
 let ok = false;
 let reason = "";
