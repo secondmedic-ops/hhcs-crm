@@ -109,6 +109,77 @@ const rawMatchName = (v: unknown) =>
   normText(v).replace(/\s*\/\s*/g, '/').replace(/\s*-\s*/g, '-');
 const normMatchUnit = (v: unknown) => normText(v).replace(/^per\s+/, '');
 
+const unitFits = (s: VendorServiceCandidate, unitLabel: string, unitKey: CanonicalUnitKey | null) => {
+  const uNorm = normMatchUnit(unitLabel);
+  const sNorm = normMatchUnit(s.unit);
+  if (uNorm && sNorm && sNorm === uNorm) return true;
+  // parseUnitText gives 48 / 72 / 96 hours the same key (PER_HOUR): when both units carry a number, it must agree.
+  const nU = uNorm.match(/\d+/)?.[0], nS = sNorm.match(/\d+/)?.[0];
+  if (nU && nS && nU !== nS) return false;
+  return Boolean(unitKey && s.unit && parseUnitText(s.unit)?.unitKey === unitKey);
+};
+
+// Word-based name matching for vendor sheets: "Attendant / Caretaker" = "Caretaker /Attendant",
+// "General Nurse" ~ "General Nursing (ANM/GNM)", "O2 Concentrator 10 Litre" ~ "Oxygen Concentrator 10L".
+const STOP_WORDS = new Set(['a', 'an', 'the', 'and', 'with', 'for', 'of', 'at', 'in', 'on', 'per', 'by', 'to', 'or', 'only', 'home', 'service', 'services', 'charge', 'charges', 'rate']);
+const SYNONYMS: Record<string, string> = {
+  nurse: 'nurs', nurses: 'nurs', nursing: 'nurs',
+  physiotherapy: 'physio', physiotherapist: 'physio',
+  attendants: 'attendant', caretakers: 'caretaker', caregiver: 'caretaker', caregivers: 'caretaker',
+  o2: 'oxygen', conc: 'concentrator', cyl: 'cylinder', vent: 'ventilator',
+  dr: 'doctor', monitoring: 'monitor',
+};
+function nameTokens(v: unknown, mainOnly: boolean): string[] {
+  let t = String(v || '').toLowerCase();
+  if (mainOnly) t = t.replace(/\([^)]*\)/g, ' '); // "(ANM/GNM)", "(Critical care)": qualifiers weigh less
+  t = t.replace(/x\s*-?\s*ray/g, 'xray').replace(/(\d+)\s*(?:l|ltr|ltrs|litre|litres|liter|liters)\b/g, '$1l');
+  const words = t.split(/[^a-z0-9]+/).filter(Boolean).map((w) => {
+    if (SYNONYMS[w]) return SYNONYMS[w];
+    const single = w.length > 4 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w;
+    return SYNONYMS[single] || single;
+  });
+  return [...new Set(words.filter((w) => !STOP_WORDS.has(w)))];
+}
+const dice = (a: string[], b: string[]) => {
+  if (!a.length || !b.length) return 0;
+  const set = new Set(b);
+  return (2 * a.filter((x) => set.has(x)).length) / (a.length + b.length);
+};
+/** 0..1: mostly the main words (outside brackets), partly all words. */
+function nameScore(a: string, b: string) {
+  const mainA = nameTokens(a, true), mainB = nameTokens(b, true);
+  const fullA = nameTokens(a, false), fullB = nameTokens(b, false);
+  return 0.7 * dice(mainA.length ? mainA : fullA, mainB.length ? mainB : fullB) + 0.3 * dice(fullA, fullB);
+}
+const FUZZY_MIN = 0.5;
+const FUZZY_TIE = 0.05;
+
+/** Best catalogue service by word overlap, unit-aware. null = nothing close enough (caller may try other fallbacks). */
+function fuzzyVendorService(name: string, unitLabel: string, unitKey: CanonicalUnitKey | null, services: VendorServiceCandidate[]) {
+  const scored = services
+    .map((s) => ({ s, score: nameScore(name, s.name) }))
+    .filter((x) => x.score >= FUZZY_MIN)
+    .sort((a, b) => b.score - a.score);
+  if (!scored.length) return null;
+  const hasUnit = Boolean(unitLabel || unitKey);
+  const fit = hasUnit ? scored.filter((x) => unitFits(x.s, unitLabel, unitKey)) : scored;
+  if (fit.length) {
+    const [best, next] = fit;
+    if (next && best.score - next.score < FUZZY_TIE) {
+      return { service: null, matchedBy: 'ambiguous' as const, candidates: fit.filter((x) => best.score - x.score < FUZZY_TIE).map((x) => x.s) };
+    }
+    return { service: best.s, matchedBy: hasUnit ? ('name_unit' as const) : ('name' as const) };
+  }
+  // No candidate has this unit: accept only a clear winner that exists in one unit (the check then adapts the unit
+  // with a warning). "Holter Monitoring 96 hours" is never forced onto the 24/48/72 hour products.
+  const best = scored[0];
+  const sameName = services.filter((s) => cleanMatchName(s.name) === cleanMatchName(best.s.name));
+  if (sameName.length === 1 && best.score >= 0.75 && (!scored[1] || best.score - scored[1].score >= FUZZY_TIE)) {
+    return { service: best.s, matchedBy: 'name' as const };
+  }
+  return { service: null, matchedBy: 'none' as const, candidates: scored.slice(0, 5).map((x) => x.s) };
+}
+
 /** Matches a parsed vendor rate row against existing active catalogue services only (never creates services). */
 export function resolveVendorB2BService(
   row: { service_code?: unknown; service_name?: unknown; unit?: unknown; unitKey?: CanonicalUnitKey | null },
@@ -134,7 +205,9 @@ export function resolveVendorB2BService(
   const targetClean = cleanMatchName(name);
   const exact = services.filter((s) => rawMatchName(s.name) === targetRaw || cleanMatchName(s.name) === targetClean);
   if (!exact.length) {
-    // Fallback: fuzzy/substring match for names like "IV Drip with Cannula", "Physiotherapy – Ortho"
+    const fuzzy = fuzzyVendorService(name, unitLabel, unitKey, services);
+    if (fuzzy) return fuzzy;
+    // Fallback: substring match for names like "IV Drip with Cannula", "Physiotherapy – Ortho"
     const upper = name.toUpperCase();
     const subMatch = services.find((s) => s.name.toUpperCase().includes(upper) || upper.includes(s.name.toUpperCase()));
     if (subMatch) return { service: subMatch, matchedBy: 'name' };
@@ -142,12 +215,7 @@ export function resolveVendorB2BService(
   }
 
   if (unitLabel || unitKey) {
-    const uNorm = normMatchUnit(unitLabel);
-    const candidates = exact.filter((s) => {
-      const sNorm = normMatchUnit(s.unit);
-      if (uNorm && sNorm && sNorm === uNorm) return true;
-      return Boolean(unitKey && s.unit && parseUnitText(s.unit)?.unitKey === unitKey);
-    });
+    const candidates = exact.filter((s) => unitFits(s, unitLabel, unitKey));
     if (candidates.length === 1) return { service: candidates[0], matchedBy: 'name_unit' };
     if (candidates.length > 1) return { service: null, matchedBy: 'ambiguous', candidates };
     return { service: null, matchedBy: 'none', candidates: exact };

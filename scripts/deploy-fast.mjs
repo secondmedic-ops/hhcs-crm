@@ -222,8 +222,23 @@ if (testsFirst) {
     if (waited === 0) console.log("A background test check is running; waiting for it before running the tests ...");
     await new Promise((r) => setTimeout(r, 10e3));
   }
-  sh("npm", ["test"], { cwd: "cloudflare", why: "unit tests failed." });
-  sh("npm", ["run", "rehearse"], { cwd: "cloudflare", why: "rehearsal failed." });
+  // A start-up crash is not a test result (seen on this PC: "Vitest failed to find the current suite" in every
+  // file at random, passing on the next run): run that step once more. A real failing test is never retried.
+  const CRASH = /Vitest failed to find the current suite|Worker exited unexpectedly|exit code 2147483651|fetch failed|EADDRINUSE|EPERM/i;
+  const REAL = /AssertionError|PostgresError|error: .* does not exist|\bFAIL\b.*>/;
+  const runStep = (args, why) => {
+    for (let attempt = 1; ; attempt++) {
+      const r = spawnSync("npm", args, { cwd: "cloudflare", shell: win, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+      const text = `${r.stdout || ""}${r.stderr || ""}`;
+      process.stdout.write(text.split("\n").filter((l) => !/^\s+✓/.test(l)).slice(-60).join("\n") + "\n");
+      if (r.status === 0) return;
+      const plain = text.replace(/\x1b\[[0-9;]*m/g, "");
+      if (attempt === 1 && CRASH.test(plain) && !REAL.test(plain)) { console.log(`${why} looked like a crash, not a test failure: running it once more.`); continue; }
+      die(why);
+    }
+  };
+  runStep(["test"], "unit tests failed.");
+  runStep(["run", "rehearse"], "rehearsal failed.");
   // Clear the earlier failure: without this every later deploy (every AI) kept running the full ~8 min tests.
   if (!DRY) writeFileSync(join(verifyDir(), "last.json"), JSON.stringify({ sha, tag: null, status: "passed", at: new Date().toISOString(), log: null, reason: "full tests passed during deploy-fast" }, null, 2));
 }

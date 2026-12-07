@@ -105,6 +105,31 @@ test('vendor B2B upload maps Service/Equipment, Category, Type, Vendor price and
   expect(resolveVendorB2BService({ service_name: 'Brand New Unknown Service', unit: 'day' }, catalogue))
     .toMatchObject({ service: null, matchedBy: 'none' });
 
+  // Real vendor wording vs real catalogue names (7 Dec 2026: 58 of 78 rows were "No match")
+  const real = [
+    { id: 'c12', code: 'CARETAKER-12H', name: 'Caretaker /Attendant', unit: '12 hours' },
+    { id: 'c24', code: 'CARETAKER-24H', name: 'Caretaker /Attendant', unit: '24 hours' },
+    { id: 'ng', code: 'NURSING-GENERAL-12H', name: 'General Nursing (ANM/GNM)', unit: '12 hours' },
+    { id: 'ni', code: 'NURSING-ICU-12H', name: 'ICU Nursing (GNM/BSc/ANM)', unit: '12 hours' },
+    { id: 'nc', code: 'NURSING-CRITICAL-12H', name: 'Critical Care Nursing (Ventilator/BiPAP support)', unit: '12 hours' },
+    { id: 'o10', code: 'O2-CONC-10L', name: 'Oxygen Concentrator 10L', unit: 'month' },
+    { id: 'o5', code: 'O2-CONC-5L-PHILIPS', name: 'Oxygen Concentrator 5L – Philips', unit: 'month' },
+    { id: 'h24', code: 'HOLTER-24H', name: 'Holter Monitoring', unit: '24 hours' },
+    { id: 'h48', code: 'HOLTER-48H', name: 'Holter Monitoring', unit: '48 hours' },
+    { id: 'pn', code: 'PHYSIO-NEURO', name: 'Home Physiotherapy – Neuro', unit: 'session' },
+  ];
+  const pick = (service_name, unit) => resolveVendorB2BService({ service_name, unit }, real);
+  expect(pick('Attendant / Caretaker', '12 hours')).toMatchObject({ service: { code: 'CARETAKER-12H' } });
+  expect(pick('Attendant / Caretaker', '24 hours')).toMatchObject({ service: { code: 'CARETAKER-24H' } });
+  expect(pick('General Nurse', '12 hours')).toMatchObject({ service: { code: 'NURSING-GENERAL-12H' } });
+  expect(pick('ICU Nurse (Critical Care)', '12 hours')).toMatchObject({ service: { code: 'NURSING-ICU-12H' } });
+  expect(pick('Critical Care Nurse', '12 hours')).toMatchObject({ service: { code: 'NURSING-CRITICAL-12H' } });
+  expect(pick('O2 Concentrator 10 Litre', 'month')).toMatchObject({ service: { code: 'O2-CONC-10L' } });
+  expect(pick('Physiotherapy Neuro', 'session')).toMatchObject({ service: { code: 'PHYSIO-NEURO' } });
+  // Never guesses: same name in two units without a unit, or a unit the catalogue doesn't have
+  expect(pick('Attendant / Caretaker', '')).toMatchObject({ service: null, matchedBy: 'ambiguous' });
+  expect(pick('Holter Monitor', '96 hours').service).toBe(null);
+
   expect(normalizeTaxBasis('Includes GST')).toBe('incl_gst');
   expect(normalizeTaxBasis('GST extra')).toBe('excl_gst');
   expect(normalizeTaxBasis('No GST charged')).toBe('no_gst');

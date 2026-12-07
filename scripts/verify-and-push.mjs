@@ -61,7 +61,7 @@ try {
   // A crash is not a test result: running both at once on a busy PC sometimes kills a vitest worker
   // ("Worker exited unexpectedly", exit 2147483651) or the rehearsal's local Worker ("fetch failed").
   // Such a step is run once more on its own; a real failing test (assertion, SQL error) is never retried.
-  const CRASH = /Worker exited unexpectedly|exit code 2147483651|fetch failed|ECONNREFUSED|ECONNRESET|EADDRINUSE|EPERM|out of memory|Zone Allocation failed/i;
+  const CRASH = /Worker exited unexpectedly|Vitest failed to find the current suite|exit code 2147483651|fetch failed|ECONNREFUSED|ECONNRESET|EADDRINUSE|EPERM|out of memory|Zone Allocation failed/i;
   const REAL = /AssertionError|expected .* to |PostgresError|error: .* does not exist|\bFAIL\b.*>/;
   const crashed = (r) => { const t = r.text.replace(/\x1b\[[0-9;]*m/g, ""); return r.code !== 0 && CRASH.test(t) && !REAL.test(t); };
   const steps = [["unit tests", "npx", ["vitest", "run"]], ["rehearsal", "node", ["test/rehearse.mjs", "--pglite"]]];

@@ -627,7 +627,12 @@ function VendorB2BExcelModal({ provider, services, tabs, onClose, onDone }) {
   const checkRows = check?.rows || [];
   const summary = check?.summary;
   const b2bChanges = summary ? (summary.b2b_new || 0) + (summary.b2b_changed || 0) : 0;
-  const readyToSubmit = Boolean(check?.ok) && canCheck && unmatchedPriced.length === 0 && b2bChanges > 0;
+  // Submit sets every price that passed the check; rows with problems (no catalogue match, bad value) are skipped
+  // and stay in the check report, so one bad row no longer blocks the whole vendor sheet.
+  const problemRows = new Set(checkRows.filter((r) => (r.errors?.length || 0) > 0).map((r) => Number(r.row)));
+  const submitCount = checkRows.filter((r) => !problemRows.has(Number(r.row)) && ['new', 'changed'].includes(r.b2b_status)).length;
+  const skipCount = checkRows.filter((r) => problemRows.has(Number(r.row)) && r.b2b != null).length;
+  const readyToSubmit = Boolean(check) && canCheck && submitCount > 0;
 
   const checkByRow = useMemo(
     () => Object.fromEntries(checkRows.map((r) => [Number(r.row), r])),
@@ -697,7 +702,8 @@ function VendorB2BExcelModal({ provider, services, tabs, onClose, onDone }) {
   }, 'Prices checked');
 
   const submitImport = () => run(async () => {
-    if (!readyToSubmit) throw new Error('Check the file and resolve all errors before submitting.');
+    if (!readyToSubmit) throw new Error('Check the file first: no new or changed prices without problems to submit.');
+    const payload = checkState.payload.filter((r) => !problemRows.has(Number(r.row)));
     const today = istDateStr(0);
     const currentRates = await q(
       db.from('provider_rates').select('service_id,unit,rate,tax_basis,effective_from,effective_to').eq('provider_id', provider.id).eq('status', 'valid')
@@ -720,12 +726,12 @@ function VendorB2BExcelModal({ provider, services, tabs, onClose, onDone }) {
 
     await rpc('submit_vendor_price_import', {
       p_provider: provider.id,
-      p_rows: checkState.payload,
+      p_rows: payload,
       p_file_name: file.name,
       p_options: checkState.options,
     });
     onDone();
-  }, 'Vendor B2B rates imported');
+  }, skipCount ? `Vendor prices set (${skipCount} row(s) with problems skipped)` : 'Vendor prices set');
 
   return (
     <Modal
@@ -737,8 +743,11 @@ function VendorB2BExcelModal({ provider, services, tabs, onClose, onDone }) {
           <Button onClick={onClose}>Cancel</Button>
           {check && <Button size="sm" icon="download" onClick={downloadCheckReport}>Download check report</Button>}
           <Button kind="outline" disabled={busy || !canCheck} onClick={runCheck}>{check ? 'Check again' : 'Check file'}</Button>
-          {readyToSubmit && (
-            <Button kind="primary" disabled={busy} onClick={submitImport}>Submit Vendor details</Button>
+          {check && (
+            <Button kind="primary" disabled={busy || !readyToSubmit} onClick={submitImport}
+              title={readyToSubmit ? undefined : 'No new or changed prices without problems'}>
+              {skipCount ? `Submit ${submitCount} vendor prices (skip ${skipCount})` : `Submit vendor prices${submitCount ? ` (${submitCount})` : ''}`}
+            </Button>
           )}
         </>
       }
@@ -834,6 +843,11 @@ function VendorB2BExcelModal({ provider, services, tabs, onClose, onDone }) {
                   <Kpi label="Rows" value={summary?.rows ?? checkRows.length} detail={`${summary?.error_rows || 0} errors · ${summary?.warning_rows || 0} warnings`} tone={summary?.error_rows ? 'warn' : 'ok'} />
                   <Kpi label="B2B rates" value={b2bChanges} detail={`${summary?.b2b_new || 0} new · ${summary?.b2b_changed || 0} changed · ${summary?.b2b_unchanged || 0} unchanged`} />
                 </div>
+                {skipCount > 0 && (
+                  <div className="warn-text">
+                    Submit sets {submitCount} price(s) now and skips {skipCount} row(s) with problems. To include them, choose the catalogue service on those rows and Check again.
+                  </div>
+                )}
                 {check.ok && b2bChanges === 0 && (
                   <div className="warn-text">Nothing to change: every rate in this sheet already matches the current B2B rates.</div>
                 )}
