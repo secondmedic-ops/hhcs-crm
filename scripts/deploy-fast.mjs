@@ -224,6 +224,8 @@ if (testsFirst) {
   }
   sh("npm", ["test"], { cwd: "cloudflare", why: "unit tests failed." });
   sh("npm", ["run", "rehearse"], { cwd: "cloudflare", why: "rehearsal failed." });
+  // Clear the earlier failure: without this every later deploy (every AI) kept running the full ~8 min tests.
+  if (!DRY) writeFileSync(join(verifyDir(), "last.json"), JSON.stringify({ sha, tag: null, status: "passed", at: new Date().toISOString(), log: null, reason: "full tests passed during deploy-fast" }, null, 2));
 }
 
 // ---------------------------------------------------------------- 4. build
