@@ -178,7 +178,7 @@ test('ship8: stage vs task - sub-steps, pending_with, hand-off, and visibility',
     // --- 9. Booking stage: B2 -> B3 (route_case already called by record_quote_response) ---
     step = (await asSystem(`select * from case_step_of($1)`, [caseId]))[0];
     expect(step.step).toBe('B2'); // leads already routed by record_quote_response
-    expect(step.holder).toBe('bmm'); // Nursing routes to BMM -> bmm
+    expect(step.holder).toBe('dispatcher'); // nursing is vendor work: the Dispatcher (20261208180000)
 
     // Assign person
     const referralId = (await asSystem(`select id from case_referrals where case_id=$1 and status <> 'cancelled' limit 1`, [caseId]))[0].id;
@@ -201,11 +201,11 @@ test('ship8: stage vs task - sub-steps, pending_with, hand-off, and visibility',
     expect(step.step).toBe('D1');
     expect(step.holder).toBe('field');
 
-    // --- 11. Vendor marks reached -> D2 (bmm for BMM referral) ---
+    // --- 11. Vendor marks reached -> D2 (Dispatcher for a vendor referral) ---
     await db.query(`update partner_deployments set reached_patient_at=now() where case_id=$1`, [caseId]);
     step = (await asSystem(`select * from case_step_of($1)`, [caseId]))[0];
     expect(step.step).toBe('D2');
-    expect(step.holder).toBe('bmm');
+    expect(step.holder).toBe('dispatcher');
 
     // --- 12. Agent confirms arrival -> D3 (agent) ---
     await db.query(`update partner_deployments set confirmed_arrival_at=now() where case_id=$1`, [caseId]);

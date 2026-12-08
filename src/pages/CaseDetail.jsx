@@ -796,15 +796,17 @@ function Stepper({ c, hist, loading, cancelledFrom }) {
   const stepBase = isDoneToken ? currentStepCode.slice(0, -5) : currentStepCode;
   const currentStageSubSteps = c.stage !== 'closed' && c.stage !== 'cancelled' ? (SUB_STEPS[c.stage] || []) : [];
   const currentSubStepIdx = currentStageSubSteps.indexOf(stepBase);
+  // Same rule as case_step_of() (20261208180000): a case served by a vendor other than SecondMedic is the Dispatcher's.
+  const vendorServed = [].concat(c.provider_names || []).join(',').split(',').some((n) => n.trim() && !/secondmedic/i.test(n));
   const holderFor = (ss, ssCur) => {
     if (ssCur && c.pending_with) return c.pending_with;
     if (c.stage === 'enquiry') return ss === 'E1' ? 'agent' : 'coordinator';
     if (c.stage === 'pricing') return ss === 'P2' || ss === 'P3' ? 'coordinator' : 'agent';
-    if (c.stage === 'booking') return ss === 'B2' ? (c.provider_names?.includes('Book My Medicare') ? 'dispatcher' : 'field') : 'agent';
-    if (c.stage === 'deployment') return ss === 'D1' ? (c.service_names?.includes('Doctor') ? 'doctor' : 'field') : (ss === 'D2' ? (c.provider_names?.includes('Book My Medicare') ? 'dispatcher' : 'field') : 'agent');
+    if (c.stage === 'booking') return ss === 'B2' ? (vendorServed ? 'dispatcher' : 'field') : 'agent';
+    if (c.stage === 'deployment') return ss === 'D1' ? (c.service_names?.includes('Doctor') ? 'doctor' : 'field') : (ss === 'D2' ? (vendorServed ? 'dispatcher' : 'field') : 'agent');
     if (c.stage === 'completion') return 'agent';
     if (c.stage === 'payment') return ss === 'Y2' ? 'coordinator' : 'agent';
-    if (c.stage === 'closure') return ss === 'Z1' ? (c.provider_names?.includes('Book My Medicare') ? 'dispatcher' : 'field') : 'agent';
+    if (c.stage === 'closure') return ss === 'Z1' ? (vendorServed ? 'dispatcher' : 'field') : 'agent';
     return 'agent';
   };
   return (

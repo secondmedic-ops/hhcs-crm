@@ -62,7 +62,7 @@ export const STAGE_LABEL = {
   payment: 'Payment', closure: 'Closure', closed: 'Closed', cancelled: 'Cancelled',
 };
 export const HOLDER_LABEL = {
-  agent: 'Agent', coordinator: 'Coordinator', bmm: 'Book My Medicare', doctor: 'Doctor', field: 'Field Staff',
+  agent: 'Agent', coordinator: 'Coordinator', dispatcher: 'Dispatcher', doctor: 'Doctor', field: 'Field Staff',
 };
 export const STEP_LABEL = {
   E1: 'Enquiry created', E2: 'Coordinator assessment', E3: 'Bedside review',

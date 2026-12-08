@@ -137,5 +137,6 @@ test('patient summary and history at mobile and desktop for coordinator, agent a
   const hidden = await request.post('/api/v1/data/v_patients', { headers: { 'X-Local-User': provider.id }, data: { op: 'select', cols: 'id', filters: [{ col: 'id', op: 'eq', val: unrelated }] } });
   expect((await hidden.json()).data).toEqual([]);
   await openAs(page, provider, '/patients');
-  await expect(page.getByRole('heading', { name: 'Book My Medicare workspace', exact: true })).toBeVisible();
+  // a partner login has no patients screen: it lands on its own leads (the BMM workspace was retired on 8 Dec 2026)
+  await expect(page.getByRole('heading', { name: /leads$/ })).toBeVisible();
 });

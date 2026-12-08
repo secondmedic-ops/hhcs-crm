@@ -208,7 +208,7 @@ export default function Cases() {
         <Select className="cs-chan" value={f.channel} onChange={(e) => setParam('channel', e.target.value)} placeholder="Channel" aria-label="Channel"
           options={['phone', 'whatsapp', 'email', 'chat', 'walkin', 'referral'].map((c) => [c, CHANNEL_LABEL[c]])} />
         <Select value={f.pending_with} onChange={(e) => setParam('pending_with', e.target.value)} placeholder="Pending with" aria-label="Pending with"
-          options={[['agent', 'Agent'], ['coordinator', 'Coordinator'], ['bmm', 'Book My Medicare'], ['doctor', 'Doctor'], ['field', 'Field Staff']]} />
+          options={[['agent', 'Agent'], ['coordinator', 'Coordinator'], ['dispatcher', 'Dispatcher'], ['doctor', 'Doctor'], ['field', 'Field Staff']]} />
         <label className="cs-date"><span className="tiny muted">From</span><Input type="date" value={f.from} onChange={(e) => setParam('from', e.target.value)} /></label>
         <label className="cs-date"><span className="tiny muted">To</span><Input type="date" value={f.to} onChange={(e) => setParam('to', e.target.value)} /></label>
       </div>

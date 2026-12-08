@@ -42,4 +42,11 @@ test('set_case_task regression: valid tasks, invalid task error handling, and v_
   expect(vRow.pending_manual).toBe(true);
   expect(vRow.current_step).toBeTruthy();
   expect(vRow.pending_since).toBeTruthy();
+
+  // 4. The screen's "Dispatcher" hand-off is accepted; an old BMM hand-off goes to the Dispatcher too (20261208180000)
+  for (const task of ['dispatcher_task', 'bmm_task']) {
+    const r = (await db.query('select set_case_task($1, $2, $3) as res', [caseId, task, 'Vendor work'])).rows[0].res;
+    expect(r.error).toBeUndefined();
+    expect((await db.query('select pending_with from v_cases where id = $1', [caseId])).rows[0].pending_with).toBe('dispatcher');
+  }
 });

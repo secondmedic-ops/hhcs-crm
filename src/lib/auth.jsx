@@ -11,8 +11,9 @@ export const useAuth = () => useContext(AuthCtx);
 // What each role can open. Mirrors the RLS role matrix (slide 20).
 export const NAV = [
   { to: '/feedback-list', label: 'Customer feedback', icon: 'chat', roles: ['agent', 'telecaller', 'coordinator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'] },
-  // Book My Medicare's own workspace (leads, jobs, products, team). `when` hides it from field staff with no provider.
-  { to: '/bmm', label: 'BMM workspace', icon: 'board', roles: ['provider', 'field_staff', 'supervisor', 'coordinator', 'client_manager'], when: (p) => p.role !== 'field_staff' || !!p.provider_id },
+  // The SecondMedic Dispatcher's workspace (vendor leads, jobs, products, field team). Replaced the BMM workspace on
+  // 8 Dec 2026: Book My Medicare is only a vendor now.
+  { to: '/dispatch', label: 'Dispatcher workspace', icon: 'board', roles: ['dispatcher', 'supervisor', 'coordinator', 'client_manager'] },
   { to: '/vendors', label: 'Vendors', icon: 'store', roles: ['dispatcher', 'administrator', 'supervisor', 'coordinator', 'client_manager'] },
   { to: '/fulfilment', label: 'Provider fulfilment', icon: 'swap', roles: ['provider','field_staff','supervisor','coordinator','agent','client_manager','client_clinical','medical_desk'] },
   { to: '/', label: 'Live dashboard', icon: 'pulse', roles: ['supervisor', 'coordinator', 'client_manager', 'client_clinical', 'medical_desk'] },
@@ -42,7 +43,7 @@ export const NAV = [
 
 // Sidebar groups, in order (Shell, Settings > Side panels).
 export const NAV_GROUPS = [
-  ['Book My Medicare', ['/bmm', '/vendors']],
+  ['Dispatch', ['/dispatch', '/vendors']],
   ['Operate', ['/', '/business', '/activated-cases', '/fulfilment', '/leads', '/console', '/cases', '/callbacks', '/calls', '/whatsapp', '/email', '/patients', '/field', '/my-visits', '/checklist', '/knowledge']],
   ['Govern', ['/approvals', '/escalations', '/complaints', '/feedback-list', '/mis', '/audit']],
   ['Configure', ['/settings']],
@@ -53,7 +54,7 @@ export const NAV_GROUPS = [
 export const roleAllows = (roles, role) => !!role && (roles.includes(role) || role === 'administrator');
 
 const FIELD_ROLES = ['field_staff', 'phlebotomist', 'nurse', 'physiotherapist', 'icu_nurse', 'eldercare_attendant', 'delivery_executive', 'doctor'];
-export const homeFor = (role, providerId) => (role === 'field_staff' && providerId ? '/bmm' : FIELD_ROLES.includes(role) ? '/my-visits' : ({ agent: '/console', telecaller: '/console', admin: '/settings', provider: '/bmm', accounts: '/cases', lab_staff: '/cases', dispatcher: '/field' }[role] || '/'));
+export const homeFor = (role, providerId) => (role === 'field_staff' && providerId ? '/fulfilment' : FIELD_ROLES.includes(role) ? '/my-visits' : ({ agent: '/console', telecaller: '/console', admin: '/settings', provider: '/leads', accounts: '/cases', lab_staff: '/cases', dispatcher: '/dispatch' }[role] || '/'));
 
 // Side panels (Settings > Side panels, admin only; 20261126170000_side_panel_access). The role decides what a login may
 // open; the admin can hide some of those panels: the login's own list (profiles.nav_hidden), else the role preset

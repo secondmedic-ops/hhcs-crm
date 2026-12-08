@@ -130,8 +130,8 @@ test('stale calls never show incoming alerts', async ({ page }) => {
 test('roles without call handling never request the popup feed', async ({ page }) => {
   const mock = await setup(page, [callRow('private-call')]);
   mock.setRole('provider');
-  await page.goto('/bmm');
-  await expect(page.getByText('Book My Medicare is not set up', { exact: true })).toBeVisible();
+  await page.goto('/leads');
+  await expect(page.getByRole('heading', { name: /leads$/ })).toBeVisible();
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
   expect(mock.queries.filter((s) => s.table === 'v_calls')).toHaveLength(0);
   expect(mock.queries.filter((s) => s.rpc === 'my_live_calls')).toHaveLength(0);
