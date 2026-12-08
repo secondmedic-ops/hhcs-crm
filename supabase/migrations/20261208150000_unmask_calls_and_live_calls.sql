@@ -1,11 +1,11 @@
--- Unmask incoming/outgoing mobile numbers and ensure live inbound ringing calls are fully visible.
+-- Ensure live inbound ringing calls are fully visible and notify instantly on ringing.
 
 drop view if exists v_calls cascade;
 drop view if exists v_callbacks cascade;
 
 create view v_calls with (security_invoker = true) as
 select cl.id, cl.workspace_id, cl.provider, cl.provider_call_id, cl.session_id, cl.direction,
-  cl.customer_number as customer_number,
+  case when has_role('agent') then mask_mobile(cl.customer_number) else cl.customer_number end as customer_number,
   cl.did_number, cl.agent_id, coalesce(pr.agent_code || ' · ' || pr.full_name, cl.agent_name) as agent_label,
   cl.department, cl.status, cl.started_at, cl.answered_at, cl.ended_at, cl.ring_seconds, cl.talk_seconds,
   (cl.recording_filename is not null) as has_recording,
@@ -23,7 +23,7 @@ left join cases c on c.id = cl.case_id;
 create view v_callbacks with (security_invoker = true) as
 select cb.id, cb.workspace_id, cb.call_id, cb.reason, cb.due_at, cb.status, cb.assigned_to, cb.attempts,
   cb.last_attempt_at, cb.completed_at, cb.created_at, cb.patient_id,
-  cb.number as number,
+  case when has_role('agent') then mask_mobile(cb.number) else cb.number end as number,
   p.full_name as patient_name, pr.full_name as assignee_name,
   (select c.id from cases c where c.patient_id = cb.patient_id and c.stage not in ('closed','cancelled') order by c.created_at desc limit 1) as open_case_id
 from callbacks cb
@@ -61,7 +61,7 @@ begin
       'line_label', coalesce(w.settings->'did_labels'->>cl.did_number, 'Main line'), 'restricted', v_role = 'admin')
     || case when v_role = 'admin' then '{}'::jsonb else
       jsonb_build_object('session_id', cl.session_id, 'did_number', cl.did_number,
-        'customer_number', cl.customer_number,
+        'customer_number', case when v_role in ('agent','telecaller') then mask_mobile(cl.customer_number) else cl.customer_number end,
         'patient_id', p.id, 'patient_name', p.full_name, 'case_id', c.id, 'case_no', c.case_no, 'department', cl.department,
         'ring_seconds', cl.ring_seconds, 'click_to_call_ref', cl.click_to_call_ref)
     end order by cl.started_at desc, cl.id), '[]'::jsonb) into v_rows
