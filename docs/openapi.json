@@ -3115,12 +3115,14 @@
     "import_referral_updates": [
       "provider",
       "field_staff",
+      "dispatcher",
       "supervisor",
       "client_manager"
     ],
     "provider_portal": [
       "provider",
       "field_staff",
+      "dispatcher",
       "supervisor",
       "coordinator",
       "agent",
@@ -3131,30 +3133,35 @@
     "accept_provider_lead": [
       "provider",
       "field_staff",
+      "dispatcher",
       "supervisor",
       "coordinator"
     ],
     "plan_provider_job": [
       "provider",
       "field_staff",
+      "dispatcher",
       "supervisor",
       "coordinator"
     ],
     "update_provider_job": [
       "provider",
       "field_staff",
+      "dispatcher",
       "supervisor",
       "coordinator"
     ],
     "set_location_sharing": [
       "provider",
       "field_staff",
+      "dispatcher",
       "supervisor",
       "admin"
     ],
     "log_deployment": [
       "provider",
       "field_staff",
+      "dispatcher",
       "supervisor",
       "client_manager"
     ],
@@ -3473,6 +3480,7 @@
     ],
     "provider_mark_reached": [
       "provider",
+      "dispatcher",
       "coordinator",
       "supervisor"
     ],
