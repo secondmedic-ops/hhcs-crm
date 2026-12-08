@@ -6,8 +6,7 @@
 //   email()                inbound mailbox -> ticket on the patient timeline (Cloudflare Email Routing)
 //   everything else        the React build (../dist) as static assets
 // Deployed ONLY by the pipeline (.github/workflows/ship.yml, step 5). Workers Builds must stay disconnected.
-import { accessOf, allows, authOff, User, verifyJwt, verifyToken, supabaseBase } from './api/auth';
-import { createRemoteJWKSet, jwtVerify } from 'jose';
+import { accessOf, allows, authOff, User, verifyJwt, verifyToken } from './api/auth';
 import type { Ctx } from './api/context';
 import { errorResponse, json, noContent, readJson, toResponse } from './api/http';
 import { contract, match } from './api/routes';
@@ -30,11 +29,11 @@ export { LiveHub } from './services/live';
 export type { Env };
 
 const UNAUTHORIZED = 'Please log in again (missing or expired session).';
+const SECOND_STEP = 'Please log in again and enter the code from your authenticator app.';
 const FORBIDDEN = 'Your role does not allow this action. Ask a supervisor.';
-const unauthorized = () => json({ status: 401, error: 'Unauthorized', message: UNAUTHORIZED }, 401);
+const unauthorized = (message = UNAUTHORIZED) => json({ status: 401, error: 'Unauthorized', message }, 401);
 
 let dbStatusCache: { up: boolean; at: number } | null = null;
-const jwksBySupabase = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
 async function databaseUp(env: Env, ctx: ExecutionContext): Promise<boolean> {
   const now = Date.now();
   if (dbStatusCache && now - dbStatusCache.at < 5000) return dbStatusCache.up;
@@ -113,48 +112,6 @@ async function api(req: Request, env: Env, exec: ExecutionContext): Promise<Resp
         const up = await databaseUp(env, exec);
         return json({ status: up ? 'UP' : 'DOWN', components: { db: { status: up ? 'UP' : 'DOWN' } } }, up ? 200 : 503);
       }
-      case '/api/v1/debug/jwt': {
-        const auth = req.headers.get('Authorization') || '';
-        const m = auth.match(/^Bearer\s+(.+)$/i);
-        if (!m) return json({ error: 'No Bearer token provided' });
-        const base = supabaseBase(env);
-        if (!base) return json({ error: 'SUPABASE_URL not set' });
-        const jwksUrl = base + '/auth/v1/.well-known/jwks.json';
-        let jwksFetch = null;
-        try {
-          const r = await fetch(jwksUrl);
-          jwksFetch = { status: r.status, ok: r.ok, body: await r.json() };
-        } catch (e) {
-          jwksFetch = { error: (e as Error).message };
-        }
-        let jwks = jwksBySupabase.get(base);
-        if (!jwks) {
-          jwks = createRemoteJWKSet(new URL(jwksUrl), { cacheMaxAge: 10 * 60_000 });
-          jwksBySupabase.set(base, jwks);
-        }
-        let verifyResult = null;
-        let verifyError = null;
-        let rawClaims = null;
-        try {
-          const parts = m[1].trim().split('.');
-          if (parts.length === 3) {
-            const header = JSON.parse(atob(parts[0].replace(/-/g, '+').replace(/_/g, '/')));
-            const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
-            rawClaims = { header, payload };
-          }
-        } catch {}
-        try {
-          const { payload } = await jwtVerify(m[1].trim(), jwks, {
-            algorithms: ['ES256'],
-            issuer: base + '/auth/v1',
-            audience: 'authenticated',
-          });
-          verifyResult = { sub: payload.sub, email: payload.email, exp: payload.exp, iat: payload.iat, aud: payload.aud, iss: payload.iss };
-        } catch (e) {
-          verifyError = { name: (e as Error).name, message: (e as Error).message };
-        }
-        return json({ base, jwksUrl, jwksFetch, verifyError, verifyResult, rawClaims, verified: !!verifyResult, userId: verifyResult?.sub || null, email: verifyResult?.email || null });
-      }
       default: // /api/v1/health
         return json({ status: 'UP', service: 'hhcs-caredesk', database: (await databaseUp(env, exec)) ? 'UP' : 'DOWN',
           auth: authOff(env) ? 'off' : 'supabase', timestamp: new Date().toISOString() });
@@ -166,7 +123,7 @@ async function api(req: Request, env: Env, exec: ExecutionContext): Promise<Resp
   const isLive = path === '/api/v1/live';
   const pickList = off && path === '/api/v1/local/users';
   const who = off
-    ? (localUserId(req, url) ? { id: localUserId(req, url)!, email: null } : pickList ? { id: '00000000-0000-0000-0000-000000000000', email: null } : null)
+    ? (localUserId(req, url) ? { id: localUserId(req, url)!, email: null, aal: null } : pickList ? { id: '00000000-0000-0000-0000-000000000000', email: null, aal: null } : null)
     : isLive ? await verifyJwt(liveToken(req), env) : await verifyToken(req, env);
   const limited = who ? checkUserRateLimit(who.id) : await publicRateLimit(req, url, env);
   if (limited) return limited;
@@ -182,7 +139,10 @@ async function api(req: Request, env: Env, exec: ExecutionContext): Promise<Resp
       return json(users);
     }
     if (path === '/api/v1/local/users') return errorResponse(404, 'Only available in the local test');
-    const { integrationOnly, ...access } = await accessOf(sql, who.id);
+    const { integrationOnly, mfa, ...access } = await accessOf(sql, who.id);
+    // A login with a verified authenticator must have passed it (token aal2), not only its password: the sign-in screen
+    // asks for the code before loading anything, and this keeps a password alone from reaching the API directly.
+    if (mfa && !off && who.aal !== 'aal2') return unauthorized(SECOND_STEP);
     const principal: User = { id: who.id, email: who.email, ...access, authMode: off ? 'off' : 'supabase' };
     // Confinement before special routes or staff impersonation (read with the role, cached 60 s like it).
     if (integrationOnly) {

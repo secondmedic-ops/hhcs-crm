@@ -86,7 +86,12 @@ test('agent reassign coordinator workflow and security', { timeout: 60000 }, asy
   await db.exec(`select rpc_on(); update cases set stage = 'booking' where id = '${cid}';`);
   await expect(as('coord1', `select agent_reassign_coordinator($1::uuid, $2::uuid, $3::text)`, [cid, users.coord2, 'Too late'])).rejects.toThrow();
 
-  // 8. Provider cannot read case_handoffs (RLS returns empty)
+  // 8. Provider cannot read case_handoffs (RLS returns empty), nor through the view the case screen reads
   const provHandoffs = await as('prov', `select * from case_handoffs where case_id = $1::uuid`, [cid]);
   expect(provHandoffs).toEqual([]);
+  expect(await as('prov', `select * from v_case_handoffs where case_id = $1::uuid`, [cid])).toEqual([]);
+  // the agents and coordinators who may see the case still read its hand-offs, with the staff names
+  const viewed = await as('agent1', `select kind, to_name from v_case_handoffs where case_id = $1::uuid order by at`, [cid]);
+  expect(viewed.length).toBe(2);
+  expect(viewed[0].to_name).toBe('Coord Two');
 });

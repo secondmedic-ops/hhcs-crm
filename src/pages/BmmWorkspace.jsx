@@ -302,12 +302,22 @@ function Team({ provider }) {
   );
 }
 
+// First password for a new partner login: 16 random characters (about 90 bits) from the browser's secure random source,
+// with upper case, lower case and a digit. It used to be "BmmStaff@" + 4 digits: 9,000 guesses, pattern visible to all.
+function newStaffPassword() {
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+  for (;;) {
+    const s = Array.from(crypto.getRandomValues(new Uint32Array(16)), (x) => abc[x % abc.length]).join('');
+    if (/[A-Z]/.test(s) && /[a-z]/.test(s) && /\d/.test(s)) return `${s.slice(0, 4)}-${s.slice(4, 8)}-${s.slice(8, 12)}-${s.slice(12)}`;
+  }
+}
+
 function AddFieldStaffModal({ provider, onClose, onCreated }) {
   const [f, setF] = useState({
     full_name: '',
     phone: '',
     email: '',
-    password: `BmmStaff@${Math.floor(1000 + Math.random() * 9000)}!`,
+    password: newStaffPassword(),
     skills: ['delivery'],
   });
   const [run, busy, err] = useAction();

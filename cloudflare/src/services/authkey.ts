@@ -10,6 +10,7 @@ import type { Env } from '../env';
 import { moEnv } from './myoperator-config';
 import { processEvents } from './myoperator';
 import { notifyLive } from './live';
+import { sameSecret } from '../security';
 
 type J = Record<string, any>;
 const SEND_URL = 'https://console.authkey.io/restapi/requestjson.php';
@@ -150,7 +151,7 @@ export async function handleAuthKeyWebhook(req: Request, env0: Env, exec: Execut
     const env = await moEnv(env0, sql);
     const expected = env.MYOPERATOR_WEBHOOK_KEY;
     if (!expected) return new Response('webhook key not configured', { status: 503 });
-    if (url.searchParams.get('key') !== expected) return new Response('unauthorized', { status: 401 });
+    if (!sameSecret(url.searchParams.get('key'), expected)) return new Response('unauthorized', { status: 401 });
     const type = req.headers.get('content-type') || '';
     const text = req.method === 'GET' ? '' : await req.text();
     const forwardTo = env.AUTHKEY_FORWARD_URL?.trim();

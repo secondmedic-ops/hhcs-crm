@@ -7,6 +7,7 @@ import type { Ctx } from '../api/context';
 import { allows, type Role } from '../api/auth';
 import { ApiError } from '../domain/errors';
 import { buildQuery, QueryError, shape, type QuerySpec, ident, toParam } from '../domain/query';
+import { checkHiddenColumns, maskAgentPhones } from '../domain/hidden-columns';
 import { asUser, readAsUser, type Tx } from '../db';
 import { missingCallingSettings, moEnv } from './myoperator-config';
 import {
@@ -32,6 +33,9 @@ const COMMERCIAL: readonly Role[] = ['supervisor', 'coordinator'];
 const COMMERCIAL_RATES: readonly Role[] = ['supervisor', 'coordinator', 'admin', 'dispatcher'];
 /** ALL staff plus service-provider logins (Book My Medicare): only what a provider needs for its leads. */
 const WITH_PROVIDER: readonly Role[] = [...ALL, 'provider'];
+/** Agents read calls and callbacks only through v_calls / v_callbacks, which mask the customer's number for them; the
+ *  tables hold the full number (calls.raw: the provider's whole event). Patients and cases: domain/hidden-columns.ts. */
+const NOT_AGENT = (roles: readonly Role[]): readonly Role[] => roles.filter((r) => r !== 'agent');
 
 /** Who may read a table / view (rows are then filtered by RLS per role). Not listed = nobody. Provider logins may query the
  *  case-page tables; calls and clinical assessments are denied here, with RLS as a second wall. */
@@ -41,7 +45,7 @@ export const READ: Record<string, readonly Role[]> = {
   v_quote_acceptances: ['agent', 'telecaller', 'coordinator', 'dispatcher', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'],
   // hospital doctors: own workspace and own profile only (RLS profiles_ward_doctor_self), needed to sign in
   workspaces: [...WITH_PROVIDER, 'ward_doctor'], zones: WITH_PROVIDER, profiles: [...WITH_PROVIDER, 'ward_doctor'], services: WITH_PROVIDER, v_services: WITH_PROVIDER, templates: WITH_PROVIDER, sla_policies: WITH_PROVIDER, escalation_matrix: WITH_PROVIDER,
-  patients: WITH_PROVIDER, cases: WITH_PROVIDER, case_items: WITH_PROVIDER, case_stage_history: WITH_PROVIDER, calls: ALL, interactions: WITH_PROVIDER, callbacks: WITH_PROVIDER,
+  patients: WITH_PROVIDER, cases: WITH_PROVIDER, case_items: WITH_PROVIDER, case_stage_history: WITH_PROVIDER, calls: NOT_AGENT(ALL), interactions: WITH_PROVIDER, callbacks: NOT_AGENT(WITH_PROVIDER),
   approvals: ALL, sla_timers: WITH_PROVIDER, complaints: WITH_PROVIDER, escalations: WITH_PROVIDER, assignments: WITH_PROVIDER, samples: WITH_PROVIDER, payments: WITH_PROVIDER, staff_locations: WITH_PROVIDER,
   qa_reviews: WITH_PROVIDER, notifications: [...WITH_PROVIDER, 'ward_doctor'], inbound_emails: WITH_PROVIDER,
   service_payment_alerts: [...OPS, 'supervisor'],
@@ -234,9 +238,11 @@ export function dbMessage(e: unknown): ApiError | null {
 const wrap = (e: unknown): never => { throw dbMessage(e) ?? e; };
 
 async function runSelect(tx: Tx, spec: QuerySpec, userRole?: Role | null) {
+  checkHiddenColumns(userRole, spec);
   const q = buildQuery({ ...spec, op: 'select' }, 'raw');
   const rows = await tx.unsafe(q.text, q.params as never[]);
   const count = q.countText ? Number((await tx.unsafe(q.countText, q.countParams as never[]))[0]?.n ?? 0) : null;
+  maskAgentPhones(userRole, spec.table, rows);
   if (userRole === 'provider' || userRole === 'field_staff') {
     const t = spec.table;
     if (t === 'services' || t === 'v_services') {
@@ -337,8 +343,10 @@ export async function write(c: Ctx, table: string, spec: QuerySpec) {
     return { body: r, changed: [] as string[] };
   }
   if (!allowed(WRITE[table]?.[op], c.user.role) || partnerTableBlocked(c.user, table)) throw deny(`changing "${table}"`);
+  checkHiddenColumns(c.user.role, { ...spec, table });
   const q = buildQuery({ ...spec, table }, 'raw');
   const { result, changed } = await asUser(c.sql, c.user.id, async (tx) => tx.unsafe(q.text, q.params as never[])).catch(wrap);
+  maskAgentPhones(c.user.role, table, result);
   return { body: shape({ ...spec, table }, result as unknown as Record<string, unknown>[], null), changed };
 }
 

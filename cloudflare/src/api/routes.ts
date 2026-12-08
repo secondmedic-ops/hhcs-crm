@@ -15,7 +15,6 @@ import { pingLocation } from '../services/field';
 import { adviceCheckList, adviceCheckRun, aiStatus, careAdvice, caseBrief, command, extractEnquiry, rephraseRequirements, summariseCall, liveCallToken, saveLiveTranscript } from '../services/ai';
 import { aiEnv } from '../services/ai-config';
 import { aiSettings, createUser, emailStatus, integrations, linkMoUsers, moSettings, moUsers, saveAiSettings, saveEmailSettings, saveMoSettings, setTelephony, syncNow, testAi, testEmail, testMo, webhookEvents, webhookHealth } from '../services/admin';
-import { verifyJwt, supabaseBase } from './auth';
 
 export type Access = 'public' | 'feedback-token' | 'login' | readonly Role[];
 export interface Route {
@@ -54,15 +53,6 @@ export const routes: Route[] = [
   { method: 'GET', path: '/api/version', access: 'public', summary: 'Deployed commit' },
   { method: 'GET', path: '/api/actuator/health', access: 'public', summary: 'Health with database check' },
   { method: 'GET', path: '/api/actuator/health/liveness', access: 'public', summary: 'Worker is up' },
-  { method: 'GET', path: '/api/v1/debug/jwt', access: 'login', handler: async (c) => {
-    const auth = c.req.headers.get('Authorization') || '';
-    const m = auth.match(/^Bearer\s+(.+)$/i);
-    if (!m) return { error: 'No Bearer token provided' };
-    const base = supabaseBase(c.env);
-    if (!base) return { error: 'SUPABASE_URL not set' };
-    const result = await verifyJwt(m[1], c.env);
-    return { base, jwksUrl: base + '/auth/v1/.well-known/jwks.json', verified: !!result, userId: result?.id || null, email: result?.email || null };
-  }, summary: 'Debug JWT verification' },
   { method: 'GET', path: '/api/v1/me', access: 'login', summary: 'Signed-in user, role and workspace' },
   { method: 'GET', path: '/api/v1/staff-sessions/staff', access: ['supervisor'], handler: (c) => staffDirectory(c), summary: 'Active operational staff for supervisor access' },
   { method: 'POST', path: '/api/v1/staff-sessions/start', access: ['supervisor'], handler: (c, b) => startStaffSession(c, b), summary: 'Open an audited staff workspace for 30 minutes' },

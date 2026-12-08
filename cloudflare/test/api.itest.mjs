@@ -8,6 +8,7 @@ import { staffSessionTests } from './staff-session.itest.mjs';
 import { feedbackApiTests } from './feedback.itest.mjs';
 import { feedbackReplyApiTests } from './feedback-replies.itest.mjs';
 import { rateApiTests } from './rates.itest.mjs';
+import { securityFixApiTests } from './security-fixes.itest.mjs';
 const WS = 'HHC';
 const U = {
   agent: 'b0000000-0000-4000-8000-000000000001', agent2: 'b0000000-0000-4000-8000-000000000002',
@@ -1084,6 +1085,7 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   await feedbackReplyApiTests({ call, sql, check, U, ws, hook: ev => hook(ev, newKey) });
   await ivrApiTests({ call, sql, check, base, webhookKey: newKey, ws });
   await emailIntakeApiTests({ call, sql, check, U, ws });
+  await securityFixApiTests({ call, sql, check, U, ws, token });
   return { total, failed };
 }
 

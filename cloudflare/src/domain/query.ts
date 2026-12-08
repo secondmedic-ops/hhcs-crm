@@ -61,7 +61,7 @@ export function toParam(v: unknown, mode: ParamMode = 'json'): unknown {
 }
 
 /** Splits a PostgREST or() expression at top-level commas. */
-function splitOr(expr: string): string[] {
+export function splitOr(expr: string): string[] {
   const out: string[] = []; let depth = 0, cur = '';
   for (const ch of expr) {
     if (ch === '(') depth++;

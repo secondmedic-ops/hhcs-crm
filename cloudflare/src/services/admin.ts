@@ -7,6 +7,7 @@ import type { Env } from '../env';
 import { fetchMoUsers, outboundUser } from './mo-users';
 import { MO_FIELDS, clearMoCache, describeMo, loadSmtpSettings, missingCallingSettings, moEnv, randomKey, wabaConfiguration } from './myoperator-config';
 import { testWaba } from './myoperator';
+import { fieldPaths } from './authkey';
 import { syncCallLogs, syncState } from './mo-sync';
 import { aiEnv, aiPause, clearAiCache, clearAiPause, describeAi } from './ai-config';
 import { gemini, transcribeToken, LIVE_TRANSCRIBE_MODEL, isGroqKey } from './ai';
@@ -71,8 +72,16 @@ export async function createUser(c: Ctx, b: J) {
   return result;
 }
 
+/** The platform admin sees no patient data (DPDP): for it each payload (caller numbers, WhatsApp text) is reduced to its
+ *  field names and phone numbers are taken out of the error text. Supervisors still get the full event for diagnosis. */
 export async function webhookEvents(c: Ctx) {
-  return c.sql`select event_id, source, event_type, payload, processed, error, received_at from webhook_events order by received_at desc limit 50`;
+  const rows = await c.sql`select event_id, source, event_type, payload, processed, error, received_at from webhook_events order by received_at desc limit 50`;
+  if (c.user.role !== 'admin') return rows;
+  return rows.map((r) => ({
+    ...r,
+    payload: { values_hidden: 'Patient numbers and messages are not shown to the platform admin.', fields: r.payload && typeof r.payload === 'object' ? fieldPaths(r.payload) : [] },
+    error: r.error ? maskDigits(r.error) : r.error,
+  }));
 }
 
 /** Phone numbers (and any other long digit runs) out of error text before it reaches a screen. */

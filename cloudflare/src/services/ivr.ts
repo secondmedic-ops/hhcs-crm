@@ -7,6 +7,7 @@ import { readJson } from '../api/http';
 import { moEnv } from './myoperator-config';
 import { findOrCreateCall, resolveWorkspace } from './myoperator';
 import { notifyLive } from './live';
+import { sameSecret } from '../security';
 
 type Config = { enabled: boolean; flow_id: string; nodes: Record<string, string> };
 const configOf = (s: any): Config => ({ enabled: s?.enabled === true, flow_id: s?.flow_id || '', nodes: s?.nodes || {} });
@@ -66,7 +67,7 @@ export async function handleIvr(req: Request, env0: Env, exec: ExecutionContext)
   try {
     const env = await moEnv(env0, sql);
     if (!env.MYOPERATOR_WEBHOOK_KEY) throw new ApiError(503, 'IVR webhook key is not configured');
-    if (req.headers.get('x-webhook-key') !== env.MYOPERATOR_WEBHOOK_KEY) throw new ApiError(401, 'Unauthorized');
+    if (!sameSecret(req.headers.get('x-webhook-key'), env.MYOPERATOR_WEBHOOK_KEY)) throw new ApiError(401, 'Unauthorized');
     const b = await readJson(req);
     const id = (v: unknown) => typeof v === 'string' && /^[a-zA-Z0-9_.:-]{1,160}$/.test(v);
     if (!b || !id(b.session_id) || !id(b.request_id) || !['entry','menu','queue','after_hours','callback_offer'].includes(b.step)

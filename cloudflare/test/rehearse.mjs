@@ -159,8 +159,8 @@ const jwks = http.createServer(async (req, res) => {
 });
 await new Promise((ok) => jwks.listen(JWKS_PORT, '127.0.0.1', ok));
 
-async function token(sub, email, { key = privateKey, iss = SUPABASE + '/auth/v1', aud = 'authenticated', exp = '1h' } = {}) {
-  return new SignJWT({ email, role: 'authenticated' })
+async function token(sub, email, { key = privateKey, iss = SUPABASE + '/auth/v1', aud = 'authenticated', exp = '1h', claims = {} } = {}) {
+  return new SignJWT({ email, role: 'authenticated', ...claims })
     .setProtectedHeader({ alg: 'ES256', kid: KID })
     .setSubject(sub).setIssuer(iss).setAudience(aud).setIssuedAt().setExpirationTime(exp)
     .sign(key);

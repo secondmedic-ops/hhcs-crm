@@ -13,6 +13,7 @@ import { missingCallingSettings, moEnv, wabaCompanyId, wabaConfiguration, whatsa
 import { replyValue, sendAuthKey, templateValues } from './authkey';
 import { ApiError } from '../domain/errors';
 import { parseFeedbackReply, receiveFeedbackReply } from './feedback-replies';
+import { sameSecret } from '../security';
 
 const OBD_URL = 'https://obd-api.myoperator.co/obd-api-v1';
 type J = Record<string, any>;
@@ -151,9 +152,16 @@ async function readEvents(req: Request): Promise<J[] | null> {
   return out;
 }
 
+// At most one health note per status a minute in each isolate: a flood of wrong-key requests must not become a flood of
+// database writes (Hyperdrive's daily query quota is shared). The note only feeds Settings > Webhook health.
+const lastRejectionNote: Partial<Record<401 | 503, number>> = {};
+
 /** A refused webhook post (401 wrong / missing key, 503 no key set), for Settings > Telephony > Webhook health. Only
  *  the status and time are kept: never the key that was sent or the body. Never fails the response. */
 async function noteRejection(sql: Sql, status: 401 | 503) {
+  const now0 = Date.now();
+  if (now0 - (lastRejectionNote[status] ?? 0) < 60_000) return;
+  lastRejectionNote[status] = now0;
   try {
     const now = new Date().toISOString();
     await sql`insert into integration_settings (provider, settings, updated_at)
@@ -173,7 +181,7 @@ export async function handleMyOperatorWebhook(req: Request, env0: Env, exec: Exe
     if (req.headers.get('x-whatsapp-bridge') === '1' || new URL(req.url).searchParams.get('bridge') === 'whatsapp_qr') {
       return new Response('QR scanning is disabled for enterprise compliance. Use MyOperator WABA.', { status: 403 });
     }
-    const authorized = !!expected && got === expected;
+    const authorized = sameSecret(got, expected);
     if (!expected && !authorized) { await noteRejection(sql, 503); return new Response('webhook key not configured', { status: 503 }); }
     if (!authorized) { await noteRejection(sql, 401); return new Response('unauthorized', { status: 401 }); }
     const events = await readEvents(req);

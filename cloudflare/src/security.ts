@@ -6,7 +6,8 @@ import type { Env } from './env';
 const LOCAL = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/;
 // The Android app (Capacitor) runs its pages on these origins and calls the live API across origins.
 const APP_ORIGINS = new Set(['https://localhost', 'http://localhost', 'capacitor://localhost']);
-const TRACKER = 'https://system-tracker.secondmedic.workers.dev';
+// No third-party scripts: the error tracker on system-tracker.secondmedic.workers.dev (the retired Cloudflare account)
+// was removed on 8 Dec 2026. A script origin listed here could run code inside CareDesk, next to the login session.
 const GEMINI = 'generativelanguage.googleapis.com';
 
 /** Plain-HTTP request on the live host -> permanent redirect to HTTPS (method kept). MyOperator webhooks are left
@@ -24,12 +25,12 @@ export function contentSecurityPolicy(url: URL, env: Pick<Env, 'SUPABASE_URL'>):
   try { supabase = env.SUPABASE_URL ? new URL(env.SUPABASE_URL).origin : ''; } catch { /* unset in local runs */ }
   return [
     "default-src 'self'",
-    `script-src 'self' 'wasm-unsafe-eval' ${TRACKER}`,
+    "script-src 'self' 'wasm-unsafe-eval'",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' data: https://fonts.gstatic.com",
     "img-src 'self' data: blob: https://*.tile.openstreetmap.org https://tile.openstreetmap.org https://*.openstreetmap.org https://*.tile.osm.org https://tile.osm.org https://*.tile.openstreetmap.fr https://tile.openstreetmap.fr https://unpkg.com https://cdnjs.cloudflare.com",
     "media-src 'self' data: blob:",
-    `connect-src 'self' ${secure ? 'wss' : 'ws'}://${url.host} ${supabase} wss://${GEMINI} https://${GEMINI} ${TRACKER} https://*.tile.openstreetmap.org https://tile.openstreetmap.org https://*.openstreetmap.org https://*.tile.openstreetmap.fr https://tile.openstreetmap.fr`.replace(/ +/g, ' '),
+    `connect-src 'self' ${secure ? 'wss' : 'ws'}://${url.host} ${supabase} wss://${GEMINI} https://${GEMINI} https://*.tile.openstreetmap.org https://tile.openstreetmap.org https://*.openstreetmap.org https://*.tile.openstreetmap.fr https://tile.openstreetmap.fr`.replace(/ +/g, ' '),
     "worker-src 'self' blob:",
     "frame-src 'self' blob:",
     "object-src 'none'",
@@ -182,3 +183,14 @@ export function resetRateLimitsForTesting() {
   userRateLimitMap.clear();
 }
 
+
+/** Compares a presented webhook key with the expected one without stopping at the first different character, so the
+ *  answer time does not tell how much of a guessed key was right. False when either is empty. */
+export function sameSecret(got: string | null | undefined, expected: string | null | undefined): boolean {
+  if (!got || !expected) return false;
+  const a = new TextEncoder().encode(got);
+  const b = new TextEncoder().encode(expected);
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < b.length; i++) diff |= (a[i] ?? 0) ^ b[i];
+  return diff === 0;
+}
