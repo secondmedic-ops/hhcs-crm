@@ -39,7 +39,7 @@ export function CallProvider({ children }) {
     const rows = await rpc('my_live_calls', {});
     // A ringing call nobody is assigned to still rings on the helpline, so an agent sees it too (the Worker assigns it
     // to the agent being rung when MyOperator names one). Answered calls are ours only when they carry our id.
-    if (seq === sequence.current) setSnapshot({ owner, rows: rows.filter((c) => !c.ended_at && (c.agent_id === profile.id || (takesInbound && !c.agent_id && c.status === 'ringing'))) });
+    if (seq === sequence.current) setSnapshot({ owner, rows: rows.filter((c) => !c.ended_at && (c.agent_id === profile.id || (takesInbound && (c.status === 'ringing' || c.agent_id === profile.id)))) });
   }, [ops, takesInbound, owner]);
   useEffect(() => {
     load().catch(() => {});

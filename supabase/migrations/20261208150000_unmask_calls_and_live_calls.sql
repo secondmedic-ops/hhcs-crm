@@ -1,6 +1,9 @@
-﻿-- Unmask incoming/outgoing mobile numbers and ensure live inbound ringing calls are fully visible.
+-- Unmask incoming/outgoing mobile numbers and ensure live inbound ringing calls are fully visible.
 
-create or replace view v_calls with (security_invoker = true) as
+drop view if exists v_calls cascade;
+drop view if exists v_callbacks cascade;
+
+create view v_calls with (security_invoker = true) as
 select cl.id, cl.workspace_id, cl.provider, cl.provider_call_id, cl.session_id, cl.direction,
   cl.customer_number as customer_number,
   cl.did_number, cl.agent_id, coalesce(pr.agent_code || ' · ' || pr.full_name, cl.agent_name) as agent_label,
@@ -17,7 +20,7 @@ left join profiles pr on pr.id = cl.agent_id
 left join patients p on p.id = cl.patient_id
 left join cases c on c.id = cl.case_id;
 
-create or replace view v_callbacks with (security_invoker = true) as
+create view v_callbacks with (security_invoker = true) as
 select cb.id, cb.workspace_id, cb.call_id, cb.reason, cb.due_at, cb.status, cb.assigned_to, cb.attempts,
   cb.last_attempt_at, cb.completed_at, cb.created_at, cb.patient_id,
   cb.number as number,
@@ -42,14 +45,15 @@ begin
 
   with live as (
     (select cl.* from calls cl
-     where cl.workspace_id = v_ws and cl.ended_at is null
-       and (
-         (cl.agent_id = v_uid and cl.status in ('ringing','answered') and cl.started_at >= now() - interval '2 hours')
-         or
-         (cl.direction = 'inbound' and cl.status = 'ringing' and cl.started_at >= now() - interval '10 minutes'
-          and v_role in ('agent','telecaller','coordinator','supervisor','administrator','admin','medical_desk'))
-       )
-     order by cl.started_at desc limit 20)
+     where cl.workspace_id = v_ws and cl.agent_id = v_uid and cl.ended_at is null
+       and cl.status in ('ringing','answered') and cl.started_at >= now() - interval '2 hours'
+     order by cl.started_at desc limit 10)
+    union all
+    (select cl.* from calls cl
+     where cl.workspace_id = v_ws and cl.agent_id is null and cl.ended_at is null
+       and cl.direction = 'inbound' and cl.status = 'ringing' and cl.started_at >= now() - interval '10 minutes'
+       and v_role in ('agent','telecaller','coordinator','supervisor','administrator','admin')
+     order by cl.started_at desc limit 10)
   )
   select coalesce(jsonb_agg(
     jsonb_build_object('id', cl.id, 'direction', cl.direction, 'status', cl.status,
