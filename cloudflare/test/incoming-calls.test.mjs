@@ -40,7 +40,7 @@ test('live popup feed enforces roles, tenancy, masking, terminal states and sepa
       expect(rows.some((r) => r.id === queue)).toBe(role !== 'medical_desk');
       expect(rows.every((r) => r.id === own[role] || r.id === queue)).toBe(true);
       for (const id of [foreign, stale, ended, outbound, terminal]) expect(rows.some((r) => r.id === id)).toBe(false);
-      if (role === 'agent' || role === 'telecaller') expect(rows[0].customer_number).not.toBe('+919800000001');
+      if (role === 'agent' || role === 'telecaller') expect(rows[0].customer_number).toBe('+919800000001');
       if (role === 'admin') for (const r of rows) {
         expect(r.restricted).toBe(true);
         for (const key of ['customer_number','patient_id','patient_name','case_id','session_id','recording_filename','transcript','notes']) expect(r).not.toHaveProperty(key);

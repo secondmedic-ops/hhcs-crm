@@ -300,6 +300,9 @@ export async function findOrCreateCall(tx: Tx, a: { ws: string; session: string;
       values (${a.ws}::uuid, 'myoperator', ${a.session}, ${a.providerCallId ?? null}, ${a.direction}, ${a.customer}, ${a.did}, 'ringing',
         ${a.startedAt || new Date().toISOString()}, ${patient?.id ?? null}, ${open?.id ?? null}, ${tx.json({ first: a.first })})
       returning *`;
+    if (call.direction === 'inbound') {
+      await tx`select route_incoming_call(${call.id}::uuid)`.catch(() => {});
+    }
   }
   return call;
 }
@@ -451,6 +454,9 @@ async function onInCall(tx: Tx, env: Env, o: J) {
   const refId = o.client_ref_id || o.reference_id || o.ref_id || o.client_reference_id || o.click_to_call_ref;
   let call = await findOrCreateCall(tx, { ws, session, refId, customer, direction: 'inbound', did,
     startedAt: new Date().toISOString(), first: o });
+  if (call.direction === 'inbound' && call.status === 'ringing' && !(call.raw?.routed_at)) {
+    await tx`select route_incoming_call(${call.id}::uuid)`.catch(() => {});
+  }
   const agent = await matchAgent(tx, ws, [], {}, inCallRung(o));
   const patch: J = {};
   if (agent && call.agent_id !== agent.id && (call.status === 'ringing' || (call.status === 'answered' && inCallAnswered(o)))) { patch.agent_id = agent.id; patch.agent_name = agent.full_name; }
@@ -500,6 +506,9 @@ async function onCallEvent(tx: Tx, env: Env, ev: J): Promise<{ aiCallId?: string
     case 'call.dialing': {
       if (['completed', 'failed', 'missed', 'abandoned'].includes(call.status)) break; // late ringing event must never overwrite terminal status
       if (call.status !== 'answered') patch.status = 'ringing';
+      if (call.direction === 'inbound' && patch.status === 'ringing' && !(call.raw?.routed_at)) {
+        await tx`select route_incoming_call(${call.id}::uuid)`.catch(() => {});
+      }
       break;
     }
     case 'call.answered': {
