@@ -43,12 +43,19 @@ export async function securityFixApiTests({ call, sql, check, U, ws, token }) {
     'security: a partner cannot narrow hidden prices with filters; a list sorted by price still loads without prices', show(priced));
 
   // ---- 4. two-step sign-in: a login with a verified authenticator (TOTP) needs an aal2 token
-  await sql.unsafe('create schema if not exists auth');
-  await sql.unsafe(`create table if not exists auth.mfa_factors (id uuid primary key default gen_random_uuid(), user_id uuid not null,
-    factor_type text not null, status text not null)`);
+  // A real Supabase database (GitHub's rehearsal) already has auth.mfa_factors, owned by Supabase: creating anything in
+  // its auth schema is refused, and a factor needs its auth.users row. PGlite (the PC rehearsal) has neither: make a stand-in.
+  const realAuth = (await sql`select to_regclass('auth.mfa_factors') is not null as ok`)[0].ok;
+  if (!realAuth) {
+    await sql.unsafe('create schema if not exists auth');
+    await sql.unsafe(`create table if not exists auth.mfa_factors (id uuid primary key default gen_random_uuid(), user_id uuid not null,
+      factor_type text not null, status text not null, created_at timestamptz, updated_at timestamptz)`);
+  }
   const mfaUser = 'b0000000-0000-4000-8000-0000000000f2';
+  if (realAuth) await sql`insert into auth.users (id, email, aud, role) values (${mfaUser}::uuid, 'mfa@rehearsal.test', 'authenticated', 'authenticated') on conflict (id) do nothing`;
   await sql`insert into profiles (id, workspace_id, full_name, email, role) values (${mfaUser}, ${ws}, 'MFA user', 'mfa@rehearsal.test', 'supervisor') on conflict (id) do nothing`;
-  await sql`insert into auth.mfa_factors (user_id, factor_type, status) values (${mfaUser}::uuid, 'totp', 'verified')`;
+  await sql`insert into auth.mfa_factors (id, user_id, factor_type, status, created_at, updated_at)
+            values (gen_random_uuid(), ${mfaUser}::uuid, 'totp', 'verified', now(), now())`;
   const me = async (sub, email, claims) => call(await token(sub, email, claims ? { claims } : {}), 'GET', '/api/v1/me');
   const pwOnly = await me(mfaUser, 'mfa@rehearsal.test', { aal: 'aal1' });
   check(pwOnly.status === 401 && /authenticator/.test(pwOnly.body?.message || ''), 'security: a password-only token (aal1) is refused for a login with an authenticator', show(pwOnly));
@@ -58,6 +65,7 @@ export async function securityFixApiTests({ call, sql, check, U, ws, token }) {
   const plain = await me(U.coord, 'coord@rehearsal.test', { aal: 'aal1' });
   check(plain.status === 200, 'security: logins without an authenticator still sign in with their password', show(plain));
   await sql`delete from auth.mfa_factors where user_id = ${mfaUser}::uuid`;
+  if (realAuth) await sql`delete from auth.users where id = ${mfaUser}::uuid`;
 
   // ---- 5. the platform admin sees webhook events as field names only (no caller numbers or message text)
   const whAdm = await call('admin', 'GET', '/api/v1/admin/webhooks');
