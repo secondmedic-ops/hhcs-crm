@@ -304,7 +304,7 @@ test('Role health check: 6-role RLS verification, phone masking and 403 assertio
     expect(agPat.alt_mobile).toContain('XXX');
 
     const [agCall] = await as('agent', `select customer_number from v_calls where case_id = $1`, [c1Id]);
-    expect(agCall.customer_number).toBe('+919820012012');
+    expect(agCall.customer_number).toContain('XXX');
 
     const [agCb] = await as('agent', `select number from v_callbacks where patient_id = $1`, [p1Id]);
     expect(agCb.number).toContain('XXX');
