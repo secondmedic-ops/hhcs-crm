@@ -173,6 +173,7 @@ export default function CaseDetail() {
   const sendBackReason = extra.data?.send_back_reason || null;
   const SEND_BACK_LABEL = { assessment_unclear: 'Did not understand the assessment', assessment_incomplete: 'Assessment needs to be completed' };
   const canSendBack = can('agent', 'telecaller') && !!c.requirements_reviewed_at && ['enquiry', 'pricing'].includes(c.stage) && roundsUsed < roundLimit;
+  const open = isOpenStage(c.stage);
   // Booking or later -> Pricing so the agent can add the services the customer asked for (back to the Dispatcher
   // when the customer accepts the revised quotation). Agent who owns the case, supervisor or dispatcher.
   const canTakeBack = open && ['booking', 'deployment', 'completion', 'payment', 'closure'].includes(c.stage)
@@ -183,7 +184,6 @@ export default function CaseDetail() {
   const canConfirmChange = changeOpen && !changeConfirmed && (can('supervisor') || (can('coordinator') && c.coordinator_id === profile?.id));
   const agentHold = c.on_hold && can('agent', 'telecaller');
   const lastSentBack = (handoffs.data || []).find((h) => h.kind === 'sent_back');
-  const open = isOpenStage(c.stage);
   const hrows = hist.data || [];
   const cancelledFrom = c.stage === 'cancelled' ? [...hrows].reverse().find((h) => h.to_stage === 'cancelled')?.from_stage : null;
   const phase = c.stage === 'closed' ? STAGES.length : c.stage === 'cancelled' ? Math.max(0, stageIndex(cancelledFrom)) : stageIndex(c.stage);
