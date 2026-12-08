@@ -1,34 +1,4 @@
--- Ensure live inbound ringing calls are fully visible and notify instantly on ringing.
-
-drop view if exists v_calls cascade;
-drop view if exists v_callbacks cascade;
-
-create view v_calls with (security_invoker = true) as
-select cl.id, cl.workspace_id, cl.provider, cl.provider_call_id, cl.session_id, cl.direction,
-  case when has_role('agent') then mask_mobile(cl.customer_number) else cl.customer_number end as customer_number,
-  cl.did_number, cl.agent_id, coalesce(pr.agent_code || ' · ' || pr.full_name, cl.agent_name) as agent_label,
-  cl.department, cl.status, cl.started_at, cl.answered_at, cl.ended_at, cl.ring_seconds, cl.talk_seconds,
-  (cl.recording_filename is not null) as has_recording,
-  cl.patient_id, cl.case_id, cl.disposition, cl.notes, cl.transcript, cl.ai_summary, cl.ai_sentiment, cl.ai_intent,
-  cl.ai_extracted, cl.ai_flags, cl.ai_processed_at,
-  p.full_name as patient_name, c.case_no,
-  (select q.total_pct from qa_reviews q where q.call_id = cl.id order by q.created_at desc limit 1) as qa_pct,
-  coalesce(w.settings->'did_labels'->>cl.did_number, case when cl.did_number is null then null else 'Main line' end) as line_label
-from calls cl
-left join workspaces w on w.id = cl.workspace_id
-left join profiles pr on pr.id = cl.agent_id
-left join patients p on p.id = cl.patient_id
-left join cases c on c.id = cl.case_id;
-
-create view v_callbacks with (security_invoker = true) as
-select cb.id, cb.workspace_id, cb.call_id, cb.reason, cb.due_at, cb.status, cb.assigned_to, cb.attempts,
-  cb.last_attempt_at, cb.completed_at, cb.created_at, cb.patient_id,
-  case when has_role('agent') then mask_mobile(cb.number) else cb.number end as number,
-  p.full_name as patient_name, pr.full_name as assignee_name,
-  (select c.id from cases c where c.patient_id = cb.patient_id and c.stage not in ('closed','cancelled') order by c.created_at desc limit 1) as open_case_id
-from callbacks cb
-left join patients p on p.id = cb.patient_id
-left join profiles pr on pr.id = cb.assigned_to;
+-- Ensure live inbound ringing calls are fully visible.
 
 create or replace function my_live_calls() returns jsonb
 language plpgsql stable security definer set search_path = public as $$
@@ -74,5 +44,3 @@ end $$;
 
 revoke all on function my_live_calls() from public;
 grant execute on function my_live_calls() to caredesk_app;
-
-grant select on v_calls, v_callbacks to caredesk_app;
