@@ -40,7 +40,7 @@ const ASG_LABEL = { assigned: 'Assigned', en_route: 'En route', started: 'Starte
 const HANDOFF_ROLES = [
   ['agent', 'Agent'],
   ['coordinator', 'Coordinator'],
-  ['bmm', 'Book My Medicare'],
+  ['dispatcher', 'Dispatcher'],
   ['doctor', 'Doctor'],
   ['field', 'Field Staff'],
 ];
@@ -800,11 +800,11 @@ function Stepper({ c, hist, loading, cancelledFrom }) {
     if (ssCur && c.pending_with) return c.pending_with;
     if (c.stage === 'enquiry') return ss === 'E1' ? 'agent' : 'coordinator';
     if (c.stage === 'pricing') return ss === 'P2' || ss === 'P3' ? 'coordinator' : 'agent';
-    if (c.stage === 'booking') return ss === 'B2' ? (c.provider_names?.includes('Book My Medicare') ? 'bmm' : 'field') : 'agent';
-    if (c.stage === 'deployment') return ss === 'D1' ? (c.service_names?.includes('Doctor') ? 'doctor' : 'field') : (ss === 'D2' ? (c.provider_names?.includes('Book My Medicare') ? 'bmm' : 'field') : 'agent');
+    if (c.stage === 'booking') return ss === 'B2' ? (c.provider_names?.includes('Book My Medicare') ? 'dispatcher' : 'field') : 'agent';
+    if (c.stage === 'deployment') return ss === 'D1' ? (c.service_names?.includes('Doctor') ? 'doctor' : 'field') : (ss === 'D2' ? (c.provider_names?.includes('Book My Medicare') ? 'dispatcher' : 'field') : 'agent');
     if (c.stage === 'completion') return 'agent';
     if (c.stage === 'payment') return ss === 'Y2' ? 'coordinator' : 'agent';
-    if (c.stage === 'closure') return ss === 'Z1' ? (c.provider_names?.includes('Book My Medicare') ? 'bmm' : 'field') : 'agent';
+    if (c.stage === 'closure') return ss === 'Z1' ? (c.provider_names?.includes('Book My Medicare') ? 'dispatcher' : 'field') : 'agent';
     return 'agent';
   };
   return (
