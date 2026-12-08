@@ -16,7 +16,7 @@
 // It does NOT push to GitHub unless you add --push. Until it is pushed, the next SHIP.bat / AI Studio push from anyone
 // deploys main without your change. Skipped compared with the pipeline: the deployments row (SHIP.bat for the whole thing).
 import { execSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 
@@ -115,8 +115,31 @@ function askHidden(q) {
 }
 
 // ---------------------------------------------------------------- 0. tools
+// The build and tests use what is installed, not what package-lock.json says: a folder whose node_modules predates a
+// package upgrade would put the old packages back on the live site (e.g. a library a security fix moved up a major
+// version). npm records what it installed in node_modules/.package-lock.json; stop when that differs from the lockfile.
+function stalePackages(dir) {
+  let want, have;
+  try { want = JSON.parse(readFileSync(`${dir}/package-lock.json`, "utf8")).packages || {}; } catch { return []; }
+  try { have = JSON.parse(readFileSync(`${dir}/node_modules/.package-lock.json`, "utf8")).packages || {}; }
+  catch { return ["(npm's record of the installed packages is missing)"]; }
+  const stale = [];
+  for (const [path, p] of Object.entries(want)) {
+    if (!path.startsWith("node_modules/")) continue;
+    const got = have[path];   // optional packages for other platforms are never installed
+    if (got ? got.version !== p.version : !(p.optional || p.devOptional)) stale.push(`${path.slice(13)} ${got?.version || "missing"} (lockfile: ${p.version})`);
+  }
+  return stale;
+}
 for (const [dir, label] of [[".", "frontend"], ["cloudflare", "Worker"]]) {
-  if (!existsSync(`${dir}/node_modules`)) { console.log(`Installing ${label} packages (first run only) ...`); sh("npm", ["ci", "--no-audit", "--no-fund"], { cwd: dir }); }
+  if (!existsSync(`${dir}/node_modules`)) { console.log(`Installing ${label} packages (first run only) ...`); sh("npm", ["ci", "--no-audit", "--no-fund"], { cwd: dir }); continue; }
+  const stale = stalePackages(dir);
+  if (!stale.length) continue;
+  const nm = resolve(dir, "node_modules");
+  die(`the installed ${label} packages differ from package-lock.json: ${stale.slice(0, 3).join(", ")}${stale.length > 3 ? ` and ${stale.length - 3} more` : ""}.\n` +
+    "  Building now would put the old packages on the live site. Reinstall them from the lockfile, then deploy again:\n" +
+    (lstatSync(nm).isSymbolicLink() ? `  cmd /c rmdir "${nm}"   (it links to another folder's packages; this removes only the link)\n` : "") +
+    `  npm ci   (in ${resolve(dir)})`);
 }
 
 // ---------------------------------------------------------------- 1. commit
