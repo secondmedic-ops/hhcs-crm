@@ -300,9 +300,8 @@ export async function findOrCreateCall(tx: Tx, a: { ws: string; session: string;
       values (${a.ws}::uuid, 'myoperator', ${a.session}, ${a.providerCallId ?? null}, ${a.direction}, ${a.customer}, ${a.did}, 'ringing',
         ${a.startedAt || new Date().toISOString()}, ${patient?.id ?? null}, ${open?.id ?? null}, ${tx.json({ first: a.first })})
       returning *`;
-    if (call.direction === 'inbound') {
-      await tx`select route_incoming_call(${call.id}::uuid)`.catch(() => {});
-    }
+    // Not routed here: a call first seen in the after-call log has already ended, and routing it while it still says
+    // 'ringing' would title a missed call "Incoming call". Live webhooks route ringing calls; afterCallEnded routes the rest.
   }
   return call;
 }

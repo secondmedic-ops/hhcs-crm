@@ -496,7 +496,7 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   await hookAs(JSON.stringify({ uid: 'ic-telecaller', clid: '+919876500093', call_state: 0, users: [{ id: 'mo-telecaller' }] }));
   const teleFeed = await rpc('telecaller', 'my_live_calls', {});
   const teleCall = teleFeed.body?.data?.find((r) => r.session_id === 'ic-telecaller');
-  check(teleFeed.status === 200 && teleCall?.agent_id === U.telecaller && teleCall?.customer_number !== '+919876500093', 'webhook reaches telecaller popup feed with a masked number');
+  check(teleFeed.status === 200 && teleCall?.agent_id === U.telecaller && teleCall?.customer_number === '+919876500093', 'webhook reaches telecaller popup feed with the full number (lists stay masked)');
   await hookAs(JSON.stringify({ uid: 'ic-admin-alert', clid: '+919876500094', call_state: 0 }));
   const adminFeed = await rpc('admin', 'my_live_calls', {});
   check(adminFeed.status === 200 && adminFeed.body?.data?.length > 0 && adminFeed.body.data.every((r) => r.restricted && !('customer_number' in r) && !('patient_id' in r) && !('case_id' in r)), 'platform admin gets only generic live call metadata');
