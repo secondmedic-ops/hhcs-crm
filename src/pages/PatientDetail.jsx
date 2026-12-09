@@ -133,7 +133,6 @@ export default function PatientDetail() {
                   caseId={current.id}
                   patientId={id}
                   caseData={current}
-                  assessmentsData={assessments.data}
                   onSaved={() => { assessments.reload(); pat.reload(); }}
                 />
               </div>

@@ -3,6 +3,7 @@
 
 // Character widths for Helvetica (per 1000 units)
 import { dayLong, isProduct, quoteSplit } from './fmt.js';
+import { isManpowerService } from './service-groups.js';
 
 const HELVETICA_WIDTHS = {
   ' ': 278, '!': 278, '"': 355, '#': 556, '$': 556, '%': 889, '&': 667, '\'': 191,
@@ -108,15 +109,30 @@ export function generateQuotationPdfBytes({ k, patient, items = [], workspace = 
   const discountPct = Number(k?.discount_pct ?? 0);
   const total = Number(k?.total ?? (subtotal - discountAmount));
 
+  // No GST on Manpower (SQL case_gst(): GST base = subtotal - discount - manpower line total, floored at 0)
+  const isManpower = (it) => isManpowerService(it.category, it.service_name);
+  const manpowerTotal = activeItems.filter(isManpower).reduce((acc, it) => acc + Number(it.line_total || 0), 0);
+  const allManpower = activeItems.length > 0 && activeItems.every(isManpower);
+  const showGst = !allManpower; // every line Manpower: no GST column, no Taxable Amount / GST rows
+
   // Two tables, each 515 pt wide: services (people x days) and equipment / beds / consumables (units, 15% under 30 days)
   const layout = (defs) => { let x = marginX; return defs.map(([label, w, align]) => { const c = { label, x, w, align }; x += w; return c; }); };
-  const svcCols = layout([['#', 20, 'center'], ['Service Description', 175, 'left'], ['No. of Person', 55, 'center'], ['Duration', 60, 'center'],
+  // Without the GST column its width goes to the description column, so each table stays 515 pt wide
+  const gstLayout = (defs) => {
+    if (showGst) return layout(defs);
+    const gstW = defs.find(([label]) => label.startsWith('GST'))[1];
+    return layout(defs.filter(([label]) => !label.startsWith('GST')).map((d, i) => (i === 1 ? [d[0], d[1] + gstW, d[2]] : d)));
+  };
+  const svcCols = gstLayout([['#', 20, 'center'], ['Service Description', 175, 'left'], ['No. of Person', 55, 'center'], ['Duration', 60, 'center'],
     ['Rate (Rs.)', 70, 'right'], ['GST 18% (Rs.)', 60, 'right'], ['Total Amount (Rs.)', 75, 'right']]);
-  const eqpCols = layout([['#', 20, 'center'], ['Equipment Description', 145, 'left'], ['Unit Qty', 45, 'center'], ['Duration', 50, 'center'],
+  const eqpCols = gstLayout([['#', 20, 'center'], ['Equipment Description', 145, 'left'], ['Unit Qty', 45, 'center'], ['Duration', 50, 'center'],
     ['Rate (Rs.)', 65, 'right'], ['Rate Below 30 Days (Rs.)', 65, 'right'], ['GST 18% (Rs.)', 55, 'right'], ['Total Amount (Rs.)', 70, 'right']]);
   const amt = (n) => Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  // Display only: 18% of the SQL line total (the case GST is cases.tax_amount, after any discount)
-  const lineGst = (it) => Math.round(Number(it.line_total || 0) * 18) / 100;
+  // Display only: 18% of the SQL line total, none on Manpower (the case GST is cases.tax_amount, after any discount)
+  const lineGst = (it) => (isManpower(it) ? 0 : Math.round(Number(it.line_total || 0) * 18) / 100);
+  const EM_DASH = '—';
+  // GST cell: an em dash on Manpower lines; left out entirely when the GST column is hidden
+  const gstCell = (it) => showGst && { text: isManpower(it) ? EM_DASH : amt(lineGst(it)) };
 
   const pages = [];
   let curStream = [];
@@ -211,9 +227,11 @@ ${marginX} ${curY - h} ${contentWidth} ${h} re B
 
   // One line of text inside a column, honouring its alignment
   function drawText(c, str, y, size, bold) {
-    const tw = textWidth(sanitizeText(str), size, bold);
+    // A lone em dash is drawn as WinAnsi octal 227 (sanitizeText would turn it into a hyphen); Helvetica em dash = 1000 units
+    const dash = str === EM_DASH;
+    const tw = dash ? size * (bold ? 1.08 : 1) : textWidth(sanitizeText(str), size, bold);
     const x = c.align === 'center' ? c.x + (c.w - tw) / 2 : c.align === 'right' ? c.x + c.w - 5 - tw : c.x + 5;
-    curStream.push(`BT /${bold ? 'F2' : 'F1'} ${size} Tf ${x.toFixed(1)} ${y.toFixed(1)} Td (${escapePdf(str)}) Tj ET`);
+    curStream.push(`BT /${bold ? 'F2' : 'F1'} ${size} Tf ${x.toFixed(1)} ${y.toFixed(1)} Td (${dash ? '\\227' : escapePdf(str)}) Tj ET`);
   }
 
   // A table: title, head, rows. Each row is a list of cells { text, bold, sub } in column order; the description wraps.
@@ -271,9 +289,9 @@ BT /F3 9 Tf ${marginX + 20} ${curY - 20} Td (No services selected for this enqui
       { text: String(it.period_days ? (it.staff_count || 1) : (it.qty || 1)) },
       { text: it.period_days ? `${it.period_days} days` : '-' },
       rateCell(it.unit_price, it.unit),
-      { text: amt(lineGst(it)) },
+      gstCell(it),
       totalCell(it),
-    ]));
+    ].filter(Boolean)));
   }
   if (eqpItems.length) {
     renderTable('EQUIPMENT', eqpCols, eqpItems.map((it, i) => {
@@ -286,9 +304,9 @@ BT /F3 9 Tf ${marginX + 20} ${curY - 20} Td (No services selected for this enqui
         { text: it.period_days ? `${it.period_days} days` : '-' },
         rateCell(it.unit_price, it.unit),
         short ? rateCell(Math.round(Number(it.unit_price) * 115) / 100, it.unit) : { text: '-' },
-        { text: amt(lineGst(it)) },
+        gstCell(it),
         totalCell(it),
-      ];
+      ].filter(Boolean);
     }));
   }
 
@@ -301,7 +319,8 @@ BT /F3 9 Tf ${marginX + 20} ${curY - 20} Td (No services selected for this enqui
   const totW = 270;
   const totX = marginX + contentWidth - totW;
   const hasDisc = discountAmount > 0 || discountPct > 0;
-  const taxable = Math.max(0, Number(subtotal) - Number(discountAmount));
+  // GST base leaves out the Manpower lines; the GST itself is the case's (cases.tax_amount), the sum is only a fallback
+  const taxable = Math.max(0, Number(subtotal) - Number(discountAmount) - manpowerTotal);
   const taxAmount = k?.tax_amount ?? Math.round(taxable * 0.18 * 100) / 100;
   const split = quoteSplit(activeItems);
   const totRows = [
@@ -310,8 +329,8 @@ BT /F3 9 Tf ${marginX + 20} ${curY - 20} Td (No services selected for this enqui
     eqpItems.length && ['Equipment cost below 30 Days (15%):', formatInr(split.extra)],
     !activeItems.length && ['Subtotal:', formatInr(subtotal)],
     hasDisc && [discountPct > 0 ? `Discount (${discountPct}%):` : 'Discount:', `- ${formatInr(discountAmount)}`, '0.15 0.65 0.30'],
-    hasDisc && ['Taxable Amount:', formatInr(taxable)],
-    ['GST (18%):', formatInr(taxAmount)],
+    showGst && (hasDisc || manpowerTotal > 0) && ['Taxable Amount:', formatInr(taxable)],
+    showGst && ['GST (18%):', formatInr(taxAmount)],
   ].filter(Boolean);
   const boxH = totRows.length * 14 + 38;
   const totFormatted = formatInr(total);

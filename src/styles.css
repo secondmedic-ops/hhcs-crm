@@ -1129,10 +1129,6 @@ textarea.input { height: auto; padding: 8px 9px; resize: vertical; min-height: 6
 .pa-chip { min-height: 44px; padding: 6px 14px; border: 1px solid var(--line); background: var(--panel); border-radius: var(--r); font: inherit; font-size: 13px; cursor: pointer; color: var(--ink-2); }
 .pa-chip:hover { background: var(--panel-2); }
 .pa-chip.on { background: var(--ink); color: var(--paper); border-color: var(--ink); font-weight: 600; }
-.pa-obs-list { border-top: 1px solid var(--line); margin-top: 8px; }
-.pa-obs-item { padding: 10px 0; border-bottom: 1px solid var(--line-2); }
-.pa-obs-item:last-child { border-bottom: none; }
-.pa-obs-meta { }
 .pa-save-bar { position: fixed; bottom: 0; left: 0; right: 0; background: var(--panel); border-top: 1px solid var(--line); padding: 10px 16px; display: flex; flex-direction: column; gap: 6px; z-index: 50; }
 .pa-save-btn { width: 100%; min-height: 44px; }
 .pa-save-err { order: -1; }

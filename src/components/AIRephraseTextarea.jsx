@@ -7,6 +7,7 @@ import { Button, Textarea, Field, useAction } from './ui.jsx';
  * - manual: coordinator's original entry (bound to value/onChange, this is what gets saved)
  * - AI: rephrased version produced by the Rephrase button (display only)
  * - saved: when true, the sections start hidden after a save; a "View" button re-opens them
+ * - manualLabel / manualHint: heading and hint of the manual box (pass manualHint={null} for no hint)
  */
 export function AIRephraseTextarea({
   caseId,
@@ -20,6 +21,8 @@ export function AIRephraseTextarea({
   disabled = false,
   rephraseFn,
   saved = false,
+  manualLabel = 'Manual (original)',
+  manualHint = 'Your original entry',
 }) {
   const [manual, setManual] = useState(value || '');
   const [aiText, setAiText] = useState('');
@@ -86,7 +89,7 @@ export function AIRephraseTextarea({
     <Field label={label} hint={hint}>
       <div className="row gap-12">
         <div className="grow">
-          <Field label="Manual (original)" hint="Your original entry">
+          <Field label={manualLabel} hint={manualHint}>
             <Textarea
               rows={rows}
               maxLength={maxLength}

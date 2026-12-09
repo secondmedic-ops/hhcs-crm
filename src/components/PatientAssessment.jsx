@@ -1,15 +1,15 @@
-// PatientAssessment.jsx – five-section coordinator patient form.
+// PatientAssessment.jsx – coordinator patient form: basic details, diagnosis, general examination,
+// then the case's assessment history (when `assessments` is passed) just above Save.
+// Diagnosis and examination always open blank; earlier assessments are shown only in the history.
 // Used on the coordinator review panel (CaseDetail) and PatientDetail.
 // Mobile (<768 px or Capacitor native): collapsible sections, one open at a time, fixed Save bar.
 // Desktop (>=768 px): all sections open, two-column where they fit.
 import { forwardRef, useEffect, useRef, useState, useImperativeHandle } from 'react';
-import { db, q, rpc } from '../lib/db.js';
-import { useLoad } from '../lib/hooks.js';
+import { rpc } from '../lib/db.js';
 import { useAuth } from '../lib/auth.jsx';
-import { dateTime } from '../lib/fmt.js';
-import { Field, Input, Select, Textarea, Button, Empty, Skeleton, ErrorNote } from './ui.jsx';
+import { Field, Input, Button } from './ui.jsx';
 import { AIRephraseTextarea } from './AIRephraseTextarea.jsx';
-import { isReviewAssessment } from './AssessmentEntry.jsx';
+import { AssessmentHistoryList } from './AssessmentHistory.jsx';
 
 const isNative = () => { try { return !!window.Capacitor?.isNativePlatform?.(); } catch { return false; } };
 const useIsMobile = () => {
@@ -60,12 +60,12 @@ function Chips({ label, options, value, onChange, multi = false }) {
   );
 }
 
-function SectionHeader({ title, filled, open, onClick, mobile }) {
+function SectionHeader({ title, filled, open, onClick, mobile, badge }) {
   if (!mobile) return <div className="pa-section-head">{title}</div>;
   return (
     <button type="button" className={'pa-section-toggle' + (open ? ' open' : '')} onClick={onClick}>
       <span className="pa-section-toggle-title">{title}</span>
-      <span className={'badge ' + (filled ? 'ok' : '')}>{filled ? 'Filled' : 'Empty'}</span>
+      <span className={'badge ' + (filled ? 'ok' : '')}>{badge ?? (filled ? 'Filled' : 'Empty')}</span>
       <span className="pa-chevron">{open ? '▲' : '▼'}</span>
     </button>
   );
@@ -80,13 +80,12 @@ function anyFilled(obj) {
   });
 }
 
-const PatientAssessment = forwardRef(function PatientAssessment({ caseId, patientId, caseData, assessmentsData, onSaved }, ref) {
+const PatientAssessment = forwardRef(function PatientAssessment({ caseId, patientId, caseData, assessments, onSaved }, ref) {
   const { profile, can } = useAuth();
   const mobile = useIsMobile();
   const canWrite = can('coordinator', 'supervisor', 'medical_desk');
 
-  // Section open state (mobile: only one open)
-  const SECTIONS = ['details', 'diagnosis', 'observations', 'exam'];
+  // Section open state (mobile: only one open): details, diagnosis, exam, history
   const [openSection, setOpenSection] = useState(mobile ? 'details' : null);
   const toggleSection = (k) => setOpenSection((prev) => (prev === k ? null : k));
   const isOpen = (k) => !mobile || openSection === k;
@@ -102,25 +101,12 @@ const PatientAssessment = forwardRef(function PatientAssessment({ caseId, patien
   const [city, setCity] = useState(c.city || '');
 
   // ---- Section 2: Diagnosis ----
+  // Each secondary row carries a stable key so removing one does not hand its AI text to the next row.
+  const nextKey = useRef(1);
   const [primaryDiag, setPrimaryDiag] = useState('');
-  const [secondaryDiags, setSecondaryDiags] = useState(['']);
+  const [secondaryDiags, setSecondaryDiags] = useState(() => [{ key: 0, text: '' }]);
 
-  // ---- Section 4: Observations ----
-  const [obsNote, setObsNote] = useState('');
-  const observations = useLoad(
-    () => caseId ? q(db.from('patient_observations').select('id,note,created_by,created_at').eq('case_id', caseId).order('created_at', { ascending: false })) : [],
-    [caseId],
-    ['patient_observations'],
-  );
-  const obsAuthorIds = [...new Set((observations.data || []).map((o) => o.created_by))];
-  const obsAuthors = useLoad(
-    () => obsAuthorIds.length ? q(db.from('profiles').select('id,full_name').in('id', obsAuthorIds)) : [],
-    [obsAuthorIds.join(',')],
-    ['profiles'],
-  );
-  const obsAuthorName = Object.fromEntries((obsAuthors.data || []).map((a) => [a.id, a.full_name]));
-
-  // ---- Section 5: Exam ----
+  // ---- Section 3: Exam ----
   const [bpSys, setBpSys] = useState('');
   const [bpDia, setBpDia] = useState('');
   const [pulse, setPulse] = useState('');
@@ -135,37 +121,13 @@ const PatientAssessment = forwardRef(function PatientAssessment({ caseId, patien
   const [lines, setLines] = useState([]);
   const [examNotes, setExamNotes] = useState('');
 
-  // Seed from the latest bedside assessment (review rows carry no structured diagnosis/exam)
-  const latestAssessment = (assessmentsData || []).find((a) => !isReviewAssessment(a));
-  const seeded = useRef(false);
-  useEffect(() => {
-    if (seeded.current || !latestAssessment) return;
-    seeded.current = true;
-    const d = latestAssessment.diagnosis || {};
-    if (d.primary) setPrimaryDiag(d.primary);
-    if (Array.isArray(d.secondary) && d.secondary.length > 0) setSecondaryDiags(d.secondary);
-    const ex = latestAssessment.exam || {};
-    if (ex.bp_sys) setBpSys(String(ex.bp_sys));
-    if (ex.bp_dia) setBpDia(String(ex.bp_dia));
-    if (ex.pulse) setPulse(String(ex.pulse));
-    if (ex.spo2) setSpo2(String(ex.spo2));
-    if (ex.temp_f) setTempF(String(ex.temp_f));
-    if (ex.resp_rate) setRespRate(String(ex.resp_rate));
-    if (ex.sugar) setSugar(String(ex.sugar));
-    if (ex.consciousness) setConsciousness(ex.consciousness);
-    if (ex.mobility) setMobility(ex.mobility);
-    if (ex.pressure_sores) setPressureSores(ex.pressure_sores);
-    if (ex.pressure_sore_note) setPressureSoreNote(ex.pressure_sore_note);
-    if (Array.isArray(ex.lines)) setLines(ex.lines);
-    if (ex.notes) setExamNotes(ex.notes);
-  }, [latestAssessment]);
-
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
 
-  const addSecondary = () => setSecondaryDiags([...secondaryDiags, '']);
-  const removeSecondary = (idx) => setSecondaryDiags(secondaryDiags.filter((_, i) => i !== idx));
-  const updateSecondary = (idx, val) => { const next = [...secondaryDiags]; next[idx] = val; setSecondaryDiags(next); };
+  const addSecondary = () => setSecondaryDiags((list) => [...list, { key: nextKey.current++, text: '' }]);
+  const removeSecondary = (key) => setSecondaryDiags((list) => list.filter((s) => s.key !== key));
+  const updateSecondary = (key, text) => setSecondaryDiags((list) => list.map((s) => (s.key === key ? { ...s, text } : s)));
+  const secondaryTexts = secondaryDiags.map((s) => s.text);
 
   const save = async () => {
     setErr(null);
@@ -186,7 +148,7 @@ const PatientAssessment = forwardRef(function PatientAssessment({ caseId, patien
       if (lines.length > 0) exam.lines = lines;
 if (examNotes.trim()) exam.notes = examNotes.trim();
 
-      const diagHasData = primaryDiag.trim() || secondaryDiags.some((s) => s.trim());
+      const diagHasData = primaryDiag.trim() || secondaryTexts.some((s) => s.trim());
       const examHasData = Object.keys(exam).length > 0;
 
       const p = {
@@ -202,16 +164,13 @@ if (examNotes.trim()) exam.notes = examNotes.trim();
         ...(diagHasData ? {
            diagnosis: {
             primary: primaryDiag.trim() || null,
-            secondary: secondaryDiags.map((s) => s.trim()).filter(Boolean),
+            secondary: secondaryTexts.map((s) => s.trim()).filter(Boolean),
           },
         } : {}),
         ...(examHasData ? { exam } : {}),
-        ...(obsNote.trim() ? { observation: { note: obsNote.trim() } } : {}),
       };
 
       await rpc('save_patient_assessment', { p_case: caseId, p });
-      setObsNote('');
-      observations.reload();
       onSaved?.();
     } catch (e) {
       setErr(e.message || String(e));
@@ -225,8 +184,8 @@ if (examNotes.trim()) exam.notes = examNotes.trim();
 
   // Filled markers
   const detailsFilled = !!(fullName.trim() || age || gender);
-  const diagFilled = !!(primaryDiag.trim() || secondaryDiags.some((s) => s.trim()));
-  const obsFilled = !!(obsNote.trim() || (observations.data || []).length > 0);
+  const diagFilled = !!(primaryDiag.trim() || secondaryTexts.some((s) => s.trim()));
+  const historyCount = (assessments?.data || []).length;
   const examFilled = !!(bpSys || pulse || spo2 || tempF || consciousness || mobility);
 
   if (!canWrite) return null;
@@ -267,15 +226,34 @@ if (examNotes.trim()) exam.notes = examNotes.trim();
       <SectionHeader title="Diagnosis" filled={diagFilled} open={isOpen('diagnosis')} onClick={() => toggleSection('diagnosis')} mobile={mobile} />
       <div className={contentCls('diagnosis')}>
         <div className="col gap-8">
+          {/* Manual text (left) is what gets saved; the AI rephrased text is display only */}
           <Field label="Primary diagnosis">
-            <Input value={primaryDiag} onChange={(e) => setPrimaryDiag(e.target.value)} placeholder="Primary condition" />
+            <AIRephraseTextarea
+              caseId={caseId}
+              value={primaryDiag}
+              onChange={setPrimaryDiag}
+              placeholder="Primary condition"
+              rows={2}
+              maxLength={500}
+              manualLabel="Assessment Addons"
+              manualHint={null}
+            />
           </Field>
           <Field label="Secondary diagnoses">
             <div className="col gap-6">
               {secondaryDiags.map((sec, idx) => (
-                <div key={idx} className="row gap-8 items-center">
-                  <Input className="grow" value={sec} onChange={(e) => updateSecondary(idx, e.target.value)} placeholder={`Secondary condition ${idx + 1}`} />
-                  <Button size="xs" kind="ghost" onClick={() => removeSecondary(idx)} disabled={secondaryDiags.length <= 1}>Remove</Button>
+                <div key={sec.key} className="col gap-4">
+                  <AIRephraseTextarea
+                    caseId={caseId}
+                    value={sec.text}
+                    onChange={(v) => updateSecondary(sec.key, v)}
+                    placeholder={`Secondary condition ${idx + 1}`}
+                    rows={2}
+                    maxLength={500}
+                    manualLabel="Assessment Addons"
+                    manualHint={null}
+                  />
+                  <div><Button size="xs" kind="ghost" onClick={() => removeSecondary(sec.key)} disabled={secondaryDiags.length <= 1}>Remove</Button></div>
                 </div>
               ))}
               <div><Button size="xs" kind="ghost" onClick={addSecondary}>Add secondary</Button></div>
@@ -284,37 +262,7 @@ if (examNotes.trim()) exam.notes = examNotes.trim();
         </div>
       </div>
 
-      {/* Section 4: Manual observations */}
-      <SectionHeader title="Observations" filled={obsFilled} open={isOpen('observations')} onClick={() => toggleSection('observations')} mobile={mobile} />
-      <div className={contentCls('observations')}>
-        <div className="col gap-8">
-          <Field label="Add observation note">
-            <AIRephraseTextarea
-              caseId={caseId}
-              value={obsNote}
-              onChange={setObsNote}
-              placeholder="Clinical observation note (max 2000 chars)..."
-              rows={3}
-              maxLength={2000}
-            />
-          </Field>
-          {observations.error && <ErrorNote error={observations.error} />}
-          {observations.loading ? <Skeleton lines={3} /> : (observations.data || []).length === 0 ? (
-            <Empty title="No observations recorded yet" />
-          ) : (
-            <div className="pa-obs-list">
-              {(observations.data || []).map((o) => (
-                <div key={o.id} className="pa-obs-item">
-                  <div className="pa-obs-meta tiny muted">{dateTime(o.created_at)} IST · {obsAuthorName[o.created_by] || 'Staff'}</div>
-                  <div className="small pd-text mt-4">{o.note}</div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Section 5: General examination */}
+      {/* Section 3: General examination */}
       <SectionHeader title="General examination" filled={examFilled} open={isOpen('exam')} onClick={() => toggleSection('exam')} mobile={mobile} />
       <div className={contentCls('exam')}>
         <div className="pa-grid2">
@@ -375,6 +323,14 @@ if (examNotes.trim()) exam.notes = examNotes.trim();
           </Field>
         </div>
       </div>
+
+      {/* Section 4: Assessment history (last section, above Save; the mobile root's bottom padding keeps it clear of the fixed Save bar) */}
+      {assessments && <>
+        <SectionHeader title="Assessment history" filled={historyCount > 0} badge={historyCount ? String(historyCount) : 'None'} open={isOpen('history')} onClick={() => toggleSection('history')} mobile={mobile} />
+        <div className={contentCls('history')}>
+          <AssessmentHistoryList assessments={assessments} />
+        </div>
+      </>}
 
       {err && <div className="danger-text small mt-8">{err}</div>}
 

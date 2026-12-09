@@ -24,7 +24,7 @@ import VendorSelection from '../components/VendorSelection.jsx';
 import ServiceSelect from '../components/ServiceSelect.jsx';
 import { serviceGroup } from '../lib/service-groups.js';
 import PatientAssessment from '../components/PatientAssessment.jsx';
-import AssessmentEntry from '../components/AssessmentEntry.jsx';
+import AssessmentHistory from '../components/AssessmentHistory.jsx';
 import {
   Panel, Button, Badge, StageBadge, SlaBadge, PriorityBadge, Countdown, AiTag, Tabs, Modal, Field, Input, Select, Textarea,
   Segmented, Confirm, Empty, TableSkeleton, Skeleton, ErrorNote, useToast, useAction,
@@ -379,9 +379,10 @@ export default function CaseDetail() {
         <div className="col gap-12 cd-main">
           {!can('provider') && <GateCard c={c} gates={gates} canAct={canAct} fixes={gateFixes} onFix={onGateFix} onRaiseException={() => setModal({ k: 'esc', type: 'operational', text: 'Closure exception: Pending service or payment justification for supervisor approval.' })} />}
           {!can('provider') && (c.stage === 'enquiry' || c.requirements_reviewed_at) && (
-            <CoordinatorReviewPanel c={c} calls={calls.data || []} profile={profile} open={open} fix={gateFix} onDone={() => { cs.reload(); gates.reload(); assessments.reload(); }} assessmentsData={assessments.data} canPullBack={(c.coordinator_id === profile?.id || can('supervisor', 'admin', 'administrator')) && open && !c.on_hold && ['enquiry', 'pricing'].includes(c.stage)} roundsUsed={roundsUsed} roundLimit={roundLimit} onPullBack={() => setModal({ k: 'pull_back' })} />
+            <CoordinatorReviewPanel c={c} calls={calls.data || []} profile={profile} open={open} fix={gateFix} onDone={() => { cs.reload(); gates.reload(); assessments.reload(); }} assessments={assessments} canPullBack={(c.coordinator_id === profile?.id || can('supervisor', 'admin', 'administrator')) && open && !c.on_hold && ['enquiry', 'pricing'].includes(c.stage)} roundsUsed={roundsUsed} roundLimit={roundLimit} onPullBack={() => setModal({ k: 'pull_back' })} />
           )}
-          {!can('provider') && <AssessmentHistory assessments={assessments} />}
+          {/* The review form shows this history above its Save button; show the panel only when the form is not on screen */}
+          {!can('provider') && !(c.stage === 'enquiry' && reviewFormShown(c, profile, open)) && <AssessmentHistory assessments={assessments} />}
           {!can('provider') && <TransitionPanel c={c} services={services.data || []} people={people.data || []} items={items.data || []} canAct={canAct && open} can={can} profile={profile} templates={tpl} fix={gateFix} />}
           <ServicesQuote c={c} items={items} services={services.data || []} templates={tpl} approvals={appr.data || []} canAct={canAct} band={workspace?.discount_band_pct} workspace={workspace} />
           {can('supervisor', 'coordinator') && (items.data || []).length > 0 && <CaseMargins c={c} />}
@@ -607,23 +608,25 @@ function PullBackModal({ c, round, limit, busy, onClose, onSave }) {
   );
 }
 
-function CoordinatorReviewPanel({ c, calls, profile, open, fix, onDone, assessmentsData, canPullBack, roundsUsed, roundLimit, onPullBack }) {
-  const [clinicalNotes, setClinicalNotes] = useState(c.review_note || c.clinical_notes || '');
-  const [assessmentDiagnosis, setAssessmentDiagnosis] = useState(c.assessment_diagnosis || '');
+// The coordinator review panel shows the PatientAssessment form (with the assessment history) when
+// the case is not yet reviewed and the signed-in coordinator owns it (or nobody does) on an open case.
+const isReviewCoordinator = (c, profile) => profile?.role === 'coordinator' && (c.coordinator_id === profile?.id || !c.coordinator_id);
+const reviewFormShown = (c, profile, open) => !c.requirements_reviewed_at && open && isReviewCoordinator(c, profile);
+
+function CoordinatorReviewPanel({ c, calls, profile, open, fix, onDone, assessments, canPullBack, roundsUsed, roundLimit, onPullBack }) {
   const [outcome, setOutcome] = useState('confirm_service');
-  const [diagnosisSaved, setDiagnosisSaved] = useState(false);
   const [run, busy] = useAction();
   const [err, setErr] = useState(null);
   const box = useRef(null);
   const paRef = useRef(null);
-  const isCoord = profile?.role === 'coordinator' && (c.coordinator_id === profile?.id || !c.coordinator_id);
+  const isCoord = isReviewCoordinator(c, profile);
   const needsClaim = !c.coordinator_id;
 
   useEffect(() => {
     if (fix?.k === 'review') {
       box.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       setTimeout(() => {
-        const ta = box.current?.querySelector('textarea[placeholder="Assessment and diagnosis..."]');
+        const ta = box.current?.querySelector('textarea[placeholder="Primary condition"]');
         ta?.focus();
       }, 300);
     }
@@ -635,11 +638,13 @@ function CoordinatorReviewPanel({ c, calls, profile, open, fix, onDone, assessme
       if (needsClaim) {
         await rpc('claim_case_coordinator', { p_case: c.id });
       }
+      // The review-note and assessment fields are gone from this screen. coordinator_complete_review sets
+      // review_note = p.note (a missing key would blank it), so send the saved note back unchanged;
+      // assessment_diagnosis is coalesced in SQL, so leaving it out keeps the saved value.
       await rpc('coordinator_complete_review', {
         p_case: c.id,
-        p: { note: clinicalNotes.trim() || null, outcome, assessment_diagnosis: assessmentDiagnosis.trim() || null }
+        p: { note: c.review_note || null, outcome }
       });
-      setDiagnosisSaved(true);
       onDone?.();
     } catch (e) {
       setErr(e.message || String(e));
@@ -690,33 +695,9 @@ function CoordinatorReviewPanel({ c, calls, profile, open, fix, onDone, assessme
                   caseId={c.id}
                   patientId={c.patient_id}
                   caseData={c}
-                  assessmentsData={assessmentsData}
+                  assessments={assessments}
                   onSaved={() => onDone?.()}
                 />
-
-                <div className="upper mt-16 mb-4">Review completion</div>
-                <Field label="Clinical review note (max 2000 chars)" hint="Summary for the agent / quotation">
-                  <AIRephraseTextarea
-                    caseId={c.id}
-                    value={clinicalNotes}
-                    onChange={setClinicalNotes}
-                    placeholder="Review note..."
-                    rows={3}
-                    maxLength={2000}
-                  />
-                </Field>
-
-                <Field label="Assessment & diagnosis (max 2000 chars)" hint="Free text assessment and diagnosis of the patient" required>
-                  <AIRephraseTextarea
-                    caseId={c.id}
-                    value={assessmentDiagnosis}
-                    onChange={(v) => { setAssessmentDiagnosis(v); setDiagnosisSaved(false); }}
-                    placeholder="Assessment and diagnosis..."
-                    rows={3}
-                    maxLength={2000}
-                    saved={diagnosisSaved}
-                  />
-                </Field>
 
                 <Field label="Review outcome" hint="What happens after this review">
                   <Segmented
@@ -730,15 +711,12 @@ function CoordinatorReviewPanel({ c, calls, profile, open, fix, onDone, assessme
                 </Field>
 
                 {err && <div className="danger-text small mt-8">{err}</div>}
-                {outcome === 'confirm_service' && !assessmentDiagnosis.trim() && (
-                  <div className="small muted mt-8">Missing: Assessment & diagnosis</div>
-                )}
 
                 <div className="row mt-12">
                   <Button kind="ghost" icon="check" disabled={busy || !paRef?.current} onClick={() => paRef.current?.save()}>
                     Went to the patient's bedside · save assessment
                   </Button>
-                  <Button kind="primary" icon="check" disabled={busy || (outcome === 'confirm_service' && !assessmentDiagnosis.trim())} onClick={complete}>
+                  <Button kind="primary" icon="check" disabled={busy} onClick={complete}>
                     Complete review {outcome === 'recheck_with_patient' ? 'and create re-check callback' : 'and send back to agent'}
                   </Button>
                 </div>
@@ -750,26 +728,6 @@ function CoordinatorReviewPanel({ c, calls, profile, open, fix, onDone, assessme
         )}
       </Panel>
     </div>
-  );
-}
-
-function AssessmentHistory({ assessments }) {
-  const rows = assessments.data || [];
-  const ids = [...new Set(rows.map((a) => a.created_by))];
-  const authors = useLoad(() => ids.length ? q(db.from('profiles').select('id,full_name').in('id', ids)) : [], [ids.join(',')], ['profiles']);
-  const name = Object.fromEntries((authors.data || []).map((a) => [a.id, a.full_name]));
-  return (
-    <Panel title="Assessment history" sub="Bedside assessments and coordinator reviews on this case, newest first"
-      actions={rows.length > 0 && <Badge>{rows.length}</Badge>}>
-      <ErrorNote error={assessments.error} />
-      {assessments.loading && !assessments.data ? <Skeleton lines={3} />
-        : rows.length === 0 ? <Empty title="No assessment recorded yet" />
-          : <div className="col gap-12">{rows.map((r) => (
-            <div key={r.id}>
-              <AssessmentEntry r={r} author={name[r.created_by]} extra={<> · {dateTime(r.created_at)}</>} />
-            </div>
-          ))}</div>}
-    </Panel>
   );
 }
 
@@ -1715,7 +1673,10 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
                             </Button>
                           )}
                         </div>
-                        <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} aria-label="Start date" placeholder="Start date" />
+                        <div className="col gap-4">
+                          <span className="tiny muted">Service start date</span>
+                          <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} aria-label="Start date" placeholder="Start date" />
+                        </div>
                         {unitKey(s.unit) === 'shift' && (
                           <Select value={coverPerDay} onChange={(e) => setCoverPerDay(Number(e.target.value))} options={[[1, '12-hour (1 shift a day)'], [2, '24-hour (2 shifts a day)']]} aria-label="Cover" />
                         )}
