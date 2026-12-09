@@ -118,6 +118,7 @@ export default function CaseDetail() {
   const [run, busy] = useAction();
   const [modal, setModal] = useState(null);
   const [menu, setMenu] = useState(false);
+  const reviewPaRef = useRef(null); // the coordinator's assessment form, saved from the review panel at the bottom
   const [gateFix, setGateFix] = useState(null); // { k, n }: a stage gate Add / Edit asked a panel to open its editor
   const navigate = useNavigate();
 
@@ -379,7 +380,7 @@ export default function CaseDetail() {
         <div className="col gap-12 cd-main">
           {!can('provider') && <GateCard c={c} gates={gates} canAct={canAct} fixes={gateFixes} onFix={onGateFix} onRaiseException={() => setModal({ k: 'esc', type: 'operational', text: 'Closure exception: Pending service or payment justification for supervisor approval.' })} />}
           {!can('provider') && (c.stage === 'enquiry' || c.requirements_reviewed_at) && (
-            <CoordinatorReviewPanel c={c} calls={calls.data || []} profile={profile} open={open} fix={gateFix} onDone={() => { cs.reload(); gates.reload(); assessments.reload(); }} assessments={assessments} canPullBack={(c.coordinator_id === profile?.id || can('supervisor', 'admin', 'administrator')) && open && !c.on_hold && ['enquiry', 'pricing'].includes(c.stage)} roundsUsed={roundsUsed} roundLimit={roundLimit} onPullBack={() => setModal({ k: 'pull_back' })} />
+            <CoordinatorReviewPanel c={c} calls={calls.data || []} profile={profile} open={open} fix={gateFix} paRef={reviewPaRef} onDone={() => { cs.reload(); gates.reload(); assessments.reload(); }} assessments={assessments} canPullBack={(c.coordinator_id === profile?.id || can('supervisor', 'admin', 'administrator')) && open && !c.on_hold && ['enquiry', 'pricing'].includes(c.stage)} roundsUsed={roundsUsed} roundLimit={roundLimit} onPullBack={() => setModal({ k: 'pull_back' })} />
           )}
           {/* The review form shows this history above its Save button; show the panel only when the form is not on screen */}
           {!can('provider') && !(c.stage === 'enquiry' && reviewFormShown(c, profile, open)) && <AssessmentHistory assessments={assessments} />}
@@ -394,6 +395,10 @@ export default function CaseDetail() {
           {(c.stage === 'closure' || c.feedback_rating != null) && <Feedback c={c} canAct={canAct && c.stage === 'closure'} />}
           {(c.service_completed_at || ['pending', 'triggered'].includes(c.patient_followup_status)) && <PatientFollowup c={c} canAct={canAct && open} reload={cs.reload} />}
           <BottomTabs c={c} inter={inter} calls={calls} escs={escs} cmps={cmps} ids={[...(pays.data || []), ...(asg.data || []), ...(samples.data || []), ...(escs.data || []), ...(cmps.data || []), ...(appr.data || [])].map((x) => x.id)} canNote={canAct || can('provider')} templates={tpl} />
+          {/* The coordinator reads the whole case first, so the review outcome and its buttons sit at the bottom of the page */}
+          {!can('provider') && c.stage === 'enquiry' && reviewFormShown(c, profile, open) && (
+            <CoordinatorReviewFinish c={c} paRef={reviewPaRef} onDone={() => { cs.reload(); gates.reload(); assessments.reload(); }} />
+          )}
         </div>
 
         <div className="col gap-12 cd-side">
@@ -613,14 +618,9 @@ function PullBackModal({ c, round, limit, busy, onClose, onSave }) {
 const isReviewCoordinator = (c, profile) => profile?.role === 'coordinator' && (c.coordinator_id === profile?.id || !c.coordinator_id);
 const reviewFormShown = (c, profile, open) => !c.requirements_reviewed_at && open && isReviewCoordinator(c, profile);
 
-function CoordinatorReviewPanel({ c, calls, profile, open, fix, onDone, assessments, canPullBack, roundsUsed, roundLimit, onPullBack }) {
-  const [outcome, setOutcome] = useState('confirm_service');
-  const [run, busy] = useAction();
-  const [err, setErr] = useState(null);
+function CoordinatorReviewPanel({ c, calls, profile, open, fix, onDone, assessments, canPullBack, roundsUsed, roundLimit, onPullBack, paRef }) {
   const box = useRef(null);
-  const paRef = useRef(null);
   const isCoord = isReviewCoordinator(c, profile);
-  const needsClaim = !c.coordinator_id;
 
   useEffect(() => {
     if (fix?.k === 'review') {
@@ -631,26 +631,6 @@ function CoordinatorReviewPanel({ c, calls, profile, open, fix, onDone, assessme
       }, 300);
     }
   }, [fix]);
-
-  const complete = () => run(async () => {
-    setErr(null);
-    try {
-      if (needsClaim) {
-        await rpc('claim_case_coordinator', { p_case: c.id });
-      }
-      // The review-note and assessment fields are gone from this screen. coordinator_complete_review sets
-      // review_note = p.note (a missing key would blank it), so send the saved note back unchanged;
-      // assessment_diagnosis is coalesced in SQL, so leaving it out keeps the saved value.
-      await rpc('coordinator_complete_review', {
-        p_case: c.id,
-        p: { note: c.review_note || null, outcome }
-      });
-      onDone?.();
-    } catch (e) {
-      setErr(e.message || String(e));
-      throw e;
-    }
-  }, 'Review completed · handed back to agent');
 
   return (
     <div ref={box} className="cd-anchor">
@@ -685,42 +665,18 @@ function CoordinatorReviewPanel({ c, calls, profile, open, fix, onDone, assessme
           <div className="col gap-12">
             <div className="small muted">
               {calls.length > 0
-                ? `${calls.length} call${calls.length === 1 ? '' : 's'} logged on this case. Fill the patient assessment below, then complete the review.`
-                : 'Review the patient assessment below, then complete the review to send the case back to the intake agent.'}
+                ? `${calls.length} call${calls.length === 1 ? '' : 's'} logged on this case. Fill the patient assessment below, then choose the review outcome at the bottom of the page.`
+                : 'Review the patient assessment below, then choose the review outcome at the bottom of the page to send the case back to the intake agent.'}
             </div>
             {isCoord && open ? (
-              <>
-                <PatientAssessment
-                  ref={paRef}
-                  caseId={c.id}
-                  patientId={c.patient_id}
-                  caseData={c}
-                  assessments={assessments}
-                  onSaved={() => onDone?.()}
-                />
-
-                <Field label="Review outcome" hint="What happens after this review">
-                  <Segmented
-                    value={outcome}
-                    onChange={setOutcome}
-                    options={[
-                      ['recheck_with_patient', 'Check with patient again · create high-priority callback for agent'],
-                      ['confirm_service', 'Confirmed, provide service · send back to agent for pricing'],
-                    ]}
-                  />
-                </Field>
-
-                {err && <div className="danger-text small mt-8">{err}</div>}
-
-                <div className="row mt-12">
-                  <Button kind="ghost" icon="check" disabled={busy || !paRef?.current} onClick={() => paRef.current?.save()}>
-                    Went to the patient's bedside · save assessment
-                  </Button>
-                  <Button kind="primary" icon="check" disabled={busy} onClick={complete}>
-                    Complete review {outcome === 'recheck_with_patient' ? 'and create re-check callback' : 'and send back to agent'}
-                  </Button>
-                </div>
-              </>
+              <PatientAssessment
+                ref={paRef}
+                caseId={c.id}
+                patientId={c.patient_id}
+                caseData={c}
+                assessments={assessments}
+                onSaved={() => onDone?.()}
+              />
             ) : (
               <div className="small muted">This case is owned by {c.coordinator_name || 'another coordinator'}.</div>
             )}
@@ -728,6 +684,62 @@ function CoordinatorReviewPanel({ c, calls, profile, open, fix, onDone, assessme
         )}
       </Panel>
     </div>
+  );
+}
+
+// Review outcome and the review buttons, at the bottom of the case page (the assessment form stays in the review panel).
+function CoordinatorReviewFinish({ c, paRef, onDone }) {
+  const [outcome, setOutcome] = useState('confirm_service');
+  const [run, busy] = useAction();
+  const [err, setErr] = useState(null);
+  const needsClaim = !c.coordinator_id;
+
+  const complete = () => run(async () => {
+    setErr(null);
+    try {
+      if (needsClaim) {
+        await rpc('claim_case_coordinator', { p_case: c.id });
+      }
+      // The review-note and assessment fields are gone from this screen. coordinator_complete_review sets
+      // review_note = p.note (a missing key would blank it), so send the saved note back unchanged;
+      // assessment_diagnosis is coalesced in SQL, so leaving it out keeps the saved value.
+      await rpc('coordinator_complete_review', {
+        p_case: c.id,
+        p: { note: c.review_note || null, outcome }
+      });
+      onDone?.();
+    } catch (e) {
+      setErr(e.message || String(e));
+      throw e;
+    }
+  }, 'Review completed · handed back to agent');
+
+  return (
+    <Panel title="Complete coordinator review" sub="Choose what happens next, then complete the review">
+      <div className="col gap-12">
+        <Field label="Review outcome" hint="What happens after this review">
+          <Segmented
+            value={outcome}
+            onChange={setOutcome}
+            options={[
+              ['recheck_with_patient', 'Check with patient again · create high-priority callback for agent'],
+              ['confirm_service', 'Confirmed, provide service · send back to agent for pricing'],
+            ]}
+          />
+        </Field>
+
+        {err && <div className="danger-text small mt-8">{err}</div>}
+
+        <div className="row mt-12">
+          <Button kind="ghost" icon="check" disabled={busy} onClick={() => paRef?.current?.save()}>
+            Went to the patient's bedside · save assessment
+          </Button>
+          <Button kind="primary" icon="check" disabled={busy} onClick={complete}>
+            Complete review {outcome === 'recheck_with_patient' ? 'and create re-check callback' : 'and send back to agent'}
+          </Button>
+        </div>
+      </div>
+    </Panel>
   );
 }
 

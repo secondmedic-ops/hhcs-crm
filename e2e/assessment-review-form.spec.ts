@@ -73,7 +73,13 @@ test('coordinator review form: AI diagnosis boxes, no notes, history above Save,
     await expect(panel.getByText(/Clinical review note/)).toHaveCount(0);
     await expect(panel.getByText(/Assessment & diagnosis/)).toHaveCount(0);
     await expect(panel.getByText(/Missing: Assessment/)).toHaveCount(0);
-    await expect(panel.getByText('Review outcome').first()).toBeVisible();
+    // the review outcome and its buttons are at the bottom of the page, below the review panel and the services
+    await expect(panel.getByText('Review outcome')).toHaveCount(0);
+    const outcome = page.getByText('Review outcome').first();
+    await expect(outcome).toBeVisible();
+    const [pBox, oBox, sBox] = await Promise.all([panel.boundingBox(), outcome.boundingBox(), page.getByText('Services & quote').first().boundingBox()]);
+    expect(oBox!.y).toBeGreaterThan(pBox!.y + pBox!.height);
+    expect(oBox!.y).toBeGreaterThan(sBox!.y);
   });
 
   await test.step('history is in the form, above Save, and not shown twice', async () => {
