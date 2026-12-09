@@ -161,6 +161,8 @@ export const RPC: Record<string, readonly Role[]> = {
   choose_item_vendor: ['agent', 'dispatcher', 'supervisor'], // agent/dispatcher assigns vendor; supervisor amends after booking (administrator passes)
   clear_item_vendor: ['agent', 'dispatcher', 'supervisor'],
   choose_custom_vendor: ['agent', 'dispatcher', 'supervisor'],
+  // a service with no vendor offer for the area: the case goes to the Dispatcher, who finds one (no fixed vendor)
+  ask_dispatcher_for_vendor: ['agent', 'telecaller', 'coordinator', 'supervisor', 'medical_desk'],
   case_vendor_matrix: OPS,
   assign_case_coordinator: ['coordinator', 'supervisor', 'admin'],
   claim_case_coordinator: ['coordinator'],

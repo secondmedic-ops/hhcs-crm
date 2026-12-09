@@ -7,8 +7,11 @@ import { Button, Badge, Skeleton, Modal, Field, Textarea, Input, Select, useToas
 import Icon from './icons.jsx';
 
 export default function VendorSelection({ c, items = [], canAct = false, onReload }) {
-  const { profile } = useAuth();
+  const { profile, can } = useAuth();
   const isCoord = profile?.role === 'coordinator';
+  // only the Dispatcher (and a supervisor) may put any vendor on a service at a typed price; everyone else chooses from
+  // the vendors' own offers, and a service nobody offers goes to the Dispatcher (no fixed vendor)
+  const canPickAny = can('dispatcher', 'supervisor');
   const toast = useToast();
   const [run, busy] = useAction();
   const matrix = useLoad(() => rpc('case_vendor_matrix', { p_case: c.id }), [c.id], ['case_items', 'cases', 'vendor_offers']);
@@ -67,27 +70,13 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
     }
   };
 
-  const chooseBmm = async (line) => {
-    const bmm = (providers.data || []).find((p) => p.code === 'BMM' || p.name?.toUpperCase().includes('BMM'));
-    if (!bmm) {
-      toast.err('BMM provider not found in system');
-      return;
-    }
-    const bmmOffer = line.offers?.find((o) => o.provider_id === bmm.id);
-    if (bmmOffer) {
-      await doChoose(line.item_id, bmmOffer.offer_id);
-    } else {
-      await run(async () => {
-        await rpc('choose_custom_vendor', {
-          p_item: line.item_id,
-          p_provider: bmm.id,
-          p_price: Number(line.current_unit_price || 100),
-          p_variant: 'Standard',
-        });
-        await matrix.reload();
-        onReload?.();
-      }, 'BMM assigned as vendor');
-    }
+  const askDispatcher = async (missing) => {
+    const res = await run(async () => {
+      await rpc('ask_dispatcher_for_vendor', { p_case: c.id, p_note: null });
+      await matrix.reload();
+      onReload?.();
+    });
+    if (res !== undefined) toast.ok('Sent to the Dispatcher to find a vendor for ' + missing.join(', '));
   };
 
   const handleAssignCustom = async (line) => {
@@ -149,6 +138,10 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
   const provList = providers.data || [];
   const providerOptions = provList.map((p) => [p.id, p.code + ' - ' + p.name]);
   const providerPlaceholder = providers.loading ? 'Loading providers...' : provList.length === 0 ? 'No active providers found' : 'Select provider';
+  // a service with no chosen vendor and no offer from a vendor serving this area
+  const noVendor = (l) => !l.current_vendor_id && !(l.offers || []).some((o) => o.serves_area !== false);
+  const missing = lines.filter(noVendor).map((l) => l.service_name);
+  const withDispatcher = c.pending_with === 'dispatcher';
 
   return (
     <div className="cd-vendor-selection mt-16 mb-16">
@@ -167,6 +160,22 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
           )}
         </div>
       </div>
+
+      {missing.length > 0 && (
+        <div className="row between wrap gap-8 mb-12 p-8 bg-subtle radius-4 items-center">
+          <div className="small">
+            No vendor offers <strong>{missing.join(', ')}</strong>{d.zone_name ? ` in ${d.zone_name}` : ''}.{' '}
+            {canPickAny ? 'Find a vendor, add its price and choose it below.' : 'The Dispatcher finds a vendor and adds its price.'}
+          </div>
+          {withDispatcher ? (
+            <Badge kind="outline">With the Dispatcher</Badge>
+          ) : editable && !can('dispatcher') && (
+            <Button size="xs" kind="primary" disabled={busy} onClick={() => askDispatcher(missing)}>
+              Send to Dispatcher
+            </Button>
+          )}
+        </div>
+      )}
 
       {editable && packages.length > 0 && (
         <div className="row wrap gap-8 mb-12 p-8 bg-subtle radius-4 items-center">
@@ -219,9 +228,8 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
                       {editable && (
                         <>
                           <Button size="xs" kind="outline" disabled={busy} onClick={() => {
-                            const bmmId = (providers.data || []).find((p) => p.code === 'BMM' || p.name?.toUpperCase().includes('BMM'))?.id || '';
                             setVendorModalLine(line);
-                            setCustomProviderId(chosenOffer?.provider_id || bmmId);
+                            setCustomProviderId(chosenOffer?.provider_id || '');
                             setCustomPrice(line.current_unit_price || '');
                             setCustomVariant('Standard');
                           }}>
@@ -236,23 +244,15 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
                   ) : (
                     <div className="row gap-8 items-center">
                       <Badge kind="warn">Select vendor to quote</Badge>
-                      {editable && (
-                        <>
-                          {(providers.data || []).some((p) => p.code === 'BMM' || p.name?.toUpperCase().includes('BMM')) && (
-                            <Button size="xs" kind="primary" disabled={busy} onClick={() => chooseBmm(line)}>
-                              Choose BMM
-                            </Button>
-                          )}
-                          <Button size="xs" kind="outline" disabled={busy} onClick={() => {
-                            const bmmId = (providers.data || []).find((p) => p.code === 'BMM' || p.name?.toUpperCase().includes('BMM'))?.id || '';
-                            setVendorModalLine(line);
-                            setCustomProviderId(bmmId);
-                            setCustomPrice(line.current_unit_price || '');
-                            setCustomVariant('Standard');
-                          }}>
-                            Select vendor
-                          </Button>
-                        </>
+                      {editable && (line.offers?.length > 0 || canPickAny) && (
+                        <Button size="xs" kind="outline" disabled={busy} onClick={() => {
+                          setVendorModalLine(line);
+                          setCustomProviderId('');
+                          setCustomPrice(line.current_unit_price || '');
+                          setCustomVariant('Standard');
+                        }}>
+                          Select vendor
+                        </Button>
                       )}
                     </div>
                   )}
@@ -311,7 +311,9 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
                   </table>
                 </div>
               ) : (
-                <div className="small muted p-8">No active vendor offers found for this service and zone.</div>
+                <div className="small muted p-8">
+                  No vendor offers this service yet.{withDispatcher ? ' The Dispatcher is finding one.' : canPickAny ? '' : ' Send the case to the Dispatcher to find one.'}
+                </div>
               )}
             </div>
           );
@@ -367,7 +369,7 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
               rows={3}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="e.g. Patient requested switch to Book My Medicare nurse"
+              placeholder="e.g. Patient asked to switch to another vendor's nurse"
             />
           </Field>
         </Modal>
@@ -405,10 +407,10 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
                 </div>
               </div>
             ) : (
-              <div className="small muted">No active vendor offers found for this service and zone. You can assign any active provider below.</div>
+              <div className="small muted">No vendor offers this service yet.{canPickAny ? ' Assign a provider below.' : ''}</div>
             )}
 
-            <div className="pt-8" style={{ borderTop: '1px solid var(--line-2)' }}>
+            {canPickAny && <div className="pt-8" style={{ borderTop: '1px solid var(--line-2)' }}>
               <div className="small font-weight-600 mb-6">Assign any active provider (sets price & assigns):</div>
               <div className="form-grid">
                 <Field label="Provider">
@@ -445,7 +447,7 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
                   Save offer & assign vendor
                 </Button>
               </div>
-            </div>
+            </div>}
           </div>
         </Modal>
       )}
