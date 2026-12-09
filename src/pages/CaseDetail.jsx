@@ -197,6 +197,11 @@ export default function CaseDetail() {
   // stage gate Add / Edit: which editor fixes each check (same roles as the panels that own them)
   const edit = canAct && open && !agentHold;
   const validate = ['enquiry', 'pricing'].includes(c.stage) && can('coordinator', 'supervisor', 'medical_desk');
+  const canConfirmPerson = (profile?.role === 'coordinator' && (c.coordinator_id === profile?.id || c.owner_id === profile?.id))
+    || (profile?.role === 'agent' && c.owner_id === profile?.id) || profile?.role === 'dispatcher';
+  // staff work orders with a person recorded but not yet confirmed (equipment delivery people are not part of the gate)
+  const toConfirm = (deps.data || []).filter((d) => d.status !== 'cancelled' && d.resource_type === 'staff'
+    && !d.assigned_confirmed_at && (d.assigned_person_name || d.staff_name));
   const gateFixes = {
     'Patient name and mobile': edit && { to: `/patients/${c.patient_id}` },
     'Address and pincode': edit && { k: 'requirements' },
@@ -210,8 +215,22 @@ export default function CaseDetail() {
     'Recommended item list': validate && { k: 'validation' },
     'Requirements reviewed by coordinator': profile?.role === 'coordinator' && (c.coordinator_id === profile?.id || !c.coordinator_id) && open && { k: 'review' },
     'coordinator assigned': can('supervisor', 'coordinator') && open && { k: 'coordinator' },
+    // Booking: confirm every recorded nurse / attendant in one click (same roles as the Assigned person panel), or plan
+    // them in Provider fulfilment when the vendor's people are not recorded yet
+    'Assigned person confirmed': c.stage === 'booking' && open && canConfirmPerson && (toConfirm.length
+      ? { k: 'confirm_person', addOnly: true, label: `Confirm ${toConfirm.length === 1 ? 'person' : `${toConfirm.length} persons`}` }
+      : { to: '/fulfilment', addOnly: true, label: 'Record person' }),
   };
-  const onGateFix = (k) => (['consent', 'coordinator'].includes(k) ? setModal({ k }) : setGateFix({ k, n: Date.now() }));
+  const confirmPersons = () => run(async () => {
+    let failed = null;
+    for (const d of toConfirm) {
+      try { await confirmAssignedPerson(d.id); } catch (e) { failed = failed || e; }
+    }
+    deps.reload(); gates.reload();
+    if (failed) throw failed;
+  }, toConfirm.length === 1 ? 'Assigned person confirmed' : `${toConfirm.length} assigned persons confirmed`);
+  const onGateFix = (k) => (k === 'confirm_person' ? confirmPersons()
+    : ['consent', 'coordinator'].includes(k) ? setModal({ k }) : setGateFix({ k, n: Date.now() }));
 
   const insertEsc = (type, text) => q(db.from('escalations').insert({
     workspace_id: profile.workspace_id, case_id: id, type, level: 1, trigger_text: text, raised_by: profile.id,
@@ -826,7 +845,7 @@ export function GateChecklist({ checks, stage, canAct, onRaiseException, fixes =
       <ul className="cd-checks">
         {(checks || []).map((x) => {
           const fx = fixes[x.label];
-          const verb = x.ok ? 'Edit' : 'Add';
+          const verb = (!x.ok && fx?.label) || (x.ok ? 'Edit' : 'Add');
           return (
             <li key={x.label} className={x.ok ? 'ok' : 'no'}>
               <span className="cd-check-icon"><Icon name={x.ok ? 'check' : 'x'} size={12} stroke={1.8} /></span>
