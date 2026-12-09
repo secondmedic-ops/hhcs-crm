@@ -5,13 +5,18 @@ import { useLoad } from '../lib/hooks.js';
 import { useAuth } from '../lib/auth.jsx';
 import { inr } from '../lib/fmt.js';
 import {
-  PageHead, Panel, Tabs, Badge, Button, Modal, Field, Input, Textarea, Check,
+  PageHead, Panel, Tabs, Badge, Button, Modal, Field, Input, Select, Textarea, Check,
   TableSkeleton, Skeleton, Empty, ErrorNote, useToast, useAction,
 } from '../components/ui.jsx';
 import Icon from '../components/icons.jsx';
 
 const GST = { incl_gst: 'Includes GST', excl_gst: 'GST extra', no_gst: 'No GST charged' };
 const VIEW_ROLES = ['dispatcher', 'administrator', 'supervisor', 'coordinator', 'client_manager'];
+// roles that may read vendors' buying rates (provider_rates policy: supervisor, coordinator, admin, dispatcher)
+const RATE_ROLES = ['dispatcher', 'administrator', 'admin', 'supervisor', 'coordinator'];
+// same unit spelling as unit_key() in SQL, close enough to pair a buying rate with a selling offer
+const unitKey = (u) => String(u || '').trim().toLowerCase().replace(/^per\s+/, '').replace(/s$/, '');
+const inForce = (from, to) => (!from || from <= TODAY) && (!to || to > TODAY);
 const TODAY = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
 
 export default function Vendors() {
@@ -29,7 +34,14 @@ export default function Vendors() {
 
   const prov = useLoad(() => q(db.from('providers').select('id,code,name,active,categories,contact_phone,archive_reason').order('name')), [], ['providers']);
   const offers = useLoad(() => q(db.from('vendor_offers').select('id,service_id,provider_id,price,unit,variant,status,effective_from,effective_to,zone_ids,lead_time_hours,note').order('effective_from', { ascending: false })), [], ['vendor_offers']);
-  const svcs = useLoad(() => q(db.from('services').select('id,code,name,category,unit,tax_basis').order('code')), [], ['services']);
+  // buying rates (the vendor's own rate per service): only rate readers may load them; others see selling prices only
+  const canSeeRates = RATE_ROLES.includes(profile?.role);
+  const rates = useLoad(() => (canSeeRates
+    ? q(db.from('provider_rates').select('id,provider_id,service_id,unit,rate,tax_basis,effective_from,effective_to,status,note').eq('status', 'valid').order('effective_from', { ascending: false })).catch(() => [])
+    : Promise.resolve([])), [canSeeRates], ['provider_rates']);
+  const svcs = useLoad(() => q(db.from('services').select('id,code,name,category,unit,tax_basis,price').order('code')), [], ['services']);
+  const [search, setSearch] = useState('');
+  const [catFilter, setCatFilter] = useState('');
   const zones = useLoad(() => q(db.from('zones').select('id,name,active').is('active', true).order('name')), [], ['zones']);
   const pz = useLoad(() => q(db.from('provider_zones').select('provider_id,zone_id')), [], ['provider_zones']);
 
@@ -54,7 +66,50 @@ export default function Vendors() {
     activeByProvider[p.id] = (byProvider[p.id] || []).filter((o) => o.status === 'active' && o.effective_from <= TODAY && (!o.effective_to || o.effective_to > TODAY));
   }
 
-  const tabs = active.map((p) => [p.id, p.name, (activeByProvider[p.id] || []).length]);
+  // every service a vendor has a rate or a selling price for: one row per service and unit (per variant for offers)
+  const ratesByProvider = {};
+  for (const r of (rates.data || [])) {
+    if (r.effective_to && r.effective_to <= TODAY) continue;
+    (ratesByProvider[r.provider_id] = ratesByProvider[r.provider_id] || []).push(r);
+  }
+  const serviceRows = useMemo(() => {
+    const out = {};
+    for (const p of active) {
+      const rows = [];
+      const provRates = ratesByProvider[p.id] || [];
+      // current buying rate per service + unit (an in-force one wins over one starting later)
+      const rateFor = {};
+      for (const r of provRates) {
+        const k = `${r.service_id}|${unitKey(r.unit)}`;
+        const cur = rateFor[k];
+        if (!cur || (inForce(r.effective_from, r.effective_to) && !inForce(cur.effective_from, cur.effective_to))) rateFor[k] = r;
+      }
+      const used = new Set();
+      for (const o of (activeByProvider[p.id] || [])) {
+        const k = `${o.service_id}|${unitKey(o.unit)}`;
+        const r = rateFor[k] || null;
+        if (r) used.add(k);
+        rows.push({ key: `o-${o.id}`, service_id: o.service_id, unit: o.unit, variant: o.variant || 'Standard', buying: r ? r.rate : null,
+          selling: o.price, selling_from: 'offer', tax_basis: r?.tax_basis, lead_time_hours: o.lead_time_hours, zone_ids: o.zone_ids,
+          effective_from: o.effective_from, effective_to: o.effective_to, status: o.status, note: o.note });
+      }
+      for (const [k, r] of Object.entries(rateFor)) {
+        if (used.has(k)) continue;
+        const s = S[r.service_id] || {};
+        rows.push({ key: `r-${r.id}`, service_id: r.service_id, unit: r.unit, variant: 'Standard', buying: r.rate,
+          selling: Number(s.price) > 0 ? s.price : null, selling_from: 'rate_card', tax_basis: r.tax_basis, lead_time_hours: null, zone_ids: null,
+          effective_from: r.effective_from, effective_to: r.effective_to, status: 'active', note: r.note });
+      }
+      rows.sort((a, b) => {
+        const sa = S[a.service_id] || {}; const sb = S[b.service_id] || {};
+        return String(sa.category || '').localeCompare(String(sb.category || '')) || String(sa.name || '').localeCompare(String(sb.name || '')) || String(a.unit).localeCompare(String(b.unit));
+      });
+      out[p.id] = rows;
+    }
+    return out;
+  },[prov.data, offers.data, rates.data, svcs.data]);
+
+  const tabs = active.map((p) => [p.id, p.name, (serviceRows[p.id] || []).length]);
   useEffect(() => { if (tab === '' && active.length) setTab(active[0].id); }, [active, tab]);
 
   const selected = () => all.find((p) => p.id === tab) || null;
@@ -272,7 +327,7 @@ export default function Vendors() {
 
   return (
     <>
-      <PageHead title="Vendors" sub="Every added vendor gets its own tab with its active selling prices. Vendor add / edit / archive is handled by Dispatcher and Administrator.">
+      <PageHead title="Vendors" sub="Every vendor has its own tab listing all its services and rates. Vendor add / edit / archive is handled by Dispatcher and Administrator.">
         <div className="row gap-8 items-center">
           {isWrite && <Check label="Show archived" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />}
           {isWrite && <Button size="sm" kind="primary" icon="plus" disabled={busy} onClick={() => { setAddForm({ code: '', name: '', contact_phone: '', categories: 'nursing, physio' }); setAddZoneSel(new Set()); setAddModal(true); }}>Add vendor</Button>}
@@ -283,99 +338,115 @@ export default function Vendors() {
       {active.length === 0
         ? <Empty title="No vendors">No active vendors. Dispatcher or Administrator can add a vendor using &quot;Add vendor&quot; above.</Empty>
         : (
-          <div className="grid g-main-side">
-            <Panel tight title="Vendors">
-              <Tabs tabs={tabs} value={tab} onChange={setTab} />
-              {showArchived && archived.length && (
-                <div className="col gap-8 mt-12">
-                  <Panel tight title="Archived vendors">
-                    <div className="table-wrap"><table className="t compact">
-                      <thead><tr><th>Vendor</th><th>Categories</th><th className="right">Actions</th></tr></thead>
-                      <tbody>
-                        {archived.map((row) => (
-                          <tr key={row.id}>
-                            <td><strong>{row.name}</strong> <span className="mono tiny muted">({row.code})</span><div className="tiny danger-text">Archived: {row.archive_reason || '–'}</div></td>
-                            <td className="small muted">{ (row.categories || []).join(', ') || '–' }</td>
-                            <td className="right nowrap">{isWrite && <Button size="xs" kind="primary" onClick={() => { setRestoreModal(row); setRestoreReason(''); }}>Restore</Button>}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table></div>
-                  </Panel>
-                </div>
-              )}
+          <div className="col gap-12">
+            <Panel tight>
+              <Tabs tabs={tabs} value={tab} onChange={(v) => { setTab(v); setSearch(''); setCatFilter(''); }} />
             </Panel>
+
+            {showArchived && archived.length > 0 && (
+              <Panel tight title="Archived vendors">
+                <div className="table-wrap"><table className="t compact">
+                  <thead><tr><th>Vendor</th><th>Categories</th><th className="right">Actions</th></tr></thead>
+                  <tbody>
+                    {archived.map((row) => (
+                      <tr key={row.id}>
+                        <td><strong>{row.name}</strong> <span className="mono tiny muted">({row.code})</span><div className="tiny danger-text">Archived: {row.archive_reason || '–'}</div></td>
+                        <td className="small muted">{ (row.categories || []).join(', ') || '–' }</td>
+                        <td className="right nowrap">{isWrite && <Button size="xs" kind="primary" onClick={() => { setRestoreModal(row); setRestoreReason(''); }}>Restore</Button>}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table></div>
+              </Panel>
+            )}
 
             {p && (
               <Panel tight>
                 <div className="row between wrap gap-8 items-center mb-10">
                   <div>
                     <strong className="upper small">Vendor · {p.name}</strong>
-                    <div className="tiny muted">Active selling prices for this vendor. Each line on a case is priced according to the vendor chosen on the case.</div>
+                    <div className="tiny muted">Every service this vendor provides, with the vendor's buying rate and the price the patient is quoted.</div>
                   </div>
                   <div className="row gap-8 items-center">
                     {isWrite && <Button size="sm" icon="edit" onClick={() => { setEditModal(p); setEditForm({ name: p.name || '', contact_phone: p.contact_phone || '', categories: (p.categories || []).join(', ') }); }}>Edit vendor</Button>}
-                    {isWrite && p.active && <Button size="xs" kind="danger" onClick={() => { setArchiveModal(p); setConfirmCode(''); setArchiveReason(''); }}>Archive</Button>}
                     {isWrite && p.active && <Button size="sm" icon="pin" onClick={() => { setZoneModal(p); setZoneSel(new Set(zonesByProv[tab] || [])); }}>Service zones</Button>}
+                    {isWrite && p.active && <Button size="xs" kind="danger" onClick={() => { setArchiveModal(p); setConfirmCode(''); setArchiveReason(''); }}>Archive</Button>}
                   </div>
                 </div>
-
-                <div className="col gap-12">
-                  <div className="panel-body col gap-10">
-                    <dl className="kv grid g2">
-                      <dt>Vendor</dt><dd><strong>{p.name}</strong> <span className="mono">({p.code})</span></dd>
-                      <dt>Code</dt><dd className="mono">{p.code}</dd>
-                      <dt>Categories</dt><dd>{(p.categories || []).join(', ') || '–'}</dd>
-                      <dt>Service zones</dt><dd>{zoneNames(zonesByProv[tab] || [])}</dd>
-                      <dt>Contact phone</dt><dd className="mono">{p.contact_phone || '–'}</dd>
-                      <dt>Status</dt><dd>{p.active ? <Badge kind="ok">Active</Badge> : <Badge kind="danger">Archived</Badge>}</dd>
-                      {p.archive_reason && (
-                        <>
-                          <dt>Archive reason</dt>
-                          <dd className="tiny danger-text">{p.archive_reason}</dd>
-                        </>
-                      )}
-                    </dl>
-                  </div>
-
-                  <Panel tight title={`Prices · ${p.name}`}>
-                    {activeByProvider[tab] && activeByProvider[tab].length
-                      ? (
-                        <div className="table-wrap"><table className="t compact">
-                          <thead>
-                            <tr>
-                              <th>Service</th><th>Variant</th><th className="nowrap">Unit</th><th className="num nowrap">Patient price</th><th className="nowrap">GST</th><th className="nowrap">Lead time</th><th>Zones</th><th className="nowrap">From</th><th className="nowrap">To</th><th className="nowrap">State</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {activeByProvider[tab].map((r) => {
-                              const s = S[r.service_id] || {};
-                              const [k, l] = stateOf(r);
-                              const zoneNamesRow = zoneNames(r.zone_ids || []);
-                              return (
-                                <tr key={r.id} className={r.status === 'replaced' ? 'muted' : ''}>
-                                  <td><span className="mono small">{s.code}</span> {s.name}</td>
-                                  <td className="small">{r.variant || 'Standard'}</td>
-                                  <td className="small nowrap">per {r.unit}</td>
-                                  <td className="num font-bold">{inr(r.price)}</td>
-                                  <td className="small nowrap">{GST[r.tax_basis] || r.tax_basis || '–'}</td>
-                                  <td className="small">{r.lead_time_hours != null ? `${r.lead_time_hours}h` : '–'}</td>
-                                  <td className="small" title={zoneNamesRow || 'All zones'}>{zoneNamesRow ? (zoneNamesRow.length > 20 ? zoneNamesRow.slice(0, 20) + '…' : zoneNamesRow) : <span className="faint">All</span>}</td>
-                                  <td className="small nowrap">{r.effective_from ? r.effective_from.slice(0, 10) : '–'}</td>
-                                  <td className="small nowrap">{r.effective_to ? r.effective_to.slice(0, 10) : <span className="faint">open</span>}</td>
-                                  <td><Badge kind={k}>{l}</Badge></td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table></div>
-                      )
-                      : <Empty title="No active prices">This vendor has no active selling prices. Set them in Settings &gt; Rate card &gt; Vendor prices.</Empty>
-                    }
-                  </Panel>
+                <div className="panel-body">
+                  <dl className="kv grid g2">
+                    <dt>Vendor</dt><dd><strong>{p.name}</strong> <span className="mono">({p.code})</span></dd>
+                    <dt>Categories</dt><dd>{(p.categories || []).join(', ') || '–'}</dd>
+                    <dt>Service zones</dt><dd>{zoneNames(zonesByProv[tab] || [])}</dd>
+                    <dt>Contact phone</dt><dd className="mono">{p.contact_phone || '–'}</dd>
+                    <dt>Status</dt><dd>{p.active ? <Badge kind="ok">Active</Badge> : <Badge kind="danger">Archived</Badge>}</dd>
+                    {p.archive_reason && (<><dt>Archive reason</dt><dd className="tiny danger-text">{p.archive_reason}</dd></>)}
+                  </dl>
                 </div>
               </Panel>
             )}
+
+            {p && (() => {
+              const rows = serviceRows[tab] || [];
+              const cats = [...new Set(rows.map((r) => (S[r.service_id] || {}).category).filter(Boolean))].sort();
+              const needle = search.trim().toLowerCase();
+              const shown = rows.filter((r) => {
+                const s = S[r.service_id] || {};
+                if (catFilter && s.category !== catFilter) return false;
+                if (!needle) return true;
+                return `${s.code || ''} ${s.name || ''} ${r.variant || ''} ${r.unit || ''}`.toLowerCase().includes(needle);
+              });
+              return (
+                <Panel tight title={`Services and rates · ${p.name} (${rows.length})`}>
+                  {rows.length > 0 && (
+                    <div className="row gap-8 wrap items-center mb-10">
+                      <Input style={{ maxWidth: 280 }} placeholder="Search service, code or unit" value={search} onChange={(e) => setSearch(e.target.value)} />
+                      <Select style={{ maxWidth: 220 }} placeholder="All categories" options={cats} value={catFilter} onChange={(e) => setCatFilter(e.target.value)} />
+                      {(needle || catFilter) && <span className="tiny muted">{shown.length} of {rows.length}</span>}
+                    </div>
+                  )}
+                  {rates.loading
+                    ? <TableSkeleton rows={6} />
+                    : rows.length === 0
+                      ? <Empty title="No services yet">This vendor has no buying rates or selling prices. Upload its price list in Settings &gt; Rate card &gt; Vendor prices.</Empty>
+                      : shown.length === 0
+                        ? <Empty title="No match">No service of this vendor matches the search.</Empty>
+                        : (
+                          <div className="table-wrap"><table className="t compact">
+                            <thead>
+                              <tr>
+                                <th>Service</th><th>Category</th><th>Variant</th><th className="nowrap">Unit</th>
+                                {canSeeRates && <th className="num nowrap">Buying rate</th>}
+                                <th className="num nowrap">Patient price</th><th className="nowrap">GST</th><th className="nowrap">From</th><th className="nowrap">To</th><th className="nowrap">State</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {shown.map((r) => {
+                                const s = S[r.service_id] || {};
+                                const [k, l] = stateOf(r);
+                                const extra = [r.lead_time_hours != null ? `Lead time ${r.lead_time_hours}h` : '', r.zone_ids && r.zone_ids.length ? `Areas: ${zoneNames(r.zone_ids)}` : '', r.note || ''].filter(Boolean).join(' · ');
+                                const gst = r.tax_basis || s.tax_basis;
+                                return (
+                                  <tr key={r.key}>
+                                    <td><span className="mono small">{s.code}</span> {s.name || 'Unknown service'}{extra && <div className="tiny muted">{extra}</div>}</td>
+                                    <td className="small">{s.category || '–'}</td>
+                                    <td className="small">{r.variant}</td>
+                                    <td className="small nowrap">per {r.unit}</td>
+                                    {canSeeRates && <td className="num font-bold">{r.buying != null ? inr(r.buying) : <span className="faint">–</span>}</td>}
+                                    <td className="num">{r.selling != null ? inr(r.selling) : <span className="faint">–</span>}{r.selling != null && r.selling_from === 'rate_card' && <div className="tiny muted">Rate card</div>}</td>
+                                    <td className="small nowrap">{GST[gst] || gst || '–'}</td>
+                                    <td className="small nowrap">{r.effective_from ? r.effective_from.slice(0, 10) : '–'}</td>
+                                    <td className="small nowrap">{r.effective_to ? r.effective_to.slice(0, 10) : <span className="faint">open</span>}</td>
+                                    <td><Badge kind={k}>{l}</Badge></td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table></div>
+                        )}
+                </Panel>
+              );
+            })()}
           </div>
         )
       }
