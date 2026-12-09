@@ -658,6 +658,7 @@
 | link | text | YES |
 | read_at | timestamp with time zone | YES |
 | created_at | timestamp with time zone | NO |
+| pushed_at | timestamp with time zone | YES |
 
 ## partner_deployments
 | column | type | nullable |
@@ -882,6 +883,17 @@
 | archived_by | uuid | YES |
 | archive_reason | text | YES |
 | deactivated_staff_ids | ARRAY | YES |
+
+## push_devices
+| column | type | nullable |
+|---|---|---|
+| id | uuid | NO |
+| workspace_id | uuid | NO |
+| user_id | uuid | NO |
+| token | text | NO |
+| platform | text | NO |
+| created_at | timestamp with time zone | NO |
+| last_seen_at | timestamp with time zone | NO |
 
 ## qa_reviews
 | column | type | nullable |

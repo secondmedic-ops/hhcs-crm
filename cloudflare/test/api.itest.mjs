@@ -237,6 +237,9 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   check(badGate.status === 400 && /Customer accepted/.test(badGate.body?.message || ''), 'pricing gate requires Customer accepted');
   const bad = await rpc('agent', 'record_quote_response', { p_case: cid, p_response: 'accepted', p_reason: null, p_note: 'Accepted in test' });
   check(bad.status === 200, 'pricing -> booking after customer acceptance');
+  // the acceptance confirms the booking (booking_confirmed_on_acceptance): Booking -> Deployment needs no extra step
+  const toDeploy = await rpc('agent', 'advance_case', { p_case: cid, p_note: null });
+  check(toDeploy.status === 200, 'booking confirmed on acceptance: booking -> deployment', JSON.stringify(toDeploy.body));
   const gate = await rpc('agent', 'advance_case', { p_case: cid, p_note: null });
   check(gate.status === 400 && /Stage gate/.test(gate.body?.message || ''), 'stage gate message reaches the screen', JSON.stringify(gate.body));
 

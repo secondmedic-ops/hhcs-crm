@@ -3423,6 +3423,13 @@
       "dispatcher",
       "supervisor"
     ],
+    "ask_dispatcher_for_vendor": [
+      "agent",
+      "telecaller",
+      "coordinator",
+      "supervisor",
+      "medical_desk"
+    ],
     "case_vendor_matrix": [
       "agent",
       "telecaller",
@@ -3589,6 +3596,52 @@
     "submit_vendor_price_import": [
       "dispatcher",
       "administrator"
+    ],
+    "register_push_device": [
+      "agent",
+      "telecaller",
+      "coordinator",
+      "dispatcher",
+      "supervisor",
+      "medical_desk",
+      "client_manager",
+      "client_clinical",
+      "admin",
+      "accounts",
+      "lab_staff",
+      "field_staff",
+      "phlebotomist",
+      "nurse",
+      "physiotherapist",
+      "icu_nurse",
+      "eldercare_attendant",
+      "delivery_executive",
+      "doctor",
+      "provider",
+      "ward_doctor"
+    ],
+    "unregister_push_device": [
+      "agent",
+      "telecaller",
+      "coordinator",
+      "dispatcher",
+      "supervisor",
+      "medical_desk",
+      "client_manager",
+      "client_clinical",
+      "admin",
+      "accounts",
+      "lab_staff",
+      "field_staff",
+      "phlebotomist",
+      "nurse",
+      "physiotherapist",
+      "icu_nurse",
+      "eldercare_attendant",
+      "delivery_executive",
+      "doctor",
+      "provider",
+      "ward_doctor"
     ]
   }
 }
