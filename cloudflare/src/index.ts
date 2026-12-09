@@ -19,6 +19,7 @@ import { handleAuthKeyWebhook } from './services/authkey';
 import { handleIvr } from './services/ivr';
 import { liveToken, notifyLive, openLive } from './services/live';
 import { runScheduled } from './services/cron';
+import { pushSoon } from './services/push';
 import { handleEmail } from './services/email';
 import { resolveStaffSession, logStaffRequest } from './services/staff-session';
 import { publicFeedback } from './services/feedback';
@@ -177,7 +178,7 @@ async function api(req: Request, env: Env, exec: ExecutionContext): Promise<Resp
     if (res.status >= 500 && !(e instanceof ApiError)) console.error('API error', found.route.path, e);
     return res;
   } finally {
-    if (c.changed.length) notifyLive(env, exec, [...new Set(c.changed)]);
+    if (c.changed.length) { notifyLive(env, exec, [...new Set(c.changed)]); pushSoon(env, exec, c.changed); }
     exec.waitUntil(sql.end({ timeout: 2 }).catch(() => {}));
   }
 }

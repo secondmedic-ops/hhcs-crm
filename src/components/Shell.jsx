@@ -11,6 +11,7 @@ import { preloadRoute } from '../App.jsx';
 import { Avatar, Button, Badge, Skeleton, useToast } from './ui.jsx';
 import { DEMO_USERS } from '../demo/seed.js';
 import { alertNotification, prepareCallAlerts } from '../lib/call-alerts.js';
+import { startPush } from '../lib/push.js';
 
 export default function Shell() {
   const { profile, workspace, signOut, staffSession } = useAuth();
@@ -21,6 +22,13 @@ export default function Shell() {
   useKey('mod+k', useCallback(() => setCmd(true), []));
   useKey('escape', useCallback(() => setMenu(false), []));
   useEffect(() => setMenu(false), [loc.pathname]);
+  const goTo = useNavigate();
+  // Android app: this phone gets a push for each of this user's notifications, also while the app is closed
+  // (not in the demo, the local test or a supervisor's audited staff session)
+  useEffect(() => {
+    if (!profile?.id || isDemo || isLocal || staffSession) return;
+    startPush((link) => goTo(link));
+  }, [profile?.id, isDemo, isLocal, !!staffSession]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const items = navFor(profile, workspace);
   const counts = useLoad(async () => {

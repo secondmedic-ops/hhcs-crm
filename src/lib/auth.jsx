@@ -4,6 +4,7 @@ import { useMode } from './ModeContext.jsx';
 import { setQueryCacheIdentity } from './hooks.js';
 import { DEMO_USERS } from '../demo/seed.js';
 import { api, setStaffSession as saveStaffSession } from '../api.ts';
+import { stopPush } from './push.js';
 
 const AuthCtx = createContext(null);
 export const useAuth = () => useContext(AuthCtx);
@@ -205,6 +206,8 @@ export function AuthProvider({ children }) {
   const resetAddress = () => { try { window.history.replaceState(null, '', '/'); } catch { /* not a browser */ } };
   const signOut = async () => {
     try {
+      // a chosen sign-out stops this phone's pushes; an idle sign-out keeps them, so the user is still told about new work
+      if (!isDemo && !isLocal && !staffSession && sessionStorage.getItem('caredesk.idle') !== '1') await stopPush().catch(() => {});
       if (staffSession && !isDemo) await api.endStaffSession().catch(() => {});
       if (isDemo || isLocal) {
         demoSession.set(null);

@@ -76,4 +76,12 @@ export interface Env {
   /** Optional Reply-To for patient e-mail from the Email page: an address routed to this Worker (Cloudflare Email
    *  Routing) brings replies back into CareDesk; unset = replies go to SMTP_FROM's mailbox. */
   EMAIL_REPLY_TO?: string;
+
+  /** Secret, optional: the Firebase service-account JSON (Firebase console > Project settings > Service accounts >
+   *  Generate new private key), whole file as one string. Set = the Android app gets a push for every notification
+   *  (services/push.ts); unset = no push and no extra database work. */
+  FCM_SERVICE_ACCOUNT?: string;
+  /** Firebase endpoints (tests point these at a stand-in). */
+  FCM_TOKEN_URL?: string;
+  FCM_SEND_URL?: string;
 }

@@ -18,6 +18,7 @@ import { imapConfig, syncGmailInbox } from './imap';
 import { deliverFeedbackEmail, type FeedbackEmailClaim } from './feedback';
 import { deliverPatientFollowup, type PatientFollowupClaim } from './patient-followup';
 import { sendWhatsApp } from './myoperator';
+import { deliverPushes } from './push';
 
 /** The inbox reader's last result (integration_settings 'imap_status'): written when it changes, or every 15 minutes
  *  (shared Hyperdrive budget), so a refused login is visible instead of silent. */
@@ -172,6 +173,9 @@ export async function runScheduled(cron: string, env: Env, exec: ExecutionContex
         }
       }
       notifyLive(env, exec, [...new Set(changed)]);
+      // phones (Android app): notices this minute's work wrote, and any a request could not push; nothing without Firebase
+      try { const r = await deliverPushes(env, sql); if (r.sent || r.failed) console.log('push', JSON.stringify(r)); }
+      catch (e) { console.log('push', (e as Error).message); }
       // last, so it never delays the SLA scan: one recorded call without an AI summary (webhook missed it, synced call, retry)
       try { const r = await summariseBacklog(env, sql, exec); if (r.failed) console.log('ai backlog', r.error); }
       catch (e) { console.log('ai backlog', (e as Error).message); }

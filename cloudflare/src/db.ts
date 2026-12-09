@@ -160,6 +160,8 @@ export const SCHEMA: Record<string, string[]> = {
   access_log: ['workspace_id', 'user_id', 'action', 'entity', 'entity_id', 'meta'],
   integration_settings: ['provider', 'settings', 'updated_at', 'updated_by'],
   deployments: ['id', 'at', 'sha', 'subject', 'author', 'areas', 'status', 'run_url'],
+  notifications: ['id', 'workspace_id', 'user_id', 'role', 'kind', 'title', 'link', 'created_at', 'pushed_at'],
+  push_devices: ['id', 'workspace_id', 'user_id', 'token'],
 };
 
 export async function schemaProblems(sql: Sql): Promise<string[]> {
