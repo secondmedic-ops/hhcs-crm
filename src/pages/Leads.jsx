@@ -31,12 +31,17 @@ const NEXT = {
   in_progress: [['completed', 'Mark completed', 'primary']],
 };
 
-/** Who may move this lead: its own provider's staff, supervisors and Hinduja management. SecondMedic's own leads are not moved
- *  by hand: they follow the case stages (booking = accepted, deployment = scheduled ... closure = completed). */
+// Same roles as update_referral: the Dispatcher moves and cancels vendor leads like a supervisor; only supervisors and
+// Hinduja management reopen a closed lead.
+const MOVERS = ['supervisor', 'dispatcher', 'client_manager'];
+const REOPENERS = ['supervisor', 'client_manager'];
+
+/** Who may move this lead: its own provider's staff, supervisors, the Dispatcher and Hinduja management. SecondMedic's own
+ *  leads are not moved by hand: they follow the case stages (booking = accepted, deployment = scheduled ... closure = completed). */
 export function canMove(profile, lead) {
   if (!profile || !lead || lead.provider_code === 'SM') return false;
   if (profile.role === 'provider') return profile.provider_id === lead.provider_id;
-  return roleAllows(['supervisor', 'client_manager'], profile.role);
+  return roleAllows(MOVERS, profile.role);
 }
 
 /** Buttons for one lead (also used on the case page). */
@@ -45,15 +50,15 @@ export function LeadActions({ lead, onDone, size = 'xs' }) {
   const [dlg, setDlg] = useState(null);
   if (!canMove(profile, lead)) return lead?.provider_code === 'SM' && OPEN.includes(lead.status) ? <span className="tiny faint">Follows case stages</span> : null;
   const steps = lead.fulfilment_managed ? [] : NEXT[lead.status] || [];
-  if (!steps.length && !roleAllows(['supervisor', 'client_manager'], profile.role)) return null;
+  const reopen = ['completed', 'declined', 'cancelled'].includes(lead.status) && roleAllows(REOPENERS, profile.role);
+  const cancel = OPEN.includes(lead.status) && roleAllows(MOVERS, profile.role) && lead.provider_code !== 'SM';
+  if (!steps.length && !reopen && !cancel) return null;
   return (
     <>
       <div className="row" style={{ justifyContent: 'flex-end', gap: 6, flexWrap: 'nowrap' }}>
         {steps.map(([to, label, kind]) => <Button key={to + label} size={size} kind={kind} onClick={() => setDlg(to)}>{label}</Button>)}
-        {['completed', 'declined', 'cancelled'].includes(lead.status) && roleAllows(['supervisor', 'client_manager'], profile.role) &&
-          <Button size={size} onClick={() => setDlg('new')}>Reopen</Button>}
-        {OPEN.includes(lead.status) && roleAllows(['supervisor', 'client_manager'], profile.role) && lead.provider_code !== 'SM' &&
-          <Button size={size} kind="ghost" onClick={() => setDlg('cancelled')}>Cancel</Button>}
+        {reopen && <Button size={size} onClick={() => setDlg('new')}>Reopen</Button>}
+        {cancel && <Button size={size} kind="ghost" onClick={() => setDlg('cancelled')}>Cancel</Button>}
       </div>
       {dlg && <LeadStep lead={lead} to={dlg} onClose={() => setDlg(null)} onDone={() => { setDlg(null); onDone?.(); }} />}
     </>

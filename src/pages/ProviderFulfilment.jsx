@@ -39,7 +39,7 @@ export default function ProviderFulfilment({ embedded = false, providerId = null
      <td className="small">{r.provider_name}<div><Badge>{r.status}</Badge>{r.on_hold && <Badge kind="warn">On hold</Badge>}</div></td>
      <td className="small">{r.completed} / {r.required} units completed</td>
      <td className="right">{r.can_manage && !r.on_hold && <>
-      {r.status==='new' && roleAllows(['provider','supervisor'],profile.role) && <Button size="sm" disabled={busy} onClick={() => run(async () => {await rpc('accept_provider_lead',{p_id:r.id});board.reload();},'Lead accepted')}>Accept lead</Button>}
+      {r.status==='new' && roleAllows(['provider','supervisor','dispatcher'],profile.role) && <Button size="sm" disabled={busy} onClick={() => run(async () => {await rpc('accept_provider_lead',{p_id:r.id});board.reload();},'Lead accepted')}>Accept lead</Button>}
       {['accepted','scheduled','dispatched','in_progress'].includes(r.status) && <Button size="sm" onClick={() => setDialog({lead:r})}>Plan work order</Button>}
      </>}</td>
     </tr>)}</tbody></table></div> : <Empty title="No provider work assigned">{field ? 'Your provider manager assigns work orders to your login.' : 'Accept a provider lead, then plan its service units.'}</Empty>}
