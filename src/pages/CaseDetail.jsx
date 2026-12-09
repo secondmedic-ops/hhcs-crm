@@ -104,7 +104,6 @@ const CMP_CATS = [['service', 'Service'], ['behaviour', 'Staff behaviour'], ['bi
 const parseJson = (v) => { if (!v) return null; if (typeof v === 'object') return v; try { return JSON.parse(v); } catch { return null; } };
 const ageGender = (c) => [c.patient_age, c.patient_gender].filter((x) => x != null && x !== '').join(' ');
 const stageIndex = (s) => STAGES.indexOf(s);
-const nextSlot = () => { const d = new Date(Date.now() + 2 * 3600e3); d.setMinutes(0, 0, 0); return d.toISOString(); };
 const agoC = (d, now) => ago(d, Math.max(now, d ? new Date(d).getTime() : 0));
 const isOpenStage = (s) => !['closed', 'cancelled'].includes(s);
 
@@ -386,7 +385,7 @@ export default function CaseDetail() {
           {!can('provider') && <TransitionPanel c={c} services={services.data || []} people={people.data || []} items={items.data || []} canAct={canAct && open} can={can} profile={profile} templates={tpl} fix={gateFix} />}
           <ServicesQuote c={c} items={items} services={services.data || []} templates={tpl} approvals={appr.data || []} canAct={canAct} band={workspace?.discount_band_pct} workspace={workspace} />
           {can('supervisor', 'coordinator') && (items.data || []).length > 0 && <CaseMargins c={c} />}
-          {phase >= 2 && <Booking c={c} coordinators={(people.data || []).filter((p) => p.role === 'coordinator')} templates={tpl} canAct={canAct} me={profile} />}
+          {/* Booking is confirmed by the customer's acceptance (migration booking_confirmed_on_acceptance): no panel */}
           {(phase >= 2 || (deps.data || []).length > 0) && <AssignedPersonPanel c={c} deps={deps} profile={profile} onDone={() => { deps.reload(); gates.reload(); }} />}
           {phase >= 2 && <FieldPanel c={c} items={items.data || []} asg={asg} staff={(people.data || []).filter((p) => ['field_staff', 'phlebotomist', 'nurse', 'physiotherapist', 'icu_nurse', 'eldercare_attendant', 'delivery_executive', 'doctor'].includes(p.role))} teamStaffIds={teamStaffIds} activeBookings={activeBookings.data || []} canDispatch={canDispatch && open} isSupervisor={can('supervisor')} />}
           {(phase >= 3 || (samples.data || []).length > 0) && <LabPanel c={c} samples={samples} canAct={canAct && open} />}
@@ -1940,43 +1939,6 @@ function DropItem({ item, signedOff, busy, onClose, onDrop }) {
       <Field label="Reason"><Select value={cat} onChange={(e) => setCat(e.target.value)} placeholder="Choose" options={DROP_CATS} /></Field>
       <Field label="Details" className="mt-12"><Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="What the family said" /></Field>
     </Modal>
-  );
-}
-
-/* =========================================================== booking */
-
-function Booking({ c, coordinators, templates, canAct, me }) {
-  const toast = useToast();
-  const [run, busy] = useAction();
-  const editable = canAct && c.stage === 'booking';
-  const [slot, setSlot] = useState(toLocalInput(c.booked_slot || c.preferred_slot || nextSlot()));
-  const [coord, setCoord] = useState(c.coordinator_id || (me.role === 'coordinator' ? me.id : ''));
-  const tpls = templates.filter((t) => ['whatsapp', 'sms', 'email'].includes(t.kind) && t.code !== 'T-03');
-  const [tplId, setTplId] = useState('');
-  const tid = tplId || tpls.find((t) => t.code === 'T-04')?.id || '';
-  useEffect(() => { if (c.booked_slot || c.preferred_slot) setSlot(toLocalInput(c.booked_slot || c.preferred_slot)); }, [c.booked_slot, c.preferred_slot]);
-  useEffect(() => { if (c.coordinator_id) setCoord(c.coordinator_id); }, [c.coordinator_id]);
-  const confirm = async () => {
-    const r = await run(() => rpc('confirm_booking', { p_case: c.id, p_slot: fromLocalInput(slot), p_coordinator: coord || null, p_template: tid || null }));
-    if (r !== undefined) toast.ok(`Booking confirmed for ${dateTime(fromLocalInput(slot))}${tid ? ' · confirmation sent' : ''}`);
-  };
-  return (
-    <Panel title="Booking" sub="Slot, coordinator and patient confirmation"
-      actions={c.booking_confirmed_at ? <Badge kind="ok">Confirmed</Badge> : <Badge kind="warn">Not confirmed</Badge>}>
-      <dl className="kv mb-12">
-        <dt>Booked slot</dt><dd>{c.booked_slot ? <strong>{dateTime(c.booked_slot)}</strong> : DASH}</dd>
-        <dt>Confirmed</dt><dd>{c.booking_confirmed_at ? dateTime(c.booking_confirmed_at) : DASH}</dd>
-        <dt>coordinator</dt><dd>{c.coordinator_name || DASH}</dd>
-      </dl>
-      {editable && (
-        <div className="cd-booking">
-          <Field label="Slot" hint="IST"><Input type="datetime-local" value={slot} onChange={(e) => setSlot(e.target.value)} /></Field>
-          <Field label="coordinator"><Select value={coord} onChange={(e) => setCoord(e.target.value)} placeholder="Choose" options={coordinators.map((p) => [p.id, p.full_name])} /></Field>
-          <Field label="Confirmation"><Select value={tid} onChange={(e) => setTplId(e.target.value)} placeholder="No message" options={tpls.map((t) => [t.id, `${t.code} · ${t.title}`])} /></Field>
-          <Button kind="primary" icon="check" disabled={busy || !slot} onClick={confirm}>{c.booking_confirmed_at ? 'Rebook' : 'Confirm booking'}</Button>
-        </div>
-      )}
-    </Panel>
   );
 }
 

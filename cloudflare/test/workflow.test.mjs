@@ -89,8 +89,9 @@ const [q] = await as('agent', `select send_quote($1,$2) r`, [cid, tpl]);
 q.r.text.includes('Total payable: ₹3861.55') ? ok('quote rendered: ' + q.r.text.split('\n')[4]) : fail(q.r.text);
 await expectError('agent', `select advance_case($1, null)`, [cid], 'Customer accepted');
 await as('agent', `select record_quote_response($1, 'accepted', null, 'Family accepted')`, [cid]); ok('pricing → booking (customer accepted)');
-await expectError('agent', `select advance_case($1, null)`, [cid], 'Stage gate not met');
-await as('coord', `select confirm_booking($1, now() + interval '2 hours', $2)`, [cid, users.coord]);
+// the customer's acceptance confirms the booking (migration booking_confirmed_on_acceptance): no separate step
+const [bk] = await as('coord', `select booking_confirmed_at is not null as confirmed, booked_slot is not null as slotted from v_cases where id=$1`, [cid]);
+bk.confirmed && bk.slotted ? ok('booking confirmed on acceptance') : fail('booking not confirmed ' + JSON.stringify(bk));
 await as('coord', `select advance_case($1, null)`, [cid]); ok('booking → deployment');
 const [{ assign_staff: asg }] = await as('agent', `select assign_staff($1,$2,'phlebotomy', now() + interval '100 minutes')`, [cid, users.field]);
 const fieldSees = await as('field', `select case_no from v_cases where id=$1`, [cid]);

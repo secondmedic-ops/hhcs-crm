@@ -9,7 +9,6 @@ import { assertLocalTest, blockLive, localUsers, openAs, pick, rpc, select, type
 const STAGES = ['Enquiry', 'Pricing', 'Booking', 'Deployment', 'Completion', 'Payment', 'Closure'] as const;
 
 /** Value for a datetime-local input (the screens show IST, the browser's local time). */
-const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 
 const gate = (page: Page) => page.locator('.panel', { has: page.getByRole('heading', { name: /^Stage gate · / }) });
 
@@ -111,14 +110,9 @@ test('case lifecycle: enquiry to closed through every stage gate', async ({ page
     await expectStage(page, 'Booking');
   });
 
-  await test.step('Booking: coordinator confirms slot and sends confirmation', async () => {
+  await test.step('Booking: confirmed by the acceptance, no Booking panel', async () => {
     await reloadAs(coordinator);
-    await expectBlocked(page, 'Deployment', ['Slot booked', 'Confirmation sent to patient']);
-    const booking = page.locator('.panel', { has: page.getByRole('heading', { name: 'Booking' }) });
-    await booking.locator('input[type=datetime-local]').fill(localInput(slot));
-    await booking.getByLabel('Coordinator').selectOption(coordinator.id);
-    await booking.getByRole('button', { name: 'Confirm booking' }).click();
-    await expect(booking.getByText('Confirmed', { exact: true })).toBeVisible();
+    await expect(page.locator('.panel', { has: page.getByRole('heading', { name: 'Booking', exact: true }) })).toHaveCount(0);
     await advance(page, 'Booking', 'Deployment');
   });
 

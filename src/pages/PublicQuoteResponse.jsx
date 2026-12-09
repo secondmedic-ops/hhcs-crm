@@ -94,7 +94,8 @@ export default function PublicQuoteResponse() {
         <tbody>
           {(quote.items || []).map((it, i) => <tr key={i}>
             <td>{it.name}
-              {(it.options || []).length > 0 && <div className="mt-8">
+              {(it.options || []).length === 1 && <div className="small muted mt-4">Provider: {it.options[0].provider_name}</div>}
+              {(it.options || []).length > 1 && <div className="mt-8">
                 <Select
                   value={choices[it.id] || ''}
                   onChange={(e) => setChoices((c) => ({ ...c, [it.id]: e.target.value }))}
@@ -111,7 +112,7 @@ export default function PublicQuoteResponse() {
           <tr><th colSpan={2}>Total payable</th><th className="num">Rs. {money(quote.total)}</th></tr>
         </tfoot>
       </table>
-      {(quote.items || []).some((it) => (it.options || []).length > 0) && <p className="small muted">You may choose the provider for each service above. The total payable does not change with your choice.</p>}
+      {(quote.items || []).some((it) => (it.options || []).length > 1) && <p className="small muted">You may choose the provider for each service above. The total payable does not change with your choice.</p>}
       <p className="small">
         {pdfUrl
           ? <a href={pdfUrl} target="_blank" rel="noopener noreferrer">Read the {quote.terms_title || 'Terms & Conditions'} (PDF, version {quote.terms_version})</a>

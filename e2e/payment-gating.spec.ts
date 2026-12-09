@@ -3,7 +3,6 @@ import { assertLocalTest, blockLive, localUsers, openAs, pick, rpc, select, type
 import { join } from 'node:path';
 
 const ARTIFACT_DIR = 'C:/Users/DELL/.gemini/antigravity/brain/c65419d1-e032-46f1-bde3-97d51e2285b7';
-const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 
 test('Change A: field visit completion gated by payment with live due sync', async ({ page, request }) => {
   test.setTimeout(180_000);
@@ -50,12 +49,8 @@ test('Change A: field visit completion gated by payment with live due sync', asy
   await page.getByRole('button', { name: 'Send quote', exact: true }).click();
   await gate.getByRole('button', { name: 'Advance to Booking' }).click();
 
-  // Booking
+  // Booking: confirmed by the customer's acceptance, no separate step
   await openAs(page, coordinator, `/cases/${caseId}`);
-  const booking = page.locator('.panel', { has: page.getByRole('heading', { name: 'Booking' }) });
-  await booking.locator('input[type=datetime-local]').fill(localInput(slot));
-  await booking.getByLabel('Coordinator').selectOption(coordinator.id);
-  await booking.getByRole('button', { name: 'Confirm booking' }).click();
   await gate.getByRole('button', { name: 'Advance to Deployment' }).click();
 
   // Assign field staff

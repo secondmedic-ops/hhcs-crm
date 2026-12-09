@@ -2,7 +2,6 @@ import { test, expect } from '@playwright/test';
 import { assertLocalTest, blockLive, localUsers, openAs, pick, rpc, type LocalUser } from './local';
 
 const ARTIFACT_DIR = 'C:/Users/DELL/.gemini/antigravity/brain/c65419d1-e032-46f1-bde3-97d51e2285b7';
-const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 
 test('Change B Slice 3: Coordinator assignment picker prioritizes own team', async ({ page, request }) => {
   test.setTimeout(180_000);
@@ -39,7 +38,6 @@ test('Change B Slice 3: Coordinator assignment picker prioritizes own team', asy
   const stamp = Date.now().toString().slice(-6);
   const patient = `Picker Test ${stamp}`;
   const mobile = `98${stamp}${Math.floor(10 + Math.random() * 89)}`;
-  const slot = new Date(Date.now() + 150 * 60_000);
 
   // Create enquiry as agent
   await openAs(page, agent, '/console');
@@ -81,12 +79,7 @@ test('Change B Slice 3: Coordinator assignment picker prioritizes own team', asy
   // Booking as coordinator
   await openAs(page, coordinator, `/cases/${caseId}`);
   await expect(page.getByRole('heading', { name: 'Stage gate · Booking' })).toBeVisible({ timeout: 10_000 });
-  const booking = page.locator('.panel', { has: page.getByRole('heading', { name: 'Booking' }) });
-  await booking.locator('input[type=datetime-local]').fill(localInput(slot));
-  await booking.getByLabel('Coordinator').selectOption(coordinator.id);
-  await booking.getByRole('button', { name: 'Confirm booking' }).click();
-  await expect(booking.getByText('Confirmed', { exact: true })).toBeVisible({ timeout: 10_000 });
-
+  // confirmed by the customer's acceptance: no Booking panel
   await expect(gate.getByText('Ready', { exact: true })).toBeVisible({ timeout: 10_000 });
   await gate.getByRole('button', { name: 'Advance to Deployment' }).click();
   await expect(page.getByRole('heading', { name: 'Stage gate · Deployment' })).toBeVisible({ timeout: 10_000 });
