@@ -49,7 +49,9 @@ export function LeadActions({ lead, onDone, size = 'xs' }) {
   const { profile } = useAuth();
   const [dlg, setDlg] = useState(null);
   if (!canMove(profile, lead)) return lead?.provider_code === 'SM' && OPEN.includes(lead.status) ? <span className="tiny faint">Follows case stages</span> : null;
-  const steps = lead.fulfilment_managed ? [] : NEXT[lead.status] || [];
+  // A managed lead moves through its work orders (Jobs), but one reopened as new (e.g. after a service change and the
+  // customer's new acceptance) keeps the managed flag and must still be accepted or declined here.
+  const steps = lead.fulfilment_managed && lead.status !== 'new' ? [] : NEXT[lead.status] || [];
   const reopen = ['completed', 'declined', 'cancelled'].includes(lead.status) && roleAllows(REOPENERS, profile.role);
   const cancel = OPEN.includes(lead.status) && roleAllows(MOVERS, profile.role) && lead.provider_code !== 'SM';
   if (!steps.length && !reopen && !cancel) return null;
