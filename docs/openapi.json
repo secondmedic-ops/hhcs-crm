@@ -2897,7 +2897,8 @@
       "delivery_executive",
       "doctor",
       "coordinator",
-      "supervisor"
+      "supervisor",
+      "dispatcher"
     ],
     "upsert_sample": [
       "agent",
