@@ -3411,11 +3411,19 @@
     "choose_item_vendor": [
       "agent",
       "dispatcher",
+      "coordinator",
       "supervisor"
     ],
     "clear_item_vendor": [
       "agent",
       "dispatcher",
+      "coordinator",
+      "supervisor"
+    ],
+    "choose_item_rate_vendor": [
+      "agent",
+      "dispatcher",
+      "coordinator",
       "supervisor"
     ],
     "choose_custom_vendor": [
