@@ -23,6 +23,7 @@ test('ship4: typed provider person, confirm_assigned_person, Booking manpower ga
     provBmm: uid(4),
     provSm: uid(5),
     admin: uid(6),
+    disp: uid(7),
   };
 
   await db.query(
@@ -35,6 +36,7 @@ test('ship4: typed provider person, confirm_assigned_person, Booking manpower ga
       ($6, $7, 'admin', 'Admin One', 'adm@example.com', null, true)`,
     [users.agent1, users.agent2, users.coord1, users.provBmm, users.provSm, users.admin, ws, prov.BMM, prov.SM]
   );
+  await db.query(`insert into profiles (id, workspace_id, role, full_name, email, active) values ($1, $2, 'dispatcher', 'Dispatcher One', 'd1@example.com', true)`, [users.disp, ws]);
 
   await db.query(
     `update workspaces set settings = settings || jsonb_build_object('default_coordinator_id', $1::text) where id = $2`,
@@ -123,6 +125,10 @@ test('ship4: typed provider person, confirm_assigned_person, Booking manpower ga
 
   // SM provider cannot see BMM lead or mark reached
   await expectErr('provSm', `select provider_mark_reached($1, now(), null)`, [d1.id], /Not allowed/);
+
+  // The Dispatcher may confirm the vendor's person too (Booking work on vendor cases, 9 Dec 2026)
+  const [{ dconf }] = await as('disp', `select confirm_assigned_person($1, null) as dconf`, [d1.id]);
+  expect(dconf.ok).toBe(true);
 
   // Owning agent confirms assigned person -> notifies coordinator, Booking gate unblocks
   const [{ conf }] = await as('agent1', `select confirm_assigned_person($1, 'Verified qualification') as conf`, [d1.id]);

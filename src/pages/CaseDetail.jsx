@@ -1967,9 +1967,17 @@ function AssignedPersonPanel({ c, deps, profile, onDone }) {
   const rows = (deps.data || []).filter((d) => d.status !== 'cancelled');
   const canConfirm = (profile?.role === 'coordinator' && (c.coordinator_id === profile?.id || c.owner_id === profile?.id))
     || (profile?.role === 'agent' && c.owner_id === profile?.id)
-    || profile?.role === 'supervisor';
+    || profile?.role === 'supervisor'
+    || profile?.role === 'dispatcher';
 
-  if (!rows.length && !deps.loading) return null;
+  if (!rows.length && !deps.loading) {
+    if (c.stage !== 'booking') return null;
+    return (
+      <Panel title="Assigned person & arrival" sub="Provider-assigned caregivers and delivery personnel; confirm assignment and family arrival">
+        <div className="small muted">No person recorded yet. In Providers, open <strong>Track fulfilment</strong> on each vendor and add the person the vendor is sending (name and phone). Then confirm the person here to clear the Booking gate.</div>
+      </Panel>
+    );
+  }
 
   return (
     <Panel title="Assigned person & arrival" sub="Provider-assigned caregivers and delivery personnel; confirm assignment and family arrival"

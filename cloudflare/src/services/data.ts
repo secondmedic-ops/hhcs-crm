@@ -106,7 +106,7 @@ export const RPC: Record<string, readonly Role[]> = {
   cleanup_whatsapp_autogen: ['admin', 'supervisor'],
   assign_staff: ['agent', 'supervisor', 'dispatcher'],
   reassign_staff: ['agent', 'supervisor', 'dispatcher'],
-  field_update: [...FIELD_ROLES, 'coordinator', 'supervisor'],
+  field_update: [...FIELD_ROLES, 'coordinator', 'supervisor', 'dispatcher'],
   upsert_sample: [...OPS, 'lab_staff', ...FIELD_ROLES],
   record_payment: [...OPS, ...FIELD_ROLES, 'accounts'],
   record_refund: [...OPS],

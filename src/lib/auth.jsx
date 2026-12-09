@@ -16,7 +16,7 @@ export const NAV = [
   // 8 Dec 2026: Book My Medicare is only a vendor now.
   { to: '/dispatch', label: 'Dispatcher workspace', icon: 'board', roles: ['dispatcher', 'supervisor', 'coordinator', 'client_manager'] },
   { to: '/vendors', label: 'Vendors', icon: 'store', roles: ['dispatcher', 'administrator', 'supervisor', 'coordinator', 'client_manager'] },
-  { to: '/fulfilment', label: 'Provider fulfilment', icon: 'swap', roles: ['provider','field_staff','supervisor','coordinator','agent','client_manager','client_clinical','medical_desk'] },
+  { to: '/fulfilment', label: 'Provider fulfilment', icon: 'swap', roles: ['provider','field_staff','supervisor','coordinator','dispatcher','agent','client_manager','client_clinical','medical_desk'] },
   { to: '/', label: 'Live dashboard', icon: 'pulse', roles: ['supervisor', 'coordinator', 'client_manager', 'client_clinical', 'medical_desk'] },
   // Seniors only, and only when the admin switched it on for the login (profiles.business_dashboard); administrators always.
   { to: '/business', label: 'Business dashboard', icon: 'rupee', roles: ['supervisor', 'client_manager', 'client_clinical'], when: (p) => p.role === 'administrator' || !!p.business_dashboard },

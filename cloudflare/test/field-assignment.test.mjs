@@ -164,7 +164,7 @@ test('field assignment guard: duplicate prevention, reassignment, backups, concu
     await as(accountsUser, `select assign_staff($1, $2, 'phlebotomy', $3)`, [caseId1, staffA, slot1]);
   } catch (err) {
     accountsBlocked = true;
-    expect(err.message).toMatch(/only agents or supervisors assign field staff/i);
+    expect(err.message).toMatch(/only agents, the Dispatcher or supervisors assign field staff/i);
   }
   expect(accountsBlocked).toBe(true);
 }, 45000);
