@@ -133,7 +133,8 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   check((await rpc('agent', 'clear_item_vendor', {})).status !== 403, 'agent clear_item_vendor passes role gate');
   check((await rpc('agent', 'choose_custom_vendor', {})).status !== 403, 'agent choose_custom_vendor passes role gate');
   check((await rpc('agent', 'refer_case', {})).status !== 403, 'agent refer_case passes role gate');
-  check((await rpc('coord', 'choose_item_vendor', {})).status === 403, 'coordinator cannot choose_item_vendor');
+  check((await rpc('coord', 'choose_item_vendor', {})).status !== 403, 'coordinator choose_item_vendor passes role gate');
+  check((await rpc('coord', 'choose_item_rate_vendor', {})).status !== 403, 'coordinator choose_item_rate_vendor passes role gate');
   check((await rpc('coord', 'choose_custom_vendor', {})).status === 403, 'coordinator cannot choose_custom_vendor');
   check((await rpc('coord', 'refer_case', {})).status === 403, 'coordinator cannot refer_case');
   check((await rpc('dispatcher', 'my_team', {})).status !== 403, 'dispatcher my_team passes role gate');

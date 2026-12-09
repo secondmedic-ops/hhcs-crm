@@ -1790,7 +1790,7 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
 
         {/* Multi-vendor selection component */}
         {activeItems.length > 0 && (
-          <VendorSelection c={c} items={rows} canAct={canAct && (can('agent', 'dispatcher') || (can('supervisor') && (c.stage !== 'enquiry' && c.stage !== 'pricing' || c.signoff_at != null)))} onReload={items.reload} />
+          <VendorSelection c={c} items={rows} canAct={canAct && can('agent', 'dispatcher', 'coordinator', 'supervisor')} onReload={items.reload} />
         )}
 
         {canAct && c.stage === 'enquiry' && (

@@ -102,20 +102,20 @@ test('ship3: provider_zones, pincode zone_id mapping, nearby-first vendor matrix
   // 4. case_vendor_matrix returns serves_area and lists SM (zoneA) first despite BMM being cheaper
   const [{ m: matrix }] = await as('agent', `select case_vendor_matrix($1) as m`, [cid]);
   expect(matrix.zone_id).toBe(zoneA.id);
-  const offers = matrix.lines[0].offers;
+  const offers = matrix.lines[0].offers.filter((o) => !o.rate_card); // the two selling offers (vendors with only a buying rate follow)
   expect(offers.length).toBe(2);
   expect(offers[0].provider_id).toBe(prov.SM);
   expect(offers[0].serves_area).toBe(true);
   expect(offers[1].provider_id).toBe(prov.BMM);
   expect(offers[1].serves_area).toBe(false);
 
-  // 5. choose_item_vendor refuses outside-zone BMM for agent, allows SM for agent; only the agent selects vendors
-  //    (coordinator and supervisor refused)
+  // 5. choose_item_vendor refuses outside-zone BMM for agent, allows SM for agent; the coordinator and the supervisor
+  //    also choose in Enquiry / Pricing (9 Dec 2026), and are refused the outside-zone vendor too
   const itemId = matrix.lines[0].item_id;
   await expectErr('agent', `select choose_item_vendor($1, $2, null)`, [itemId, offBmm], /does not service this case zone/i);
   await as('agent', `select choose_item_vendor($1, $2, null)`, [itemId, offSm]);
-  await expectErr('coord', `select choose_item_vendor($1, $2, 'coordinator override')`, [itemId, offBmm], /Only the agent can assign a vendor/i);
-  await expectErr('sup', `select choose_item_vendor($1, $2, 'supervisor override')`, [itemId, offBmm], /Only the agent can assign a vendor/i);
+  await expectErr('coord', `select choose_item_vendor($1, $2, 'coordinator override')`, [itemId, offBmm], /does not service this case zone/i);
+  await expectErr('sup', `select choose_item_vendor($1, $2, 'supervisor override')`, [itemId, offBmm], /does not service this case zone/i);
 
   // 6. Updating pincode to pinB flips zone_id to zoneB cleanly
   await as('agent', `select set_case_requirements($1, $2::jsonb)`, [cid, JSON.stringify({ service_location: 'home', address: '99 Bandra', pincode: pinB })]);

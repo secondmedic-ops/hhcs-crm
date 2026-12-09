@@ -7,8 +7,7 @@ import { Button, Badge, Skeleton, Modal, Field, Textarea, Input, Select, useToas
 import Icon from './icons.jsx';
 
 export default function VendorSelection({ c, items = [], canAct = false, onReload }) {
-  const { profile, can } = useAuth();
-  const isCoord = profile?.role === 'coordinator';
+  const { can } = useAuth();
   // only the Dispatcher (and a supervisor) may put any vendor on a service at a typed price; everyone else chooses from
   // the vendors' own offers, and a service nobody offers goes to the Dispatcher (no fixed vendor)
   const canPickAny = can('dispatcher', 'supervisor');
@@ -34,7 +33,7 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
       setReason('');
       return;
     }
-    await doChoose(item.item_id, offer.offer_id);
+    await doChoose(item.item_id, offer);
   };
 
   const handleClear = async (item) => {
@@ -46,9 +45,14 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
     await doClear(item.item_id);
   };
 
-  const doChoose = async (itemId, offerId, rsn = null) => {
+  // a vendor with only a buying rate (rate_card) is chosen at the Hinduja rate-card price; its buying rate stays hidden
+  const pick = (itemId, offer, rsn = null) => (offer.rate_card
+    ? rpc('choose_item_rate_vendor', { p_item: itemId, p_provider: offer.provider_id, p_reason: rsn })
+    : rpc('choose_item_vendor', { p_item: itemId, p_offer: offer.offer_id, p_reason: rsn }));
+
+  const doChoose = async (itemId, offer, rsn = null) => {
     const res = await run(async () => {
-      await rpc('choose_item_vendor', { p_item: itemId, p_offer: offerId, p_reason: rsn });
+      await pick(itemId, offer, rsn);
       await matrix.reload();
       onReload?.();
     });
@@ -101,9 +105,9 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
     if (!d?.lines?.length) return;
     await run(async () => {
       for (const line of d.lines) {
-        const matching = line.offers?.find((o) => o.provider_id === providerId && (isCoord || o.serves_area !== false));
+        const matching = line.offers?.find((o) => o.provider_id === providerId && o.serves_area !== false);
         if (matching && !matching.is_chosen) {
-          await rpc('choose_item_vendor', { p_item: line.item_id, p_offer: matching.offer_id });
+          await pick(line.item_id, matching);
         }
       }
       await matrix.reload();
@@ -117,10 +121,10 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
     await run(async () => {
       for (const line of d.lines) {
         if (!line.offers?.length) continue;
-        const eligible = line.offers.filter((o) => isCoord || o.serves_area !== false);
+        const eligible = line.offers.filter((o) => o.serves_area !== false);
         const cheapest = eligible[0];
         if (cheapest && !cheapest.is_chosen) {
-          await rpc('choose_item_vendor', { p_item: line.item_id, p_offer: cheapest.offer_id });
+          await pick(line.item_id, cheapest);
         }
       }
       await matrix.reload();
@@ -274,13 +278,15 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
                     </thead>
                     <tbody>
                       {line.offers.map((opt) => (
-                        <tr key={opt.offer_id} className={opt.is_chosen ? 'table-row-selected' : ''}>
+                        <tr key={opt.offer_id || `rate-${opt.provider_id}`} className={opt.is_chosen ? 'table-row-selected' : ''}>
                           <td>
                             <strong>{opt.provider_name}</strong>{' '}
                             <span className="tiny muted mono">({opt.provider_code})</span>
                             {' '}{opt.serves_area === false
                               ? <Badge kind="warn">Outside area</Badge>
+                              : opt.area_set === false ? <Badge kind="outline" title="This vendor's service areas are not set">Area not set</Badge>
                               : d.zone_name ? <Badge kind="ok">Serves {d.zone_name}</Badge> : null}
+                            {opt.rate_card && <> <Badge kind="outline" title="Quoted at the Hinduja rate-card price; the vendor's rate is SecondMedic's cost">Rate card</Badge></>}
                           </td>
                           <td>{opt.variant || 'Standard'}</td>
                           <td className="num">{inr(opt.price)} / {opt.unit}</td>
@@ -296,8 +302,8 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
                                 <Button
                                   size="xs"
                                   kind="outline"
-                                  disabled={busy || (opt.serves_area === false && !isCoord)}
-                                  title={opt.serves_area === false && !isCoord ? 'Outside case zone: only coordinator can choose' : undefined}
+                                  disabled={busy || opt.serves_area === false}
+                                  title={opt.serves_area === false ? 'This vendor does not serve the case area' : undefined}
                                   onClick={() => handleChoose(line, opt)}
                                 >
                                   Choose
@@ -350,7 +356,7 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
                 disabled={busy || reason.trim().length < 5}
                 onClick={() => {
                   if (reasonModal.action === 'choose') {
-                    doChoose(reasonModal.item.item_id, reasonModal.offer.offer_id, reason.trim());
+                    doChoose(reasonModal.item.item_id, reasonModal.offer, reason.trim());
                   } else {
                     doClear(reasonModal.item.item_id, reason.trim());
                   }
@@ -387,7 +393,7 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
                 <div className="small font-weight-600 mb-6">Available vendor offers:</div>
                 <div className="col gap-6">
                   {vendorModalLine.offers.map((opt) => (
-                    <div key={opt.offer_id} className="row between items-center p-8 bg-subtle radius-4">
+                    <div key={opt.offer_id || `rate-${opt.provider_id}`} className="row between items-center p-8 bg-subtle radius-4">
                       <div>
                         <strong>{opt.provider_name}</strong> ({opt.provider_code}) · {opt.variant || 'Standard'} · <strong>{inr(opt.price)} / {opt.unit}</strong>
                       </div>

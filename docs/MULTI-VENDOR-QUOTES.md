@@ -15,6 +15,9 @@ CareDesk CRM supports multi-vendor quotation and fulfillment across home healthc
   - Vendor selling prices (`vendor_offers`) are visible to agents, coordinators, and supervisors.
   - A provider login can only view the cases, referrals, and item lines assigned to their organization (`items_read` RLS). They never see another vendor's lines or pricing.
 
+- **R7. Every vendor with a buying rate is offered (9 Dec 2026, `20261209170000_rate_card_vendors.sql`)**: `case_vendor_matrix` also lists each active vendor with a buying rate (`provider_rates`) in force for the service and unit but no selling offer, marked `rate_card`, at the Hinduja rate-card price (`services.price`). The patient is quoted the rate-card price; the vendor's buying rate stays hidden and is SecondMedic's cost (margin = difference). Choosing one (`choose_item_rate_vendor(p_item, p_provider, p_reason)`) records a selling offer at the rate-card price and chooses it. The case goes to the Dispatcher only when no vendor has an offer or a buying rate.
+- **R8. Who chooses**: the agent, the coordinator and the supervisor (and the Dispatcher) during Enquiry / Pricing; after the price is agreed only a supervisor amends, with a reason. A vendor whose service areas are not set is not treated as outside the case's area (badge *Area not set*).
+
 ---
 
 ## Data Model

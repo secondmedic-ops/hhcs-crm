@@ -158,8 +158,9 @@ export const RPC: Record<string, readonly Role[]> = {
   email_intake_settings_set: ['admin', 'client_manager'],
   set_vendor_offer: ['coordinator', 'supervisor', 'admin', 'dispatcher'],
   vendor_offers_for: WITH_PROVIDER,
-  choose_item_vendor: ['agent', 'dispatcher', 'supervisor'], // agent/dispatcher assigns vendor; supervisor amends after booking (administrator passes)
-  clear_item_vendor: ['agent', 'dispatcher', 'supervisor'],
+  choose_item_vendor: ['agent', 'dispatcher', 'coordinator', 'supervisor'], // agent / coordinator / supervisor choose in Enquiry-Pricing; supervisor amends after booking (administrator passes)
+  clear_item_vendor: ['agent', 'dispatcher', 'coordinator', 'supervisor'],
+  choose_item_rate_vendor: ['agent', 'dispatcher', 'coordinator', 'supervisor'], // vendor with a buying rate, quoted at the rate-card price
   choose_custom_vendor: ['agent', 'dispatcher', 'supervisor'],
   // a service with no vendor offer for the area: the case goes to the Dispatcher, who finds one (no fixed vendor)
   ask_dispatcher_for_vendor: ['agent', 'telecaller', 'coordinator', 'supervisor', 'medical_desk'],
