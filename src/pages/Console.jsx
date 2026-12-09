@@ -36,7 +36,6 @@ const BLANK = {
   nursing_shift: '', service_ids: [], service_days: {}, consent: false, confirm_mobile: '', additional_info: '',
   expected_discharge_on: '', requested_service_start_on: '', requested_service_end_on: '',
   // Ward request fields
-  decision_maker_name: '', decision_maker_relation: '', decision_maker_relation_other: '', decision_maker_mobile: '',
   priority: 'routine',
 };
 const GENDERS = [['M', 'Male'], ['F', 'Female'], ['O', 'Other']];
@@ -274,9 +273,6 @@ export default function Console() {
         // Only copy caller_name to full_name when relation is "self"
         full_name: v === 'self' ? (x.caller_name || x.full_name) : x.full_name,
         mobile: x.caller_mobile || x.mobile,
-        decision_maker_name: x.decision_maker_name || x.caller_name || x.full_name,
-        decision_maker_relation: x.decision_maker_relation || x.caller_relation,
-        decision_maker_mobile: x.decision_maker_mobile || x.caller_mobile || x.mobile,
       } : {}),
       ...(k === 'caller_name' ? {
         // Only copy caller_name to full_name when relation is "self"
@@ -673,7 +669,6 @@ export default function Console() {
     // hospital_mrn removed - HHNumber is now optional
     hospital_dm_name: f.service_location === 'hospital',
     hospital_dm_mobile: f.service_location === 'hospital',
-    hospital_dm_relation_other: f.service_location === 'hospital' && f.caller_relation === 'self' && f.decision_maker_relation === 'other',
     services: !f.service_ids.length,
     nursing_shift: hasShiftSvc,
     service_days: timedSelected.length > 0 || isTimed(pickedSvc),
@@ -694,16 +689,16 @@ export default function Console() {
   if (f.pincode && !/^\d{6}$/.test(f.pincode)) problems.push({ key: 'pincode', label: '6-digit pincode' });
   if (req.hospital_branch && !f.branch) problems.push({ key: 'branch', label: 'hospital branch' });
   // HHNumber (mrn) is optional - no validation required
-  // the family contact is the relative on the call unless the caller is the patient (same rule as submit)
-  const dmFromCaller = f.caller_relation !== 'self';
-  if (req.hospital_dm_name && !(dmFromCaller ? f.caller_name : f.decision_maker_name).trim()) {
-    problems.push(dmFromCaller ? { key: 'caller_name', label: 'relative name' } : { key: 'decision_maker_name', label: 'family contact name' });
+  // The family contact HHCS calls for a hospital case is the person on the call, taken from the details above (same
+  // rule as submit; create_enquiry falls back to caller_name / caller_relation / caller_mobile too). When the caller is
+  // the patient, that is the patient's own name and mobile, so nothing is asked twice.
+  const callerIsPatient = f.caller_relation === 'self';
+  if (req.hospital_dm_name && !(f.caller_name.trim() || (callerIsPatient && (f.full_name.trim() || useKnown)))) {
+    problems.push({ key: 'caller_name', label: callerIsPatient ? 'self name' : 'relative name' });
   }
-  if (req.hospital_dm_mobile) {
-    if (!dmFromCaller && !normMobile(f.decision_maker_mobile)) problems.push({ key: 'decision_maker_mobile', label: 'valid 10-digit family mobile' });
-    else if (dmFromCaller && !f.caller_mobile) problems.push({ key: 'caller_mobile', label: 'relative mobile' });
+  if (req.hospital_dm_mobile && !(f.caller_mobile || (callerIsPatient && (normMobile(f.mobile) || c || useKnown)))) {
+    problems.push({ key: 'caller_mobile', label: callerIsPatient ? 'self mobile' : 'relative mobile' });
   }
-  if (req.hospital_dm_relation_other && !f.decision_maker_relation_other?.trim()) problems.push({ key: 'decision_maker_relation_other', label: 'specific relationship for Other' });
   if (req.services && !f.service_ids.length) problems.push({ key: 'service_ids', label: 'services' });
   if (req.nursing_shift && !nursingShiftLabel) problems.push({ key: 'nursing_shift', label: 'nursing shift' });
   if (badItems.length) problems.push({ key: 'items', label: `service days (1 to 365) for ${badItems.map((it) => svcById[it.service_id]?.name).filter(Boolean).join(', ')}` });
@@ -760,7 +755,7 @@ export default function Console() {
 
   const scrollToField = (key) => {
     if (key === 'additional_info') setAdditionalInfoOpen(true);
-    if (['branch', 'mrn', 'decision_maker_name', 'decision_maker_mobile', 'decision_maker_relation_other', 'hospital_location_id'].includes(key) && f.service_location !== 'hospital') {
+    if (['branch', 'mrn', 'hospital_location_id'].includes(key) && f.service_location !== 'hospital') {
       setF(prev => ({ ...prev, service_location: 'hospital' }));
     }
     requestAnimationFrame(() => {
@@ -791,11 +786,12 @@ export default function Console() {
     const effectiveLocality = f.locality.trim() || (useKnown ? (kp?.locality || '') : '');
     const effectivePincode = f.pincode.trim() || (useKnown ? (kp?.pincode || '') : '');
     
-    // Use caller details as family contact when caller is not the patient (self)
-    const dmName = f.caller_relation === 'self' ? (f.decision_maker_name.trim() || null) : (f.caller_name.trim() || null);
-    const dmRelation = f.caller_relation === 'self' ? (f.decision_maker_relation || null) : (f.caller_relation || null);
-    const dmRelationOther = f.caller_relation === 'self' ? (f.decision_maker_relation === 'other' ? f.decision_maker_relation_other.trim() : null) : (f.caller_relation === 'other' ? f.caller_relation_other.trim() : null);
-    const dmMobile = f.caller_relation === 'self' ? (normMobile(f.decision_maker_mobile) || null) : (normMobile(f.caller_mobile) || null);
+    // Family contact = the person on the call (details above); when the caller is the patient, the patient's own details.
+    const callerIsPatient = f.caller_relation === 'self';
+    const dmName = f.caller_name.trim() || (callerIsPatient ? f.full_name.trim() : '') || null;
+    const dmRelation = f.caller_relation || null;
+    const dmRelationOther = f.caller_relation === 'other' ? f.caller_relation_other.trim() : null;
+    const dmMobile = normMobile(f.caller_mobile) || (callerIsPatient ? normMobile(f.mobile) : '') || null;
 
     const patient = useKnown
       ? {
@@ -1139,50 +1135,6 @@ export default function Console() {
                           <Input value={f.mrn} onChange={set('mrn')} placeholder="e.g. HH-12345 or IP number" />
                         </Field>
                       </div>
-
-                      <div className="section-title mb-8">Family contact (who HHCS will call)</div>
-                      {f.caller_relation === 'self' && (
-                        <div className="form-grid">
-                          <Field label="Contact person name" fieldKey="decision_maker_name" error={activeErrors.decision_maker_name}>
-                            <Input value={f.decision_maker_name} onChange={set('decision_maker_name')} placeholder="Name of family member / attendant" />
-                          </Field>
-                          <div className="grid grid-2 gap-12">
-                            <Field label="Relation to patient" fieldKey="decision_maker_relation">
-                              <Select
-                                value={f.decision_maker_relation}
-                                onChange={(e) => {
-                                  set('decision_maker_relation')(e);
-                                  if (e.target.value !== 'other') set('decision_maker_relation_other')('');
-                                }}
-                                options={RELATIONS}
-                                placeholder="Select relation"
-                              />
-                            </Field>
-                            <Field label="10-digit mobile" fieldKey="decision_maker_mobile" error={activeErrors.decision_maker_mobile}>
-                              <Input
-                                type="tel"
-                                inputMode="tel"
-                                value={f.decision_maker_mobile}
-                                onChange={set('decision_maker_mobile')}
-                                placeholder="98XXXXXXXX"
-                                maxLength={14}
-                              />
-                            </Field>
-                          </div>
-                          {f.decision_maker_relation === 'other' && (
-                            <Field label="Specify relation" fieldKey="decision_maker_relation_other" error={activeErrors.decision_maker_relation_other}>
-                              <Input
-                                value={f.decision_maker_relation_other}
-                                onChange={set('decision_maker_relation_other')}
-                                placeholder="e.g. Neighbour, Family friend"
-                              />
-                            </Field>
-                          )}
-                        </div>
-                      )}
-                      {f.caller_relation !== 'self' && (
-                        <div className="small muted">Using relative details from above (caller is not the patient)</div>
-                      )}
                     </div>
                   )}
 
