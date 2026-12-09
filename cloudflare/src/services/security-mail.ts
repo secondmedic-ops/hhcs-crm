@@ -86,7 +86,7 @@ export async function sendSecurityMail(env: Env, deploymentId: string) {
   // Determine recipient
   let toAddress: string | null = null;
   let hospitalName: string | null = null;
-  let ward = d.ci_pickup_ward || '';
+  const ward = d.ci_pickup_ward || '';
   let room = d.ci_pickup_room || '';
   let bed = d.ci_pickup_bed || '';
 
@@ -97,11 +97,9 @@ export async function sendSecurityMail(env: Env, deploymentId: string) {
       where id = ${d.ci_pickup_hospital_location_id}::uuid
     `;
     const loc = locs[0];
-    if (loc?.security_email) {
-      toAddress = loc.security_email;
-      hospitalName = `${loc.branch} · ${loc.building} · ${loc.floor} · ${loc.ward}`;
-      ward = ward || loc.ward;
-    }
+    // The hospital is its branch and building; the floor / ward, room and bed are typed on the service line.
+    if (loc) hospitalName = `${loc.branch} · ${loc.building}`;
+    if (loc?.security_email) toAddress = loc.security_email;
   }
 
   // Fallback to workspace setting
@@ -146,7 +144,7 @@ export async function sendSecurityMail(env: Env, deploymentId: string) {
 Case: ${caseNo}
 Patient: ${patientName} (UHID: ${patientUhid})
 Hospital: ${hospitalName || 'Not specified'}
-Ward: ${ward}
+Floor / ward: ${ward}
 Room: ${room}
 Bed: ${bed}
 Expected discharge: ${dischargeAt}

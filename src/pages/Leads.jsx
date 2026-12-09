@@ -9,6 +9,7 @@ import { db, q, rpc } from '../lib/db.js';
 import { useLoad, useNow } from '../lib/hooks.js';
 import { roleAllows, useAuth } from '../lib/auth.jsx';
 import { num, ago, date, dateTime, dayLong } from '../lib/fmt.js';
+import { pickupSummary } from '../lib/enquiry-items.js';
 import { PageHead, Panel, Kpi, Tabs, Button, Badge, Modal, Field, Input, Textarea, Select, TableSkeleton, Empty, ErrorNote, useAction, useToast } from '../components/ui.jsx';
 
 export const REF_STATUS = {
@@ -187,8 +188,12 @@ function LeadDrawer({ lead: r, onClose, onOpenCase, reload }) {
   const { profile } = useAuth();
   const [note, setNote] = useState('');
   const [run, busy] = useAction();
-  const items = useLoad(() => q(db.from('case_items').select('id,service_name,category,qty,excluded,period_days,service_start_on,service_end_on,cover_per_day,scheduled_at').eq('case_id', r.case_id).order('created_at')), [r.case_id], ['case_items']);
+  const items = useLoad(() => q(db.from('case_items').select('id,service_name,category,qty,excluded,period_days,service_start_on,service_end_on,cover_per_day,scheduled_at,duty_location,pickup_hospital_location_id,pickup_ward,pickup_room,pickup_bed,discharge_at').eq('case_id', r.case_id).order('created_at')), [r.case_id], ['case_items']);
   const activeItems = (items.data || []).filter((i) => !i.excluded);
+  // hospital names for hospital-pickup lines (not every role reads the hospital list: then the line shows without it)
+  const hasPickup = activeItems.some((i) => i.duty_location === 'hospital');
+  const hospLocs = useLoad(() => (hasPickup ? q(db.from('hospital_locations').select('id,branch,building')).catch(() => []) : []), [hasPickup], ['hospital_locations']);
+  const locById = Object.fromEntries((hospLocs.data || []).map((h) => [h.id, h]));
   const tl = useLoad(() => q(db.from('interactions').select('id,channel,summary,body,actor_label,occurred_at').eq('case_id', r.case_id).order('occurred_at', { ascending: false }).limit(50)), [r.case_id], ['interactions']);
   const addNote = () => run(async () => {
     await q(db.from('interactions').insert({ workspace_id: profile.workspace_id, case_id: r.case_id, patient_id: r.patient_id, channel: 'note', direction: 'internal',
@@ -219,6 +224,7 @@ function LeadDrawer({ lead: r, onClose, onOpenCase, reload }) {
                     {i.service_name} × {i.qty}
                     {i.period_days ? ` (${i.period_days} days, ${dayLong(i.service_start_on)} to ${dayLong(i.service_end_on)}${i.cover_per_day === 2 ? ', 24-hour cover' : ''})` : ''}
                     {i.scheduled_at ? ` · ${dateTime(i.scheduled_at)}` : ''}
+                    {i.duty_location === 'hospital' && <div className="tiny muted">{pickupSummary(i, locById)}</div>}
                   </div>
                 ))}
               </dd></>

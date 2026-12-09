@@ -18,7 +18,7 @@ import { KnowledgePanel } from '../components/ProductKnowledge.jsx';
 import { searchProducts } from '../lib/care-search.js';
 import { RELATIONS } from '../lib/caller-relations.js';
 import { SERVICE_GROUPS, serviceGroup } from '../lib/service-groups.js';
-import { buildEnquiryItem } from '../lib/enquiry-items.js';
+import { buildEnquiryItem, hospitalChoices } from '../lib/enquiry-items.js';
 
 const BLANK = {
   service_location: '',
@@ -396,6 +396,18 @@ export default function Console() {
   const hasTimed = timedSelected.length > 0
     || selectedServices.some((svc) => isManpowerCat(svc.category) || isTimed(svc))
     || Boolean(f.requested_service_start_on || f.requested_service_end_on);
+  // The service end date follows the start date and the longest period on the lines (7 days from 10 Dec ends 16 Dec):
+  // changing either refills it; the agent can still type another end date afterwards.
+  const longestDays = selectedItems.reduce((m, it) => (needsPeriod(svcById[it.service_id]) && validDays(it.period_days) ? Math.max(m, Number(it.period_days)) : m), 0);
+  const periodKey = `${f.requested_service_start_on}|${longestDays}`;
+  const lastPeriodKey = useRef(periodKey);
+  useEffect(() => {
+    if (lastPeriodKey.current === periodKey) return;
+    lastPeriodKey.current = periodKey;
+    if (!longestDays || !isDay(f.requested_service_start_on)) return;
+    const end = addDays(f.requested_service_start_on, longestDays);
+    setF((x) => (x.requested_service_end_on === end ? x : { ...x, requested_service_end_on: end }));
+  }, [periodKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const badItems = selectedItems.filter((it) => needsPeriod(svcById[it.service_id]) && !validDays(it.period_days ?? daysOf(it.service_id)));
   const appendItem = (id, { shift = '', staffCount = 1, days = null, qty = 1, dutyLocation = '', pickupHospitalLocationId = '', pickupWard = '', pickupRoom = '', pickupBed = '', dischargeAt = '' } = {}) => {
     const newItem = buildEnquiryItem(svcById?.[id], {
@@ -841,7 +853,7 @@ export default function Console() {
             pickup_ward: it.pickup_ward || null,
             pickup_room: it.pickup_room || null,
             pickup_bed: it.pickup_bed || null,
-            discharge_at: it.discharge_at || null,
+            discharge_at: typeof it.discharge_at === 'string' && it.discharge_at ? fromLocalInput(it.discharge_at.slice(0, 16)) : null,
           })),
         },
       }));
@@ -1353,12 +1365,12 @@ export default function Console() {
                                             return (
                                               <div className={`row gap-4 items-center flex-wrap mt-4 ${hasErr ? 'field-error' : ''}`} style={{ gap: 8, borderTop: '1px solid var(--line-2)', paddingTop: 8 }} data-field={`pickup_hospital_${item.entry_id}`}>
                                                 <span className="badge outline">Hospital pickup</span>
-                                                <Select value={item.pickup_hospital_location_id || ''} onChange={(e) => updateItemPickupHospital(item.entry_id, e.target.value)} options={(hospitalLocations.data ?? []).map((h) => [h.id, `${h.branch} · ${h.building} · ${h.floor} · ${h.ward}`])} placeholder="Choose hospital" aria-label="Hospital for pickup" style={{ minWidth: 200 }}>
+                                                <Select value={item.pickup_hospital_location_id || ''} onChange={(e) => updateItemPickupHospital(item.entry_id, e.target.value)} options={hospitalChoices(hospitalLocations.data)} placeholder="Choose hospital" aria-label="Hospital for pickup" style={{ minWidth: 200 }}>
                                                 </Select>
-                                                <Input type="text" value={item.pickup_ward || ''} onChange={(v) => updateItemPickupWard(item.entry_id, v)} placeholder="Ward" aria-label="Ward" style={{ width: 100 }} />
-                                                <Input type="text" value={item.pickup_room || ''} onChange={(v) => updateItemPickupRoom(item.entry_id, v)} placeholder="Room" aria-label="Room" style={{ width: 100 }} />
-                                                <Input type="text" value={item.pickup_bed || ''} onChange={(v) => updateItemPickupBed(item.entry_id, v)} placeholder="Bed" aria-label="Bed" style={{ width: 80 }} />
-                                                <Input type="datetime-local" value={item.discharge_at ? item.discharge_at.slice(0, 16) : ''} onChange={(v) => updateItemDischargeAt(item.entry_id, v)} placeholder="Discharge date-time" aria-label="Expected discharge date-time" style={{ width: 180 }} />
+                                                <Input type="text" value={item.pickup_ward || ''} onChange={(e) => updateItemPickupWard(item.entry_id, e.target.value)} placeholder="Floor / ward" aria-label="Floor and ward" style={{ width: 120 }} />
+                                                <Input type="text" value={item.pickup_room || ''} onChange={(e) => updateItemPickupRoom(item.entry_id, e.target.value)} placeholder="Room" aria-label="Room" style={{ width: 100 }} />
+                                                <Input type="text" value={item.pickup_bed || ''} onChange={(e) => updateItemPickupBed(item.entry_id, e.target.value)} placeholder="Bed" aria-label="Bed" style={{ width: 80 }} />
+                                                <Input type="datetime-local" value={typeof item.discharge_at === 'string' ? item.discharge_at.slice(0, 16) : ''} onChange={(e) => updateItemDischargeAt(item.entry_id, e.target.value)} title="Expected discharge date and time (IST)" aria-label="Expected discharge date-time" style={{ width: 200 }} />
                                               </div>
                                             );
                                           }

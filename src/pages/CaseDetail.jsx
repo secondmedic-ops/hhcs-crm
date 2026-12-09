@@ -22,6 +22,7 @@ import FinalInvoiceModal from '../components/FinalInvoiceModal.jsx';
 import { downloadQuotationPdf, generateQuotationPdfBytes } from '../lib/pdf.js';
 import VendorSelection from '../components/VendorSelection.jsx';
 import ServiceSelect from '../components/ServiceSelect.jsx';
+import { pickupSummary } from '../lib/enquiry-items.js';
 import { serviceGroup } from '../lib/service-groups.js';
 import PatientAssessment from '../components/PatientAssessment.jsx';
 import AssessmentHistory from '../components/AssessmentHistory.jsx';
@@ -1217,6 +1218,10 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
   const editable = canAct && ['enquiry', 'pricing'].includes(c.stage);
   // Services first, then equipment / beds / consumables, as in the quotation (sort is stable, so each keeps its order)
   const rows = [...(items.data || [])].sort((a, b) => isProduct(a) - isProduct(b));
+  // hospital names for hospital-pickup lines (floor / ward, room, bed and discharge are on the line itself)
+  const hasPickup = rows.some((r) => r.duty_location === 'hospital');
+  const hospLocs = useLoad(() => (hasPickup ? q(db.from('hospital_locations').select('id,branch,building')) : []), [hasPickup], ['hospital_locations']);
+  const locById = useMemo(() => Object.fromEntries((hospLocs.data || []).map((h) => [h.id, h])), [hospLocs.data]);
   const split = quoteSplit(rows);
   const hasSvc = rows.some((r) => !r.excluded && !isProduct(r));
   const hasEqp = rows.some((r) => !r.excluded && isProduct(r));
@@ -1544,6 +1549,7 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
                 <tr className={r.excluded ? 'muted' : ''}>
                   <td><div style={r.excluded ? { textDecoration: 'line-through' } : null}>{r.service_name}{r.recommended && <> <Badge kind="outline">Recommended</Badge></>}{endsIn != null && endsIn <= 3 && <> <Badge kind={endsIn === 0 ? 'danger' : 'warn'}>{endsInLabel(endsIn)}</Badge></>}</div>
                     <div className="tiny muted mono">{r.service_code}<span className="cd-show-sm"> · {CAT_LABEL[r.category] || r.category}</span>{r.shift ? <span className="cd-show-sm"> · {r.shift === 'day' ? 'Day Shift' : r.shift === 'night' ? 'Night Shift' : r.shift}</span> : null}{r.period_days ? <span className="cd-show-sm"> · {r.period_days} days{r.service_start_on && r.service_end_on ? ` (${dayLong(r.service_start_on)} to ${dayLong(r.service_end_on)})` : ''}{r.cover_per_day === 2 ? ' · 24-hour cover' : ''}</span> : null}</div>
+                    {r.duty_location === 'hospital' && !r.excluded && <div className="tiny mt-4"><Badge kind="info" size="xs">Hospital duty</Badge> {pickupSummary(r, locById).replace(/^Hospital pickup:? ?/, '') || 'Pickup details not given'}</div>}
                     {['doctor_visit', 'diagnostics'].includes(serviceGroup(r)) && !r.excluded && (editable ? (
                       <div className="row gap-4 items-center mt-4">
                         <span className="tiny muted">{serviceGroup(r) === 'doctor_visit' ? 'Visit' : 'Sample / test'}</span>
