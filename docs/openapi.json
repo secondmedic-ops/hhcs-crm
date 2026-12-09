@@ -490,7 +490,8 @@
         "summary": "Confirm assigned provider person and send WhatsApp caregiver_assigned template if configured",
         "x-access": [
           "agent",
-          "coordinator"
+          "coordinator",
+          "dispatcher"
         ],
         "security": [
           {
@@ -506,6 +507,7 @@
           "agent",
           "coordinator",
           "supervisor",
+          "dispatcher",
           "provider"
         ],
         "security": [
