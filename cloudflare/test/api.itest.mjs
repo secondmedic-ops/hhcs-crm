@@ -708,6 +708,9 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   check(acc.status === 200 && acc.body?.data?.status === 'accepted', 'provider accepts the lead', JSON.stringify(acc.body));
   check((await call('bmm', 'POST', `/api/v1/deployments/${lead?.id}/confirm-person`, {})).status === 403, 'provider cannot confirm assigned person');
   check((await call('admin', 'POST', `/api/v1/deployments/${lead?.id}/confirm-person`, {})).status === 403, 'admin cannot confirm assigned person');
+  // the Dispatcher may (vendor Booking work): the route lets it through; a lead id is no work order, so the database answers
+  const dconf = await call('dispatcher', 'POST', `/api/v1/deployments/${lead?.id}/confirm-person`, {});
+  check(dconf.status !== 403 && /Deployment not found/i.test(JSON.stringify(dconf.body)), 'dispatcher reaches confirm assigned person', `${dconf.status} ${JSON.stringify(dconf.body).slice(0, 160)}`);
   const note = await data('bmm', 'interactions', { op: 'insert', rows: [{ workspace_id: ws, case_id: pcid, channel: 'note', actor_id: U.bmm, summary: 'Progress note', body: 'Night 1 fine' }] });
   check(note.status === 200, 'provider adds a progress note', JSON.stringify(note.body));
   const done = await rpc('bmm', 'update_referral', { p_id: lead?.id, p_status: 'completed', p_note: 'Shift done' });

@@ -321,6 +321,7 @@ const WO_NEXT = { staff: { dispatched: ['active', 'Mark on duty'], active: ['ret
  *  the first install / on-duty to Deployed. */
 function WorkOrders({ lead }) {
   const { profile } = useAuth();
+  const nav = useNavigate();
   const can = !lead.fulfilment_managed && canMove(profile, lead) && ['accepted', 'scheduled', 'dispatched', 'in_progress'].includes(lead.status);
   const wo = useLoad(() => q(db.from('v_deployments').select('*').eq('referral_id', lead.id).order('created_at')), [lead.id], ['partner_deployments']);
   const items = useLoad(() => q(db.from('case_items').select('id,service_name,category,qty,excluded,period_days,service_start_on,service_end_on,cover_per_day').eq('case_id', lead.case_id).order('created_at')), [lead.case_id]);
@@ -377,6 +378,12 @@ function WorkOrders({ lead }) {
           );
         })}</tbody></table>
       ) : <div className="small muted">Nothing dispatched yet.</div>}
+      {lead.fulfilment_managed && canMove(profile, lead) && ['accepted', 'scheduled', 'dispatched', 'in_progress'].includes(lead.status) && (
+        <div className="row gap-8 items-center wrap">
+          <span className="small muted">This lead's nurses, attendants and equipment are planned in Provider fulfilment: add the person the vendor sends there, then confirm the person on the case.</span>
+          <Button size="sm" kind="primary" onClick={() => nav(`/fulfilment?referral=${lead.id}`)}>Plan work orders</Button>
+        </div>
+      )}
       {step && (
         <div className="row gap-8">
           <Input className="grow" value={step.serial} onChange={(e) => setStep((x) => ({ ...x, serial: e.target.value }))} placeholder="Equipment serial number" aria-label="Equipment serial number" />
