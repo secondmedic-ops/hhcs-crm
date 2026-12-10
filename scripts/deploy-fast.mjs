@@ -354,8 +354,11 @@ if (flag("--push") && needTests && !testsFirst) {
   background = true;
 } else if (flag("--push")) {
   step(8, "Push to GitHub");
-  sh("git", ["push", "origin", "HEAD:main"], { why: "push failed (the deploy itself is live). Run: git pull --rebase origin main, then push." });
-  tryOut(`git push origin ${tag}`);
+  // always as secondmedic-ops, whatever GitHub account this PC uses by default (scripts/gh-owner.mjs)
+  const { ownerGitEnv } = await import("./gh-owner.mjs");
+  const gitEnv = ownerGitEnv();
+  sh("git", ["push", "origin", "HEAD:main"], { env: gitEnv, why: "push failed (the deploy itself is live). Check that gh has the secondmedic-ops login (gh auth status), git pull --rebase origin main, then deploy again." });
+  spawnSync("git", ["push", "origin", tag], { env: gitEnv, stdio: "ignore" });
 }
 console.log(`\nLIVE in ${secs()}: ${APP_URL} serves ${sha.slice(0, 7)} (tag ${tag}).`);
 if (background) {

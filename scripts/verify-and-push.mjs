@@ -89,13 +89,18 @@ if (!ok) {
   log(`NOT PUSHED: ${reason}. The deploy is live; fix the problem and deploy again (the next deploy runs the tests first).`);
   status("failed", { reason });
 } else {
-  const push = spawnSync("git", ["push", "origin", `${sha}:refs/heads/main`], { cwd: repo, encoding: "utf8" });
+  // always as secondmedic-ops, whatever GitHub account this PC uses by default (scripts/gh-owner.mjs)
+  const { ownerGitEnv } = await import("./gh-owner.mjs");
+  const gitEnv = ownerGitEnv();
+  const push = spawnSync("git", ["push", "origin", `${sha}:refs/heads/main`], { cwd: repo, encoding: "utf8", env: gitEnv });
   if (push.status === 0) {
-    if (tag) spawnSync("git", ["push", "origin", tag], { cwd: repo });
+    if (tag) spawnSync("git", ["push", "origin", tag], { cwd: repo, env: gitEnv });
     log(`Passed and pushed ${sha.slice(0, 7)} to GitHub main.`);
     status("pushed");
   } else {
-    reason = "push rejected (GitHub main has commits this one doesn't): git pull --rebase origin main, then deploy again";
+    reason = /403|denied|Authentication failed/i.test(push.stderr || "")
+      ? "GitHub refused the account (needs the secondmedic-ops login in gh: gh auth login), then deploy again"
+      : "push rejected (GitHub main has commits this one doesn't): git pull --rebase origin main, then deploy again";
     log(`Tests passed but NOT PUSHED: ${reason}\n${push.stderr}`);
     status("push-failed", { reason });
   }

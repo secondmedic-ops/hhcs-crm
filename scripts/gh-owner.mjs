@@ -92,3 +92,16 @@ export function ensureRepo() {
     console.log(`Created private repository ${REPO}`);
   }
 }
+
+/** Environment for ONE git push / fetch as secondmedic-ops, whatever GitHub account this PC uses by default (the default
+ *  may belong to another app, e.g. SecondMedicV2): the account's saved gh token is handed to that git command only
+ *  (GIT_CONFIG_* variables, not the command line, not your git or gh settings). Without a saved secondmedic-ops login it
+ *  returns the plain environment, and GitHub refuses a push from an account without access. */
+export function ownerGitEnv(base = process.env) {
+  const token = quiet(`gh auth token --hostname github.com --user ${OWNER}`);
+  if (!token) return base;
+  const basic = Buffer.from(`x-access-token:${token}`).toString("base64");
+  return { ...base, GIT_CONFIG_COUNT: "2",
+    GIT_CONFIG_KEY_0: "credential.helper", GIT_CONFIG_VALUE_0: "",
+    GIT_CONFIG_KEY_1: "http.https://github.com/.extraheader", GIT_CONFIG_VALUE_1: `AUTHORIZATION: basic ${basic}` };
+}
