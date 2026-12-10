@@ -72,7 +72,7 @@ export const STEP_LABEL = {
   C1: 'Service running & renewals',
   Y1: 'Collect payment', Y2: 'Payment override',
   Z1: 'Equipment pickup', Z2: 'Final payment', Z3: 'Feedback & close',
-  E3_done: 'Review complete', P5_done: 'Quote accepted', B3_done: 'Booking confirmed', Y1_done: 'Payment collected',
+  E3_done: 'Review complete', P5_done: 'Quote accepted', B3_done: 'Booking confirmed', D3_done: 'Arrival confirmed', Y1_done: 'Payment collected',
 };
 export const SLA_LABEL = {
   call_answer: 'Call answer', missed_callback: 'Missed-call callback', ack: 'Acknowledgement', quote: 'Quote shared', provider_accept: 'Provider accepts lead',

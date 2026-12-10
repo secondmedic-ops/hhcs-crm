@@ -195,22 +195,23 @@ test('ship8: stage vs task - sub-steps, pending_with, hand-off, and visibility',
     // Set booked slot and confirmation for stage gate
     await asService(`update cases set booked_slot=now()+interval '1 day', booking_confirmed_at=now() where id=$1`, [caseId]);
 
-    // --- 10. Advance to deployment -> D1 (field) ---
+    // --- 10. Advance to deployment -> D2: the vendor's nurse is not at the patient yet, the Dispatcher marks reached
+    //         (20261210090000_case_step_every_job) ---
     await as('agent', `select advance_case($1, 'to deployment')`, [caseId]);
-    step = (await asSystem(`select * from case_step_of($1)`, [caseId]))[0];
-    expect(step.step).toBe('D1');
-    expect(step.holder).toBe('field');
-
-    // --- 11. Vendor marks reached -> D2 (Dispatcher for a vendor referral) ---
-    await db.query(`update partner_deployments set reached_patient_at=now() where case_id=$1`, [caseId]);
     step = (await asSystem(`select * from case_step_of($1)`, [caseId]))[0];
     expect(step.step).toBe('D2');
     expect(step.holder).toBe('dispatcher');
 
-    // --- 12. Agent confirms arrival -> D3 (agent) ---
-    await db.query(`update partner_deployments set confirmed_arrival_at=now() where case_id=$1`, [caseId]);
+    // --- 11. Vendor marks reached -> D3 (agent confirms arrival with the family) ---
+    await db.query(`update partner_deployments set reached_patient_at=now() where case_id=$1`, [caseId]);
     step = (await asSystem(`select * from case_step_of($1)`, [caseId]))[0];
     expect(step.step).toBe('D3');
+    expect(step.holder).toBe('agent');
+
+    // --- 12. Agent confirms arrival (confirm_reached_patient sets reached_confirmed_at) -> D3_done ---
+    await db.query(`update partner_deployments set reached_confirmed_at=now() where case_id=$1`, [caseId]);
+    step = (await asSystem(`select * from case_step_of($1)`, [caseId]))[0];
+    expect(step.step).toBe('D3_done');
     expect(step.holder).toBe('agent');
 
     // Create field staff assignment check-in for stage gate
