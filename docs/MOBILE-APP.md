@@ -1,39 +1,127 @@
-# CareDesk Android app and push notifications
+# CareDesk on phones: Android app, iPhone home-screen app, push notifications
 
-The Android app (Capacitor, `android/`, app id `com.secondmedic.caredesk`) is the CareDesk web screens packed into an
-app. It talks to the live Worker (`VITE_API_URL`, default `https://hhcs-caredesk.secondmedichost.workers.dev`) and to
-Supabase for sign-in, exactly like the browser.
+| Device | What staff use | Push while CareDesk is closed |
+|---|---|---|
+| Android | The CareDesk app (Capacitor, `android/`, app id `com.secondmedic.caredesk`) | Firebase Cloud Messaging (free) |
+| iPhone / iPad | CareDesk in Safari, **added to the Home Screen** (opens full-screen like an app) | Web Push (free, iOS 16.4+) |
+| Computer | CareDesk in the browser | Web Push, if the user turns it on in the bell |
+
+Both apps are the same CareDesk web screens. The Android app talks to the live Worker (`VITE_API_URL`, default
+`https://hhcs-caredesk.secondmedichost.workers.dev`) and to Supabase for sign-in, exactly like the browser. The iPhone
+home-screen app *is* the live site, so it is always up to date with no store release.
+
+Why no native iPhone app: building and distributing one needs a Mac with Xcode and an Apple Developer account
+(USD 99 a year), and gives staff nothing the home-screen app does not (CareDesk is free-tier only). If that changes,
+`npx cap add ios` on a Mac turns the same build into an iOS project (Phase 5).
+
+## Phases
+
+| Phase | What | State |
+|---|---|---|
+| 1 | Android app builds safely: production settings only (never the demo), signing key and passwords out of git, status-bar push icon and channel, `versionCode` 2 / 1.1 | done in code |
+| 2 | Firebase for Android push: `google-services.json` in the app + service account on the Worker | needs the two Firebase files (steps below) |
+| 3 | iPhone home-screen app + Web Push: app manifest and icons, service worker `public/sw.js`, "Turn on" in the bell, Worker sends Web Push | done in code; switched on with `push-setup.mjs web` |
+| 4 | Release: signed APK for direct install, or Play Store internal testing | after Phase 2 |
+| 5 | Native iOS app (optional) | only with a Mac + Apple Developer account |
 
 ## How a notice reaches a phone
 
 1. The database writes a row in `notifications` (case assigned, case passed to the coordinator, sent back, escalation,
    incoming call ...). A case that becomes pending with the coordinator notifies that coordinator by itself
    (trigger `case_pending_coordinator_notify`, migration `..._coordinator_handoff_push`).
-2. App open: the bell, the toast and a device notification (live updates, `src/lib/call-alerts.js`). This works today.
-3. App closed or in the background: the Worker sends the notice to Firebase Cloud Messaging (`cloudflare/src/services/push.ts`)
-   right after the request that wrote it, and the minute job sends any the database wrote on its own. Firebase shows it
-   on the phone; tapping it opens the case. The push shows the title (phone numbers hidden) and "Open CareDesk to view."
-   so no patient detail appears on a locked screen.
+2. App open: the bell, the toast and a device notification (live updates, `src/lib/call-alerts.js`).
+3. App closed or in the background: the Worker sends the notice right after the request that wrote it, and the minute
+   job sends any the database wrote on its own (`cloudflare/src/services/push.ts`): Android devices through Firebase,
+   iPhone / browser devices through Web Push (VAPID, payload encrypted for that one device). The push shows the title
+   (phone numbers hidden) and "Open CareDesk to view." so no patient detail appears on a locked screen; tapping it opens
+   the case.
 
-The phone is registered after sign-in (`register_push_device`, `src/lib/push.js`) and removed on a chosen sign-out. An
-idle sign-out keeps it, so the user is still told about new work. A phone used by another person moves to them when
-they sign in.
+Devices are rows in `push_devices` (`register_push_device` / `unregister_push_device`, `src/lib/push.js`): platform
+`android` (Firebase token, registered by the app after sign-in) or `web` (the browser's push subscription, registered
+when the user taps **Turn on** in the bell). A chosen sign-out removes the device; an idle sign-out keeps it, so the user
+is still told about new work. A device used by another person moves to them when they sign in. A device the push service
+no longer knows (app removed, alerts switched off) is deleted on the next push.
 
-## Setting up push (once)
+## Phase 2: Firebase for Android push (once)
 
-1. Firebase console (free, Spark plan) > Add project (or use an existing SecondMedic one) > Add app > Android, package
-   name `com.secondmedic.caredesk`. Download `google-services.json` and put it at `android/app/google-services.json`.
-2. Firebase console > Project settings > Service accounts > Generate new private key. Give the JSON file to the
-   Worker as a secret (never commit it):
-   `cd cloudflare` then `npx wrangler secret put FCM_SERVICE_ACCOUNT` and paste the whole file content.
-3. Build the app (`npm run build:android`, then Android Studio > Build > Generate Signed App Bundle / APK). The push code
-   is only switched on in an app built with `google-services.json` present; without it the app still works, without push.
+1. [Firebase console](https://console.firebase.google.com) (free Spark plan) > Add project, or open an existing
+   SecondMedic one. Google Analytics is not needed.
+2. Project overview > Add app > Android. Package name exactly `com.secondmedic.caredesk`, nickname CareDesk. Download
+   **google-services.json** (skip the "add SDK" steps: the app already has them).
+3. Project settings (gear) > Service accounts > **Generate new private key** > downloads a JSON file. This is a
+   password: never e-mail it or put it in git.
+4. On this PC, from the project folder:
 
-## Building a release
+   ```
+   node scripts/push-setup.mjs firebase "%USERPROFILE%\Downloads\google-services.json" "%USERPROFILE%\Downloads\<project>-firebase-adminsdk-....json"
+   ```
+
+   It checks both files are from the same project and for `com.secondmedic.caredesk`, copies `google-services.json` to
+   `android/app/` (git ignores it) and saves the service account on the live Worker as secret `FCM_SERVICE_ACCOUNT`
+   (Cloudflare account below; `npx wrangler login` first if asked). Delete the downloaded key file afterwards.
+5. Build the app again (Phase 4). The push code is only switched on in an app built with `google-services.json` present
+   (`__FCM_ENABLED__`, `vite.config.js`); without it the app works, without push.
+
+`node scripts/push-setup.mjs status` shows what is set up.
+
+## Phase 3: iPhone home-screen app + Web Push
+
+Once, on this PC: `node scripts/push-setup.mjs web` makes the Web Push key pair and saves it on the Worker
+(secret `WEB_PUSH_VAPID`). No deploy needed; the bell shows **Turn on** from then on.
+
+Each iPhone user (iOS 16.4 or later):
+
+1. Open the CareDesk address in **Safari** > Share > **Add to Home Screen** > Add.
+2. Open CareDesk from the new icon (not from Safari) and sign in.
+3. Bell > **Turn on** > Allow. Done: case hand-offs and calls arrive on the lock screen.
+
+In Safari itself (not added to the Home Screen) the bell explains these steps instead, as Apple only allows push for
+home-screen apps. If someone tapped "Don't Allow": Settings > Notifications > CareDesk > Allow Notifications.
+Computers: the same **Turn on** in the bell works in Chrome, Edge and Firefox.
+
+## Phase 4: building a release
+
+```
+npm run build:android                 (= node scripts/build-android.mjs: production web build + copy into android/)
+node scripts/build-android.mjs --debug     debug APK, for a quick test on a phone
+node scripts/build-android.mjs --release   signed APK (direct install) + .aab (Play Store)
+```
+
+The script fetches the production Supabase settings the same way the deploy does (GitHub variable, `gh` login as
+secondmedic-ops) and stops if the build would open the demo. It needs JDK 17+ and the Android SDK (Android Studio
+installs both; it writes `android/local.properties` itself).
 
 - `versionCode` / `versionName` in `android/app/build.gradle` must go up for every release given to users.
-- The release keystore (`android/app/caredesk-release-key.jks`) is not in git: keep it safe, every update must be signed
-  with the same key. Its passwords should come from `android/keystore.properties` or environment variables, not from
-  `build.gradle`.
-- Play Store (internal testing track is enough for staff) or a direct APK install (Settings > allow install from this
-  source). Play Store needs a Google Play developer account (one-time USD 25).
+- Signing: the release key `android/app/caredesk-release-key.jks` is not in git (it lives in the main project folder on
+  this PC: keep a safe copy, every update must be signed with the same key). Its passwords come from
+  `android/keystore.properties` (git-ignored) or the environment, not from `build.gradle`:
+
+  ```
+  storeFile=caredesk-release-key.jks
+  storePassword=...
+  keyAlias=caredesk
+  keyPassword=...
+  ```
+
+  (or `CAREDESK_KEYSTORE`, `CAREDESK_KEYSTORE_PASSWORD`, `CAREDESK_KEY_ALIAS`, `CAREDESK_KEY_PASSWORD`). The old passwords
+  were in git until 10 Dec 2026, so change them (`keytool -storepasswd` and `keytool -keypasswd` on the .jks); the key
+  itself stays the same, so updates still install over the old app.
+- Distribution: a direct APK install (Settings > allow install from this source), or Play Store internal testing (staff
+  only; needs a Google Play developer account, one-time USD 25).
+
+## Cloudflare account (every deploy goes to one account)
+
+The Worker `hhcs-caredesk` and its secrets live in the SecondMedic Cloudflare account `dbfc3f01b445eaf2028db6f060be9ea8`
+(wrangler login as delvin.nadar@secondmedic.com). It is written in one place, `"account_id"` in
+`cloudflare/wrangler.jsonc`, and every path checks against it (`scripts/cf-account.mjs`):
+
+- `deploy-fast.mjs` and `push-setup.mjs`: the wrangler login must reach that account, else they ask for a new login
+  and stop if it still cannot; nothing is uploaded before the check.
+- GitHub pipeline: `hyperdrive.mjs` (step 5, right before `wrangler deploy`) stops when the GitHub secret
+  `CLOUDFLARE_ACCOUNT_ID` is another account.
+- `CLOUDFLARE-TOKEN.bat` refuses to save a token for another account.
+- A bare `npx wrangler deploy` in `cloudflare/` uses `account_id` from `wrangler.jsonc`.
+- Lint fails if `account_id` is removed.
+
+Moving to another account: change `account_id` in `wrangler.jsonc` and the Hyperdrive id in `deploy-fast.mjs`, then
+re-upload the Worker secrets there (`push-setup.mjs`, `CLOUDFLARE-TOKEN.bat`).

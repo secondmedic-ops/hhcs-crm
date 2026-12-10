@@ -76,6 +76,7 @@ if (!/if \(!who\) return unauthorized\(\);/.test(index)) errors.push("cloudflare
 if (!/algorithms:\s*\['ES256'\]/.test(auth) || !/audience:\s*'authenticated'/.test(auth) || !/issuer:/.test(auth)) {
   errors.push("cloudflare/src/api/auth.ts: tokens must be verified with ES256, the Supabase issuer and audience 'authenticated'");
 }
+if (!/^\s*"account_id"\s*:\s*"[0-9a-f]{32}"/m.test(wrangler)) errors.push('cloudflare/wrangler.jsonc: "account_id" must pin the Cloudflare account every deploy goes to (scripts/cf-account.mjs)');
 for (const k of ["AUTH_MODE", "EXPOSE_CONTRACT", "DATABASE_URL"]) {
   if (new RegExp(`"${k}"`).test(wrangler)) errors.push(`cloudflare/wrangler.jsonc: ${k} must never be set in the deployed config (local / rehearsal only)`);
 }

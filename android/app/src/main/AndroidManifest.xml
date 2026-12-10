@@ -20,6 +20,12 @@
             </intent-filter>
         </activity>
 
+        <!-- Pushes (Firebase Cloud Messaging, docs/MOBILE-APP.md): the Worker sends on channel "caredesk"; these are the
+             defaults Firebase uses when the app is closed, so the icon is a status-bar shape, not a white square. -->
+        <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_caredesk" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/caredesk_notification" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="caredesk" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

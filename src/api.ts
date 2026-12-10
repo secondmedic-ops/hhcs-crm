@@ -99,6 +99,8 @@ export const api = {
   advisorCheck: () => request<Record<string, unknown>>('/api/v1/admin/ai/advisor-check'),
   advisorCheckRun: (id: string) => request<Record<string, unknown>>('/api/v1/admin/ai/advisor-check', { method: 'POST', body: { id } }),
   aiStatus: () => request<{ enabled: boolean; auto: boolean }>('/api/v1/ai/status'),
+  /** Push channels the Worker has keys for (Android app = Firebase, iPhone / browser = Web Push). */
+  pushConfig: () => request<{ android: boolean; webPushKey: string | null }>('/api/v1/push/config'),
 
   createUser: (u: Record<string, unknown>) => request<Record<string, unknown>>('/api/v1/admin/users', { method: 'POST', body: u }),
   webhookEvents: () => request<Record<string, unknown>[]>('/api/v1/admin/webhooks'),

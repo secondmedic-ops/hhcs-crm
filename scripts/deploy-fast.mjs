@@ -24,7 +24,8 @@ const APP_URL = "https://hhcs-caredesk.secondmedichost.workers.dev";
 const SUPABASE_URL = "https://eilshdpbnhcohroujaui.supabase.co";
 const SUPABASE_REF = "eilshdpbnhcohroujaui";
 const REPO = "secondmedic-ops/hhcs-crm";
-const CF_ACCOUNT = "dbfc3f01b445eaf2028db6f060be9ea8"; // SecondMedic Cloudflare account that owns Worker hhcs-caredesk
+// The Cloudflare account that owns Worker hhcs-caredesk: account_id in cloudflare/wrangler.jsonc (scripts/cf-account.mjs)
+const { CF_ACCOUNT, loginReaches } = await import("./cf-account.mjs");
 const HYPERDRIVE_ID = process.env.HYPERDRIVE_ID || "bebdce35f60349119639992cd5120fb6"; // config hhcs-caredesk-db
 
 // Windows: started from "c:\..." (lowercase drive, as AI agents' shells often do), Vitest loads itself twice and
@@ -315,10 +316,13 @@ const deployCfg = cfg.replace(/("binding":\s*"HYPERDRIVE",\s*"id":\s*")[0-9a-f]{
 if (deployCfg === cfg) die('cloudflare/wrangler.jsonc has no hyperdrive binding "HYPERDRIVE" to fill in.');
 writeFileSync("cloudflare/wrangler.deploy.jsonc", deployCfg);
 const cfEnv = { ...process.env, CLOUDFLARE_ACCOUNT_ID: CF_ACCOUNT };
-if (!DRY && spawnSync("npx", ["wrangler", "whoami"], { cwd: "cloudflare", shell: win, env: cfEnv, stdio: "ignore" }).status !== 0) {
-  console.log("Cloudflare login needed: a browser opens; log in as the SecondMedic account and click Allow.");
+// Only ever deploy into the pinned account: the login must reach it, else log in again and check once more.
+if (!DRY && !(await loginReaches(cfEnv))) {
+  console.log(`Cloudflare login needed for account ${CF_ACCOUNT}: a browser opens; log in as delvin.nadar@secondmedic.com (SecondMedic) and click Allow.`);
   sh("npx", ["wrangler", "login"], { cwd: "cloudflare", env: cfEnv });
+  if (!(await loginReaches(cfEnv))) die(`the Cloudflare login cannot reach account ${CF_ACCOUNT} (account_id in cloudflare/wrangler.jsonc). Nothing was deployed. Log in with the SecondMedic login: cd cloudflare, npx wrangler logout, npx wrangler login.`);
 }
+console.log(`Cloudflare account: ${CF_ACCOUNT} (checked)`);
 // Someone else (another agent, SHIP.bat) may have deployed during the checks: look again right before uploading.
 if (!DRY && live) {
   let now = "";

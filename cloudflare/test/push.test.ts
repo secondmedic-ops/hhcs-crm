@@ -1,10 +1,11 @@
-// Mobile push: the Worker hands every new notification to Firebase (FCM HTTP v1) for the phones of its user or role,
+// Mobile push: the Worker hands every new notification to Firebase (FCM HTTP v1, Android app) and to Web Push (iPhone
+// home-screen app, browsers) for the devices of its user or role,
 // once, with a lock-screen safe title, and forgets phones Firebase no longer knows. Runs the real sender against a
 // database built from the migrations, with Google's two endpoints stubbed.
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import postgres from 'postgres';
 import type { Env } from '../src/env';
-import { deliverPushes, pushConfig, pushTitle } from '../src/services/push';
+import { deliverPushes, encryptWebPush, parseSubscription, pushClientConfig, pushConfig, pushTitle, vapidAuthorization, webPushConfig } from '../src/services/push';
 // @ts-expect-error plain JS helper
 import { startLocalDb } from './local-db.mjs';
 
@@ -87,6 +88,111 @@ test('new notifications go to the phones of their user or role, once; unknown ph
     await sql`insert into notifications (workspace_id, user_id, kind, title) values (${ws.id}, ${coord}, 'info', 'Later')`;
     expect(await deliverPushes({ DATABASE_URL: db.url } as unknown as Env, sql)).toEqual({ sent: 0, gone: 0, failed: 0 });
     expect((await sql`select count(*)::int n from notifications where pushed_at is null`)[0].n).toBeGreaterThan(0);
+  } finally {
+    await sql.end({ timeout: 2 });
+  }
+}, 240000);
+
+// ---------------------------------------------------------------- Web Push (iPhone home-screen app, browsers)
+
+/** Receiver side of RFC 8291 / 8188 (what the phone's browser does), to check what the Worker sends. */
+async function decryptWebPush(body: Uint8Array, ua: CryptoKeyPair, auth: Uint8Array): Promise<string> {
+  const salt = body.slice(0, 16), idlen = body[20], asPublic = body.slice(21, 21 + idlen), cipher = body.slice(21 + idlen);
+  expect(new DataView(body.buffer, body.byteOffset).getUint32(16)).toBe(4096);
+  const uaPublic = new Uint8Array(await crypto.subtle.exportKey('raw', ua.publicKey));
+  const asKey = await crypto.subtle.importKey('raw', asPublic, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: asKey } as EcdhKeyDeriveParams, ua.privateKey, 256));
+  const hk = async (s: Uint8Array, ikm: Uint8Array, info: Uint8Array, n: number) => new Uint8Array(await crypto.subtle.deriveBits(
+    { name: 'HKDF', hash: 'SHA-256', salt: s, info }, await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']), n * 8));
+  const enc = new TextEncoder();
+  const ikm = await hk(auth, shared, Buffer.concat([enc.encode('WebPush: info\0'), uaPublic, asPublic]), 32);
+  const cek = await hk(salt, ikm, enc.encode('Content-Encoding: aes128gcm\0'), 16);
+  const nonce = await hk(salt, ikm, enc.encode('Content-Encoding: nonce\0'), 12);
+  const plain = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: nonce },
+    await crypto.subtle.importKey('raw', cek, 'AES-GCM', false, ['decrypt']), cipher));
+  expect(plain[plain.length - 1]).toBe(2); // last record, no padding
+  return new TextDecoder().decode(plain.slice(0, -1));
+}
+
+async function browserSubscription(endpoint: string) {
+  const ua = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']) as CryptoKeyPair;
+  const auth = crypto.getRandomValues(new Uint8Array(16));
+  const p256dh = Buffer.from(await crypto.subtle.exportKey('raw', ua.publicKey)).toString('base64url');
+  return { ua, auth, token: JSON.stringify({ endpoint, keys: { p256dh, auth: Buffer.from(auth).toString('base64url') } }) };
+}
+
+async function vapidPair() {
+  const k = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']) as CryptoKeyPair;
+  const jwk = await crypto.subtle.exportKey('jwk', k.privateKey);
+  const publicKey = Buffer.from(await crypto.subtle.exportKey('raw', k.publicKey)).toString('base64url');
+  return { verifyKey: k.publicKey, secret: JSON.stringify({ publicKey, privateKey: jwk.d, subject: 'mailto:ops@caredesk.test' }), publicKey };
+}
+
+test('web push: only https subscriptions; config needs a valid key pair; the app is told the public key', async () => {
+  const v = await vapidPair();
+  expect(webPushConfig({ WEB_PUSH_VAPID: v.secret } as Env)?.publicKey).toBe(v.publicKey);
+  expect(webPushConfig({ WEB_PUSH_VAPID: '{"publicKey":"abc","privateKey":"def"}' } as Env)).toBeNull();
+  expect(pushClientConfig({ WEB_PUSH_VAPID: v.secret } as Env)).toEqual({ android: false, webPushKey: v.publicKey });
+  expect(pushClientConfig({} as Env)).toEqual({ android: false, webPushKey: null });
+  const ok = await browserSubscription('https://web.push.apple.com/abc');
+  expect(parseSubscription(ok.token)?.endpoint).toBe('https://web.push.apple.com/abc');
+  expect(parseSubscription(ok.token.replace('https://', 'http://'))).toBeNull();
+  expect(parseSubscription('not json')).toBeNull();
+});
+
+test('web push: payload is encrypted for the device (RFC 8291) and signed with the VAPID key (RFC 8292)', async () => {
+  const sub = await browserSubscription('https://fcm.googleapis.com/fcm/send/xyz');
+  const body = await encryptWebPush(JSON.parse(sub.token), '{"title":"Case passed to you"}');
+  expect(await decryptWebPush(body, sub.ua, sub.auth)).toBe('{"title":"Case passed to you"}');
+
+  const v = await vapidPair();
+  const header = await vapidAuthorization(webPushConfig({ WEB_PUSH_VAPID: v.secret } as Env)!, 'https://fcm.googleapis.com/fcm/send/xyz');
+  const [, jwt, k] = header.match(/^vapid t=([^,]+), k=(.+)$/)!;
+  expect(k).toBe(v.publicKey);
+  const [h, p, s] = jwt.split('.');
+  expect(await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, v.verifyKey, Buffer.from(s, 'base64url'), new TextEncoder().encode(h + '.' + p))).toBe(true);
+  expect(JSON.parse(Buffer.from(p, 'base64url').toString())).toMatchObject({ aud: 'https://fcm.googleapis.com', sub: 'mailto:ops@caredesk.test' });
+});
+
+test('web push: iPhone / browser devices get each notice once; a dropped subscription is removed; Android only with Firebase', async () => {
+  const v = await vapidPair();
+  const env = { DATABASE_URL: db.url, WEB_PUSH_VAPID: v.secret } as unknown as Env;
+  const phone = await browserSubscription('https://web.push.apple.com/phone-1');
+  const old = await browserSubscription('https://web.push.apple.com/phone-gone');
+  const posts: { url: string; headers: Record<string, string>; body: Uint8Array }[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+    posts.push({ url, headers: init.headers as Record<string, string>, body: new Uint8Array(init.body as Uint8Array) });
+    return new Response(null, { status: url.endsWith('phone-gone') ? 410 : 201 });
+  }));
+
+  const sql = postgres(db.url, { max: 1, onnotice: () => {} });
+  try {
+    const [ws] = await sql`select id from workspaces where code = 'HHC'`;
+    const disp = 'd5d5d5d5-d5d5-4d5d-8d5d-d5d5d5d5d5d5', disp2 = 'd6d6d6d6-d6d6-4d6d-8d6d-d6d6d6d6d6d6';
+    await sql`insert into profiles (id, workspace_id, full_name, role, active) values
+      (${disp}, ${ws.id}, 'Disp iPhone', 'dispatcher', true), (${disp2}, ${ws.id}, 'Disp Gone', 'dispatcher', true)`;
+    await sql`insert into push_devices (workspace_id, user_id, token, platform) values
+      (${ws.id}, ${disp}, ${phone.token}, 'web'), (${ws.id}, ${disp2}, ${old.token}, 'web'),
+      (${ws.id}, ${disp}, ${'tok-android-disp-' + 'd'.repeat(30)}, 'android')`;
+    await sql`delete from notifications`;
+    const [n] = await sql`insert into notifications (workspace_id, role, kind, title, body, link)
+      values (${ws.id}, 'dispatcher', 'vendor_needed', 'Vendor needed · call 98200 12345', 'Patient details stay in the CRM', '/cases/z') returning id`;
+
+    // Web Push only: the Android phone is left alone (no Firebase key), both web devices are tried, the dropped one goes
+    expect(await deliverPushes(env, sql)).toEqual({ sent: 1, gone: 1, failed: 0 });
+    expect(posts.map((x) => x.url).sort()).toEqual(['https://web.push.apple.com/phone-1', 'https://web.push.apple.com/phone-gone']);
+    const sent = posts.find((x) => x.url.endsWith('phone-1'))!;
+    expect(sent.headers).toMatchObject({ 'Content-Encoding': 'aes128gcm', TTL: '86400', Urgency: 'high' });
+    expect(sent.headers.Authorization).toMatch(/^vapid t=.+, k=/);
+    const payload = JSON.parse(await decryptWebPush(sent.body, phone.ua, phone.auth));
+    expect(payload).toEqual({ id: n.id, title: 'Vendor needed · call …', body: 'Open CareDesk to view.', link: '/cases/z' });
+    expect(Buffer.from(sent.body).toString()).not.toContain('Vendor');
+    expect((await sql`select platform from push_devices where user_id in (${disp}, ${disp2}) order by platform`).map((r) => r.platform)).toEqual(['android', 'web']);
+
+    // once only
+    posts.length = 0;
+    expect(await deliverPushes(env, sql)).toEqual({ sent: 0, gone: 0, failed: 0 });
+    expect(posts).toEqual([]);
   } finally {
     await sql.end({ timeout: 2 });
   }

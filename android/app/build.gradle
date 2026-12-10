@@ -7,8 +7,8 @@ android {
         applicationId "com.secondmedic.caredesk"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode 2
+        versionName "1.1"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,17 +16,29 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // Release signing: the key file and its passwords never live in git. They come from android/keystore.properties
+    // (storeFile, storePassword, keyAlias, keyPassword; see docs/MOBILE-APP.md) or from the environment
+    // (CAREDESK_KEYSTORE, CAREDESK_KEYSTORE_PASSWORD, CAREDESK_KEY_ALIAS, CAREDESK_KEY_PASSWORD). Without them a release
+    // build is left unsigned instead of failing; debug builds never need them.
+    def ksProps = new Properties()
+    def ksFile = rootProject.file('keystore.properties')
+    if (ksFile.exists()) ksFile.withInputStream { ksProps.load(it) }
+    def ks = { String key, String envName -> (ksProps.getProperty(key) ?: System.getenv(envName) ?: '').trim() }
+    def ksStore = ks('storeFile', 'CAREDESK_KEYSTORE') ?: 'caredesk-release-key.jks'
+    def ksReady = file(ksStore).exists() && ks('storePassword', 'CAREDESK_KEYSTORE_PASSWORD')
     signingConfigs {
-        release {
-            storeFile file('caredesk-release-key.jks')
-            storePassword 'caredesk123'
-            keyAlias 'caredesk'
-            keyPassword 'caredesk123'
+        if (ksReady) {
+            release {
+                storeFile file(ksStore)
+                storePassword ks('storePassword', 'CAREDESK_KEYSTORE_PASSWORD')
+                keyAlias(ks('keyAlias', 'CAREDESK_KEY_ALIAS') ?: 'caredesk')
+                keyPassword(ks('keyPassword', 'CAREDESK_KEY_PASSWORD') ?: ks('storePassword', 'CAREDESK_KEYSTORE_PASSWORD'))
+            }
         }
     }
     buildTypes {
         release {
-            signingConfig signingConfigs.release
+            if (ksReady) signingConfig signingConfigs.release
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

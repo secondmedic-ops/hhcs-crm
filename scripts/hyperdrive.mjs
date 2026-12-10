@@ -16,6 +16,9 @@ const NAME = "hhcs-caredesk-db";
 const { CLOUDFLARE_API_TOKEN: token, CLOUDFLARE_ACCOUNT_ID: account, SUPABASE_DB_URL: dbUrl } = process.env;
 const die = (m) => { console.error("Hyperdrive: " + m); process.exit(1); };
 if (!token || !account) die("CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID are not set - run CLOUDFLARE-TOKEN.bat.");
+// The pipeline deploys right after this script: a GitHub secret for another account stops it here (scripts/cf-account.mjs).
+const { assertAccount } = await import("./cf-account.mjs");
+assertAccount(account, "GitHub secret CLOUDFLARE_ACCOUNT_ID");
 if (!dbUrl) die("GitHub secret SUPABASE_DB_URL is not set - run START-HERE.bat.");
 
 /** postgresql://user:password@host:port/db -> Hyperdrive origin. The transaction pooler (6543) becomes session mode (5432). */

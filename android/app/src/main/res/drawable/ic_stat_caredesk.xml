@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status-bar icon for CareDesk pushes: Android draws only its shape (white), so it is a plain care cross in a ring.
+     Named in AndroidManifest.xml as Firebase's default notification icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,2A10,10 0,1 0,22 12,10 10,0 0,0 12,2ZM12,4A8,8 0,1 1,4 12,8 8,0 0,1 12,4Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M10.5,7h3v3.5H17v3h-3.5V17h-3v-3.5H7v-3h3.5Z" />
+</vector>

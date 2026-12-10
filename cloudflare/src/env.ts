@@ -81,6 +81,10 @@ export interface Env {
    *  Generate new private key), whole file as one string. Set = the Android app gets a push for every notification
    *  (services/push.ts); unset = no push and no extra database work. */
   FCM_SERVICE_ACCOUNT?: string;
+  /** Secret, optional: Web Push (VAPID) keys for the iPhone home-screen app and browsers, one JSON string
+   *  {"publicKey","privateKey","subject"} written by scripts/push-setup.mjs (`node scripts/push-setup.mjs web`).
+   *  Set = devices registered as 'web' get a push for every notification (services/push.ts, public/sw.js). */
+  WEB_PUSH_VAPID?: string;
   /** Firebase endpoints (tests point these at a stand-in). */
   FCM_TOKEN_URL?: string;
   FCM_SEND_URL?: string;

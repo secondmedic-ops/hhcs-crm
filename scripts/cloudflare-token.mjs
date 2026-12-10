@@ -5,6 +5,7 @@
 import { execSync, spawnSync } from "node:child_process";
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
+import { CF_ACCOUNT } from "./cf-account.mjs";
 // A clone with a second GitHub remote (origin + the thyrocare-booking mirror) makes gh refuse with "multiple remotes
 // detected": every gh command here (and in the children it starts) uses the origin repo.
 if (!process.env.GH_REPO) {
@@ -84,6 +85,7 @@ export async function setCloudflareSecrets() {
   for (let attempt = 1; attempt <= 3; attempt++) {
     const accountId = cleanAccountId(await ask("Paste the Account ID: "));
     if (!accountId) { console.log("That is not an Account ID (32 letters/digits). Try again."); continue; }
+    if (accountId.toLowerCase() !== CF_ACCOUNT) { console.log(`CareDesk deploys only to account ${CF_ACCOUNT} (account_id in cloudflare/wrangler.jsonc). Paste that account's ID, or change wrangler.jsonc first.`); continue; }
     const token = cleanToken(await ask("Paste the API token (hidden): ", true));
     if (!token) { console.log("No token found in what was pasted. Try again."); continue; }
     process.stdout.write("Checking with Cloudflare ... ");

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- CareDesk accent: tints the push icon in the notification shade -->
+    <color name="caredesk_notification">#0F766E</color>
+</resources>

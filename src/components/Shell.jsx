@@ -11,7 +11,7 @@ import { preloadRoute } from '../App.jsx';
 import { Avatar, Button, Badge, Skeleton, useToast } from './ui.jsx';
 import { DEMO_USERS } from '../demo/seed.js';
 import { alertNotification, prepareCallAlerts } from '../lib/call-alerts.js';
-import { startPush } from '../lib/push.js';
+import { enableWebPush, isIos, startPush, webPushState } from '../lib/push.js';
 
 export default function Shell() {
   const { profile, workspace, signOut, staffSession } = useAuth();
@@ -23,7 +23,8 @@ export default function Shell() {
   useKey('escape', useCallback(() => setMenu(false), []));
   useEffect(() => setMenu(false), [loc.pathname]);
   const goTo = useNavigate();
-  // Android app: this phone gets a push for each of this user's notifications, also while the app is closed
+  // Android app / iPhone home-screen app / browser with alerts turned on: this device gets a push for each of this
+  // user's notifications, also while CareDesk is closed
   // (not in the demo, the local test or a supervisor's audited staff session)
   useEffect(() => {
     if (!profile?.id || isDemo || isLocal || staffSession) return;
@@ -234,6 +235,7 @@ function Notifications() {
       {open && (
         <div className="panel" style={{ position: 'absolute', right: 0, top: 38, width: 360, zIndex: 50 }}>
           <div className="panel-head"><h3>Notifications</h3><Button size="xs" kind="ghost" onClick={markAll}>Mark all read</Button></div>
+          <PhoneAlerts />
           <div style={{ maxHeight: 380, overflowY: 'auto' }}>
             {(data || []).length === 0 && <div className="empty small">You're all caught up</div>}
             {(data || []).map((n) => (
@@ -249,6 +251,41 @@ function Notifications() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Alerts while CareDesk is closed, on an iPhone (home-screen app) or in a browser: Apple shows the permission prompt
+ *  only after a tap, so it is a button here. The Android app asks by itself after sign-in (lib/push.js). */
+function PhoneAlerts() {
+  const { staffSession } = useAuth();
+  const { isDemo, isLocal } = useMode();
+  const toast = useToast();
+  const [state, setState] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const skip = isDemo || isLocal || !!staffSession;
+  useEffect(() => { if (!skip) webPushState().then(setState).catch(() => setState('unsupported')); }, [skip]);
+  if (skip || !state || ['native', 'unsupported', 'unavailable', 'on'].includes(state)) return null;
+  const turnOn = async () => {
+    setBusy(true);
+    try {
+      const r = await enableWebPush();
+      setState(r);
+      if (r === 'on') toast('Alerts are on for this device');
+      else if (r === 'blocked') toast.error('Notifications are blocked for CareDesk. Allow them in this device’s settings, then try again.');
+    } catch (e) { toast.error(e.message); } finally { setBusy(false); }
+  };
+  return (
+    <div className="panel-body small" style={{ borderBottom: '1px solid var(--line)' }}>
+      {state === 'install' && <>
+        <strong>Alerts on this iPhone</strong>
+        <div className="muted mt-4">Tap Share <span aria-hidden>⎋</span> then <b>Add to Home Screen</b>, open CareDesk from the new icon, sign in and turn alerts on here (iOS 16.4 or later).</div>
+      </>}
+      {state === 'off' && <div className="row gap-12">
+        <span className="grow">Get alerts on this {isIos() ? 'iPhone' : 'device'} while CareDesk is closed.</span>
+        <Button size="xs" kind="primary" disabled={busy} onClick={turnOn}>Turn on</Button>
+      </div>}
+      {state === 'blocked' && <div className="muted">Alerts are blocked for CareDesk on this device. Allow notifications for it in {isIos() ? 'Settings > Notifications > CareDesk' : 'the browser’s site settings'}.</div>}
     </div>
   );
 }

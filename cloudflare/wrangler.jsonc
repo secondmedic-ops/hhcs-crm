@@ -7,6 +7,9 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "hhcs-caredesk",
+  // THE Cloudflare account (SecondMedic, wrangler login delvin.nadar@secondmedic.com). Every deploy path checks against
+  // this line (scripts/cf-account.mjs): change the account here and only here.
+  "account_id": "dbfc3f01b445eaf2028db6f060be9ea8",
   "main": "src/index.ts",
   "compatibility_date": "2026-09-01",
   // postgres.js talks to Supabase over TCP (cloudflare:sockets) and needs the Node.js compatibility layer.

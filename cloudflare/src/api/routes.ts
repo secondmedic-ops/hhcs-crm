@@ -12,6 +12,7 @@ import { issueFeedbackLink } from '../services/feedback';
 import { termsPdf } from '../services/quote-terms';
 import { whatsappSession, whatsappSessionAction, testWaba } from '../services/myoperator';
 import { pingLocation } from '../services/field';
+import { pushClientConfig } from '../services/push';
 import { adviceCheckList, adviceCheckRun, aiStatus, careAdvice, caseBrief, command, extractEnquiry, rephraseRequirements, summariseCall, liveCallToken, saveLiveTranscript } from '../services/ai';
 import { aiEnv } from '../services/ai-config';
 import { aiSettings, createUser, emailStatus, integrations, linkMoUsers, moSettings, moUsers, saveAiSettings, saveEmailSettings, saveMoSettings, setTelephony, syncNow, testAi, testEmail, testMo, webhookEvents, webhookHealth } from '../services/admin';
@@ -57,6 +58,7 @@ export const routes: Route[] = [
   { method: 'GET', path: '/api/v1/staff-sessions/staff', access: ['supervisor'], handler: (c) => staffDirectory(c), summary: 'Active operational staff for supervisor access' },
   { method: 'POST', path: '/api/v1/staff-sessions/start', access: ['supervisor'], handler: (c, b) => startStaffSession(c, b), summary: 'Open an audited staff workspace for 30 minutes' },
   { method: 'POST', path: '/api/v1/staff-sessions/end', access: 'login', handler: (c) => endStaffSession(c), summary: 'Return to the original supervisor login' },
+  { method: 'GET', path: '/api/v1/push/config', access: ALL, handler: async (c) => pushClientConfig(c.env), summary: 'Which push channels are set up (Android app, Web Push) and the public Web Push key' },
   { method: 'GET', path: '/api/v1/live', access: ALL, summary: 'WebSocket: table names that changed' },
   { method: 'GET', path: '/api/v1/local/users', access: ALL, summary: 'Local test only: logins to pick from' },
   { method: 'POST', path: '/api/v1/batch', access: ALL, handler: (c, b) => batch(c, b), summary: 'Several reads in one transaction (RLS per user)' },

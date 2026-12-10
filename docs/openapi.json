@@ -227,6 +227,39 @@
         ]
       }
     },
+    "/api/v1/push/config": {
+      "get": {
+        "summary": "Which push channels are set up (Android app, Web Push) and the public Web Push key",
+        "x-access": [
+          "agent",
+          "telecaller",
+          "coordinator",
+          "dispatcher",
+          "supervisor",
+          "medical_desk",
+          "client_manager",
+          "client_clinical",
+          "admin",
+          "provider",
+          "accounts",
+          "lab_staff",
+          "ward_doctor",
+          "field_staff",
+          "phlebotomist",
+          "nurse",
+          "physiotherapist",
+          "icu_nurse",
+          "eldercare_attendant",
+          "delivery_executive",
+          "doctor"
+        ],
+        "security": [
+          {
+            "supabase": []
+          }
+        ]
+      }
+    },
     "/api/v1/live": {
       "get": {
         "summary": "WebSocket: table names that changed",
