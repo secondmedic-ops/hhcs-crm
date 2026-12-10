@@ -77,8 +77,9 @@ export interface Env {
    *  Routing) brings replies back into CareDesk; unset = replies go to SMTP_FROM's mailbox. */
   EMAIL_REPLY_TO?: string;
 
-  /** Secret, optional: the Firebase service-account JSON (Firebase console > Project settings > Service accounts >
-   *  Generate new private key), whole file as one string. Set = the Android app gets a push for every notification
+  /** Secret, optional: Firebase sign-in for the Android push, one JSON string: either a service-account key file, or the
+   *  keyless form {"type":"workload_identity", ...} written by `node scripts/push-setup.mjs firebase-keyless` (used now:
+   *  SecondMedic's Google organisation blocks key files). Set = the Android app gets a push for every notification
    *  (services/push.ts); unset = no push and no extra database work. */
   FCM_SERVICE_ACCOUNT?: string;
   /** Secret, optional: Web Push (VAPID) keys for the iPhone home-screen app and browsers, one JSON string
@@ -88,4 +89,6 @@ export interface Env {
   /** Firebase endpoints (tests point these at a stand-in). */
   FCM_TOKEN_URL?: string;
   FCM_SEND_URL?: string;
+  FCM_STS_URL?: string;
+  FCM_IAM_URL?: string;
 }

@@ -1,6 +1,9 @@
 // Push to phones while CareDesk is closed (free, no paid service): every notification row written in the last 15
 // minutes and not yet pushed goes to the devices (push_devices) of its user, or of every active user of its role.
-//   - Android app (platform 'android'): Firebase Cloud Messaging HTTP v1, secret FCM_SERVICE_ACCOUNT.
+//   - Android app (platform 'android'): Firebase Cloud Messaging HTTP v1, secret FCM_SERVICE_ACCOUNT. Two forms:
+//     a service-account key file, or (SecondMedic's Google organisation blocks key files) keyless Workload Identity
+//     Federation: the Worker signs its own short-lived token, Google's STS swaps it, and the send-only service account
+//     caredesk-push is impersonated for one hour (scripts/push-setup.mjs firebase-keyless, docs/MOBILE-APP.md).
 //   - iPhone / browser (platform 'web'): standard Web Push (RFC 8030 / 8291 / 8292) to the home-screen web app's
 //     service worker (public/sw.js), secret WEB_PUSH_VAPID. iPhones need iOS 16.4+ and CareDesk added to the Home Screen.
 // Runs after any request that wrote a notification (index.ts) and in the minute cron (system work, asSystem), so a notice
@@ -10,7 +13,14 @@
 import { asSystem, connect, type Sql } from '../db';
 import type { Env } from '../env';
 
-type ServiceAccount = { project_id: string; client_email: string; private_key: string };
+/** Key-file form: Firebase > Service accounts > Generate new private key. */
+type KeyFile = { kind: 'key'; project_id: string; client_email: string; private_key: string };
+/** Keyless form (Workload Identity Federation): our own RSA key; Google only holds its public half. */
+type Keyless = {
+  kind: 'keyless'; project_id: string; service_account_email: string;
+  audience: string; jwt_audience: string; issuer: string; subject: string; kid: string; private_key: string;
+};
+type ServiceAccount = KeyFile | Keyless;
 type Vapid = { publicKey: string; privateKey: string; subject: string };
 type Pending = { id: string; title: string; link: string | null; token: string; platform: string };
 type Result = 'ok' | 'gone' | 'failed';
@@ -23,8 +33,14 @@ export function pushConfig(env: Env): ServiceAccount | null {
   const raw = env.FCM_SERVICE_ACCOUNT?.trim();
   if (!raw) return null;
   try {
-    const sa = JSON.parse(raw) as ServiceAccount;
-    return sa.project_id && sa.client_email && sa.private_key ? sa : null;
+    const sa = JSON.parse(raw) as Record<string, string>;
+    if (!sa.project_id || !sa.private_key) return null;
+    if (sa.type === 'workload_identity') {
+      const k = sa as unknown as Keyless;
+      return k.service_account_email && k.audience && k.jwt_audience && k.issuer && k.subject && k.kid
+        ? { ...k, kind: 'keyless' } : null;
+    }
+    return sa.client_email ? { kind: 'key', project_id: sa.project_id, client_email: sa.client_email, private_key: sa.private_key } : null;
   } catch { return null; }
 }
 
@@ -73,28 +89,67 @@ const concat = (...parts: Uint8Array[]) => {
 
 let cachedToken: { key: string; token: string; until: number } | null = null;
 
-/** Google OAuth access token for the service account (signed JWT, RS256), cached for 50 minutes. */
-async function accessToken(env: Env, sa: ServiceAccount): Promise<string> {
-  const now = Math.floor(Date.now() / 1000);
-  if (cachedToken && cachedToken.key === sa.client_email && cachedToken.until > now) return cachedToken.token;
-  const pem = sa.private_key.replace(/\\n/g, '\n').replace(/-----[^-]+-----/g, '').replace(/\s+/g, '');
+async function signRs256(pemKey: string, header: object, claims: object): Promise<string> {
+  const pem = pemKey.replace(/\\n/g, '\n').replace(/-----[^-]+-----/g, '').replace(/\s+/g, '');
   const der = Uint8Array.from(atob(pem), (ch) => ch.charCodeAt(0));
   const key = await crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+  const unsigned = b64url(JSON.stringify(header)) + '.' + b64url(JSON.stringify(claims));
+  return unsigned + '.' + b64url(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(unsigned)));
+}
+
+/** Google access token for Firebase messaging, cached for 50 minutes. */
+async function accessToken(env: Env, sa: ServiceAccount): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  const who = sa.kind === 'key' ? sa.client_email : sa.service_account_email;
+  if (cachedToken && cachedToken.key === who && cachedToken.until > now) return cachedToken.token;
+  const token = sa.kind === 'key' ? await keyFileToken(env, sa, now) : await keylessToken(env, sa, now);
+  cachedToken = { key: who, token: token.token, until: token.until - 600 };
+  return token.token;
+}
+
+/** Keyless: own JWT -> Google STS (federated token) -> generateAccessToken of the send-only service account. */
+async function keylessToken(env: Env, sa: Keyless, now: number): Promise<{ token: string; until: number }> {
+  const subjectToken = await signRs256(sa.private_key, { alg: 'RS256', typ: 'JWT', kid: sa.kid },
+    { iss: sa.issuer, sub: sa.subject, aud: sa.jwt_audience, iat: now, exp: now + 600 });
+  const sts = await fetch(env.FCM_STS_URL || 'https://sts.googleapis.com/v1/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      grantType: 'urn:ietf:params:oauth:grant-type:token-exchange', audience: sa.audience,
+      scope: 'https://www.googleapis.com/auth/cloud-platform',
+      requestedTokenType: 'urn:ietf:params:oauth:token-type:access_token',
+      subjectToken, subjectTokenType: 'urn:ietf:params:oauth:token-type:jwt',
+    }),
+  });
+  const fed = (await sts.json().catch(() => ({}))) as { access_token?: string; error?: string; error_description?: string };
+  if (!sts.ok || !fed.access_token) throw new Error('Google token exchange failed: ' + (fed.error_description || fed.error || sts.status));
+  const iam = env.FCM_IAM_URL || `https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${encodeURIComponent(sa.service_account_email)}:generateAccessToken`;
+  const res = await fetch(iam, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + fed.access_token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ scope: ['https://www.googleapis.com/auth/firebase.messaging'], lifetime: '3600s' }),
+  });
+  const out = (await res.json().catch(() => ({}))) as { accessToken?: string; expireTime?: string; error?: { message?: string } };
+  if (!res.ok || !out.accessToken) throw new Error('Firebase sign-in failed: ' + (out.error?.message || res.status));
+  const until = out.expireTime ? Math.floor(Date.parse(out.expireTime) / 1000) : now + 3600;
+  return { token: out.accessToken, until: Math.min(until, now + 3600) };
+}
+
+/** Key file: Google OAuth with a JWT signed by the service account's own key (RS256). */
+async function keyFileToken(env: Env, sa: KeyFile, now: number): Promise<{ token: string; until: number }> {
   const tokenUrl = env.FCM_TOKEN_URL || 'https://oauth2.googleapis.com/token';
-  const unsigned = b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' })) + '.' + b64url(JSON.stringify({
+  const assertion = await signRs256(sa.private_key, { alg: 'RS256', typ: 'JWT' }, {
     iss: sa.client_email, scope: 'https://www.googleapis.com/auth/firebase.messaging',
     aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600,
-  }));
-  const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(unsigned));
+  });
   const res = await fetch(tokenUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: unsigned + '.' + b64url(sig) }),
+    body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }),
   });
   const out = (await res.json().catch(() => ({}))) as { access_token?: string; expires_in?: number; error?: string };
   if (!res.ok || !out.access_token) throw new Error('Firebase sign-in failed: ' + (out.error || res.status));
-  cachedToken = { key: sa.client_email, token: out.access_token, until: now + Math.min(out.expires_in ?? 3600, 3600) - 600 };
-  return out.access_token;
+  return { token: out.access_token, until: now + Math.min(out.expires_in ?? 3600, 3600) };
 }
 
 /** One Firebase push. 'gone' = Firebase no longer knows the phone (app removed, token replaced): the token is deleted. */

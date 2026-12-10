@@ -19,7 +19,7 @@ Why no native iPhone app: building and distributing one needs a Mac with Xcode a
 | Phase | What | State |
 |---|---|---|
 | 1 | Android app builds safely: production settings only (never the demo), signing key and passwords out of git, status-bar push icon and channel, `versionCode` 2 / 1.1 | done in code |
-| 2 | Firebase for Android push: `google-services.json` in the app + service account on the Worker | needs the two Firebase files (steps below) |
+| 2 | Firebase for Android push: project `caredesk-secondmedic` (Delvin's Google login), keyless sign-in for the Worker, `google-services.json` in the app | done 10 Dec 2026 |
 | 3 | iPhone home-screen app + Web Push: app manifest and icons, service worker `public/sw.js`, "Turn on" in the bell, Worker sends Web Push | done in code; switched on with `push-setup.mjs web` |
 | 4 | Release: signed APK for direct install, or Play Store internal testing | after Phase 2 |
 | 5 | Native iOS app (optional) | only with a Mac + Apple Developer account |
@@ -42,27 +42,32 @@ when the user taps **Turn on** in the bell). A chosen sign-out removes the devic
 is still told about new work. A device used by another person moves to them when they sign in. A device the push service
 no longer knows (app removed, alerts switched off) is deleted on the next push.
 
-## Phase 2: Firebase for Android push (once)
+## Phase 2: Firebase for Android push (done, keyless)
 
-1. [Firebase console](https://console.firebase.google.com) (free Spark plan) > Add project, or open an existing
-   SecondMedic one. Google Analytics is not needed.
-2. Project overview > Add app > Android. Package name exactly `com.secondmedic.caredesk`, nickname CareDesk. Download
-   **google-services.json** (skip the "add SDK" steps: the app already has them).
-3. Project settings (gear) > Service accounts > **Generate new private key** > downloads a JSON file. This is a
-   password: never e-mail it or put it in git.
-4. On this PC, from the project folder:
+Set up on 10 Dec 2026 under delvin.nadar@secondmedic.com:
 
-   ```
-   node scripts/push-setup.mjs firebase "%USERPROFILE%\Downloads\google-services.json" "%USERPROFILE%\Downloads\<project>-firebase-adminsdk-....json"
-   ```
+- Google Cloud / Firebase project **CareDesk** (`caredesk-secondmedic`, number 463117486735) in the secondmedic.com
+  organisation, free Spark plan. Android app `com.secondmedic.caredesk` registered; its `google-services.json` is in
+  `android/app/` on this PC (git ignores it; download again from Firebase > Project settings > Your apps).
+- **No Google key file.** The secondmedic.com organisation blocks service-account keys
+  (`iam.disableServiceAccountKeyCreation`), so the Worker signs in keyless (Workload Identity Federation):
+  1. the Worker signs a 10-minute token with its own RSA key (secret `FCM_SERVICE_ACCOUNT`, form
+     `{"type":"workload_identity", ...}`; Google holds only the public half);
+  2. Google STS accepts it only from identity pool `caredesk`, provider `cloudflare-worker` (issuer = the CareDesk URL,
+     audience `caredesk-push`, subject must be `caredesk-worker`);
+  3. that identity may only act as service account `caredesk-push@caredesk-secondmedic.iam.gserviceaccount.com`
+     (role Firebase Cloud Messaging Admin, nothing else), which gets a 1-hour messaging token.
+- Rotate the Worker key (or redo it after a lost secret): `node scripts/push-setup.mjs firebase-keyless
+  android/app/google-services.json --account delvin.nadar@secondmedic.com`. Google then trusts only the new key.
+- To stop Android push: delete the Worker secret `FCM_SERVICE_ACCOUNT`, or disable provider `cloudflare-worker` in
+  Google Cloud > IAM > Workload Identity Federation.
 
-   It checks both files are from the same project and for `com.secondmedic.caredesk`, copies `google-services.json` to
-   `android/app/` (git ignores it) and saves the service account on the live Worker as secret `FCM_SERVICE_ACCOUNT`
-   (Cloudflare account below; `npx wrangler login` first if asked). Delete the downloaded key file afterwards.
-5. Build the app again (Phase 4). The push code is only switched on in an app built with `google-services.json` present
-   (`__FCM_ENABLED__`, `vite.config.js`); without it the app works, without push.
+If the organisation ever allows key files, `node scripts/push-setup.mjs firebase <google-services.json> <key.json>` still
+works (the Worker accepts both forms).
 
-`node scripts/push-setup.mjs status` shows what is set up.
+The push code is only switched on in an app built with `android/app/google-services.json` present (`__FCM_ENABLED__`,
+`vite.config.js`); build with `node scripts/build-android.mjs` (Phase 4). `node scripts/push-setup.mjs status` shows what
+is set up.
 
 ## Phase 3: iPhone home-screen app + Web Push
 

@@ -197,3 +197,53 @@ test('web push: iPhone / browser devices get each notice once; a dropped subscri
     await sql.end({ timeout: 2 });
   }
 }, 240000);
+
+test('keyless Firebase (Workload Identity Federation): own signed token -> STS -> send-only account -> push', async () => {
+  const keys = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']) as CryptoKeyPair;
+  const pem = '-----BEGIN PRIVATE KEY-----\n' + b64(await crypto.subtle.exportKey('pkcs8', keys.privateKey)) + '\n-----END PRIVATE KEY-----\n';
+  const secret = {
+    type: 'workload_identity', project_id: 'caredesk-test', service_account_email: 'caredesk-push@caredesk-test.iam.gserviceaccount.com',
+    audience: '//iam.googleapis.com/projects/1/locations/global/workloadIdentityPools/caredesk/providers/cloudflare-worker',
+    jwt_audience: 'caredesk-push', issuer: 'https://caredesk.test', subject: 'caredesk-worker', kid: 'k1', private_key: pem,
+  };
+  expect(pushConfig({ FCM_SERVICE_ACCOUNT: JSON.stringify(secret) } as Env)).toMatchObject({ kind: 'keyless', project_id: 'caredesk-test' });
+  expect(pushConfig({ FCM_SERVICE_ACCOUNT: JSON.stringify({ ...secret, kid: '' }) } as Env)).toBeNull();
+  expect(pushClientConfig({ FCM_SERVICE_ACCOUNT: JSON.stringify(secret) } as Env).android).toBe(true);
+
+  const env = { DATABASE_URL: db.url, FCM_SERVICE_ACCOUNT: JSON.stringify(secret),
+    FCM_STS_URL: 'https://sts.test/token', FCM_IAM_URL: 'https://iam.test/generate', FCM_SEND_URL: 'https://fcm.test/send' } as unknown as Env;
+  const calls: { url: string; init: RequestInit }[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+    calls.push({ url, init });
+    if (url === 'https://sts.test/token') return new Response(JSON.stringify({ access_token: 'fed-token', token_type: 'Bearer' }));
+    if (url === 'https://iam.test/generate') return new Response(JSON.stringify({ accessToken: 'ya29.keyless', expireTime: new Date(Date.now() + 3600e3).toISOString() }));
+    return new Response(JSON.stringify({ name: 'projects/caredesk-test/messages/2' }));
+  }));
+
+  const sql = postgres(db.url, { max: 1, onnotice: () => {} });
+  try {
+    const [ws] = await sql`select id from workspaces where code = 'HHC'`;
+    const sup = 'e7e7e7e7-e7e7-4e7e-8e7e-e7e7e7e7e7e7';
+    await sql`insert into profiles (id, workspace_id, full_name, role, active) values (${sup}, ${ws.id}, 'Sup Android', 'supervisor', true)`;
+    await sql`insert into push_devices (workspace_id, user_id, token, platform) values (${ws.id}, ${sup}, ${'tok-sup-' + 'e'.repeat(30)}, 'android')`;
+    await sql`delete from notifications`;
+    await sql`insert into notifications (workspace_id, user_id, kind, title, link) values (${ws.id}, ${sup}, 'escalation', 'Escalation · HHC-9', '/cases/q')`;
+
+    expect(await deliverPushes(env, sql)).toEqual({ sent: 1, gone: 0, failed: 0 });
+    // 1. Google's STS gets a JWT signed with the Worker's own key, for the pool's provider
+    const sts = JSON.parse(String(calls[0].init.body));
+    expect(sts).toMatchObject({ audience: secret.audience, subjectTokenType: 'urn:ietf:params:oauth:token-type:jwt' });
+    const [h, p, s] = sts.subjectToken.split('.');
+    expect(await crypto.subtle.verify('RSASSA-PKCS1-v1_5', keys.publicKey, Buffer.from(s, 'base64url'), new TextEncoder().encode(h + '.' + p))).toBe(true);
+    expect(JSON.parse(Buffer.from(h, 'base64url').toString())).toMatchObject({ alg: 'RS256', kid: 'k1' });
+    expect(JSON.parse(Buffer.from(p, 'base64url').toString())).toMatchObject({ iss: 'https://caredesk.test', sub: 'caredesk-worker', aud: 'caredesk-push' });
+    // 2. the federated token asks for a messaging-only token of the send-only account
+    expect((calls[1].init.headers as Record<string, string>).Authorization).toBe('Bearer fed-token');
+    expect(JSON.parse(String(calls[1].init.body))).toEqual({ scope: ['https://www.googleapis.com/auth/firebase.messaging'], lifetime: '3600s' });
+    // 3. the push itself uses that token
+    expect(calls[2].url).toBe('https://fcm.test/send');
+    expect((calls[2].init.headers as Record<string, string>).Authorization).toBe('Bearer ya29.keyless');
+  } finally {
+    await sql.end({ timeout: 2 });
+  }
+}, 240000);
