@@ -7,7 +7,7 @@ import { useLoad, useNow } from '../lib/hooks.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useDial } from '../lib/useDial.js';
 import { sendWhatsAppChat } from '../lib/api.js';
-import { inr, num, pct, dur, time, ago, istDayRange, istDateStr, toLocalInput, fromLocalInput, isDay, REFERRAL_SOURCES, isTimed, PRODUCT_CATEGORIES, unitKey, daySpan, PERIOD_PRESETS } from '../lib/fmt.js';
+import { inr, num, pct, dur, time, ago, istDayRange, istDateStr, toLocalInput, fromLocalInput, isDay, REFERRAL_SOURCES, isTimed, PRODUCT_CATEGORIES, unitKey, daySpan, PERIOD_PRESETS, STAGE_LABEL } from '../lib/fmt.js';
 import {
   PageHead, Panel, Kpi, Button, Badge, StageBadge, Countdown, TableSkeleton, Skeleton, Empty, AiTag,
   Field, Input, Select, Textarea, Tabs, Segmented, Switch, useToast, useAction,
@@ -220,6 +220,7 @@ export default function Console() {
   const formRef = useRef(null);
   const submittingRef = useRef(false);
   const [submitting, setSubmitting] = useState(false);
+  const [openCase, setOpenCase] = useState(null); // create_enquiry's answer when the mobile number already has an open case
   const [additionalInfoOpen, setAdditionalInfoOpen] = useState(false);
 
   const useKnown = !!known.data && mode === 'known';
@@ -793,6 +794,7 @@ export default function Console() {
     }
     submittingRef.current = true;
     setSubmitting(true);
+    setOpenCase(null);
     const effectiveAddress = f.address.trim() || (useKnown ? (kp?.address || '') : '');
     const effectiveLandmark = f.landmark.trim() || (useKnown ? (kp?.landmark || '') : '');
     const effectiveLocality = f.locality.trim() || (useKnown ? (kp?.locality || '') : '');
@@ -857,8 +859,14 @@ export default function Console() {
           })),
         },
       }));
-      if (out?.case_id) {
-        toast.ok(out.coordinator_name
+      if (out?.open_case && !out.just_created) {
+        // the mobile number already has an open case: nothing was saved, the form stays
+        setOpenCase(out);
+        submittingRef.current = false;
+        setSubmitting(false);
+      } else if (out?.case_id) {
+        if (out.duplicate) toast(`Case ${out.case_no} was already created`);
+        else toast.ok(out.coordinator_name
           ? `Case ${out.case_no} created · Forwarded to ${out.coordinator_name}`
           : `Case ${out.case_no} created · No coordinator available`);
         nav(`/cases/${out.case_id}`);
@@ -939,7 +947,7 @@ export default function Console() {
               {callParam && <Button size="sm" kind="ghost" onClick={() => setSp({})}>Unlink</Button>}
             </div>
           ) : <div className="badge warn">This call is not visible to you</div>)}
-          {c?.case_id && <div className="badge info" style={{ height: 'auto', padding: '6px 10px', whiteSpace: 'normal' }}>This call already has case {c.case_no}. Saving below creates a second case for the same call, only do that for a different patient.</div>}
+          {c?.case_id && <div className="badge info" style={{ height: 'auto', padding: '6px 10px', whiteSpace: 'normal' }}>This call already has case {c.case_no}. Open it to add services: a mobile number has one open case at a time.</div>}
 
           {/* enquiry form */}
           <form ref={formRef} onSubmit={submit} className="col gap-12">
@@ -1478,6 +1486,12 @@ export default function Console() {
                       <span className="ok-text">Ready to create the case</span>
                     )}
                   </span>
+                  {openCase && (
+                    <div className="badge warn" role="alert" style={{ height: 'auto', padding: '6px 10px', whiteSpace: 'normal' }}>
+                      <span>This mobile number already has an open case, {openCase.case_no} ({STAGE_LABEL[openCase.stage] || openCase.stage}{openCase.owner_name ? `, with ${openCase.owner_name}` : ''}). No new case was created: add the services there.</span>
+                      <Button size="sm" icon="folder" onClick={() => nav(`/cases/${openCase.case_id}`)}>Open case</Button>
+                    </div>
+                  )}
                   <div className="row wrap gap-8">
                     <Button kind="primary" size="lg" icon="plus" onClick={() => submit()} disabled={busy || submitting}>{busy || submitting ? 'Creating…' : 'Create enquiry'}</Button>
                   </div>

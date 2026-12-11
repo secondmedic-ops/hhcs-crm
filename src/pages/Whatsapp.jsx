@@ -607,7 +607,7 @@ function ExtractedEnquiryModal({ initial, services, onClose, onSaved }) {
             },
           },
         });
-        toast(`Case ${r.case_no} created from WhatsApp thread`);
+        toast(r.duplicate ? `This mobile number already has open case ${r.case_no}; no new case was created` : `Case ${r.case_no} created from WhatsApp thread`);
         onSaved(r.case_id);
       }
     } catch (e) {

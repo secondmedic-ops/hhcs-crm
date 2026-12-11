@@ -104,7 +104,8 @@ export function useLoad(fn, deps = [], liveTables = []) {
     let queued = false;
     const trigger = () => {
       if (cacheKey) queryCache.delete(cacheKey);
-      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+      // the notification bell reloads in a background tab too, so its device alert shows at once
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible' && !liveTables.includes('notifications')) {
         queued = true;
         return;
       }

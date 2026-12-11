@@ -290,7 +290,7 @@ await db.exec(`reset role`);
 const pid = (await db.query(`select id from patients limit 1`)).rows[0].id;
 const callId = (await db.query(`insert into calls(workspace_id, direction, customer_number, patient_id, status) values ($1,'inbound','+919820012012',$2,'completed') returning id`, [ws, pid])).rows[0].id;
 const [{ r: e2 }] = await as('agent', `select create_enquiry($1::jsonb) r`, [JSON.stringify({ call_id: callId, consent: true, patient: { address: 'New addr', pincode: '400050' }, services_requested: 'ECG' })]);
-e2.patient_id === pid ? ok('enquiry from a known caller reuses the patient (no number needed)') : fail('patient ' + e2.patient_id);
+e2.patient_id === pid && e2.duplicate === true ? ok('enquiry from a known caller finds the patient and their open case (no number needed)') : fail('patient ' + JSON.stringify(e2));
 const call2 = (await db.query(`insert into calls(workspace_id, direction, customer_number, status) values ($1,'inbound','+919811122233','completed') returning id`, [ws])).rows[0].id;
 const [{ r: e3 }] = await as('agent', `select create_enquiry($1::jsonb) r`, [JSON.stringify({ call_id: call2, consent: true, patient: { full_name: 'New Caller', address: 'A', pincode: '400601' }, services_requested: 'CBC' })]);
 const [np] = await as('sup', `select full_name, mobile from patients where id = $1`, [e3.patient_id]);
@@ -311,7 +311,9 @@ const mix = await mk({ patient: { full_name: 'Mixed Patient', mobile: '981110000
 const txt = await mk({ patient: { full_name: 'Text Patient', mobile: '9811100003', address: 'Dadar', pincode: '400028' }, services_requested: 'Needs a hospital bed and an attendant' });
 // leads reach providers only at the Assigned-person / Vendor stage (booking+), 20261202220000: move the three
 // enquiries to booking and let route_case route them (by item category, or by free text when there are no items)
-await db.query(`do $$ begin perform rpc_on(); update cases set stage = 'booking' where id in ('${bm.case_id}', '${mix.case_id}', '${txt.case_id}');
+// (the new cases take turns between the two coordinators: this one is not COORD's)
+await db.query(`do $$ begin perform rpc_on(); update cases set coordinator_id = '${coord2Id}', owner_id = '${coord2Id}' where id = '${bm.case_id}';
+  update cases set stage = 'booking' where id in ('${bm.case_id}', '${mix.case_id}', '${txt.case_id}');
   perform route_case('${bm.case_id}'); perform route_case('${mix.case_id}'); perform route_case('${txt.case_id}'); end $$`);
 await db.query(`insert into case_referrals(workspace_id, case_id, provider_id, categories, status, auto, created_by) values ($1, $2, $3, '{"lab"}', 'new', true, $4) on conflict (case_id, provider_id) do nothing`, [ws, cid, prov.SM, users.agent]);
 

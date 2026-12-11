@@ -41,7 +41,7 @@ test('enquiry creation, sequence recovery, repeat enquiries, and referral subtyp
   expect(enq1.case_id).toBeDefined();
   expect(enq1.case_no).toMatch(/^HHC-\d{6}-\d{5}$/);
 
-  // 2. Repeat enquiry for existing patient (same mobile & patient)
+  // 2. Repeat enquiry for existing patient (same mobile & patient): one open case per mobile number, so the open case
   const [{ create_enquiry: enq2 }] = await asAgent(`select create_enquiry($1::jsonb)`, [JSON.stringify({
     patient: { full_name: 'Patient Alpha', mobile: '9820011111', address: '10 Bandra West', pincode: '400050' },
     caller_name: 'Caller Alpha',
@@ -50,7 +50,7 @@ test('enquiry creation, sequence recovery, repeat enquiries, and referral subtyp
   })]);
   expect(enq2.case_id).toBeDefined();
   expect(enq2.patient_id).toBe(enq1.patient_id); // Reuses the existing patient record
-  expect(enq2.case_id).not.toBe(enq1.case_id); // Generates a distinct case
+  expect(enq2).toMatchObject({ case_id: enq1.case_id, case_no: enq1.case_no, duplicate: true });
 
   // 3. Sequence desync recovery: simulate pre-existing cases or gaps
   // Intentionally insert a case with a sequence number ahead in cases

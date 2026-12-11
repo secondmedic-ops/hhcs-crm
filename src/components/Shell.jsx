@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { db, q, rpc, resetDemo, subscribe } from '../lib/db.js';
 import { useMode } from '../lib/ModeContext.jsx';
@@ -164,19 +164,30 @@ function Availability() {
 }
 
 function Notifications() {
+  const { profile } = useAuth();
   const [open, setOpen] = useState(false);
   const nav = useNavigate();
   const toast = useToast();
-  const { data, reload } = useLoad(() => q(db.from('notifications').select('*').order('created_at', { ascending: false }).limit(20)), [], ['notifications']);
+  const { data, reload } = useLoad(() => q(db.from('notifications').select('*').order('created_at', { ascending: false }).limit(50)), [], ['notifications']);
   const unread = (data || []).filter((n) => !n.read_at).length;
   useEffect(() => { prepareCallAlerts(); return subscribe(['notifications'], () => {}); }, []);
+  // Every notice that arrives while CareDesk is open is announced once (toast + device alert), also when the tab was in
+  // the background; at sign-in only one written in the last 8 seconds. Several for the same case are announced as one.
+  const lastSeen = useRef(null);
   useEffect(() => {
-    if (!data?.length) return;
-    const newest = data[0];
-    if (newest.read_at || Date.now() - new Date(newest.created_at) >= 8000) return;
-    toast(newest.title, newest.kind === 'danger' ? 'error' : 'info');
-    if (newest.user_id) alertNotification(newest, () => { if (newest.link) nav(newest.link); });
-  }, [data?.[0]?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!data) return;
+    const since = lastSeen.current ?? Date.now() - 8000;
+    lastSeen.current = Math.max(lastSeen.current ?? 0, ...data.map((n) => Date.parse(n.created_at)));
+    const links = new Set();
+    data.filter((n) => !n.read_at && Date.parse(n.created_at) > since)
+      .sort((a, b) => (b.kind === 'case_handoff') - (a.kind === 'case_handoff'))
+      .filter((n) => !n.link || (!links.has(n.link) && links.add(n.link)))
+      .slice(0, 3)
+      .forEach((n) => {
+        toast(n.title, n.kind === 'danger' ? 'error' : 'info');
+        if (n.user_id) alertNotification(n, () => { if (n.link) nav(n.link); });
+      });
+  }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
   const markAll = async () => { await db.from('notifications').update({ read_at: new Date().toISOString() }).is('read_at', null); reload(); };
   // a call from the call log (no webhooks), told once it has ended ("Answered call" / "Missed call"): its card stays
   // until opened or dismissed, for 30 minutes at most
@@ -202,6 +213,16 @@ function Notifications() {
     reload();
     if (go && answer.link) nav(answer.link);
   };
+  // a case was passed to this agent (trg_case_pending_agent_notify): a card until opened or dismissed, for 24 hours at most
+  const passed = !call && !answer && roleAllows(['agent', 'telecaller'], profile.role)
+    && (data || []).find((n) => n.kind === 'case_handoff' && n.user_id && !n.read_at && Date.now() - new Date(n.created_at) < 24 * 3600e3);
+  const closePassed = async (go) => {
+    let mark = db.from('notifications').update({ read_at: new Date().toISOString() }).is('read_at', null).eq('kind', 'case_handoff');
+    mark = passed.link ? mark.eq('link', passed.link) : mark.eq('id', passed.id);
+    await mark;
+    reload();
+    if (go && passed.link) nav(passed.link);
+  };
   return (
     <div style={{ position: 'relative' }}>
       {answer && (
@@ -216,7 +237,19 @@ function Notifications() {
           </div>
         </div>
       )}
-      {!answer && ending && <ServiceEndingPop note={ending} onClose={closeEnding} />}
+      {passed && (
+        <div className="screenpop" role="alertdialog" aria-label="Case passed to you" style={{ borderTop: '4px solid var(--accent)' }}>
+          <div className="screenpop-head"><strong>{passed.title}</strong><span className="tiny faint" style={{ marginLeft: 'auto' }}>{ago(passed.created_at)}</span></div>
+          <div className="panel-body">
+            {passed.body && <div className="small">{passed.body}</div>}
+            <div className="row mt-16">
+              {passed.link && <Button kind="primary" icon="folder" onClick={() => closePassed(true)}>Open case</Button>}
+              <Button onClick={() => closePassed(false)}>Dismiss</Button>
+            </div>
+          </div>
+        </div>
+      )}
+      {!answer && !passed && ending && <ServiceEndingPop note={ending} onClose={closeEnding} />}
       {call && (
         <div className="screenpop" role="alertdialog" aria-label="Recent call">
           <div className="screenpop-head"><span className="live-dot" /> <strong>{call.title}</strong><span className="tiny faint" style={{ marginLeft: 'auto' }}>{ago(call.created_at)}</span></div>

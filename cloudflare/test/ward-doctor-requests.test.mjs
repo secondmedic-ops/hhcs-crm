@@ -100,9 +100,15 @@ test('ward doctor requests: intake, notifications, scoping, validations, note an
   const [p1] = (await db.query(`select gender from patients where mobile = '+919820123456'`)).rows;
   expect(p1.gender).toBe('M');
 
+  // the same family mobile again while its case is open: refused (one open case per mobile number)
+  await expect(asUser(doc1Id, `select doctor_raise_requirement($1::jsonb)`, [JSON.stringify({
+    ...reqPayload, bed: '8', patient: { ...reqPayload.patient, mrn: 'HND-2026-9902' },
+  })])).rejects.toThrow('This mobile number already has an open case: ' + caseNo);
+
   const reqPayload2 = {
     ...reqPayload,
     bed: '8',
+    decision_maker_mobile: '9820123457',
     patient: {
       ...reqPayload.patient,
       mrn: 'HND-2026-9902',
@@ -112,7 +118,7 @@ test('ward doctor requests: intake, notifications, scoping, validations, note an
   const [res2] = await asUser(doc1Id, `select doctor_raise_requirement($1::jsonb) as res`, [JSON.stringify(reqPayload2)]);
   expect(res2.res.case_id).toBeDefined();
 
-  const [p2] = (await db.query(`select gender from patients where mobile = '+919820123456'`)).rows;
+  const [p2] = (await db.query(`select gender from patients where mobile = '+919820123457'`)).rows;
   expect(p2.gender).toBe('F');
 
   // Verify created case fields
@@ -412,7 +418,7 @@ test('ward doctor requests: intake, notifications, scoping, validations, note an
   // 10. A doctor with no coordinator line: the least-loaded coordinator (Farhan, 0 open vs Zara's 2)
   // -------------------------------------------------------------------------
   const [res3] = await asUser(doc2Id, `select doctor_raise_requirement($1::jsonb) as res`, [JSON.stringify({
-    ...reqPayload, bed: '9', patient: { ...reqPayload.patient, mrn: 'HND-2026-9903' },
+    ...reqPayload, bed: '9', decision_maker_mobile: '9820123458', patient: { ...reqPayload.patient, mrn: 'HND-2026-9903' },
   })]);
   const [case3] = (await db.query(`select coordinator_id, owner_id from cases where id = $1`, [res3.res.case_id])).rows;
   expect(case3.coordinator_id).toBe(coordId);
