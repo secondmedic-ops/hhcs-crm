@@ -1692,7 +1692,7 @@ function AutodialPanel() {
   const d = cfg.data;
   const gap = f ? Math.max(2, Math.round(Number(f.buffer) / Number(f.attempts))) : null;
   return (
-    <Panel title="Callback auto-dialer" sub="Missed and abandoned callers are called back automatically: CareDesk rings a free agent who is Available, then MyOperator bridges the patient in.">
+    <Panel title="Callback auto-dialer" sub="Missed and abandoned callers are called back automatically: CareDesk rings a free agent who is Available, then MyOperator bridges the patient in. Automatic calls run 8 AM to 8 PM IST; a call missed after hours is called back from 8 AM.">
       <ErrorNote error={cfg.error} />
       {!f ? <Skeleton lines={3} /> : (
         <div className="col gap-12">

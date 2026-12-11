@@ -2,7 +2,7 @@
 // the call-log sync closes it as failed after 5 minutes and autodial_claim re-queues its callback. When the log later
 // shows the call connected, the callback is reached (no second call to the patient, not reported unreachable).
 import { test, expect } from 'vitest';
-import { createTestDb } from './pglite.mjs';
+import { createTestDb, CALLBACKS_ALWAYS_OPEN } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -11,6 +11,7 @@ test('a callback whose call is confirmed connected after it was re-queued is rea
   try {
     const dir = join(import.meta.dirname, '../../supabase/migrations');
     for (const f of readdirSync(dir).filter(f => f.endsWith('.sql')).sort()) await db.exec(readFileSync(join(dir, f), 'utf8'));
+    await db.exec(CALLBACKS_ALWAYS_OPEN);
     const one = async (sql, params = []) => (await db.query(sql, params)).rows[0];
     const ws = (await one("select id from workspaces where code='HHC'")).id;
     const agent = '11111111-1111-4111-8111-111111111111';

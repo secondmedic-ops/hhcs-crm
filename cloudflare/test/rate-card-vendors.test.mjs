@@ -46,7 +46,8 @@ test('vendors with a buying rate are listed at the rate-card price and the coord
     const offers = m.lines[0].offers;
     expect(offers.map((o) => o.provider_code).sort()).toEqual(['NISHANT', 'SAGAR']);
     for (const o of offers) expect(o).toMatchObject({ rate_card: true, offer_id: null, price: Number(svc.price), serves_area: true });
-    expect(JSON.stringify(m)).not.toMatch(/790|810/);
+    // random ids can contain those digits: look at everything else
+    expect(JSON.stringify(m).replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, '')).not.toMatch(/790|810/);
 
     // no Dispatcher needed: a vendor exists
     await expect(as('agent', `select ask_dispatcher_for_vendor($1, null)`, [cid])).rejects.toThrow(/already has a vendor offer/);

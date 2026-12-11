@@ -7,7 +7,7 @@ import { db, q, rpc } from '../lib/db.js';
 import { useLoad, useNow } from '../lib/hooks.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useDial } from '../lib/useDial.js';
-import { num, pct, ago, time, istDayRange } from '../lib/fmt.js';
+import { num, pct, ago, time, dateTime, istDayRange } from '../lib/fmt.js';
 import { PageHead, Panel, Kpi, Tabs, Button, Badge, Countdown, TableSkeleton, Empty, ErrorNote, Confirm, Modal, Field, Select, Textarea, useAction, useToast } from '../components/ui.jsx';
 
 const COLS = 'id,call_id,reason,due_at,status,assigned_to,assignee_name,attempts,last_attempt_at,completed_at,created_at,patient_id,patient_name,number,open_case_id,next_attempt_at,auto_dialled,reached_at,outcome,outcome_note,notes,origin_call_at,eligible_at,case_id';
@@ -18,6 +18,9 @@ const PAYMENT_OUTCOMES = [['collected', 'Payment collected'], ['follow_up', 'Fol
 const RENEWAL_OUTCOMES = [['renewing', 'Renewing'], ['not_renewing', 'Not renewing'], ['follow_up', 'Follow-up needed'], ['not_needed', 'No longer needed'], ['wrong_number', 'Wrong number']];
 const OUTCOME = Object.fromEntries([...OUTCOMES, ...PERSUADE_OUTCOMES, ...PAYMENT_OUTCOMES, ...RENEWAL_OUTCOMES]);
 const EMPTY = { pending: 'No callbacks waiting', outcome: 'Every reached callback has an outcome', done: 'No callbacks closed today', unreachable: 'No unreachable callbacks', agent_unavailable: 'No callbacks with agent unavailable' };
+
+// the auto-dialer works 08:00-20:00 IST (callback_open_at() in SQL); a later callback waits for 08:00
+const afterHours = (at) => { const h = new Date(new Date(at).getTime() + 5.5 * 3600e3).getUTCHours(); return h < 8 || h >= 20; };
 
 export default function Callbacks() {
   const nav = useNavigate();
@@ -80,7 +83,7 @@ export default function Callbacks() {
   return (
     <>
       <PageHead title="Callback queue" sub={ad?.enabled
-        ? `Auto-dialer on · ${ad.buffer_minutes}-minute retry window from queue creation, up to ${ad.max_attempts} attempts`
+        ? `Auto-dialer on · ${ad.buffer_minutes}-minute retry window, up to ${ad.max_attempts} attempts, 8 AM to 8 PM. Calls missed after hours are called back from 8 AM`
         : 'Missed and abandoned calls are queued automatically · use each callback’s displayed deadline'} />
       <ErrorNote error={error} />
       {ad?.enabled && ad.calling_configured === false && <div className="small warn-text mb-12">Calling configuration is incomplete. Callbacks remain pending without an attempt. Ask an administrator to check Settings &gt; Telephony &amp; integrations.</div>}
@@ -154,7 +157,7 @@ export default function Callbacks() {
                     {cb.notes && <div className="tiny muted" style={{ maxWidth: 280, whiteSpace: 'normal' }}>{cb.notes}</div>}
                     {cb.status === 'in_progress' && <> <Badge kind="info">{cb.auto_dialled ? `Auto-dialling${cb.assignee_name ? ' · ' + cb.assignee_name : ''}` : 'Dialling'}</Badge></>}
                     {cb.status === 'pending' && cb.next_attempt_at && (
-                      <div className="tiny muted">{ad?.calling_configured === false ? 'Waiting for calling configuration' : !ad?.enabled ? 'Automatic calling is off' : new Date(cb.due_at) <= now ? 'Retry window over' : new Date(cb.next_attempt_at) <= now ? (cb.eligible_at && new Date(cb.eligible_at) > now ? `Scheduled first attempt ${time(cb.eligible_at)}` : 'Eligible: waiting for scheduler and a free agent') : `Next eligible ${time(cb.next_attempt_at)}`}{cb.origin_call_at && <> · from call {time(cb.origin_call_at)}</>}{cb.eligible_at && <> · deadline {time(cb.due_at)}</>}{cb.attempts > 0 && <> · {cb.attempts} attempt(s)</>}</div>
+                      <div className="tiny muted">{ad?.calling_configured === false ? 'Waiting for calling configuration' : !ad?.enabled ? 'Automatic calling is off' : new Date(cb.due_at) <= now ? 'Retry window over' : new Date(cb.next_attempt_at) <= now ? (cb.eligible_at && new Date(cb.eligible_at) > now ? `Scheduled first attempt ${time(cb.eligible_at)}` : 'Eligible: waiting for scheduler and a free agent') : afterHours(now) ? `Outside working hours: automatic call from ${dateTime(cb.next_attempt_at)}` : `Next eligible ${time(cb.next_attempt_at)}`}{cb.origin_call_at && <> · from call {time(cb.origin_call_at)}</>}{cb.eligible_at && <> · deadline {time(cb.due_at)}</>}{cb.attempts > 0 && <> · {cb.attempts} attempt(s)</>}</div>
                     )}
                   </td>
                   <td className="num">{cb.attempts}</td>

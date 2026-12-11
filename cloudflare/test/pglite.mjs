@@ -5,6 +5,9 @@ import { STANDALONE_ROLES } from '../../src/demo/pg-roles.js';
 
 const MIGRATIONS = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
 
+/** The auto-dialer works 08:00-20:00 IST only. Tests of its other rules run this so they pass at any hour of the day. */
+export const CALLBACKS_ALWAYS_OPEN = 'create or replace function public.callback_open_at(p_at timestamptz) returns timestamptz language sql stable as $$ select p_at $$';
+
 /** Every migration as the tests read it: file name order, raw text. */
 export function migrationTexts() {
   return readdirSync(MIGRATIONS).filter((f) => f.endsWith('.sql')).sort().map((f) => readFileSync(join(MIGRATIONS, f), 'utf8'));

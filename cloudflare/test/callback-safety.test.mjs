@@ -1,5 +1,5 @@
 import { test, expect } from 'vitest';
-import { createTestDb } from './pglite.mjs';
+import { createTestDb, CALLBACKS_ALWAYS_OPEN } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -8,6 +8,7 @@ test('callback eligibility, retry boundaries, reservations, reconciliation and w
   try {
     const dir = join(import.meta.dirname, '../../supabase/migrations');
     for (const f of readdirSync(dir).filter(f => f.endsWith('.sql')).sort()) await db.exec(readFileSync(join(dir,f),'utf8'));
+    await db.exec(CALLBACKS_ALWAYS_OPEN);
     const one = async (sql, params = []) => (await db.query(sql,params)).rows[0];
     const ws = (await one("select id from workspaces where code='HHC'")).id;
     const agent = '11111111-1111-4111-8111-111111111111';
@@ -115,6 +116,7 @@ test('initial callback delay: eligibility from the original call end time, retry
   try {
     const dir = join(import.meta.dirname, '../../supabase/migrations');
     for (const f of readdirSync(dir).filter(f => f.endsWith('.sql')).sort()) await db.exec(readFileSync(join(dir,f),'utf8'));
+    await db.exec(CALLBACKS_ALWAYS_OPEN);
     const one = async (sql, params = []) => (await db.query(sql,params)).rows[0];
     const ws = (await one("select id from workspaces where code='HHC'")).id;
     const agent = '11111111-1111-4111-8111-111111111111';
@@ -191,6 +193,7 @@ test('missed inbound calls: exactly one callback on every path, visible reason, 
     const dir = join(import.meta.dirname, '../../supabase/migrations');
     const files = readdirSync(dir).filter(f => f.endsWith('.sql')).sort();
     for (const f of files) await db.exec(readFileSync(join(dir,f),'utf8'));
+    await db.exec(CALLBACKS_ALWAYS_OPEN);
     const one = async (sql, params = []) => (await db.query(sql,params)).rows[0];
     const ws = (await one("select id from workspaces where code='HHC'")).id;
     await db.exec("select set_config('request.jwt.claim.role','service_role',false)");

@@ -1,3 +1,4 @@
+import { CALLBACKS_ALWAYS_OPEN } from './pglite.mjs';
 import { providerFulfilmentApiTests } from './provider-fulfilment.itest.mjs';
 import { ivrApiTests } from './ivr.itest.mjs';
 import { emailIntakeApiTests } from './email-intake.itest.mjs';
@@ -805,6 +806,7 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   await call('admin', 'POST', '/api/v1/admin/myoperator', { values: { public_ivr_id: 'ivr-1' } });
   check((await rpc('agent', 'set_autodial', { p_enabled: true, p_buffer_minutes: 30, p_max_attempts: 3 })).status === 403, 'agents cannot change the auto-dialer');
   check((await rpc('field', 'set_my_availability', { p_available: true })).status === 403, 'field staff have no Available switch');
+  await sql.unsafe(CALLBACKS_ALWAYS_OPEN);
   const adOn = await rpc('sup', 'set_autodial', { p_enabled: true, p_buffer_minutes: 45, p_max_attempts: 3 });
   check(adOn.status === 200 && adOn.body?.data?.enabled && adOn.body.data.buffer_minutes === 45, 'supervisor turns on the auto-dialer (45 min)', JSON.stringify(adOn.body));
   await sql`update callbacks set status = 'done' where status in ('pending','in_progress')`;
