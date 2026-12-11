@@ -64,7 +64,7 @@ export function Privacy() {
       <h2>Security</h2>
       <ul>
         <li>Data hosted in India; encrypted in transit and at rest.</li>
-        <li>Role-based access with row-level security in the database; agents see masked mobile numbers.</li>
+        <li>Role-based access with row-level security in the database; agents see full mobile numbers on calls and masked numbers elsewhere.</li>
         <li>Multi-factor authentication, automatic logout, quarterly access reviews and periodic vulnerability assessments.</li>
       </ul>
       <h2>Retention and exit</h2>

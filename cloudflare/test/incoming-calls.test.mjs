@@ -40,7 +40,7 @@ test('live popup feed enforces roles, tenancy, masking, terminal states and sepa
       expect(rows.some((r) => r.id === queue)).toBe(role !== 'medical_desk');
       expect(rows.every((r) => r.id === own[role] || r.id === queue)).toBe(true);
       for (const id of [foreign, stale, ended, outbound, terminal]) expect(rows.some((r) => r.id === id)).toBe(false);
-      // The popup shows the full caller number (like the incoming-call notice); the call and callback lists mask it.
+      // The popup shows the full caller number (like the incoming-call notice and the call list).
       if (role === 'agent' || role === 'telecaller') expect(rows[0].customer_number).toBe('+919800000001');
       if (role === 'admin') for (const r of rows) {
         expect(r.restricted).toBe(true);

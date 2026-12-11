@@ -500,7 +500,7 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   await hookAs(JSON.stringify({ uid: 'ic-telecaller', clid: '+919876500093', call_state: 0, users: [{ id: 'mo-telecaller' }] }));
   const teleFeed = await rpc('telecaller', 'my_live_calls', {});
   const teleCall = teleFeed.body?.data?.find((r) => r.session_id === 'ic-telecaller');
-  check(teleFeed.status === 200 && teleCall?.agent_id === U.telecaller && teleCall?.customer_number === '+919876500093', 'webhook reaches telecaller popup feed with the full number (lists stay masked)');
+  check(teleFeed.status === 200 && teleCall?.agent_id === U.telecaller && teleCall?.customer_number === '+919876500093', 'webhook reaches telecaller popup feed with the full number');
   await hookAs(JSON.stringify({ uid: 'ic-admin-alert', clid: '+919876500094', call_state: 0 }));
   const adminFeed = await rpc('admin', 'my_live_calls', {});
   check(adminFeed.status === 200 && adminFeed.body?.data?.length > 0 && adminFeed.body.data.every((r) => r.restricted && !('customer_number' in r) && !('patient_id' in r) && !('case_id' in r)), 'platform admin gets only generic live call metadata');
@@ -999,7 +999,7 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
     'live transcript: automatic summary runs without a recording and preserves authoritative words', JSON.stringify(liveRow));
   check(liveRequests.some((g) => g.hasLiveTranscript) && !liveRequests.some((g) => /upload|files/.test(g.path)), 'live summary uses text only, with no recording upload');
   const liveView = await batch('agent', [sel('v_calls', { cols: 'has_live_transcript,customer_number', filters: [{ col: 'id', op: 'eq', val: liveId }], mode: 'single' })]);
-  check(liveView.body.results?.[0]?.data?.has_live_transcript && liveView.body.results[0].data.customer_number !== '+919820012020', 'live v_calls keeps phone masking and exposes transcript availability');
+  check(liveView.body.results?.[0]?.data?.has_live_transcript && liveView.body.results[0].data.customer_number === '+919820012020', 'live v_calls shows agents the full number and exposes transcript availability');
   // the every-minute sweep: a recorded call the webhook never summarised (e.g. brought in by the call-log sync), and a short one
   const [{ id: lateCall }] = await sql`insert into calls (workspace_id, provider, direction, customer_number, status, started_at, ended_at, talk_seconds, recording_filename)
     values (${ws}, 'myoperator', 'inbound', '+919820012012', 'completed', now() - interval '3 minutes', now() - interval '2 minutes', 95, 'rec-late.mp3') returning id::text`;

@@ -284,7 +284,7 @@ test('Role health check: 6-role RLS verification, phone masking and 403 assertio
   }
 
   // =========================================================================
-  // 2. AGENT (Own queue only, masked phones, no clinical overrides)
+  // 2. AGENT (Own queue only, masked phones except calls, no clinical overrides)
   // =========================================================================
   {
     // A. Scope: sees own queue, blocked from other agent's closed case
@@ -293,7 +293,7 @@ test('Role health check: 6-role RLS verification, phone masking and 403 assertio
     expect(agentCaseIds).toContain(c1Id);
     expect(agentCaseIds).not.toContain(c2Id);
 
-    // B. Phone masking strictly enforced on all views
+    // B. Phone numbers: masked in cases, patients and callbacks; full in the call list (decision of 11 Dec 2026)
     const [agCase] = await as('agent', `select patient_mobile, caller_mobile_display from v_cases where id = $1`, [c1Id]);
     expect(agCase.patient_mobile).toContain('XXX');
     expect(agCase.caller_mobile_display).toContain('XXX');
@@ -304,8 +304,7 @@ test('Role health check: 6-role RLS verification, phone masking and 403 assertio
     expect(agPat.alt_mobile).toContain('XXX');
 
     const [agCall] = await as('agent', `select customer_number from v_calls where case_id = $1`, [c1Id]);
-    expect(agCall.customer_number).toContain('XXX');
-    expect(agCall.customer_number).not.toBe('+919820012012');
+    expect(agCall.customer_number).toBe('+919820012012');
 
     const [agCb] = await as('agent', `select number from v_callbacks where patient_id = $1`, [p1Id]);
     expect(agCb.number).toContain('XXX');
@@ -333,7 +332,7 @@ test('Role health check: 6-role RLS verification, phone masking and 403 assertio
     testReport.push({
       role: 'agent',
       scope: 'Own queue only (assigned/created; foreign closed cases hidden)',
-      phoneMasking: 'Strictly Masked (XXX XX in cases, patients, calls, callbacks)',
+      phoneMasking: 'Masked in cases, patients, callbacks (XXX XX); full in calls',
       clinicalOps: 'Intake & workflow gates enforced; No clinical overrides on closed cases',
       recordingsCalls: 'Calls visible in own queue; Recordings strictly 403 Forbidden',
       marginsRates: 'Strictly 403 Forbidden on buying rates, costs and margins',
