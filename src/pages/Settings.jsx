@@ -6,6 +6,7 @@ import * as XLSX from 'xlsx';
 import { db, q, rpc, supabase } from '../lib/db.js';
 import { useMode } from '../lib/ModeContext.jsx';
 import { openTermsPdf, createUser, webhookEvents, webhookHealth, integrations, moSettings, saveMoSettings, testMo, testWaba, moUsers, linkMoUsers, setTelephony, syncMo, aiSettings, saveAiSettings, testAi, emailStatus, saveEmailSettings, testEmail, syncEmail } from '../lib/api.js';
+import { termsLayout } from '../lib/terms-layout.js';
 import { useLoad } from '../lib/hooks.js';
 import { homeFor, roleAllows, useAuth } from '../lib/auth.jsx';
 import { dateTime, ago, ROLE_LABEL, DEPARTMENTS } from '../lib/fmt.js';
@@ -350,7 +351,7 @@ function WorkspaceTab() {
         <ul className="au-list small">
           <li><strong>Off:</strong> IMAP polling is paused. No mail server round trips and zero database queries.</li>
           <li><strong>Attach only:</strong> Inbound emails are attached if they match an existing case or open patient in this workspace. Unknown emails go to the Needs Review queue.</li>
-          <li><strong>On:</strong> Verified home-care inquiries automatically create new enquiry cases. Inquiries with exclusions or unknown replies are held for human review.</li>
+          <li><strong>On:</strong> Verified Care@Home inquiries automatically create new enquiry cases. Inquiries with exclusions or unknown replies are held for human review.</li>
           <li><strong>Safety:</strong> Every intake decision is audited with its exact reason code.</li>
         </ul>
       </Panel>
@@ -437,7 +438,7 @@ function EmailIntakePanel() {
             options={[
               ['off', 'Off (test mailbox - IMAP poll paused)'],
               ['attach_only', 'Attach only (link to existing cases, hold others)'],
-              ['on', 'On (auto-create verified home-care enquiries)'],
+              ['on', 'On (auto-create verified Care@Home enquiries)'],
             ]}
           />
         </Field>
@@ -500,7 +501,7 @@ function TermsTab() {
   const t = useLoad(() => q(db.from('v_terms_documents').select('*').order('version', { ascending: false })), [], ['terms_documents']);
   const rows = t.data || [];
   const active = rows.find((r) => r.is_active);
-  const [title, setTitle] = useState('Homecare Terms and Conditions');
+  const [title, setTitle] = useState('Care@Home Terms and Conditions');
   const [file, setFile] = useState(null);
   const view = (id) => run(() => openTermsPdf(id));
   const upload = () => run(async () => {
@@ -513,7 +514,8 @@ function TermsTab() {
       r.onerror = () => reject(new Error('The file could not be read'));
       r.readAsDataURL(file);
     });
-    const res = await rpc('upload_terms_document', { p_title: title.trim(), p_file_name: file.name, p_content_b64: b64 });
+    const res = await rpc('upload_terms_document', { p_title: title.trim(), p_file_name: file.name, p_content_b64: b64,
+      p_fill_layout: await termsLayout(new Uint8Array(await file.arrayBuffer())) });
     setFile(null);
     t.reload?.();
     return res;
@@ -531,7 +533,8 @@ function TermsTab() {
                 <td>{r.title}</td>
                 <td className="small mono">{r.file_name} · {Math.round(r.size_bytes / 1024)} KB</td>
                 <td className="small">{r.uploaded_by_name || '–'} · {dateTime(r.uploaded_at)}</td>
-                <td>{r.is_active ? <Badge kind="ok">Active</Badge> : <Badge kind="">Earlier</Badge>}</td>
+                <td>{r.is_active ? <Badge kind="ok">Active</Badge> : <Badge kind="">Earlier</Badge>}
+                  {r.is_active && <div className="tiny muted mt-4">{r.prefills ? 'Patient details filled in automatically' : 'Goes out blank: the patient details form was not found in this PDF'}</div>}</td>
                 <td><Button size="xs" kind="ghost" icon="eye" disabled={busy} onClick={() => view(r.id)}>View PDF</Button></td>
               </tr>
             ))}</tbody>
@@ -1667,7 +1670,7 @@ function WhatsAppSetup({ authkeyUrl, copy }) {
             : <div className="tiny muted mt-4">Generate the webhook key below first.</div>}</li>
         <li>Every message to the number then reaches CareDesk: the mobile is matched, a case opens if none is active (5-minute acknowledgement timer) and the thread shows in <strong>WhatsApp chats</strong>.</li>
         <li>AuthKey sends approved templates only. Put each template's AuthKey <strong>WID</strong> in its <strong>Provider template name</strong> under <strong>Templates &amp; scripts</strong>; the values go in the template's order ({'{{1}}'}, {'{{2}}'} ...).</li>
-        <li>For typed replies, create one Utility template in AuthKey whose only variable is the message, e.g. <span className="mono">Message from Hinduja Home Care: {'{{1}}'}. For help call 08049368621.</span> Once Meta approves it, put its WID in <strong>AuthKey reply template WID</strong> above: every typed reply then goes out through it (line breaks become " | ").</li>
+        <li>For typed replies, create one Utility template in AuthKey whose only variable is the message, e.g. <span className="mono">Message from Hinduja Care@Home: {'{{1}}'}. For help call 08049368621.</span> Once Meta approves it, put its WID in <strong>AuthKey reply template WID</strong> above: every typed reply then goes out through it (line breaks become " | ").</li>
       </ol>
       <div className="small strong mt-12">Through MyOperator WABA</div>
       <ol className="st-steps small">
@@ -1946,7 +1949,7 @@ function OutboundEmail() {
   const d = s.data;
   const form = f || {
     host: d?.saved?.host || '', security: d?.saved?.security || 'ssl', port: String(d?.saved?.port || ''),
-    username: d?.saved?.username || '', password: '', from: d?.saved?.from || 'homecare@hindujahospital.com', from_name: d?.saved?.from_name || 'Hinduja Homecare',
+    username: d?.saved?.username || '', password: '', from: d?.saved?.from || 'homecare@hindujahospital.com', from_name: d?.saved?.from_name || 'Hinduja Care@Home',
     imap_host: d?.saved?.imap_host || '', imap_port: String(d?.saved?.imap_port || ''),
   };
   const set = (k) => (e) => {
@@ -1981,7 +1984,7 @@ function OutboundEmail() {
           {!d.demo && (
             <div className="form-grid mt-12">
               <Field label="Sender e-mail" hint="the address patients see and reply to"><Input type="email" value={form.from} onChange={set('from')} placeholder="homecare@hindujahospital.com" /></Field>
-              <Field label="Display name" hint="shown to patients"><Input value={form.from_name} onChange={set('from_name')} placeholder="Hinduja Homecare" /></Field>
+              <Field label="Display name" hint="shown to patients"><Input value={form.from_name} onChange={set('from_name')} placeholder="Hinduja Care@Home" /></Field>
               <Field label="SMTP host"><Input className="mono" value={form.host} onChange={set('host')} placeholder="mail.hindujahospital.com" /></Field>
               <Field label="Security">
                 <Select value={form.security} onChange={set('security')} options={[['ssl', 'SSL (port 465)'], ['starttls', 'STARTTLS (port 587)']]} />

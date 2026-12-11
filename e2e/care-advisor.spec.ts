@@ -58,7 +58,7 @@ test('care advisor: call type and CareDesk steps, rate-card products with prices
   expect(sent[0]).toMatchObject({ text: 'Father had a stroke, discharged tomorrow, cannot walk', patient: { age: 72 }, pincode: '400052', selected: [] });
   expect(sent[0].hints).toContain('PHYSIO-NEURO'); // the condition list's products for "stroke" go to the AI as hints
   const badges = guide.getByLabel('Call type');
-  await expect(badges.getByText('Home care after hospital discharge', { exact: true })).toBeVisible();
+  await expect(badges.getByText('Care@Home after hospital discharge', { exact: true })).toBeVisible();
   await expect(badges.getByText('also: Physiotherapy at home')).toBeVisible();
   await expect(badges.getByText('Caller speaks Hindi')).toBeVisible();
   await expect(badges.getByText('400052 · Bandra–Khar')).toBeVisible();

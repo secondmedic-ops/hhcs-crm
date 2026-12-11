@@ -16,7 +16,7 @@ export function feedbackUrl(origin: string, token: string) {
   return url.toString();
 }
 export function feedbackRequestText(id: string, experience: string, link: string, emailReply = false) {
-  const question = experience === 'service' ? 'How would you rate the service delivered by Hinduja Home Care Services?' : 'How would you rate your recent call interaction with our team?';
+  const question = experience === 'service' ? 'How would you rate the service delivered by Hinduja Care@Home?' : 'How would you rate your recent call interaction with our team?';
   return `${question}\nPlease reply with Rating: 1 to Rating: 5 on the first line, followed by an optional comment.\nReference: FB-${id}\n${emailReply ? 'Keep the original message and private link quoted in your email reply.\n' : 'Quote this message when replying on WhatsApp, or include the reference.\n'}You can also submit here: ${link}\nPlease do not include medical details or personal information.`;
 }
 

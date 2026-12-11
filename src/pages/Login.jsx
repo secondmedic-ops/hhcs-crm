@@ -112,7 +112,7 @@ export default function Login({ next }) {
             <div className="login-eyebrow">Home Health Care Services</div>
             <h1 style={{ fontSize: 28, lineHeight: 1.2, color: '#fff', maxWidth: 460, marginTop: 10 }}>Hospital care, continued at home.</h1>
             <p style={{ color: 'var(--side-muted)', maxWidth: 440, marginTop: 12 }}>
-              The hospital's home care desk for discharge planning, ward doctor requests, nursing, ICU at home and medical equipment. Every patient enquiry is tracked from the ward to the last home visit.
+              The hospital's Care@Home desk for discharge planning, ward doctor requests, nursing, ICU at home and medical equipment. Every patient enquiry is tracked from the ward to the last home visit.
             </p>
           </div>
           <HospitalPhotos />
@@ -154,7 +154,7 @@ export default function Login({ next }) {
                 <div>
                   <div className="login-eyebrow dark">Hinduja Hospital · Home Health Care</div>
                   <h1 style={{ fontSize: 22, margin: '6px 0 0' }}>Hospital staff sign-in</h1>
-                  <p className="muted small mt-4">{isDemo || isLocal ? 'Select a test login.' : 'CareDesk for the home care desk, ward doctors, coordinators, field staff and care partners.'}</p>
+                  <p className="muted small mt-4">{isDemo || isLocal ? 'Select a test login.' : 'CareDesk for the Care@Home desk, ward doctors, coordinators, field staff and care partners.'}</p>
                 </div>
                 {(isDemo || isLocal) && (
                   <div className="btn-group">

@@ -95,7 +95,7 @@ const HOME = [
 const SCRIPT = [
   ['Open', 'Thank you for meeting me. I have seen [patient], and spoken with Dr [name] and the ward nurse. I will take you through what the doctor wants in place at home, what each item costs for the plan period, and the choices you have. Nothing is final until you sign.'],
   ['Explain the clinical picture', 'In simple words: the condition, what support [patient] needs now (oxygen, feeding, turning), and what the doctor expects over the next weeks.'],
-  ['Set the pricing frame', 'These prices come from the Hinduja Home Care rate card. Every family pays the same rates and I cannot change them here. If a discount applies, Hinduja management approves it and I will tell you.'],
+  ['Set the pricing frame', 'These prices come from the Hinduja Care@Home rate card. Every family pays the same rates and I cannot change them here. If a discount applies, Hinduja management approves it and I will tell you.'],
   ['Must-have items first', 'These items are what Dr [name] needs in place for [patient] to be safe at home. Without them the doctor may not agree to discharge home, or [patient] may need to come back to hospital.'],
   ['Then optional items', 'These make care easier for you, but [patient] is safe without them. Many families start without them and add them later; we can add any item at the same rate.'],
   ['If cost is a concern', 'Offer in this order, and only what the doctor agrees to: 1. keep every must-have item and drop optional ones; 2. 12-hour instead of 24-hour cover where the doctor allows it, with a trained family member for the other shift; 3. a shorter first period with a review on day 15 for items that can be weaned; 4. a payment schedule (50% now and 50% in 15 days, or thirds every 10 days).'],
@@ -183,9 +183,9 @@ export default function Checklist() {
         <article className="cl">
           <header className="cl-head">
             <div>
-              <div className="cl-org">Hinduja Home Care Services · operated by SecondMedic</div>
+              <div className="cl-org">Hinduja Care@Home · operated by SecondMedic</div>
               <h1>{isHome ? 'Home Assessment & Equipment Readiness Checklist' : 'Clinical assessment & commercial closure checklist'}</h1>
-              <div className="cl-sub">{isHome ? 'Home assessment & equipment readiness · care coordinator · ' : 'Post-discharge home care transition · hospital care coordinator · '}{FORM}</div>
+              <div className="cl-sub">{isHome ? 'Home assessment & equipment readiness · care coordinator · ' : 'Post-discharge Care@Home transition · hospital care coordinator · '}{FORM}</div>
             </div>
             <div className="cl-caseno"><span className="cl-lbl">Case ID</span><span className="mono">{k?.case_no || ''}</span></div>
           </header>
@@ -302,7 +302,7 @@ export default function Checklist() {
 
           <Part n="D" title="Sign-off & consent" page>
             <h3>D1 · Scope confirmation</h3>
-            <p>I confirm the agreed home care plan below for <span className="cl-in">{plan ? planDays : ''}</span> days, starting <span className="cl-in" />, at a total of <span className="cl-in">{plan ? inr(plan.total) : ''}</span> at Hinduja Home Care rate-card prices{plan && Number(plan.discount_amount) > 0 ? `, after a discount of ${inr(plan.discount_amount)}` : ''}.</p>
+            <p>I confirm the agreed Care@Home plan below for <span className="cl-in">{plan ? planDays : ''}</span> days, starting <span className="cl-in" />, at a total of <span className="cl-in">{plan ? inr(plan.total) : ''}</span> at Hinduja Care@Home rate-card prices{plan && Number(plan.discount_amount) > 0 ? `, after a discount of ${inr(plan.discount_amount)}` : ''}.</p>
             <ol className="cl-agreed">
               {agreed.map((i) => <li key={i.code + i.qty}>{i.name} · {num(i.qty)} {i.unit || ''}</li>)}
               {Array.from({ length: agreed.length ? 2 : 8 }, (_, n) => <li key={`a${n}`} className="cl-blank-li" />)}
@@ -316,7 +316,7 @@ export default function Checklist() {
               {Array.from({ length: dropped.length ? 1 : 4 }, (_, n) => <li key={`d${n}`} className="cl-blank-li" />)}
             </ol>
             <ul className="cl-terms">
-              <li>Hinduja Home Care Services and its partners are not responsible for any part of care that depends on an item not included above. Any item can be added later at rate-card prices.</li>
+              <li>Hinduja Care@Home and its partners are not responsible for any part of care that depends on an item not included above. Any item can be added later at rate-card prices.</li>
               <li>Not covered by this plan: emergency transfers (call 108 or use the Hinduja emergency number), hospital bills, insurance claims, medicines and consumables, doctor home visits and tests unless listed above.</li>
               <li>A change of scope after signing changes the total and needs a fresh sign-off.</li>
             </ul>
@@ -324,7 +324,7 @@ export default function Checklist() {
 
             <h3>D3 · Consent</h3>
             <ul className="cl-ticks">
-              <li><Box /><span>I agree that Hinduja Home Care Services shares the patient's name, address, contact number, discharge details and the agreed items with its service partners (Book My Medicare for staff and equipment, SecondMedic for diagnostics) only to deliver this plan. Call recordings and the clinical assessment are not shared with partners.</span></li>
+              <li><Box /><span>I agree that Hinduja Care@Home shares the patient's name, address, contact number, discharge details and the agreed items with its service partners (Book My Medicare for staff and equipment, SecondMedic for diagnostics) only to deliver this plan. Call recordings and the clinical assessment are not shared with partners.</span></li>
               <li><Box /><span>I have been told how the patient's personal data is handled under the Digital Personal Data Protection Act, 2023 (<a href="/privacy">Privacy notice</a> and <a href="/terms">Terms</a> at {window.location.host}/privacy and /terms).</span></li>
             </ul>
             <div className="cl-opts"><span className="cl-lbl">Signed off</span>{MODES.map((m) => <span key={m}><Box /> {m}</span>)}</div>

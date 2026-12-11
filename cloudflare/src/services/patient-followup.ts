@@ -51,7 +51,7 @@ export async function deliverPatientFollowup(env: Env, sql: Sql, claim: PatientF
     try {
       await sendMail(env, {
         to: [claim.email],
-        subject: `Hinduja Home Care Services · Patient Care Follow-up [${claim.case_no}]`,
+        subject: `Hinduja Care@Home · Patient Care Follow-up [${claim.case_no}]`,
         text: claim.message_text,
       });
       sentVia = sentVia ? sentVia + '+email' : 'email';

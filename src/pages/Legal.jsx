@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 
 const Head = ({ title, updated }) => (
   <>
-    <div className="row mb-16"><div className="brand-mark" style={{ borderColor: 'var(--ink)' }}>HC</div><Link to="/">CareDesk · Hinduja Home Care Services</Link></div>
+    <div className="row mb-16"><div className="brand-mark" style={{ borderColor: 'var(--ink)' }}>HC</div><Link to="/">CareDesk · Hinduja Care@Home</Link></div>
     <h1>{title}</h1>
     <p className="muted">Last updated {updated} · Draft for review by Hinduja and SecondMedic legal teams</p>
   </>
@@ -15,7 +15,7 @@ export function Terms() {
     <div className="legal">
       <Head title="Terms of Use" updated="7 October 2026" />
       <h2>1. Who these terms cover</h2>
-      <p>CareDesk is the patient-service platform used to run Hinduja Home Care Services (HHCS). It is operated by Remote Healthcare Technologies Pvt. Ltd. (“SecondMedic”) on behalf of Hinduja Home Care Services (“Hinduja”). These terms apply to every person given a login: SecondMedic agents, coordinators, supervisors, field staff and medical desk, and Hinduja management and clinical users.</p>
+      <p>CareDesk is the patient-service platform used to run Hinduja Care@Home (HHCS). It is operated by Remote Healthcare Technologies Pvt. Ltd. (“SecondMedic”) on behalf of Hinduja Care@Home (“Hinduja”). These terms apply to every person given a login: SecondMedic agents, coordinators, supervisors, field staff and medical desk, and Hinduja management and clinical users.</p>
       <h2>2. Purpose limitation</h2>
       <p>You may use CareDesk and the information in it only to deliver HHCS services as instructed by Hinduja. Use for SecondMedic marketing, analytics products, independent business, cross-selling or the solicitation or migration of Hinduja patients is prohibited.</p>
       <h2>3. Your account</h2>
@@ -45,7 +45,7 @@ export function Privacy() {
     <div className="legal">
       <Head title="Privacy Notice" updated="7 October 2026" />
       <h2>Roles under the DPDP Act, 2023</h2>
-      <p>Hinduja Home Care Services is the <strong>Data Fiduciary</strong> and owner of all HHCS records. SecondMedic is the <strong>Data Processor</strong> and processes personal data only on Hinduja’s documented instructions under a Data Processing Agreement.</p>
+      <p>Hinduja Care@Home is the <strong>Data Fiduciary</strong> and owner of all HHCS records. SecondMedic is the <strong>Data Processor</strong> and processes personal data only on Hinduja’s documented instructions under a Data Processing Agreement.</p>
       <h2>What we collect</h2>
       <ul>
         <li>Patient and caller details: name, age, gender, mobile, email, address, pincode and location for the visit.</li>

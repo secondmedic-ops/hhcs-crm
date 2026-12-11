@@ -62,7 +62,7 @@ export function smtpConfig(env: Env): { ok: true; cfg: SmtpConfig } | { ok: fals
   if (missing.length) return { ok: false, missing };
   if (!isAddress(from) || !isLogin(username)) return { ok: false, missing: ['valid SMTP_FROM / SMTP_USERNAME'] };
   if (!isHost(host) || !isPort(port)) return { ok: false, missing: ['valid SMTP_HOST / SMTP_PORT'] };
-  return { ok: true, cfg: { host, port, security, username, password, from, fromName: (env.SMTP_FROM_NAME || 'Hinduja Homecare').trim() } };
+  return { ok: true, cfg: { host, port, security, username, password, from, fromName: (env.SMTP_FROM_NAME || 'Hinduja Care@Home').trim() } };
 }
 
 /** Mail server saved in the app (row 'smtp'). */

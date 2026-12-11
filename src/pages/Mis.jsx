@@ -66,7 +66,7 @@ export default function Mis() {
   return (
     <>
       <div className="mis-print-head">
-        <div className="row between"><strong>{workspace?.name || 'Hinduja Home Care Services'} · MIS {MODES.find((m) => m[0] === mode)[1].toLowerCase()} pack</strong><span className="mono small">{periodText}</span></div>
+        <div className="row between"><strong>{workspace?.name || 'Hinduja Care@Home'} · MIS {MODES.find((m) => m[0] === mode)[1].toLowerCase()} pack</strong><span className="mono small">{periodText}</span></div>
         <div className="small muted">Operated by SecondMedic on CareDesk · generated {dateTime(new Date())} IST · format proposed for joint sign-off</div>
       </div>
 

@@ -4,9 +4,9 @@ import { useLoad } from '../lib/hooks.js';
 import { Badge, Button, Check, ErrorNote, Field, Input, Panel, Skeleton, useAction } from '../components/ui.jsx';
 
 const NODES = {
-  main_menu: 'Office menu: 1 Information, 2 Billing, 5 Homecare',
+  main_menu: 'Office menu: 1 Information, 2 Billing, 5 Care@Home',
   after_hours: 'After hours: 1 On-call emergency, 2 Next-opening callback',
-  information: 'Information department', billing: 'Billing department', homecare: 'SecondMedic homecare department',
+  information: 'Information department', billing: 'Billing department', homecare: 'SecondMedic Care@Home department',
   emergency: 'On-call emergency team', hold: 'Hold message / music, then recheck queue',
   callback_offer: 'Callback menu: 1 Callback, 2 Leave voicemail',
   callback_confirm: 'Callback confirmation, SMS automation, disconnect', voicemail: 'Record voicemail and disconnect',
@@ -17,7 +17,7 @@ export default function IvrSettings() {
   const [run, busy] = useAction();
   const s = useLoad(async () => { const d = await ivrSettings(); setForm({ enabled: d.enabled, flow_id: d.flow_id, nodes: Object.fromEntries(Object.keys(NODES).map(k => [k, d.nodes[k] || ''])) }); return d; }, []);
   const save = () => run(async () => { await saveIvrSettings(form); s.reload(); }, 'IVR mapping saved');
-  return <Panel title="Hinduja inbound IVR" sub="Office hours: 8 AM to 8 PM IST, every day. Offer a callback after 3 minutes in the homecare queue."
+  return <Panel title="Hinduja inbound IVR" sub="Office hours: 8 AM to 8 PM IST, every day. Offer a callback after 3 minutes in the Care@Home queue."
     actions={<Button size="sm" onClick={save} disabled={!form || busy || s.data?.demo}>Save IVR mapping</Button>}>
     <ErrorNote error={s.error} />
     {s.loading || !form ? <Skeleton lines={4} /> : <div className="col gap-12">

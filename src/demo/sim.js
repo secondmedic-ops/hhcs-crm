@@ -57,7 +57,7 @@ export async function endCall(callId) {
 
 const WA_SAMPLES = [
   { name: 'Mrs. Kavita Deshmukh', text: 'Namaste, need home blood sample collection (CBC, HbA1c, Thyroid) and ECG for my mother (74 yrs) in Khar West tomorrow 8 AM. Pincode 400052.' },
-  { name: 'Mr. Harish Kulkarni', text: 'Hello Hinduja Home Care, can you send a physiotherapist at home in Dadar West (400028) for post-knee surgery rehab?' },
+  { name: 'Mr. Harish Kulkarni', text: 'Hello Hinduja Care@Home, can you send a physiotherapist at home in Dadar West (400028) for post-knee surgery rehab?' },
   { name: 'Mrs. Sunita Joshi', text: 'Please share the rate card for portable X-Ray chest at home in Bandra West. My father cannot travel.' },
 ];
 
@@ -103,7 +103,7 @@ async function processCall(callId) {
   await svc(`update calls set ai_summary = $2, ai_sentiment = 'neutral', ai_intent = $3, ai_extracted = $4, ai_flags = $5, ai_processed_at = now(),
     ai_status = 'done', ai_error = null, transcript = $6 where id = $1`, [callId, summary, scripted ? 'new_booking' : 'other',
     JSON.stringify(ex ? { ...ex, consent_given: true, language: 'Hindi + English', service_ids: ex.service_codes.map((k) => services.find((s) => s.code === k)?.id) } : { consent_given: true }),
-    '{}', scripted ? `Agent: Good evening, thank you for calling Hinduja Home Care. This is Priya.\nCaller: Hi, my father is 72 and needs blood tests and an ECG at home in Andheri tomorrow morning.\nAgent: Certainly. This call is recorded for quality and your records, may we record and use these details to arrange the service?\nCaller: Yes, that's fine.\nAgent: May I have your father's name and the full address with a landmark and pincode?\nCaller: Raghunath Sharma, 14 Sai Krupa CHS, Link Road, near Shoppers Stop, Andheri West, 400058.\nAgent: Thank you. Is he having any chest pain or breathlessness right now?\nCaller: No, this is a routine check.\nAgent: I'll share the quote on WhatsApp shortly with your reference number.` : null]);
+    '{}', scripted ? `Agent: Good evening, thank you for calling Hinduja Care@Home. This is Priya.\nCaller: Hi, my father is 72 and needs blood tests and an ECG at home in Andheri tomorrow morning.\nAgent: Certainly. This call is recorded for quality and your records, may we record and use these details to arrange the service?\nCaller: Yes, that's fine.\nAgent: May I have your father's name and the full address with a landmark and pincode?\nCaller: Raghunath Sharma, 14 Sai Krupa CHS, Link Road, near Shoppers Stop, Andheri West, 400058.\nAgent: Thank you. Is he having any chest pain or breathlessness right now?\nCaller: No, this is a routine check.\nAgent: I'll share the quote on WhatsApp shortly with your reference number.` : null]);
   const g = () => 3 + Math.round(Math.random() * 2);
   const s = { greeting: g(), consent: 5, price_accuracy: g(), empathy: g(), closure: g() };
   await svc(`insert into qa_reviews (workspace_id, call_id, agent_id, greeting, consent, price_accuracy, empathy, closure, total_pct, notes, ai_generated)
@@ -265,7 +265,7 @@ let demoWaState = {
   qr_updated_at: null,
   pairing_code: null,
   phone: '+918049368621',
-  name: 'Hinduja Home Care (Demo)',
+  name: 'Hinduja Care@Home (Demo)',
   connected_at: new Date().toISOString(),
   last_seen_at: new Date().toISOString(),
   error: null,
@@ -312,7 +312,7 @@ export async function demoApi(path, body = {}, method) {
       demoWaState = { ...demoWaState, status: 'qr_ready', connected: false, qr_svg: DEMO_QR_SVG, qr_updated_at: new Date().toISOString(), bridge_online: true };
       setTimeout(() => {
         if (demoWaState.status === 'qr_ready') {
-          demoWaState = { ...demoWaState, status: 'connected', connected: true, qr_svg: null, phone: '+918049368621', name: 'Hinduja Home Care (Demo)', connected_at: new Date().toISOString() };
+          demoWaState = { ...demoWaState, status: 'connected', connected: true, qr_svg: null, phone: '+918049368621', name: 'Hinduja Care@Home (Demo)', connected_at: new Date().toISOString() };
         }
       }, 7000);
     }

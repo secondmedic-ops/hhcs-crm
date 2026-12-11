@@ -1,4 +1,5 @@
-// Quote and Terms & Conditions: admin upload, single-use 24-hour customer links, online Accept / Reject, owner popup.
+// Quote and Terms & Conditions: admin upload, single-use 24-hour customer links, online acceptance, owner popup,
+// the patient's details filled in on the Terms form, the Care@Home wording.
 import { test, expect } from 'vitest';
 import { createTestDb } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -81,6 +82,10 @@ test('quote and terms: upload, issue, accept, reject, expiry, supersede, review,
     // no terms in another workspace yet -> issue refused there is covered by "No Terms" below; here a second version
     const [{ r: up2 }] = await as('administrator', `select upload_terms_document('Homecare Terms v2', 'terms2.pdf', $1) as r`, [PDF_B64]);
     expect(up2.version).toBe(2);
+    const [{ r: up3 }] = await as('admin', `select upload_terms_document('Terms', 't.pdf', $1, '{"fields":[]}'::jsonb) as r`, [PDF_B64]);
+    expect((await as('agent1', `select prefills from v_terms_documents where id = $1`, [up3.id]))[0].prefills).toBe(true);
+    await db.query(`delete from terms_documents where id = $1`, [up3.id]);
+    await db.query(`update terms_documents set is_active = true where id = $1`, [up2.id]);
     const docs = await as('agent1', `select version, is_active from v_terms_documents order by version`);
     expect(docs).toEqual([{ version: 1, is_active: false }, { version: 2, is_active: true }]);
     const [mime] = (await db.query(`select mime_b64 from terms_documents where version = 2 and workspace_id = $1`, [ws])).rows;
@@ -90,6 +95,17 @@ test('quote and terms: upload, issue, accept, reject, expiry, supersede, review,
     const cA = await quotedCase('9820300001');
     const { hash: hA, r: issued } = await sendWithTerms(cA, tplMail.id, 'email');
     expect(issued.terms_version).toBe(2);
+    // the patient's details for the Terms form are kept with the link, and never reach the agent's browser
+    const [{ fill_values }] = (await db.query(`select fill_values from quote_acceptances where token_hash = $1`, [hA])).rows;
+    expect(fill_values).toMatchObject({ patient_name: 'Patient 9820300001', representative: 'Caller 9820300001' });
+    expect(fill_values.address).toMatch(/^10 Hill Road.*400050$/);
+    expect(fill_values.mobile).toContain('9820300001');
+    expect(JSON.stringify(issued)).not.toContain('Patient 9820300001');
+    await expectErr(() => as('agent1', `select quote_terms_fields($1)`, [cA]), /permission denied/);
+    // the e-mail wording: to the patient, Care@Home, acceptance only
+    const [{ t: mailText }] = await as('agent1', `select render_template($1, $2) as t`, [tplMail.id, cA]);
+    expect(mailText).toMatch(/^Dear Patient 9820300001\n\nThank you for choosing Care@Home\.\nReference: HHC-/);
+    expect(mailText).not.toMatch(/reject|home ?care|secondmedic/i);
     const exp = new Date(issued.expires_at).getTime() - Date.now();
     expect(exp).toBeGreaterThan(23.5 * 3600e3);
     expect(exp).toBeLessThan(24.5 * 3600e3);

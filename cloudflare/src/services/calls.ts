@@ -13,7 +13,7 @@ import { missingCallingSettings, moEnv, wabaConfiguration } from './myoperator-c
 import { dbMessage } from './data';
 import { mailEnv, isAddress, safeSmtpError, sendMail, smtpReady, SmtpError, type MailAttachment } from './smtp';
 import { sendSecurityMail } from './security-mail.js';
-import { checkQuotePdf, hashQuoteToken, hoursLeft, markDelivery, newQuoteToken, quoteEmail, quoteResponseUrl, termsAttachment, whatsappWithLink } from './quote-terms';
+import { checkQuotePdf, hashQuoteToken, hoursLeft, markDelivery, newQuoteToken, quoteEmail, quoteResponseUrl, termsAttachment, whatsappWithLink, type QuoteLine } from './quote-terms';
 
 type J = Record<string, any>;
 const wrap = (e: unknown): never => { throw dbMessage(e) ?? e; };
@@ -159,7 +159,7 @@ async function deliverEmail(c: Ctx, caseId: string, out: { text: string; subject
   if (!to || !isAddress(to)) return { skipped: 'No valid e-mail address on the patient' };
   let meta: J;
   try {
-    const r = await sendMail(mail, { to: [to], subject: out.subject || 'Hinduja Home Care Services', text: out.text, html: out.html, attachments: out.attachments });
+    const r = await sendMail(mail, { to: [to], subject: out.subject || 'Hinduja Care@Home', text: out.text, html: out.html, attachments: out.attachments });
     meta = { delivery_status: 'accepted', via: 'smtp', attempts: r.attempts };
   } catch (e) {
     meta = { delivery_status: e instanceof SmtpError && e.ambiguous ? 'unknown' : 'failed', via: 'smtp', error: safeSmtpError(e) };
@@ -193,7 +193,7 @@ async function deliver(c: Ctx, caseId: string, out: { text: string; channel: str
   }
 }
 
-/** Send the quote and the Terms & Conditions with a single-use Accept / Reject link (24 hours): by e-mail (quotation PDF
+/** Send the quote and the Terms & Conditions with a single-use acceptance link (24 hours): by e-mail (quotation PDF
  *  and Terms PDF attached) on an e-mail template, or on WhatsApp (link in the message) when the customer gave no e-mail. */
 export async function sendQuote(c: Ctx, body: J) {
   const caseId = c.params.id;
@@ -213,19 +213,21 @@ export async function sendQuote(c: Ctx, body: J) {
     }
     const [r] = await tx`select send_quote(${caseId}, ${body.template_id}) as r`;
     const [x] = await tx`select quote_terms_issue(${caseId}, ${hash}, ${t.kind}) as r`;
-    return { ...(r.r as J), template_body: t.body ?? null, terms: x.r as J } as J;
+    const lines = await tx`select service_name as name, line_total::text as amount from case_items
+      where case_id = ${caseId} and not coalesce(excluded, false) and service_name is not null and line_total is not null order by created_at`;
+    return { ...(r.r as J), template_body: t.body ?? null, terms: x.r as J, lines: [...lines] } as J;
   }).catch(wrap);
   c.changed.push(...changed);
-  const { template_body, terms, ...shown } = result;
+  const { template_body, terms, lines, ...shown } = result;
   const hours = hoursLeft(terms.expires_at);
   let delivery: J;
   try {
     if (shown.channel === 'email') {
-      const mail = quoteEmail(shown.text, accept, quoteResponseUrl(origin, token, true), hours);
+      const mail = quoteEmail(shown.text, accept, hours, lines as QuoteLine[]);
       delivery = await deliverEmail(c, caseId, {
         ...mail,
         subject: `Your quotation and Terms & Conditions [${terms.case_no}]`,
-        attachments: [{ filename: `Quotation-${terms.case_no}.pdf`, contentType: 'application/pdf', base64: quotePdf! }, await termsAttachment(c.sql, terms.terms_document_id)],
+        attachments: [{ filename: `Quotation-${terms.case_no}.pdf`, contentType: 'application/pdf', base64: quotePdf! }, await termsAttachment(c.sql, terms.id)],
       });
     } else {
       const wa = whatsappWithLink(shown.text, template_body, accept, hours);

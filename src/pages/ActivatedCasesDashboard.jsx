@@ -175,7 +175,7 @@ export default function ActivatedCasesDashboard() {
     <div className="col gap-16" style={{ maxWidth: 1200, margin: '0 auto', paddingBottom: 40 }}>
       <PageHead
         title="Activated Cases Dashboard"
-        sub="Cases where home care services have actually started · distinct from call center intake"
+        sub="Cases where Care@Home services have actually started · distinct from call center intake"
       >
         <div className="row gap-8" style={{ alignItems: 'center' }}>
           {preset === 'custom' && (
@@ -238,7 +238,7 @@ export default function ActivatedCasesDashboard() {
         <Kpi
           label="Currently Running"
           value={dashLoad.loading ? '…' : num(summary.running_cases)}
-          detail="Live ongoing home care"
+          detail="Live ongoing Care@Home"
           tone={summary.running_cases > 0 ? 'ok' : ''}
           onClick={() => setStatusFilter('running')}
         />

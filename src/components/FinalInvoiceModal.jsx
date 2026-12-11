@@ -11,7 +11,7 @@ import { Modal, Button, Skeleton, Empty, useAction } from './ui.jsx';
 const CAT_LABEL = {
   lab: 'Sample collection', xray: 'Portable X-ray', ecg: 'ECG at home', visit: 'Visit charge',
   nursing: 'Nursing', physio: 'Physiotherapy', beds: 'Hospital beds', eldercare: 'Elder care',
-  homecare: 'Home care', equipment: 'Equipment', icu: 'ICU setup', consumables: 'Consumables', other: 'Other',
+  homecare: 'Care@Home', equipment: 'Equipment', icu: 'ICU setup', consumables: 'Consumables', other: 'Other',
   caretaker_attendant: 'Caretaker / Attendant', ambulance: 'Ambulance',
 };
 
@@ -257,7 +257,7 @@ export function InvoiceDocument({ k, patient, items = [], deployments = [], paym
           <div className="inv-sign-lbl">Prepared & Verified By</div>
           <div>
             <div><strong>{coordinator}</strong></div>
-            <div className="sub-text">Care coordinator / Billing Desk · Hinduja Home Care</div>
+            <div className="sub-text">Care coordinator / Billing Desk · Hinduja Care@Home</div>
             <div className="sig-line" />
             <div className="sub-text mt-4">Date & Time: {dateTime(new Date().toISOString())}</div>
           </div>

@@ -23,12 +23,12 @@ export default function PublicFeedback() {
     finally { setBusy(false); }
   };
   return <main className="feedback-public">
-    <div className="small muted">Hinduja Home Care Services · CareDesk</div>
+    <div className="small muted">Hinduja Care@Home · CareDesk</div>
     <h1>Share Your Feedback.</h1>
     {state === 'loading' ? <Skeleton lines={5} /> : state === 'done' ? <p role="status">Thank you for sharing your feedback.</p> : <>
       {error && <p role="alert" className="feedback-error">{error}</p>}
       {state === 'ready' && <form onSubmit={submit}>
-        <p>{experience === 'service' ? 'How would you rate the service delivered by Hinduja Home Care Services?' : 'How would you rate your recent call interaction with our team?'} Please select a rating and optionally share your feedback.</p>
+        <p>{experience === 'service' ? 'How would you rate the service delivered by Hinduja Care@Home?' : 'How would you rate your recent call interaction with our team?'} Please select a rating and optionally share your feedback.</p>
         <p className="small muted">{experience === 'service' ? 'This rates your delivered service.' : 'This rates your call experience. It does not confirm that a service was delivered.'} Please do not include medical details or personal information.</p>
         <fieldset className="feedback-stars"><legend>Rating (required)</legend>
           <div className="row">{[1,2,3,4,5].map(n => <label key={n} className={rating >= n ? 'selected' : ''}>

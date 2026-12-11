@@ -74,8 +74,8 @@ test('coordinator review form: AI diagnosis boxes, no notes, history above Save,
     await expect(panel.getByText(/Assessment & diagnosis/)).toHaveCount(0);
     await expect(panel.getByText(/Missing: Assessment/)).toHaveCount(0);
     // the review outcome and its buttons are at the bottom of the page, below the review panel and the services
-    await expect(panel.getByText('Review outcome')).toHaveCount(0);
-    const outcome = page.getByText('Review outcome').first();
+    await expect(panel.getByText(/^Review outcome/)).toHaveCount(0);
+    const outcome = page.getByText(/^Review outcome/).first();
     await expect(outcome).toBeVisible();
     const [pBox, oBox, sBox] = await Promise.all([panel.boundingBox(), outcome.boundingBox(), page.getByText('Services & quote').first().boundingBox()]);
     expect(oBox!.y).toBeGreaterThan(pBox!.y + pBox!.height);
@@ -84,8 +84,9 @@ test('coordinator review form: AI diagnosis boxes, no notes, history above Save,
 
   await test.step('history is in the form, above Save, and not shown twice', async () => {
     await expect(page.getByText('Assessment history', { exact: true })).toHaveCount(1);
-    const historyEntry = form.getByText('Earlier sample diagnosis · Earlier secondary finding', { exact: true });
+    const historyEntry = form.getByText('Earlier sample diagnosis', { exact: true });
     await expect(historyEntry).toBeVisible();
+    await expect(form.getByText('Assessment addon: Earlier secondary finding')).toBeVisible();
     const save = form.getByRole('button', { name: 'Save assessment' });
     const exam = form.getByText('General examination', { exact: true });
     const [hBox, sBox, eBox] = await Promise.all([historyEntry.boundingBox(), save.boundingBox(), exam.boundingBox()]);
@@ -102,6 +103,8 @@ test('coordinator review form: AI diagnosis boxes, no notes, history above Save,
     await expect(form.getByRole('button', { name: 'Undo', exact: true }).first()).toBeVisible();
 
     await form.getByPlaceholder('Secondary condition 1').fill('Hypertension');
+    // a secondary add-on shows under the primary Assessment Addons too
+    await expect(form.locator('.pa-addons')).toContainText('Hypertension');
     await form.getByRole('button', { name: 'Add secondary' }).click();
     await form.getByPlaceholder('Secondary condition 2').fill('Old stroke');
     await expect(form.getByText('Assessment Addons', { exact: true })).toHaveCount(3);
@@ -114,7 +117,7 @@ test('coordinator review form: AI diagnosis boxes, no notes, history above Save,
     await form.getByPlaceholder('e.g. 120').fill('128');
     await form.getByPlaceholder('e.g. 80').fill('82');
     await form.getByRole('button', { name: 'Save assessment' }).click();
-    await expect(form.getByText('T2DM with neuropathy · Old stroke, Hypertension', { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(form.getByText('Assessment addon: Old stroke')).toBeVisible({ timeout: 20_000 });
 
     const rows = await select<{ diagnosis: { primary: string; secondary: string[] }; exam: Record<string, unknown> }>(
       request, coordinator, 'patient_assessments', { case_id: caseId }, 'diagnosis,exam,created_at');
@@ -163,13 +166,15 @@ test('coordinator review form: AI diagnosis boxes, no notes, history above Save,
     // form gone: the standalone history panel takes over, once
     await expect(page.locator('.pa-root')).toHaveCount(0);
     await expect(page.getByText('Assessment history', { exact: true })).toHaveCount(1);
-    await expect(page.getByText('T2DM with neuropathy · Old stroke, Hypertension', { exact: true })).toBeVisible();
+    await expect(page.getByText('T2DM with neuropathy', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('Assessment addon: Old stroke')).toBeVisible();
   });
 
   await test.step('the agent still sees the assessment history', async () => {
     await openAs(page, agent, `/cases/${caseId}`);
     await expect(page.getByText('Assessment history', { exact: true })).toHaveCount(1, { timeout: 30_000 });
-    await expect(page.getByText('Earlier sample diagnosis · Earlier secondary finding', { exact: true })).toBeVisible();
+    await expect(page.getByText('Earlier sample diagnosis', { exact: true })).toBeVisible();
+    await expect(page.getByText('Assessment addon: Earlier secondary finding')).toBeVisible();
     await expect(page.locator('.pa-root')).toHaveCount(0);
   });
 

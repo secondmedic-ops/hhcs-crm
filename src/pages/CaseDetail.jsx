@@ -79,7 +79,7 @@ const CAT_TASK = {
 const CAT_LABEL = {
   lab: 'Sample collection', xray: 'Portable X-ray', ecg: 'ECG at home', visit: 'Visit charge',
   nursing: 'Nursing', physio: 'Physiotherapy', beds: 'Hospital beds', eldercare: 'Elder care',
-  homecare: 'Home care', equipment: 'Equipment', icu: 'ICU setup', consumables: 'Consumables', other: 'Other',
+  homecare: 'Care@Home', equipment: 'Equipment', icu: 'ICU setup', consumables: 'Consumables', other: 'Other',
   caretaker_attendant: 'Caretaker / Attendant', ambulance: 'Ambulance',
 };
 const HOPS = [
@@ -1271,7 +1271,7 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
   const [pct, setPct] = useState(String(Number(c.discount_pct) || ''));
   const [reason, setReason] = useState('');
   useEffect(() => { setPct(String(Number(c.discount_pct) || '')); }, [c.discount_pct]);
-  // Quote and Terms & Conditions: by e-mail by default (quotation + Terms PDFs, Accept / Reject buttons); on WhatsApp
+  // Quote and Terms & Conditions: by e-mail by default (quotation + Terms PDFs, Accept button); on WhatsApp
   // (acceptance link in the message) when the customer gives no e-mail
   const patientQ = useLoad(() => (c.patient_id ? q(db.from('patients').select('id,email').eq('id', c.patient_id)) : null), [c.patient_id], ['patients']);
   const custEmail = String(patientQ.data?.[0]?.email || '').trim();
@@ -1828,7 +1828,7 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
           <div className="cd-banner warn"><Icon name="mail" size={14} />
             <div className="grow col gap-8">
               <div><strong>Coordinator review is complete: ask the customer for their e-mail address</strong>
-                <div className="tiny">The quotation and the Terms & Conditions go by e-mail, with Accept / Reject buttons. If the customer has no e-mail, the quote and the acceptance link go on WhatsApp.</div></div>
+                <div className="tiny">The quotation and the Terms & Conditions go by e-mail, with an Accept button. If the customer has no e-mail, the quote and the acceptance link go on WhatsApp.</div></div>
               <div className="row gap-8 wrap items-center">
                 <Input type="email" value={emailDraft} onChange={(e) => setEmailDraft(e.target.value)} placeholder="customer@example.com" aria-label="Customer e-mail" style={{ maxWidth: 280 }} />
                 <Button size="sm" kind="primary" icon="check" disabled={busy || !emailDraft.trim()} onClick={saveEmail}>Save e-mail</Button>
@@ -1847,7 +1847,7 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
             <div className="row between wrap gap-8 items-center">
               <span className="tiny muted">
                 {c.quote_sent_at ? `Last sent ${dateTime(c.quote_sent_at)}` : 'Approved template only. Delivery is logged on the timeline.'}
-                {activeTerms ? ` · ${tplKind === 'email' ? 'Quotation PDF + ' : ''}${activeTerms.title} v${activeTerms.version}${tplKind === 'email' ? ' attached' : ' link'}, Accept / Reject link valid 24 hours` : ''}
+                {activeTerms ? ` · ${tplKind === 'email' ? 'Quotation PDF + ' : ''}${activeTerms.title} v${activeTerms.version}${tplKind === 'email' ? ' attached' : ' link'}, acceptance link valid 24 hours` : ''}
               </span>
               <div className="row gap-8 items-center">
                 {termsQ.data && !activeTerms && <span className="tiny warn-text">No Terms uploaded: ask the admin (Settings)</span>}

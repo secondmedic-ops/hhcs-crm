@@ -131,7 +131,7 @@ export default function WardRequests() {
     <div className="ward-page" style={{ maxWidth: 720, margin: '0 auto', paddingBottom: 40 }}>
       <PageHead
         title="Ward Requests"
-        sub="Raise home-care requirements for admitted patients directly from the hospital ward"
+        sub="Raise Care@Home requirements for admitted patients directly from the hospital ward"
       />
       <div className="mb-16">
         <Segmented
@@ -159,7 +159,7 @@ export default function WardRequests() {
       {tab === 'list' && <MyRequestsList />}
 
       <footer className="mt-32 pt-16 border-t text-center small faint" style={{ borderTop: '1px solid var(--line)' }}>
-        <a href="/terms" style={{ color: 'inherit' }}>Terms</a> · <a href="/privacy" style={{ color: 'inherit' }}>Privacy</a> · Hinduja Home Care Services × SecondMedic
+        <a href="/terms" style={{ color: 'inherit' }}>Terms</a> · <a href="/privacy" style={{ color: 'inherit' }}>Privacy</a> · Hinduja Care@Home × SecondMedic
       </footer>
     </div>
   );
@@ -653,7 +653,7 @@ function NewRequestForm({ onSubmitted }) {
       </Panel>
 
       {/* 4. Requirements */}
-      <Panel title="4. Home care requirements" tight>
+      <Panel title="4. Care@Home requirements" tight>
         <div className="panel-body col gap-12">
           <Field label="Search services">
             <Input
@@ -797,7 +797,7 @@ function NewRequestForm({ onSubmitted }) {
             />
           </Field>
 
-          <Field label="Clinical notes for home-care team" hint="Diagnosis, precautions, specific instructions (optional, max 1000 chars)">
+          <Field label="Clinical notes for Care@Home team" hint="Diagnosis, precautions, specific instructions (optional, max 1000 chars)">
             <Textarea
               rows={3}
               value={clinicalNotes}
@@ -811,7 +811,7 @@ function NewRequestForm({ onSubmitted }) {
             <Check
               checked={familyAgreed}
               onChange={(e) => setFamilyAgreed(e.target.checked)}
-              label="The family agrees to be called by HHCS about home care."
+              label="The family agrees to be called by HHCS about Care@Home."
               required
             />
           </div>

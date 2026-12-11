@@ -26,12 +26,14 @@ export const isReviewAssessment = (r) => r?.diagnosis?.source === 'coordinator_r
 
 export function assessmentTitle(r) {
   if (isReviewAssessment(r)) return 'Coordinator review';
-  return diagnosisSummary(r?.diagnosis) || (vitals(r?.exam).length ? 'Bedside assessment' : 'Diagnosis not recorded');
+  return r?.diagnosis?.primary || diagnosisSummary(r?.diagnosis) || (vitals(r?.exam).length ? 'Bedside assessment' : 'Diagnosis not recorded');
 }
 
 export default function AssessmentEntry({ r, author, extra = null }) {
   const d = r.diagnosis || {};
   const review = isReviewAssessment(r);
+  // with a primary diagnosis as the title, each secondary add-on goes on its own line under it
+  const addons = !review && d.primary ? [d.secondary].flat().filter(Boolean) : [];
   const v = vitals(r.exam || {});
   return <>
     <div className="row wrap">
@@ -41,6 +43,8 @@ export default function AssessmentEntry({ r, author, extra = null }) {
     <div className="tiny muted mt-4">Assessed by {author || 'Staff'}{extra}</div>
     {review && d.assessment && <div className="small pd-text mt-8"><span className="muted">Assessment & diagnosis: </span>{d.assessment}</div>}
     {review && d.review_note && <div className="small pd-text mt-4"><span className="muted">Clinical notes: </span>{d.review_note}</div>}
+    {addons.map((a, i) => <div key={i} className="small pd-text mt-4"><span className="muted">Assessment addon: </span>{a}</div>)}
+    {!review && d.primary && [d.comorbidities].flat().filter(Boolean).length > 0 && <div className="small mt-4"><span className="muted">Co-morbidities: </span>{[d.comorbidities].flat().filter(Boolean).join(', ')}</div>}
     {!review && d.notes && <div className="small pd-text mt-8">{d.notes}</div>}
     {v.length > 0 && <div className="small mt-8">{v.join(' · ')}</div>}
     {r.exam?.pressure_sore_note && <div className="small pd-text mt-4">{r.exam.pressure_sore_note}</div>}

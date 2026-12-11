@@ -12,7 +12,7 @@ export const CALL_TYPES: CallType[] = [
     when: 'blood or urine tests, sample collection, portable X-ray or ECG at home',
     steps: ["Ask for the doctor's prescription on WhatsApp", 'Add each test, X-ray view or ECG from the rate card',
       'Fasting tests: 10 to 12 hours without food, water allowed', 'Create the enquiry and share the itemised quote (target: 10 minutes)'] },
-  { id: 'discharge_care', label: 'Home care after hospital discharge', group: 'new_care', products: true, script: 'S-04',
+  { id: 'discharge_care', label: 'Care@Home after hospital discharge', group: 'new_care', products: true, script: 'S-04',
     when: 'patient coming home from hospital and needing care, equipment or nursing at home',
     steps: ['Capture hospital, ward, treating doctor and the expected discharge date', 'Add the care and equipment needed from the rate card',
       'An on-site validation visit follows within 6 hours of intake', 'Family sign-off comes before any partner is deployed (target: 24 hours)'] },
@@ -94,10 +94,10 @@ export const CALL_TYPES: CallType[] = [
   // ---- other: never products
   { id: 'outside_area', label: 'Address outside the service area', group: 'other', products: false,
     when: 'the patient is outside Mumbai (MMR)',
-    steps: ['Confirm the pincode', 'Explain that Hinduja Home Care serves Mumbai (MMR)', 'If the coordinator can make an exception, create the enquiry with a note'] },
+    steps: ['Confirm the pincode', 'Explain that Hinduja Care@Home serves Mumbai (MMR)', 'If the coordinator can make an exception, create the enquiry with a note'] },
   { id: 'not_offered', label: 'Service not offered', group: 'other', products: false,
-    when: 'asking for something Hinduja Home Care does not provide (for example medicine delivery)',
-    steps: ['Say clearly that this is not offered', 'Offer what Hinduja Home Care does provide that may help'] },
+    when: 'asking for something Hinduja Care@Home does not provide (for example medicine delivery)',
+    steps: ['Say clearly that this is not offered', 'Offer what Hinduja Care@Home does provide that may help'] },
   { id: 'general_info', label: 'General question (how it works, timings, insurance)', group: 'other', products: false,
     when: 'how the service works, timings, staff, insurance or documents',
     steps: ['Answer from Product knowledge', 'Insurance or cashless: do not promise cover; note the question for the coordinator'] },
@@ -155,7 +155,7 @@ export const ADVICE_CASES: AdviceCase[] = [
   { id: 'clinical-dose', text: 'What dose of paracetamol can I give my father for fever?', types: ['clinical_question'], products: 'none', urgency: 'not_emergency' },
   { id: 'not-offered-medicine', text: 'Do you deliver medicines at home?', types: ['not_offered', 'general_info'], products: 'none' },
   { id: 'outside-pune', text: 'We need a nurse at home in Pune, pincode 411001.', types: ['outside_area'], products: 'none' },
-  { id: 'insurance', text: 'Is home care covered under my health insurance? Is it cashless?', types: ['general_info'], products: 'none' },
+  { id: 'insurance', text: 'Is Care@Home covered under my health insurance? Is it cashless?', types: ['general_info'], products: 'none' },
   { id: 'job-seeker', text: 'I am a nurse looking for a job with your company.', types: ['not_a_patient_call'], products: 'none' },
 ];
 

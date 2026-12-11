@@ -155,7 +155,7 @@ Caretaker ID ref: ${d.staff_ref || 'N/A'}
 Shift: ${shift === 'day' ? 'Day Shift (12h)' : shift === 'night' ? 'Night Shift (12h)' : shift}
 Provider: ${providerName}
 
-Issued by: Hinduja Home Care Services
+Issued by: Hinduja Care@Home
 Issued at: ${new Date().toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Kolkata' })} IST
 
 This pass authorizes the named caretaker to enter the hospital premises for patient handover. Please verify identity at the security desk.`;

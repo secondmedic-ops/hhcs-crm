@@ -238,6 +238,13 @@ if (examNotes.trim()) exam.notes = examNotes.trim();
               manualLabel="Assessment Addons"
               manualHint={null}
             />
+            {/* what is filled under Secondary shows here too, each add-on on its own line */}
+            {secondaryTexts.some((s) => s.trim()) && (
+              <div className="pa-addons small mt-4">
+                <div className="muted">Secondary add-ons</div>
+                {secondaryDiags.filter((s) => s.text.trim()).map((s) => <div key={s.key} className="pd-text">{s.text.trim()}</div>)}
+              </div>
+            )}
           </Field>
           <Field label="Secondary diagnoses">
             <div className="col gap-6">

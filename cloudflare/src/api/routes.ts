@@ -48,7 +48,7 @@ export const routes: Route[] = [
   { method: 'POST', path: '/api/v1/feedback/submit', access: 'feedback-token', summary: 'Submit call experience feedback using a single-use capability' },
   { method: 'POST', path: '/api/v1/quote-terms/open', access: 'feedback-token', summary: 'Customer: open a single-use quote and terms link' },
   { method: 'POST', path: '/api/v1/quote-terms/pdf', access: 'feedback-token', summary: 'Customer: the Terms & Conditions PDF behind a quote link' },
-  { method: 'POST', path: '/api/v1/quote-terms/respond', access: 'feedback-token', summary: 'Customer: accept or reject the quote and terms (single use)' },
+  { method: 'POST', path: '/api/v1/quote-terms/respond', access: 'feedback-token', summary: 'Customer: accept the quote and terms (single use)' },
   { method: 'GET', path: '/api/v1/terms/{id}/pdf', access: ALL, handler: (c) => termsPdf(c), summary: 'Terms & Conditions PDF of one version (own workspace)' },
   { method: 'POST', path: '/api/v1/feedback/link', access: CALL_VIEW, handler: (c, b) => issueFeedbackLink(c, b), summary: 'Generate a new feedback link for a visible request, invalidating the previous link' },
   { method: 'GET', path: '/api/v1/health', access: 'public', summary: 'Service and database status' },
@@ -68,7 +68,7 @@ export const routes: Route[] = [
   { method: 'POST', path: '/api/v1/field/ping-location', access: [...FIELD_ROLES, 'supervisor', 'coordinator'], handler: (c, b) => pingLocation(c, b), summary: 'Persist field staff location ping and breadcrumbs' },
   { method: 'POST', path: '/api/v1/calls/dial', access: OPS, handler: (c, b) => dial(c, b ?? {}), summary: 'MyOperator click-to-call' },
   { method: 'GET', path: '/api/v1/calls/{id}/recording', access: RECORDINGS, handler: (c) => recording(c), summary: 'Call recording audio (logged)' },
-  { method: 'POST', path: '/api/v1/cases/{id}/quote', access: OPS, handler: (c, b) => sendQuote(c, b ?? {}), summary: 'Send the quote and the Terms & Conditions (e-mail with PDFs, or WhatsApp) with a 24-hour Accept / Reject link' },
+  { method: 'POST', path: '/api/v1/cases/{id}/quote', access: OPS, handler: (c, b) => sendQuote(c, b ?? {}), summary: 'Send the quote and the Terms & Conditions (e-mail with PDFs, or WhatsApp) with a 24-hour acceptance link' },
   { method: 'POST', path: '/api/v1/cases/{id}/message', access: OPS, handler: (c, b) => sendMessage(c, b ?? {}), summary: 'Send an approved template message' },
   { method: 'POST', path: '/api/v1/deployments/{id}/confirm-person', access: ['agent', 'coordinator', 'dispatcher'], handler: (c, b) => confirmDeploymentPerson(c, b ?? {}), summary: 'Confirm assigned provider person and send WhatsApp caregiver_assigned template if configured' },
   { method: 'POST', path: '/api/v1/deployments/{id}/set-person', access: ['agent', 'coordinator', 'supervisor', 'dispatcher', 'provider'], handler: (c, b) => setDeploymentPerson(c, b ?? {}), summary: 'Edit the assigned person name / phone / role / start on a work order' },
@@ -135,7 +135,7 @@ export function contract() {
   }
   return {
     openapi: '3.0.3',
-    info: { title: 'CareDesk CRM API (Hinduja Home Care x SecondMedic)', version: '1' },
+    info: { title: 'CareDesk CRM API (Hinduja Care@Home x SecondMedic)', version: '1' },
     components: { securitySchemes: { supabase: { type: 'http', scheme: 'bearer', bearerFormat: 'Supabase ES256 JWT' }, feedbackToken: { type: 'http', scheme: 'feedback-capability', description: 'A 256-bit capability sent in the JSON POST body as token; never in the URL' } } },
     paths,
     'x-tables-read': READ,

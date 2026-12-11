@@ -86,9 +86,9 @@ export function generateQuotationPdfBytes({ k, patient, items = [], workspace = 
   const marginX = 40;
   const contentWidth = pageWidth - marginX * 2; // 515.28
 
-  const brandName = workspace?.brand_name || 'HINDUJA HOME CARE SERVICES';
-  const brandSub = 'In association with SecondMedic · P. D. Hinduja National Hospital & Medical Research Centre';
-  const brandMeta = 'Veer Savarkar Marg, Mahim, Mumbai - 400016 · Helpline: +91 80493 68621 · care@hindujahomecare.com';
+  const brandName = workspace?.brand_name || 'HINDUJA CARE@HOME';
+  const brandSub = 'P. D. Hinduja National Hospital & Medical Research Centre';
+  const brandMeta = 'Veer Savarkar Marg, Mahim, Mumbai - 400016 · Helpline: +91 80493 68621 · homecareops@hindujahospital.com';
 
   const caseNo = k?.case_no || '–';
   const quoteDate = k?.created_at ? new Date(k.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }) : new Date().toLocaleDateString('en-IN');
@@ -386,7 +386,7 @@ ${terms.map((t, i) => `BT /F1 7.5 Tf ${marginX} ${curY - 12 - i * 10} Td (${esca
 0.82 0.85 0.90 RG 0.5 w
 ${marginX} 32 m ${marginX + contentWidth} 32 l S
 0.55 0.60 0.70 rg
-BT /F1 7 Tf ${marginX} 22 Td (Hinduja Home Care Services - Computer-generated quotation - Confidential) Tj ET
+BT /F1 7 Tf ${marginX} 22 Td (Hinduja Care@Home - Computer-generated quotation - Confidential) Tj ET
 BT /F1 7 Tf ${(marginX + contentWidth - ptw).toFixed(1)} 22 Td (${pageNumText}) Tj ET
 `);
   }

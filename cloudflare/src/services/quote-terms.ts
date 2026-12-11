@@ -1,4 +1,4 @@
-// Quote and Terms & Conditions to the customer with online Accept / Reject (4 Dec 2026).
+// Quote and Terms & Conditions to the customer with online acceptance (4 Dec 2026; Accept only since 11 Dec 2026).
 // Same capability pattern as the feedback links (services/feedback.ts): a random 256-bit token, only its SHA-256 in the
 // database, the token in the URL #fragment only (never a path, query string or log line), sent back in a POST body.
 // Links are single use and expire after 24 hours (workspace setting quote_terms_expiry_hours); a resend supersedes them.
@@ -10,16 +10,17 @@ import { ApiError } from '../domain/errors';
 import { json, toResponse } from '../api/http';
 import { notifyLive } from './live';
 import { hashFeedbackToken } from './feedback';
+import { appendBase64, termsAppendix, type TermsLayout, type TermsValues } from '../domain/terms-fill';
 
 const TOKEN = /^[a-f0-9]{64}$/;
 export const newQuoteToken = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, '0')).join('');
 export const hashQuoteToken = hashFeedbackToken;
 
-/** The customer's page: /quote-response#<token> (Accept) or #<token>.reject (opens on Reject). */
-export function quoteResponseUrl(origin: string, token: string, reject = false) {
+/** The customer's acceptance page: /quote-response#<token>. */
+export function quoteResponseUrl(origin: string, token: string) {
   const url = new URL('/quote-response', origin);
   if (url.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(url.hostname)) throw new ApiError(503, 'Secure link address (APP_URL) is not configured');
-  url.hash = reject ? `${token}.reject` : token;
+  url.hash = token;
   return url.toString();
 }
 
@@ -27,22 +28,34 @@ export const hoursLeft = (expiresAt: string | Date) => Math.max(1, Math.round((n
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]!));
 
-/** The quote e-mail: the rendered template, then Accept / Reject buttons. */
-export function quoteEmail(text: string, accept: string, reject: string, hours: number) {
-  const plain = `${text}\n\nAccept the quote and Terms & Conditions: ${accept}\nReject: ${reject}\n\nThe link works once, for ${hours} hours.`;
-  const btn = (href: string, label: string, bg: string) =>
-    `<a href="${esc(href)}" style="display:inline-block;padding:12px 22px;margin:4px 8px 4px 0;border-radius:6px;background:${bg};color:#ffffff;text-decoration:none;font-weight:bold;font-family:Arial,sans-serif;font-size:15px">${esc(label)}</a>`;
+export interface QuoteLine { name: string; amount: string }
+
+/** The quote e-mail: the rendered template with its services as a table, then the Accept button and the direct link. */
+export function quoteEmail(text: string, accept: string, hours: number, items: QuoteLine[]) {
+  // the same text {{services}} becomes in SQL render_template()
+  const inline = items.map((i) => `${i.name} ₹${i.amount}`).join(', ');
+  const at = inline ? text.indexOf(inline) : -1;
+  const before = at < 0 ? text : text.slice(0, at).trimEnd();
+  const after = at < 0 ? '' : text.slice(at + inline.length).trimStart();
+  const lines = items.map((i) => `- ${i.name}: ₹${i.amount}`).join('\n');
+  const plain = (at < 0 ? text : `${before}\n${lines}\n\n${after}`)
+    + `\n\nAccept the quotation and Terms & Conditions: ${accept}\nThe link works once, for ${hours} hours.`;
+  const para = (s: string) => s.split(/\n{2,}/).map((p) => `<p style="margin:0 0 14px">${esc(p).replace(/\n/g, '<br>')}</p>`).join('');
+  const cell = 'border:1px solid #c9d3d6;padding:8px 10px';
+  const table = `<table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%;max-width:560px;margin:0 0 14px;font-family:Arial,sans-serif;font-size:14px">`
+    + `<tr style="background:#e9f1f0"><th align="left" style="${cell}">Service</th><th align="right" style="${cell}">Amount</th></tr>`
+    + items.map((i) => `<tr><td style="${cell}">${esc(i.name)}</td><td align="right" style="${cell};white-space:nowrap">₹${esc(i.amount)}</td></tr>`).join('') + `</table>`;
   const html = `<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.5;color:#1f2a2e">`
-    + `<p>${esc(text).replace(/\n/g, '<br>')}</p>`
-    + `<p style="margin-top:20px">${btn(accept, 'Accept quote and terms', '#1d6b5c')}${btn(reject, 'Reject', '#a33a2c')}</p>`
-    + `<p style="font-size:12px;color:#5b6b70">Please read the attached Terms &amp; Conditions before you accept. The link works once, for ${hours} hours.</p></div>`;
+    + (at < 0 ? para(text) : para(before) + table + para(after))
+    + `<p style="margin:20px 0 10px"><a href="${esc(accept)}" style="display:inline-block;padding:12px 24px;background:#1d6b5c;color:#ffffff;text-decoration:none;font-weight:bold;font-size:15px">Accept quotation</a></p>`
+    + `<p style="margin:0;font-size:12px;color:#5b6b70">If the button does not open, use this <a href="${esc(accept)}" style="color:#1d6b5c">direct acceptance link</a>. It works once, for ${hours} hours.</p></div>`;
   return { text: plain, html };
 }
 
 /** The WhatsApp quote: the rendered template plus the link line (also appended to the template body so AuthKey's
  *  values-in-template-order extraction finds it). */
 export function whatsappWithLink(text: string, templateBody: string | null, url: string, hours: number) {
-  const line = (v: string) => `\n\nRead our Terms & Conditions and Accept or Reject this quote here (valid ${hours} hours): ${v}`;
+  const line = (v: string) => `\n\nRead our Terms & Conditions and accept this quote here (valid ${hours} hours): ${v}`;
   return { text: text + line(url), templateBody: templateBody == null ? null : templateBody + line('{{acceptance_link}}') };
 }
 
@@ -57,13 +70,20 @@ export function checkQuotePdf(b64: unknown): string {
   return b64.replace(/\s+/g, '');
 }
 
-/** The active Terms file, ready to attach (system read: the agent's request already passed quote_terms_issue). */
-export async function termsAttachment(sql: Sql, id: string) {
-  const { result } = await asSystem(sql, (tx) => tx`select title, file_name, mime_b64 from terms_documents where id = ${id}::uuid`);
+/** The Terms file with the patient's details filled in (as uploaded when its form is not recognised). The content is a
+ *  saved file or its e-mail form; the details are the snapshot taken when the link was issued. */
+const appendix = (row: Record<string, any>) => termsAppendix(row.fill_layout as TermsLayout | null, row.fill_values as TermsValues | null);
+
+/** The Terms file of one sent quote, ready to attach (system read: the agent's request already passed quote_terms_issue). */
+export async function termsAttachment(sql: Sql, acceptanceId: string) {
+  const { result } = await asSystem(sql, (tx) => tx`select td.title, td.mime_b64, td.fill_layout, qa.fill_values
+    from quote_acceptances qa join terms_documents td on td.id = qa.terms_document_id where qa.id = ${acceptanceId}::uuid`);
   const t = result[0];
   if (!t) throw new ApiError(409, 'The Terms & Conditions file is missing');
-  const name = String(t.file_name || 'Terms.pdf');
-  return { filename: name.toLowerCase().endsWith('.pdf') ? name : `${name}.pdf`, contentType: 'application/pdf', base64: String(t.mime_b64) };
+  const extra = appendix(t);
+  // named after its title: the name of the uploaded file (drafts, version notes) is not for customers
+  return { filename: `${String(t.title || 'Terms and Conditions').replace(/@/g, ' at ')}.pdf`, contentType: 'application/pdf',
+    base64: extra ? appendBase64(String(t.mime_b64), extra) : String(t.mime_b64) };
 }
 
 export async function markDelivery(c: Ctx, id: string, status: string, error: string | null) {
@@ -89,7 +109,6 @@ function pdfResponse(bytes: Uint8Array, name: string) {
   } });
 }
 
-const REASONS = ['price', 'timing', 'chose_other_provider', 'not_needed', 'other'];
 const ERRORS: Record<string, [number, string]> = {
   invalid: [404, 'This link is invalid'],
   answered: [409, 'You have already answered this quotation. Thank you'],
@@ -125,26 +144,27 @@ export async function publicQuoteTerms(req: Request, env: Env, exec: ExecutionCo
     const hash = await hashQuoteToken(body.token);
     if (action === 'respond') {
       const response = body.response;
-      if (response !== 'accepted' && response !== 'rejected') throw new ApiError(400, 'Choose Accept or Reject');
-      if (response === 'accepted') {
-        if (body.agreed !== true) throw new ApiError(400, 'Tick the box to confirm you have read and accept the Terms & Conditions');
-        if (!plain(body.name, 120) || !plain(body.relationship, 60)) throw new ApiError(400, 'Enter your name and relationship to the patient');
-      } else {
-        if (!REASONS.includes(body.reason)) throw new ApiError(400, 'Choose a reason');
-        if (body.note != null && !plain(body.note, 500)) throw new ApiError(400, 'The note must be plain text, up to 500 characters');
-      }
+      // the customer's page only accepts; a customer who declines tells the agent, who records it on the case
+      if (response !== 'accepted') throw new ApiError(400, 'Please call us on 080 4936 8621 if you do not wish to accept this quotation');
+      if (body.agreed !== true) throw new ApiError(400, 'Tick the box to confirm you have read and accept the Terms & Conditions');
+      if (!plain(body.name, 120) || !plain(body.relationship, 60)) throw new ApiError(400, 'Enter your name and relationship to the patient');
     }
     sql = connect(env);
     if (action === 'pdf') {
-      const { result } = await asSystem(sql, (tx) => tx`select td.file_name, td.content from quote_acceptances qa
-        join terms_documents td on td.id = qa.terms_document_id where qa.token_hash = ${hash}`);
+      const { result } = await asSystem(sql, (tx) => tx`select td.title, td.content, td.fill_layout,
+          case when qa.status = 'pending' and qa.expires_at > now() then qa.fill_values end as fill_values
+        from quote_acceptances qa join terms_documents td on td.id = qa.terms_document_id where qa.token_hash = ${hash}`);
       if (!result.length) throw new ApiError(404, ERRORS.invalid[1]);
-      return pdfResponse(result[0].content as Uint8Array, String(result[0].file_name || 'Terms.pdf'));
+      // the patient's details only while the link can still be used: an old link shows the blank form
+      const content = result[0].content as Uint8Array, extra = appendix(result[0]);
+      let file = content;
+      if (extra) { file = new Uint8Array(content.length + extra.length); file.set(content); file.set(extra, content.length); }
+      return pdfResponse(file, `${String(result[0].title || 'Terms and Conditions')}.pdf`);
     }
     const { result, changed } = await asSystem(sql, async (tx) => {
       const [r] = action === 'open'
         ? await tx`select quote_terms_open(${hash}) as r`
-        : await tx`select quote_terms_respond(${hash}, ${body.response}, ${body.name ?? null}, ${body.relationship ?? null}, ${body.reason ?? null}, ${body.note ?? null}, ${tx.json(Array.isArray(body.choices) ? body.choices : [])}) as r`;
+        : await tx`select quote_terms_respond(${hash}, ${body.response}, ${body.name ?? null}, ${body.relationship ?? null}, null, null, ${tx.json(Array.isArray(body.choices) ? body.choices : [])}) as r`;
       return r.r as Record<string, any>;
     });
     if (result.error) {

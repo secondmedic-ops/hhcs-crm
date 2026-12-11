@@ -1,7 +1,7 @@
 {
   "openapi": "3.0.3",
   "info": {
-    "title": "CareDesk CRM API (Hinduja Home Care x SecondMedic)",
+    "title": "CareDesk CRM API (Hinduja Care@Home x SecondMedic)",
     "version": "1"
   },
   "components": {

@@ -11,7 +11,7 @@ import Icon from '../components/icons.jsx';
 import { Badge, Button, Countdown, Empty, Field, Input, Modal, PageHead, PriorityBadge, Segmented, TableSkeleton, SlaBadge, StageBadge, useToast } from '../components/ui.jsx';
 
 const QUICK_REPLIES = [
-  { label: 'Acknowledge enquiry', text: 'Namaste, thank you for contacting Hinduja Home Care. Our care desk is reviewing your request and will share the rate-card estimate shortly.' },
+  { label: 'Acknowledge enquiry', text: 'Namaste, thank you for contacting Hinduja Care@Home. Our care desk is reviewing your request and will share the rate-card estimate shortly.' },
   { label: 'Ask address & pincode', text: 'Please share the complete patient address with flat/building name, nearest landmark, and 6-digit Mumbai pincode so we can check slot availability.' },
   { label: 'Ask prescription', text: 'Please reply here with a clear photo of the doctor prescription or test list so our team can add the exact services.' },
   { label: 'Confirm morning slot', text: 'We have noted your preference for the morning slot. Our coordinator will assign the field technician and share the ETA shortly.' },

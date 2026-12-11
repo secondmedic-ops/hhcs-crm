@@ -283,7 +283,7 @@ async function startSocket(resetAuth = false) {
       }
       if (connection === 'open') {
         const mePhone = jidToPhone(currentSock.user?.id) || currentSock.user?.id?.split(':')[0] || 'Linked';
-        const meName = currentSock.user?.name || 'Hinduja Home Care';
+        const meName = currentSock.user?.name || 'Hinduja Care@Home';
         state.status = 'connected';
         state.qr_svg = null;
         state.pairing_code = null;

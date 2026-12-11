@@ -1,4 +1,4 @@
-// Generates a realistic week of Hinduja Home Care operations for DEMO mode.
+// Generates a realistic week of Hinduja Care@Home operations for DEMO mode.
 // All people below are fictional. Inserted with triggers disabled so history keeps its timestamps.
 
 export const DEMO_USERS = [
@@ -540,9 +540,9 @@ export function buildSeedSql({ ws, services, templates, zones, now = new Date() 
     if (x.channel === 'whatsapp' && !x.body) {
       const k = cases.find((c) => c.id === x.case_id);
       if (x.summary.includes('T-08')) {
-        x.body = `Namaste, thank you for contacting Hinduja Home Care. Your reference is ${k?.case_no || ''}. Our care desk will revert shortly.`;
+        x.body = `Namaste, thank you for contacting Hinduja Care@Home. Your reference is ${k?.case_no || ''}. Our care desk will revert shortly.`;
       } else if (x.summary.includes('T-04')) {
-        x.body = `Hinduja Home Care booking confirmed for ${k?.case_no || ''}\nServices: ${k?.services_requested || 'Home visit'}\nAddress: ${k?.address || ''} - ${k?.pincode || ''}`;
+        x.body = `Hinduja Care@Home booking confirmed for ${k?.case_no || ''}\nServices: ${k?.services_requested || 'Home visit'}\nAddress: ${k?.address || ''} - ${k?.pincode || ''}`;
       } else if (x.summary.includes('T-07')) {
         x.body = `Your report for ${k?.case_no || ''} is ready. For clinical queries call +918049368621.`;
       }

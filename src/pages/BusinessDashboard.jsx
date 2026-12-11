@@ -76,7 +76,7 @@ export default function BusinessDashboard() {
 
   return (
     <div className="bd">
-      <PageHead title="Business dashboard" sub={`Hinduja Home Care Services with SecondMedic · ${dateLong(pFrom)} to ${dateLong(pTo)}${branch ? ` · ${branch}` : ''}`}>
+      <PageHead title="Business dashboard" sub={`Hinduja Care@Home with SecondMedic · ${dateLong(pFrom)} to ${dateLong(pTo)}${branch ? ` · ${branch}` : ''}`}>
         <Segmented value={preset} onChange={setPreset} options={[['month', 'This month'], ['last_month', 'Last month'], ['quarter', 'This quarter'], ['year', 'This FY'], ['custom', 'Custom']]} />
         <Select value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="All branches" options={(d?.branches || []).map((b) => [b, b])} aria-label="Branch" />
       </PageHead>

@@ -47,7 +47,7 @@ test('post-service 3-day patient follow-up scheduling, claim, callback, and cron
     expect(claim).not.toBeNull();
     expect(claim.case_id).toBe(c.id);
     expect(claim.callback_id).not.toBeNull();
-    expect(claim.message_text).toContain('Hinduja Home Care');
+    expect(claim.message_text).toContain('Hinduja Care@Home');
     expect(claim.message_text).toContain('Ramesh Patil');
 
     // Callback verification

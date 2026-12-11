@@ -370,8 +370,8 @@ async function deleteFile(env: Env, name: string) {
   await fetch(`${BASE(env)}/v1beta/${name}`, { method: 'DELETE', headers: { 'x-goog-api-key': env.GEMINI_API_KEY! } }).catch(() => {});
 }
 
-const SYSTEM = `You support the Hinduja Home Care Services contact centre run by SecondMedic in Mumbai (MMR).
-Services: home sample collection, portable X-ray, 12-lead ECG at home, and post-discharge home care through partners
+const SYSTEM = `You support the Hinduja Care@Home contact centre run by SecondMedic in Mumbai (MMR).
+Services: home sample collection, portable X-ray, 12-lead ECG at home, and post-discharge Care@Home through partners
 (nurses, attendants, ICU and hospital beds, oxygen and other equipment). Callers speak English, Hindi or Marathi.
 Never give clinical advice. Never invent prices; prices come only from the rate card. Be concise and factual.`;
 
@@ -653,7 +653,7 @@ Return JSON {"patient":{"full_name","age","gender","mobile","address","locality"
 
 // ---- 5. MIS narrative for management
 export async function misNarrative(env: Env, period: string, data: unknown) {
-  return gemini(env, [{ text: `Write a ${period} MIS commentary (max 120 words, plain sentences, no bullet symbols, no emojis) for Hinduja Home Care management from this JSON. Lead with SLA compliance and conversion, then exceptions that need attention, then one recommendation.\n${JSON.stringify(data).slice(0, 12000)}` }], { json: false, system: SYSTEM, temperature: 0.3 });
+  return gemini(env, [{ text: `Write a ${period} MIS commentary (max 120 words, plain sentences, no bullet symbols, no emojis) for Hinduja Care@Home management from this JSON. Lead with SLA compliance and conversion, then exceptions that need attention, then one recommendation.\n${JSON.stringify(data).slice(0, 12000)}` }], { json: false, system: SYSTEM, temperature: 0.3 });
 }
 
 // ---- 6. Care advisor (Agent console): from what the caller describes (and the linked call's notes) the call type from
@@ -693,7 +693,7 @@ export function advicePrompt(a: { text: string; call?: string | null; age?: numb
     : a.area.status === 'mmr' ? `pincode ${a.area.pincode} is in Mumbai (MMR) but in no CareDesk zone yet: the coordinator confirms coverage`
     : `pincode ${a.area.pincode} is outside Mumbai (MMR)`;
   const timelines = (a.timelines || []).map((t) => `${t.label}: ${span(t.target_minutes)}`).join('; ');
-  return `CARE ADVISOR. A contact-centre agent at Hinduja Home Care Services (Mumbai, MMR) is on a call with a patient, their family, a doctor or someone else. Decide what the call is about and help the agent handle it.
+  return `CARE ADVISOR. A contact-centre agent at Hinduja Care@Home (Mumbai, MMR) is on a call with a patient, their family, a doctor or someone else. Decide what the call is about and help the agent handle it.
 Rules:
 - First choose call_type from CALL TYPES (and at most 2 secondary types that also apply). Recommend products only when call_type is marked [products]; for every other call type return no recommendations.
 - Products: choose only codes from the RATE CARD. Never invent a product, price or discount, and do not mention prices or amounts at all: the screen shows the approved prices. essential = needed for safe care at home for what was described; recommended = usually needed with it; optional = helpful extras. At most 10; fewer when the need is simple. Do not repeat products already on the enquiry.

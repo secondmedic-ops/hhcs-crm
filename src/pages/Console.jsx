@@ -41,7 +41,7 @@ const BLANK = {
 const GENDERS = [['M', 'Male'], ['F', 'Female'], ['O', 'Other']];
 const CHANNELS = [['phone', 'Phone'], ['whatsapp', 'WhatsApp'], ['email', 'Email'], ['chat', 'Chat'], ['walkin', 'Walk-in'], ['referral', 'Referral']];
 const CATEGORY = { lab: 'Blood tests · sample collection', xray: 'Portable X-ray', ecg: 'ECG at home', visit: 'Visit charges', nursing: 'Nursing', physio: 'Physiotherapy',
-  beds: 'Hospital beds', eldercare: 'Elder care', homecare: 'Other home healthcare', equipment: 'Equipment', icu: 'ICU setup', consumables: 'Consumables',
+  beds: 'Hospital beds', eldercare: 'Elder care', homecare: 'Other Care@Home', equipment: 'Equipment', icu: 'ICU setup', consumables: 'Consumables',
   caretaker_attendant: 'Caretaker / Attendant', ambulance: 'Ambulance', other: 'Other' };
 const NURSING_SHIFTS = [['day', 'Day Shift'], ['night', 'Night Shift']];
 const SHIFTS = [['day', 'Day (12h)'], ['night', 'Night (12h)'], ['24h', '24-hour']];
@@ -657,7 +657,7 @@ export default function Console() {
   });
 
   const scriptVars = (body) => body
-    .replaceAll('{{brand}}', workspace?.brand_name || 'Hinduja Home Care Services')
+    .replaceAll('{{brand}}', workspace?.brand_name || 'Hinduja Care@Home')
     .replaceAll('{{agent_name}}', (profile.full_name || '').split(' ')[0])
     .replaceAll('{{case_no}}', 'the case ID shown after you save')
     .replaceAll('{{greeting_time}}', greetingTime())
@@ -919,7 +919,7 @@ export default function Console() {
 
   return (
     <>
-      <PageHead title="Agent console" sub={<>{workspace?.name || 'Hinduja Home Care Services'} · ECG, X-ray and blood tests by SecondMedic; nursing, physiotherapy, beds and elder care by Book My Medicare</>}>
+      <PageHead title="Agent console" sub={<>{workspace?.name || 'Hinduja Care@Home'} · ECG, X-ray and blood tests by SecondMedic; nursing, physiotherapy, beds and elder care by Book My Medicare</>}>
         {(callParam || f !== BLANK) && <Button size="sm" icon="refresh" onClick={() => { setF(BLANK); setAiKeys({}); setExtracted(null); setServiceCategory(''); setServicePick(''); setPickStaffCount(1); setPickDays(null); if (callParam) setSp({}); }}>Clear form</Button>}
       </PageHead>
 
