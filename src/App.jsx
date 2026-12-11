@@ -71,6 +71,14 @@ export function preloadRoute(path) {
   if (loader) loader().catch(() => {});   // a hover preload never reloads the page; opening the screen does
 }
 
+// Fetch this screen's file now, next to the sign-in check, instead of after it (one network trip sooner). At "/" it is
+// the home screen of the last login on this device.
+const HOME_KEY = 'caredesk.home';
+try {
+  const at = window.location.pathname;
+  preloadRoute(at === '/' ? localStorage.getItem(HOME_KEY) : at);
+} catch { /* storage unavailable */ }
+
 const Dashboard = lazy(page(routeLoaders['/']));
 const Console = lazy(page(routeLoaders['/console']));
 const Cases = lazy(page(routeLoaders['/cases']));
@@ -167,6 +175,10 @@ function Routed() {
   const loc = useLocation();
   const home = profile ? homeOf(profile, workspace) : '/';
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (profile && workspace) try { localStorage.setItem(HOME_KEY, home); } catch { /* storage unavailable */ }
+  }, [profile, workspace, home]);
 
   useEffect(() => {
     let listener;

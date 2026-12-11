@@ -1,9 +1,9 @@
-import { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
 import { db, supabase, demoSession, q } from './db.js';
 import { useMode } from './ModeContext.jsx';
 import { setQueryCacheIdentity } from './hooks.js';
 import { DEMO_USERS } from '../demo/seed.js';
-import { api, setStaffSession as saveStaffSession } from '../api.ts';
+import { api, getStaffSession, setStaffSession as saveStaffSession } from '../api.ts';
 import { stopPush } from './push.js';
 
 const AuthCtx = createContext(null);
@@ -73,6 +73,9 @@ export const homeOf = (p, ws) => {
   return navFor(p, ws)[0]?.to || home;
 };
 
+// Supabase announces SIGNED_IN again each time the tab is shown; the profile is re-read for that at most this often.
+const PROFILE_FRESH_MS = 10 * 60e3;
+
 export function AuthProvider({ children }) {
   const { isDemo, isLocal } = useMode();
   const [profile, setProfile] = useState(null);
@@ -81,23 +84,33 @@ export function AuthProvider({ children }) {
   const [mfa, setMfa] = useState(null); // { factorId, userId } while a second factor is owed
   const [noProfile, setNoProfile] = useState(false); // signed in to Supabase, but no CareDesk profile yet
   const [staffSession, setStaffSession] = useState(null);
+  const loaded = useRef({ userId: null, at: 0 }); // whose profile is on screen, and when it was read
 
   const load = useCallback(async (userId) => {
     if (!userId) {
       setQueryCacheIdentity(null);
       saveStaffSession(null); setStaffSession(null); setProfile(null); setWorkspace(null); return;
     }
-    let p = null, why = null;
+    let p = null, why = null, spaces = [];
     try {
+      let early = null;
       if (!isDemo) {
+        // Who am I, my profile and my workspace travel together: one network trip instead of three in a row. A staff
+        // session acts as someone else (known only from the first answer), so it still reads the profile afterwards.
+        const asked = userId;
+        early = getStaffSession() ? null : Promise.all([
+          q(db.from('profiles').select('*').eq('id', asked).maybeSingle()).catch(() => null),
+          q(db.from('workspaces').select('*').limit(5)).catch(() => []),
+        ]);
         const me = await api.me();
         userId = me.userId;
+        if (userId === asked && early) [p, spaces] = await early;
         setQueryCacheIdentity(userId);
         setStaffSession(me.staffSession || null);
       } else {
         setQueryCacheIdentity(userId);
       }
-      p = await q(db.from('profiles').select('*').eq('id', userId).maybeSingle());
+      if (!p) p = await q(db.from('profiles').select('*').eq('id', userId).maybeSingle());
     }
     catch (e) { why = e.message || String(e); }
     if (!p && isDemo) {
@@ -116,10 +129,11 @@ export function AuthProvider({ children }) {
     // false = no problem; true = no profile row; text = the server's error (shown on the start screen)
     setNoProfile(!p && !isDemo && !isLocal ? (why || true) : false);
     if (p) {
-      let ws = null;
-      try { ws = await q(db.from('workspaces').select('*').eq('id', p.workspace_id).maybeSingle()); } catch {}
+      let ws = (spaces || []).find((x) => x.id === p.workspace_id) || null;
+      try { if (!ws) ws = await q(db.from('workspaces').select('*').eq('id', p.workspace_id).maybeSingle()); } catch {}
       setWorkspace(ws || { id: p.workspace_id, name: 'Hinduja Hospital', settings: {} });
     }
+    return p;
   }, [isDemo, isLocal]);
 
   useEffect(() => {
@@ -133,7 +147,14 @@ export function AuthProvider({ children }) {
         } else {
           const { data } = await supabase.auth.getSession();
           await gate(data.session?.user?.id);
-          supabase.auth.onAuthStateChange((e, s) => { if (e !== 'MFA_CHALLENGE_VERIFIED') gate(s?.user?.id); });
+          supabase.auth.onAuthStateChange((e, s) => {
+            if (e === 'MFA_CHALLENGE_VERIFIED') return;
+            // Not a new sign-in: the session just read above (INITIAL_SESSION), or the same user coming back to this tab
+            // (SIGNED_IN). Reading everything again each time made the whole app reload and redraw on every tab switch.
+            if ((e === 'INITIAL_SESSION' || e === 'SIGNED_IN') && s?.user?.id && s.user.id === loaded.current.userId
+              && Date.now() - loaded.current.at < PROFILE_FRESH_MS) return;
+            gate(s?.user?.id);
+          });
         }
       } finally { setLoading(false); }
     })();
@@ -141,6 +162,7 @@ export function AuthProvider({ children }) {
 
   // Slide 20: multi-factor login. A user with a verified authenticator must pass it before any data loads.
   async function gate(userId) {
+    if (userId !== loaded.current.userId) loaded.current = { userId: null, at: 0 };
     if (!userId) { setQueryCacheIdentity(null); setMfa(null); return load(null); }
     setQueryCacheIdentity(userId);
     const { data } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
@@ -150,7 +172,9 @@ export function AuthProvider({ children }) {
       if (factor) { setProfile(null); setMfa({ factorId: factor.id, userId }); return undefined; }
     }
     setMfa(null);
-    return load(userId);
+    const p = await load(userId);
+    loaded.current = p ? { userId, at: Date.now() } : { userId: null, at: 0 };
+    return p;
   }
   const verifyMfa = async (code) => {
     const ch = await supabase.auth.mfa.challenge({ factorId: mfa.factorId });
