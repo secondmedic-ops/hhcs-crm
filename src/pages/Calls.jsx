@@ -241,7 +241,7 @@ function CallDrawer({ id, onClose }) {
                   <div className="col gap-8">
                     <Check label="Schedule follow-up" checked={needFollowup} onChange={(e) => setNeedFollowup(e.target.checked)} />
                     {needFollowup && (
-                      <Field label="Follow-up time (IST)">
+                      <Field label="Follow-up time (IST)" hint="Automatic calls run 8 AM to 8 PM; a later time is called at 8 AM">
                         <Input type="datetime-local" value={wrapFollowupAt} onChange={(e) => setWrapFollowupAt(e.target.value)} />
                       </Field>
                     )}

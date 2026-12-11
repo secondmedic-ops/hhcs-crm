@@ -10,6 +10,10 @@ Initial delay: the first eligible time is calculated from the ORIGINAL missed/ab
 
 Automatic callbacks run 08:00 to 20:00 IST, every day (`callback_open_at()`, the same hours as the inbound call menu). A callback raised outside those hours becomes eligible at the next 08:00, and its retry window, deadline and SLA start there. A callback still waiting, or due a retry, when 20:00 arrives moves to the next 08:00 with a fresh window (attempts already made still count). Staff can still press Call back at any time. With the auto-dialer off nothing changes: callbacks go to the manual queue with the usual SLA.
 
+## Follow-ups scheduled in the call wrap-up
+
+A follow-up is first eligible at the time the agent chose, inside working hours (a time after 20:00 waits for the next 08:00); its window and deadline start there. Saving the wrap-up again never adds a second follow-up: the same time changes nothing, a new time moves the one still waiting. With the auto-dialer on, a missed call from the same customer is not merged into a callback planned for later; it gets its own callback.
+
 ## Agent and connection rules
 
 Automatic selection retains the existing operational roles: agent, coordinator, supervisor. The account must be active, in the callback workspace, marked Available, have a nonblank MyOperator link and have no ringing/answered call or outstanding callback reservation. The least recently auto-dialled eligible agent is selected first. Manual calls share the profile reservation lock with automatic calls. A long answered call never becomes free merely because 30 minutes passed.
