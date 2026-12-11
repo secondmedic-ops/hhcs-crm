@@ -38,7 +38,7 @@ export async function fetchMoUsers(env: Env): Promise<MoUser[]> {
   throw new ApiError(502, 'MyOperator users API not found: ' + last);
 }
 
-/** The MyOperator user every outgoing call rings first, when Settings > Telephony > "Outgoing calls ring this phone"
+/** The MyOperator user every outgoing call rings first, when Settings > Telephony > "One phone for all outgoing calls"
  *  is saved: the user whose mobile is that number (a MyOperator user id is accepted too). Null when nothing is saved,
  *  then each CRM login dials through its own linked agent. The users list is shared with rangFirst (5 minutes);
  *  if MyOperator cannot be reached, the last list read is used. */
@@ -51,7 +51,7 @@ export async function outboundUser(env: Env): Promise<string | null> {
   const phone = normMobile(want);
   const hit = moUsersCache.users.find((u) => phone && u.phone === phone) || moUsersCache.users.find((u) => u.id === want);
   if (!hit) {
-    throw new ApiError(409, `No MyOperator user has the mobile ${want}. Add a MyOperator user with that number, or change Settings > Telephony > Outgoing calls ring this phone.`);
+    throw new ApiError(409, `No MyOperator user has the mobile ${want}. Add a MyOperator user with that number, or change Settings > Telephony > One phone for all outgoing calls.`);
   }
   return hit.id;
 }

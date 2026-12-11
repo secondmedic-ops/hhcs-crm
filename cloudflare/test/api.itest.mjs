@@ -1070,7 +1070,7 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   check(admDial.status === 200 && obdCalls.at(-1)?.body?.user_id === 'mo-administrator', 'administrator places a CRM call through its own identity', JSON.stringify(admDial.body));
   check((await call('administrator', 'POST', '/api/v1/calls/dial', { case_id: cid })).status === 409, 'administrator cannot start overlapping calls');
   await sql`update calls set status = 'failed', ended_at = now() where id = ${admDial.body?.call_id}::uuid`;
-  // Settings > Telephony > Outgoing calls ring this phone: every dial rings that MyOperator user, linked login or not
+  // Settings > Telephony > One phone for all outgoing calls: every dial rings that MyOperator user, linked login or not
   await call('admin', 'POST', '/api/v1/admin/myoperator', { values: { outbound_number: '9800000088' } });
   const fixedDial = await call('sup', 'POST', '/api/v1/calls/dial', { case_id: cid });
   check(fixedDial.status === 200 && obdCalls.at(-1)?.body?.user_id === 'mo-88', 'a saved outgoing phone rings that MyOperator user for an unlinked login', JSON.stringify(fixedDial.body));

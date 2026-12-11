@@ -75,7 +75,7 @@ test('clickToCall includes referenceId in provider payload for webhook correlati
   expect(reqBody.reference_id).toBe('crm-ref-12345');
 });
 
-// Settings > Telephony > "Outgoing calls ring this phone": one phone for every outgoing call.
+// Settings > Telephony > "One phone for all outgoing calls": one phone for every outgoing call.
 test('a saved outgoing phone picks the MyOperator user with that mobile, whoever dials', async () => {
   vi.resetModules();
   const { outboundUser } = await import('../src/services/mo-users');

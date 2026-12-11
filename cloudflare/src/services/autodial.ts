@@ -32,7 +32,7 @@ export async function runAutodial(env: Env, sql: Sql, opts: { mo?: Env; claims?:
     claims = r.result;
   }
 
-  // One phone for every outgoing call when Settings > Telephony > "Outgoing calls ring this phone" is saved; if that
+  // One phone for every outgoing call when Settings > Telephony > "One phone for all outgoing calls" is saved; if that
   // number has no MyOperator user, each claimed dial fails and goes back to the queue (callback_retry).
   let fixed: string | null = null, fixedError: unknown = null;
   if (claims.length) { try { fixed = await outboundUser(mo); } catch (e) { fixedError = e; } }

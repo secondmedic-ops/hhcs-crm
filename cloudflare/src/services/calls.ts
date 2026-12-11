@@ -61,7 +61,7 @@ export async function dial(c: Ctx, body: J) {
   const env = await moEnv(c.env, c.sql);
   const missing = missingCallingSettings(env);
   if (missing.length) throw new ApiError(503, 'Calling is not configured. Ask your administrator to complete Settings > Telephony: ' + missing.join(', '));
-  // One phone for every outgoing call when Settings > Telephony > "Outgoing calls ring this phone" is saved.
+  // One phone for every outgoing call when Settings > Telephony > "One phone for all outgoing calls" is saved.
   // Otherwise read the login's link fresh: the login cache lives 60 s per Worker instance, so a just-linked agent
   // would be refused and a just-unlinked one could still dial with the old MyOperator id.
   let myoperatorUserId: string | null = await outboundUser(env);
