@@ -3017,7 +3017,7 @@ function CallsTab({ calls }) {
   const { can } = useAuth();
   const [run, busy] = useAction();
   const [audio, setAudio] = useState({});
-  const canPlay = can('supervisor', 'coordinator', 'client_manager', 'client_clinical', 'medical_desk');
+  const canPlay = can('agent', 'supervisor', 'coordinator', 'client_manager', 'client_clinical', 'medical_desk');
   const rows = calls.data || [];
   const play = async (cl) => {
     const url = await run(async () => {

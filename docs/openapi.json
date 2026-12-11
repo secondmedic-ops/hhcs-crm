@@ -469,6 +469,7 @@
       "get": {
         "summary": "Call recording audio (logged)",
         "x-access": [
+          "agent",
           "supervisor",
           "coordinator",
           "client_manager",

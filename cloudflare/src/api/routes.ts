@@ -30,7 +30,8 @@ const FIELD_ROLES: readonly Role[] = ['field_staff', 'phlebotomist', 'nurse', 'p
 const ALL: readonly Role[] = ['agent', 'telecaller', 'coordinator', 'dispatcher', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical', 'admin', 'provider', 'accounts', 'lab_staff', 'ward_doctor', ...FIELD_ROLES];
 const OPS: readonly Role[] = ['agent', 'telecaller', 'coordinator', 'dispatcher', 'supervisor', 'medical_desk'];
 const WA_OPS: readonly Role[] = ['agent', 'coordinator', 'dispatcher', 'supervisor', 'medical_desk', 'client_manager', 'admin'];
-const RECORDINGS: readonly Role[] = ['supervisor', 'coordinator', 'client_manager', 'client_clinical', 'medical_desk'];
+/** Agents too since 11 Dec 2026: RLS on calls leaves them their own and unassigned calls only (404 for the rest). */
+const RECORDINGS: readonly Role[] = ['agent', 'supervisor', 'coordinator', 'client_manager', 'client_clinical', 'medical_desk'];
 const AI_CALLS: readonly Role[] = ['supervisor', 'coordinator', 'agent', 'client_manager', 'medical_desk'];
 /** Staff who see calls (never provider logins). */
 const CALL_VIEW: readonly Role[] = ['agent', 'coordinator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'];

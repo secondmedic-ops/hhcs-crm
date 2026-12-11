@@ -895,6 +895,13 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   check(used.every((x) => !x.url.includes('key=')), 'Gemini key never put in a URL');
   const vcall = await batch('sup', [sel('v_calls', { cols: 'ai_status,ai_summary,ai_error', filters: [{ col: 'id', op: 'eq', val: recCall }], mode: 'single' })]);
   check(vcall.body?.results?.[0]?.data?.ai_status === 'done', 'v_calls shows the AI status to the screens', JSON.stringify(vcall.body).slice(0, 200));
+  // agents play recordings of their own and unassigned calls, not another agent's; every play is logged
+  const [{ id: ownRec }] = await sql`select id::text from calls where session_id = 'sess-in-1' and agent_id = ${U.agent}`;
+  const recPlays = {};
+  for (const who of ['agent', 'agent2', 'field']) recPlays[who] = (await call(who, 'GET', `/api/v1/calls/${ownRec}/recording`)).status;
+  const played = await sql`select user_id from access_log where action = 'play_recording' and entity_id = ${ownRec}`;
+  check(recPlays.agent === 200 && recPlays.agent2 === 404 && recPlays.field === 403 && played.length === 1 && played[0].user_id === U.agent,
+    'agent plays the recording of their own call only, and the play is logged', JSON.stringify({ recPlays, played }));
   check((await one(`select count(*)::int n from qa_reviews where call_id = $1 and ai_generated`, recCall))?.n >= 1, 'AI QA score stored with the summary');
   const aiStats = await call('sup', 'GET', '/api/v1/admin/ai');
   check(aiStats.body?.stats?.done >= 1 && aiStats.body.model === 'gemini-test', 'settings: last 14 days counts and the saved model', JSON.stringify(aiStats.body));

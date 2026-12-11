@@ -314,7 +314,7 @@ test('Role health check: 6-role RLS verification, phone masking and 403 assertio
     await expectDbError('agent', `update cases set stage = 'closed' where id = $1`, [c1Id], 'controlled by workflow');
 
     // D. Assert unauthorized API calls return 403 Forbidden
-    assertApiForbidden(checkApiEndpoint('agent', 'GET', `/api/v1/calls/${call1Id}/recording`), 'Agent call recording playback');
+    expect(checkApiEndpoint('agent', 'GET', `/api/v1/calls/${call1Id}/recording`).status).toBe(200); // RLS: own and unassigned calls only
     assertApiForbidden(checkApiEndpoint('agent', 'GET', '/api/v1/admin/integrations'), 'Agent admin integrations');
     assertApiForbidden(checkApiEndpoint('agent', 'GET', '/api/v1/staff-sessions/staff'), 'Agent staff sessions directory');
     assertApiForbidden(checkTableRead('agent', 'audit_log'), 'Agent audit log access');
@@ -334,9 +334,9 @@ test('Role health check: 6-role RLS verification, phone masking and 403 assertio
       scope: 'Own queue only (assigned/created; foreign closed cases hidden)',
       phoneMasking: 'Masked in cases, patients, callbacks (XXX XX); full in calls',
       clinicalOps: 'Intake & workflow gates enforced; No clinical overrides on closed cases',
-      recordingsCalls: 'Calls visible in own queue; Recordings strictly 403 Forbidden',
+      recordingsCalls: 'Own and unassigned calls, with their recordings',
       marginsRates: 'Strictly 403 Forbidden on buying rates, costs and margins',
-      forbiddenEnforced: '403 on recordings, audit, approvals, margins, payment rec',
+      forbiddenEnforced: '403 on audit, approvals, margins, payment rec',
       status: 'PASS',
     });
   }

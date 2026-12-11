@@ -12,7 +12,7 @@ Patient-service CRM for the HHCS engagement (proposal deck, Sept 2026): one case
 - DB pooler host (copy from Supabase > Connect > Session pooler, never guess aws-0/aws-1): (set by START-HERE.bat)   user: postgres.<ref>
 - Auth: Supabase Auth with ES256 signing keys, verified in the Worker with `jose` (issuer `<SUPABASE_URL>/auth/v1`, audience `authenticated`). TOTP two-factor is asked at login for users who enrolled it; idle sign-out after 30 minutes (Settings > Workspace).
 - Roles (`public.profiles.role`, one per user, set by the platform admin in Settings > Users; cached 60 s):
-  - **agent**: contact centre: own queue, enquiries, quotes, callbacks; sees full phone numbers on calls (since 11 Dec 2026), masked elsewhere
+  - **agent**: contact centre: own queue, enquiries, quotes, callbacks; sees full phone numbers and plays recordings on own and unassigned calls (since 11 Dec 2026), numbers masked elsewhere
   - **coordinator**: all active cases, booking, field assignment, reconciliation
   - **supervisor**: everything operational, recordings, QA, MIS, audit, controlled export
   - **field_staff**: only assigned visits, check-in, samples, payment collection (phone layout). A field login linked to a provider uses Provider fulfilment for its assigned partner jobs
