@@ -90,6 +90,8 @@ describe('quote e-mail', () => {
     expect(m.text).toContain('- General Nursing (ANM/GNM): ₹15400.00');
     expect(m.text).toContain(url);
     expect(m.html + m.text).not.toMatch(/reject|secondmedic/i);
+    // the lines in another order than the text: still a table
+    expect(quoteEmail(text, url, 24, [...items].reverse()).html).toContain('<table');
   });
 
   test('a template without the services still goes out whole', () => {

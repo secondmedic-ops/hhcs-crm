@@ -32,9 +32,11 @@ export interface QuoteLine { name: string; amount: string }
 
 /** The quote e-mail: the rendered template with its services as a table, then the Accept button and the direct link. */
 export function quoteEmail(text: string, accept: string, hours: number, items: QuoteLine[]) {
-  // the same text {{services}} becomes in SQL render_template()
-  const inline = items.map((i) => `${i.name} ₹${i.amount}`).join(', ');
-  const at = inline ? text.indexOf(inline) : -1;
+  // the same text {{services}} becomes in SQL render_template(); lines added together may come in another order there
+  const parts = items.map((i) => `${i.name} ₹${i.amount}`);
+  const inline = parts.join(', ');
+  const first = Math.min(...parts.map((p) => text.indexOf(p)));
+  const at = items.length && first >= 0 && parts.every((p) => text.slice(first, first + inline.length).includes(p)) ? first : -1;
   const before = at < 0 ? text : text.slice(0, at).trimEnd();
   const after = at < 0 ? '' : text.slice(at + inline.length).trimStart();
   const lines = items.map((i) => `- ${i.name}: ₹${i.amount}`).join('\n');
