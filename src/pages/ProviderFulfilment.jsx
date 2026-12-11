@@ -5,7 +5,8 @@ import { db, q, rpc } from '../lib/db.js';
 import { useMode } from '../lib/ModeContext.jsx';
 import { useAuth, roleAllows } from '../lib/auth.jsx';
 import { useLoad } from '../lib/hooks.js';
-import { dateTime, toLocalInput, fromLocalInput } from '../lib/fmt.js';
+import { dateTime, dayLong, toLocalInput, fromLocalInput } from '../lib/fmt.js';
+import { pickupSummary } from '../lib/enquiry-items.js';
 import { PageHead, Panel, Button, Badge, Modal, Field, Input, Select, Textarea, Check, TableSkeleton, Empty, ErrorNote, useAction } from '../components/ui.jsx';
 const LABEL = { scheduled: 'Scheduled', dispatched: 'Dispatched', arrived: 'On site', delivered: 'Delivered', installed: 'Installed', active: 'Service active', completed: 'Completed', returned: 'Returned', cancelled: 'Cancelled' };
 const NEXT = { staff: { scheduled: 'dispatched', dispatched: 'arrived', arrived: 'active', active: 'completed' }, equipment: { scheduled: 'dispatched', dispatched: 'delivered', delivered: 'installed', installed: 'active', active: 'completed', completed: 'returned' } };
@@ -125,12 +126,58 @@ function LiveLocation({jobs}) {
    : 'Nothing is shared until one of your jobs is dispatched.'}
  </div>;
 }
+const SHIFT={day:'Day shift',night:'Night shift','24h':'24-hour'};
+/** What was agreed for this lead's case, shown beside the work-order form: dates, requirements, patient, vendors. */
+function CaseBrief({lead,itemId}) {
+ const {profile}=useAuth();
+ const info=useLoad(async () => {
+  const [c,refs,items]=await Promise.all([
+   q(db.from('v_cases').select('patient_name,patient_age,patient_gender,patient_mobile,caller_name,caller_relation,caller_mobile_display,address,patient_landmark,patient_locality,pincode,service_location,hospital_name,hospital_building,hospital_floor,hospital_ward,hospital_room,hospital_bed,branch,booked_slot,preferred_slot,requested_service_start_on,requested_service_end_on,expected_discharge_on,deliver_by,has_equipment,priority,services_requested,additional_info,clinical_notes,coordinator_name').eq('id',lead.case_id).maybeSingle()),
+   q(db.from('v_referrals').select('id,provider_name,service_names,status').eq('case_id',lead.case_id)),
+   q(db.from('case_items').select('id,service_name,qty,unit,period_days,service_start_on,service_end_on,cover_per_day,shift,visit_time,scheduled_at,duty_location,pickup_ward,pickup_room,pickup_bed,discharge_at').eq('case_id',lead.case_id)),
+  ]);
+  return {c,refs,items};
+ },[lead.case_id]);
+ if(info.loading) return <TableSkeleton rows={6} cols={2} />;
+ const c=info.data?.c;
+ if(!c) return <ErrorNote error={info.error || 'Case details are not available to your login yet.'} />;
+ const none=<span className="muted">Not given</span>;
+ const start=c.booked_slot || lead.scheduled_at || c.preferred_slot;
+ const vendors=info.data.refs.filter((r) => !['declined','cancelled'].includes(r.status));
+ const agreed=info.data.items.filter((i) => (lead.items || []).some((l) => l.id===i.id));
+ const hospital=[c.hospital_name || c.branch,c.hospital_building,c.hospital_floor,c.hospital_ward && `Ward ${c.hospital_ward}`,c.hospital_room && `Room ${c.hospital_room}`,c.hospital_bed && `Bed ${c.hospital_bed}`].filter(Boolean).join(', ');
+ const row=(label,value) => value ? <><dt>{label}</dt><dd>{value}</dd></> : null;
+ return <section aria-label="Case details" className="panel" style={{padding:12}}>
+  <div className="section-title mb-8">Case details</div>
+  <dl className="kv">
+   <dt>Start date & time</dt><dd><strong>{start ? dateTime(start)+' IST' : c.requested_service_start_on ? dayLong(c.requested_service_start_on) : none}</strong></dd>
+   {row('Requested start',start && c.requested_service_start_on && dayLong(c.requested_service_start_on))}
+   <dt>End date</dt><dd><strong>{c.requested_service_end_on ? dayLong(c.requested_service_end_on) : none}</strong></dd>
+   {row('Deliver by',c.has_equipment && c.deliver_by && dateTime(c.deliver_by)+' IST')}
+   {row('Discharge',c.expected_discharge_on && dayLong(c.expected_discharge_on))}
+   <dt>Requirements</dt><dd style={{whiteSpace:'pre-wrap'}}>{[c.services_requested,c.additional_info].filter(Boolean).join('\n') || none}</dd>
+   {row('Clinical notes',c.clinical_notes)}
+   <dt>Selected vendor{vendors.length>1 ? 's' : ''}</dt><dd>{vendors.length ? vendors.map((r) => <div key={r.id}><strong>{r.provider_name}</strong>{vendors.length>1 && r.service_names ? <span className="muted"> · {r.service_names}</span> : null}</div>) : lead.provider_name}</dd>
+   <dt>Services</dt><dd>{agreed.length ? agreed.map((i) => <div key={i.id} className="mb-8">
+    <span style={{fontWeight:i.id===itemId ? 600 : undefined}}>{i.service_name} × {i.qty}{i.unit ? ' '+i.unit : ''}</span>
+    <div className="tiny muted">{[i.service_start_on && dayLong(i.service_start_on)+(i.service_end_on ? ' to '+dayLong(i.service_end_on) : ''),i.period_days && `${i.period_days} days`,SHIFT[i.shift] || i.shift,i.cover_per_day===2 && '24-hour cover',i.visit_time && `Visit time ${String(i.visit_time).slice(0,5)}`,i.scheduled_at && dateTime(i.scheduled_at)+' IST',pickupSummary(i)].filter(Boolean).join(' · ')}</div>
+   </div>) : none}</dd>
+   <dt>Patient</dt><dd><strong>{c.patient_name}</strong>{[c.patient_age,c.patient_gender].filter(Boolean).length ? <span className="muted"> · {[c.patient_age,c.patient_gender].filter(Boolean).join(' ')}</span> : null}{c.patient_mobile && <div className="mono small">{c.patient_mobile}</div>}</dd>
+   {row('Customer',(c.caller_name || c.caller_mobile_display) && [c.caller_name,c.caller_relation,profile.role!=='provider' && c.caller_mobile_display].filter(Boolean).join(' · '))}
+   {c.service_location==='hospital' && row('Hospital',hospital)}
+   <dt>Address</dt><dd>{[c.address,c.patient_landmark,c.patient_locality,c.pincode].filter(Boolean).join(', ') || none}</dd>
+   {row('Coordinator',c.coordinator_name)}
+   {row('Priority',c.priority==='urgent' && <Badge kind="danger">Urgent</Badge>)}
+  </dl>
+ </section>;
+}
 function PlanForm({lead,staff,onClose,onDone}) {
  const items=(lead.items || []).filter((i) => i.planned<i.qty);
  const [f,setF]=useState({request_id:crypto.randomUUID(),case_item_id:items[0]?.id || '',resource_type:['beds','equipment','consumables'].includes(items[0]?.category) ? 'equipment' : 'staff',assigned_staff_id:'',assigned_person_name:'',assigned_person_phone:'',assigned_person_role:'',assigned_person_start:'',scheduled_at:toLocalInput(lead.scheduled_at || new Date()),scheduled_end:'',equipment_model:'',return_required:true,setup_required:true});
  const [run,busy]=useAction(), set=(key) => (e) => setF({...f,[key]:e.target.type==='checkbox' ? e.target.checked : e.target.value});
  const save=() => run(async () => {await rpc('plan_provider_job',{p_referral:lead.id,p:{...f,scheduled_at:fromLocalInput(f.scheduled_at),scheduled_end:f.scheduled_end ? fromLocalInput(f.scheduled_end) : null}});onDone();},'Work order planned');
- return <Modal title={'Plan one service unit · '+lead.case_no} onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={busy || !f.case_item_id || !f.scheduled_at || (f.resource_type==='staff' && !f.scheduled_end)} onClick={save}>Plan work order</Button></>}>
+ return <Modal wide title={'Plan one service unit · '+lead.case_no} onClose={onClose} footer={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={busy || !f.case_item_id || !f.scheduled_at || (f.resource_type==='staff' && !f.scheduled_end)} onClick={save}>Plan work order</Button></>}>
+  <div className="grid g2" style={{alignItems:'start',gap:16}}><CaseBrief lead={lead} itemId={f.case_item_id} /><div>
   <div className="form-grid">
    <Field label="Included service" className="span2"><Select value={f.case_item_id} onChange={set('case_item_id')} options={items.map((i) => [i.id,i.name+' · '+i.planned+'/'+i.qty+' units planned · '+i.unit])} placeholder="All units already planned" /></Field>
    <Field label="Resource"><Select value={f.resource_type} onChange={set('resource_type')} options={[['staff','Staff / service visit'],['equipment','Product / equipment']]} /></Field>
@@ -140,7 +187,7 @@ function PlanForm({lead,staff,onClose,onDone}) {
    <Field label="Scheduled start (IST)"><Input type="datetime-local" value={f.scheduled_at} onChange={set('scheduled_at')} /></Field>
    <Field label={f.resource_type==='staff' ? 'Shift / visit end (IST)' : 'Rental / service end (IST, optional)'}><Input type="datetime-local" value={f.scheduled_end} onChange={set('scheduled_end')} /></Field>
    {f.resource_type==='equipment' && <><Field label="Product / model"><Input value={f.equipment_model} onChange={set('equipment_model')} /></Field><Check label="Installation / setup required" checked={f.setup_required} onChange={set('setup_required')} /><Check label="Return / collection required" checked={f.return_required} onChange={set('return_required')} /></>}
-  </div><p className="small muted">Plan each agreed shift, visit or product unit separately. Type the person name and phone directly.</p>
+  </div><p className="small muted">Plan each agreed shift, visit or product unit separately. Type the person name and phone directly.</p></div></div>
  </Modal>;
 }
 function JobAction({job,action,eventId,staff,onClose,onDone}) {

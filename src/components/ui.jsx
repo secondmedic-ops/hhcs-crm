@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState, Children, cloneElement, isValidElement } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, Children, cloneElement, isValidElement } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Icon from './icons.jsx';
 import { STAGE_LABEL, countdown, SLA_LABEL, initials } from '../lib/fmt.js';
@@ -145,14 +145,22 @@ export function ErrorNote({ error }) {
   return <div className="badge danger" style={{ height: 'auto', padding: '6px 10px', whiteSpace: 'normal' }}>{error}</div>;
 }
 
+/** A click outside or Esc closes the box only while nothing in it has been filled in or changed, so typed details are
+ *  never lost by a stray click; after that only its own buttons and the X close it. */
 export function Modal({ title, onClose, children, footer, wide }) {
+  const toast = useToast();
+  const edited = useRef(false);
+  const markEdited = () => { edited.current = true; };
+  const dismiss = () => (edited.current ? toast('Your details are still here. Use Cancel or X to close this box.') : onClose?.());
+  const dismissRef = useRef(dismiss);
+  dismissRef.current = dismiss;
   useEffect(() => {
-    const h = (e) => e.key === 'Escape' && onClose?.();
+    const h = (e) => e.key === 'Escape' && dismissRef.current();
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
-  }, [onClose]);
+  }, []);
   return (
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
-      <div className={`modal ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined}>
+    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && dismiss()}>
+      <div onInputCapture={markEdited} onChangeCapture={markEdited} className={`modal ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined}>
         <div className="modal-head"><h2>{title}</h2><Button kind="ghost" size="sm" icon="x" onClick={onClose} aria-label="Close" /></div>
         <div className="modal-body">{children}</div>
         {footer && <div className="modal-foot">{footer}</div>}
