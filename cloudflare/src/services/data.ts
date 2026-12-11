@@ -33,7 +33,7 @@ const COMMERCIAL: readonly Role[] = ['supervisor', 'coordinator'];
 const COMMERCIAL_RATES: readonly Role[] = ['supervisor', 'coordinator', 'admin', 'dispatcher'];
 /** ALL staff plus service-provider logins (Book My Medicare): only what a provider needs for its leads. */
 const WITH_PROVIDER: readonly Role[] = [...ALL, 'provider'];
-/** Agents read calls and callbacks only through v_calls / v_callbacks (v_callbacks masks the number for them); the
+/** Agents read calls and callbacks only through v_calls / v_callbacks; the
  *  tables also hold more (calls.raw: the provider's whole event). Patients and cases: domain/hidden-columns.ts. */
 const NOT_AGENT = (roles: readonly Role[]): readonly Role[] => roles.filter((r) => r !== 'agent');
 

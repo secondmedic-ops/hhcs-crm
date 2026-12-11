@@ -80,8 +80,8 @@ export default function Callbacks() {
   return (
     <>
       <PageHead title="Callback queue" sub={ad?.enabled
-        ? `Auto-dialer on · ${ad.buffer_minutes}-minute retry window from queue creation, up to ${ad.max_attempts} attempts · numbers are masked for agents`
-        : 'Missed and abandoned calls are queued automatically · use each callback’s displayed deadline · numbers are masked for agents'} />
+        ? `Auto-dialer on · ${ad.buffer_minutes}-minute retry window from queue creation, up to ${ad.max_attempts} attempts`
+        : 'Missed and abandoned calls are queued automatically · use each callback’s displayed deadline'} />
       <ErrorNote error={error} />
       {ad?.enabled && ad.calling_configured === false && <div className="small warn-text mb-12">Calling configuration is incomplete. Callbacks remain pending without an attempt. Ask an administrator to check Settings &gt; Telephony &amp; integrations.</div>}
       {ad?.enabled && ad.agents_available === 0 && data?.pending.length > 0 && (

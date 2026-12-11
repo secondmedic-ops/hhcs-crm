@@ -86,7 +86,7 @@ export const ROLE_LABEL = {
 };
 export const DEPARTMENTS = [
   ['administrator', 'Administration', 'Full access: everything supervisors, Hinduja management and the platform admin can do; creates staff of any role.'],
-  ['agent', 'Contact centre', 'Calls and WhatsApp, new enquiries, quotes, the callback queue. Plays recordings of their own and unassigned calls. Sees full numbers on calls, masked phone numbers elsewhere.'],
+  ['agent', 'Contact centre', 'Calls and WhatsApp, new enquiries, quotes, the callback queue. Plays recordings of their own and unassigned calls. Sees full numbers on calls and callbacks, masked phone numbers elsewhere.'],
   ['coordinator', 'Coordination', 'All active cases, booking, field and hospital-visit assignment, reconciliation.'],
   ['dispatcher', 'Dispatch', 'Dispatcher role (SecondMedic staff): case dispatch, vendor coordination, manpower and equipment allocation.'],
   ['supervisor', 'Supervision', 'Everything operational: recordings, QA, MIS, audit, controlled export.'],

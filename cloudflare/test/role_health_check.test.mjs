@@ -284,7 +284,7 @@ test('Role health check: 6-role RLS verification, phone masking and 403 assertio
   }
 
   // =========================================================================
-  // 2. AGENT (Own queue only, masked phones except calls, no clinical overrides)
+  // 2. AGENT (Own queue only, masked phones except calls and callbacks, no clinical overrides)
   // =========================================================================
   {
     // A. Scope: sees own queue, blocked from other agent's closed case
@@ -293,7 +293,7 @@ test('Role health check: 6-role RLS verification, phone masking and 403 assertio
     expect(agentCaseIds).toContain(c1Id);
     expect(agentCaseIds).not.toContain(c2Id);
 
-    // B. Phone numbers: masked in cases, patients and callbacks; full in the call list (decision of 11 Dec 2026)
+    // B. Phone numbers: masked in cases and patients; full in the call and callback lists (decision of 11 Dec 2026)
     const [agCase] = await as('agent', `select patient_mobile, caller_mobile_display from v_cases where id = $1`, [c1Id]);
     expect(agCase.patient_mobile).toContain('XXX');
     expect(agCase.caller_mobile_display).toContain('XXX');
@@ -307,7 +307,8 @@ test('Role health check: 6-role RLS verification, phone masking and 403 assertio
     expect(agCall.customer_number).toBe('+919820012012');
 
     const [agCb] = await as('agent', `select number from v_callbacks where patient_id = $1`, [p1Id]);
-    expect(agCb.number).toContain('XXX');
+    expect(agCb.number).not.toContain('XXX');
+    expect(agCb.number).toMatch(/^\+?\d{10,}$/);
 
     // C. No clinical overrides: cannot tamper with closed cases or bypass stage gates
     await expectDbError('agent', `update cases set clinical_notes = 'tampered' where id = $1`, [c5Id], 'closed');
@@ -332,7 +333,7 @@ test('Role health check: 6-role RLS verification, phone masking and 403 assertio
     testReport.push({
       role: 'agent',
       scope: 'Own queue only (assigned/created; foreign closed cases hidden)',
-      phoneMasking: 'Masked in cases, patients, callbacks (XXX XX); full in calls',
+      phoneMasking: 'Masked in cases, patients (XXX XX); full in calls, callbacks',
       clinicalOps: 'Intake & workflow gates enforced; No clinical overrides on closed cases',
       recordingsCalls: 'Own and unassigned calls, with their recordings',
       marginsRates: 'Strictly 403 Forbidden on buying rates, costs and margins',

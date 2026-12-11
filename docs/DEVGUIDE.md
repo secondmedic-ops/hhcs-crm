@@ -59,7 +59,7 @@ Direct inserts allowed by RLS: `escalations` (type, level, trigger_text, case_id
 
 ## Auth & roles
 
-`const { profile, workspace, can, isClient, isOps } = useAuth();` Roles: agent, coordinator, supervisor, field_staff, medical_desk, client_manager (Hinduja management), client_clinical (Hinduja clinical), admin (config only, no patient data). Hide controls a role cannot use; RLS enforces it anyway. Export rights: supervisor (logged), client_manager, client_clinical. Agents see full phone numbers on calls only (`v_calls`); the other views mask them; dialling goes through `dial({case_id})`.
+`const { profile, workspace, can, isClient, isOps } = useAuth();` Roles: agent, coordinator, supervisor, field_staff, medical_desk, client_manager (Hinduja management), client_clinical (Hinduja clinical), admin (config only, no patient data). Hide controls a role cannot use; RLS enforces it anyway. Export rights: supervisor (logged), client_manager, client_clinical. Agents see full phone numbers on calls and callbacks only (`v_calls`, `v_callbacks`); the other views mask them; dialling goes through `dial({case_id})`.
 
 ## UI rules (non-negotiable)
 
