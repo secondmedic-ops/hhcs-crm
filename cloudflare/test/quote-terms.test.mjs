@@ -102,6 +102,12 @@ test('quote and terms: upload, issue, accept, reject, expiry, supersede, review,
     expect(fill_values.mobile).toContain('9820300001');
     expect(JSON.stringify(issued)).not.toContain('Patient 9820300001');
     await expectErr(() => as('agent1', `select quote_terms_fields($1)`, [cA]), /permission denied/);
+    // CareDesk's own patient number is not a hospital UHID; a patient who decides for themself is not their own representative
+    expect(fill_values.uhid).toBeUndefined();
+    await db.query(`update cases set decision_maker_name = 'Patient', decision_maker_relation = 'self', caller_relation = 'self' where id = $1`, [cA]);
+    const [{ f: own }] = (await db.query(`select quote_terms_fields($1) as f`, [cA])).rows;
+    expect(own.representative).toBeUndefined();
+    expect(own.representative_contact).toBeUndefined();
     // the e-mail wording: to the patient, Care@Home, acceptance only
     const [{ t: mailText }] = await as('agent1', `select render_template($1, $2) as t`, [tplMail.id, cA]);
     expect(mailText).toMatch(/^Dear Patient 9820300001\n\nThank you for choosing Care@Home\.\nReference: HHC-/);
