@@ -223,7 +223,9 @@ test('ship8: stage vs task - sub-steps, pending_with, hand-off, and visibility',
     expect(step.step).toBe('C1');
     expect(step.holder).toBe('agent');
 
-    // --- 14. Advance to payment -> Y1 (agent) ---
+    // --- 14. Advance to payment -> Y1 (agent): the vendor's job has to be over first
+    //         (20261212090000_vendor_jobs_clear_stage_gates) ---
+    await db.query(`update partner_deployments set status='completed', completed_at=now() where case_id=$1`, [caseId]);
     await as('agent', `select advance_case($1, 'to payment')`, [caseId]);
     step = (await asSystem(`select * from case_step_of($1)`, [caseId]))[0];
     expect(step.step).toBe('Y1');
