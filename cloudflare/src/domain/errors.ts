@@ -9,3 +9,6 @@ export class ApiError extends Error {
 }
 
 export const notFound = (what: string, id: string) => new ApiError(404, `${what} not found: ${id}`);
+
+/** A phone column refused a number (constraints *_max_10_digits, migration ..._phone_max_10_digits). */
+export const PHONE_TOO_LONG = 'Phone number: no more than 10 digits (+91 or a leading 0 is not counted).';

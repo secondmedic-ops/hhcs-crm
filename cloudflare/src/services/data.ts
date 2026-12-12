@@ -5,7 +5,7 @@
 //   POST /api/v1/rpc/{fn}       one business action (advance a case, approve a discount, record a payment ...)
 import type { Ctx } from '../api/context';
 import { allows, type Role } from '../api/auth';
-import { ApiError } from '../domain/errors';
+import { ApiError, PHONE_TOO_LONG } from '../domain/errors';
 import { buildQuery, QueryError, shape, type QuerySpec, ident, toParam } from '../domain/query';
 import { checkHiddenColumns, maskAgentPhones } from '../domain/hidden-columns';
 import { asUser, readAsUser, type Tx } from '../db';
@@ -237,6 +237,7 @@ export function dbMessage(e: unknown): ApiError | null {
     if (msg.includes('case_no')) return new ApiError(409, 'Case number already exists. Please submit again.');
     return new ApiError(409, 'That record already exists.');
   }
+  if (pg.code === '23514' && String(pg.message || '').includes('max_10_digits')) return new ApiError(400, PHONE_TOO_LONG);
   if (pg.code === '23514' || pg.code === '23502') return new ApiError(400, 'Invalid value: ' + String(pg.message));
   if (pg.code.startsWith('23')) return new ApiError(409, 'Record conflicts with existing data.');
   if (pg.code === '22P02' || pg.code === '22007' || pg.code === '22008' || pg.code === '22003') return new ApiError(400, 'Invalid value: ' + String(pg.message));
