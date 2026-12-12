@@ -1255,3 +1255,16 @@ textarea.input { height: auto; padding: 8px 9px; resize: vertical; min-height: 6
   .login-photos img { aspect-ratio: 2 / 1; }
   .login-main { align-items: flex-start; padding-top: 24px; }
 }
+
+/* Dispatcher Leads: Staff Services / Equipment Services cards (a filter on the list, the column heads in the patient view) */
+.svc-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.svc-card { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px 12px; border: 1px solid transparent; border-radius: 8px;
+  font: inherit; color: var(--ink); text-align: center; }
+button.svc-card { cursor: pointer; }
+.svc-card.staff { background: #e8eff8; } .svc-card.staff .svc-icon { color: #3b78c2; }
+.svc-card.equipment { background: #e4f1ec; } .svc-card.equipment .svc-icon { color: #1e8a64; }
+.svc-card.on.staff { border-color: #3b78c2; } .svc-card.on.equipment { border-color: #1e8a64; }
+.svc-card .svc-title { font-size: 17px; font-weight: 600; }
+.svc-card .svc-sub { font-size: 12.5px; color: var(--ink-2); }
+.svc-card .svc-count { font-size: 12px; margin-top: 2px; }
+@media (max-width: 640px) { .svc-cards { grid-template-columns: minmax(0, 1fr); } }

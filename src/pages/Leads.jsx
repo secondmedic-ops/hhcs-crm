@@ -2,14 +2,14 @@
 // Book My Medicare staff land here and see only their own leads (row-level security); supervisors, coordinators,
 // agents and Hinduja management use it to track every transfer. Recordings are never shown here.
 import ProviderProgress from '../components/ProviderProgress.jsx';
-import PatientLeads from './PatientLeads.jsx';
+import PatientLeads, { ServiceCard, MANPOWER } from './PatientLeads.jsx';
 import { useState } from 'react';
 import * as XLSX from 'xlsx';
 import { useNavigate } from 'react-router-dom';
 import { db, q, rpc } from '../lib/db.js';
 import { useLoad, useNow } from '../lib/hooks.js';
 import { roleAllows, useAuth } from '../lib/auth.jsx';
-import { num, ago, date, dateTime, dayLong } from '../lib/fmt.js';
+import { num, ago, date, dateTime, dayLong, PRODUCT_CATEGORIES } from '../lib/fmt.js';
 import { pickupSummary } from '../lib/enquiry-items.js';
 import { PageHead, Panel, Kpi, Tabs, Button, Badge, Modal, Field, Input, PhoneInput, Textarea, Select, TableSkeleton, Empty, ErrorNote, useAction, useToast } from '../components/ui.jsx';
 
@@ -114,6 +114,7 @@ export default function Leads({ embedded = false, providerId = null, byPatient =
   const [branch, setBranch] = useState('');
   const [open, setOpen] = useState(null);
   const [openCase, setOpenCase] = useState(null);
+  const [svc, setSvc] = useState('');  // byPatient: '' | 'staff' | 'equipment'
 
   const { data, loading, error, reload } = useLoad(async () => {
     const [rows, providers] = await Promise.all([
@@ -145,6 +146,17 @@ export default function Leads({ embedded = false, providerId = null, byPatient =
           : 'Every case is sent to SecondMedic (ECG, X-ray, blood tests) or Book My Medicare (nursing, physiotherapy, beds, elder care) by its services.'} />}
       <ErrorNote error={error} />
       {(isProvider || roleAllows(['supervisor', 'client_manager'], profile?.role)) && <SheetSync rows={(data?.rows || []).filter((r) => OPEN.includes(r.status))} onDone={reload} isProvider={isProvider} />}
+      {byPatient && (() => {
+        const groups = groupByCase(rows || []);
+        const n = (k) => groups.filter((g) => g[k]).length;
+        const label = (k) => `${n(k)} patient${n(k) === 1 ? '' : 's'}`;
+        return (
+          <div className="svc-cards mb-16">
+            <ServiceCard kind="staff" count={label('staff')} on={svc === 'staff'} onClick={() => setSvc((x) => (x === 'staff' ? '' : 'staff'))} />
+            <ServiceCard kind="equipment" count={label('equipment')} on={svc === 'equipment'} onClick={() => setSvc((x) => (x === 'equipment' ? '' : 'equipment'))} />
+          </div>
+        );
+      })()}
       <div className="kpis mb-16">
         <Kpi label="New, waiting to be accepted" value={data && num(waiting)} detail={waiting ? `oldest ${ago(new Date(oldestNew), now)}` : 'none waiting'} tone={waiting ? 'warn' : 'ok'} onClick={() => setTab('new')} />
         <Kpi label="Open leads" value={data && num(byTab.open.length)} detail="accepted, scheduled, dispatched or deployed" onClick={() => setTab('open')} />
@@ -161,7 +173,7 @@ export default function Leads({ embedded = false, providerId = null, byPatient =
         </div>
         {loading ? <TableSkeleton rows={6} cols={7} /> : !rows?.length ? (
           <Empty title={tab === 'new' ? 'No new leads' : 'No leads here'}>{isProvider ? 'New leads appear here the moment the call centre registers a case for your services.' : null}</Empty>
-        ) : byPatient ? <PatientTable groups={groupByCase(rows)} now={now} onOpen={setOpenCase} /> : (
+        ) : byPatient ? <PatientTable groups={groupByCase(rows).filter((g) => !svc || g[svc])} now={now} onOpen={setOpenCase} /> : (
           <div className="table-wrap"><table className="t">
             <thead><tr><th>Case</th><th>Patient</th><th>Services and requirements</th>{!isProvider && !providerId && <th>Vendor</th>}<th>Branch</th><th>Status</th><th>Received</th><th /></tr></thead>
             <tbody>{rows.map((r) => (
@@ -195,11 +207,14 @@ function groupByCase(rows) {
   rows.forEach((r) => { if (!by.has(r.case_id)) by.set(r.case_id, []); by.get(r.case_id).push(r); });
   return [...by.values()].map((leads) => ({ id: leads[0].case_id, first: leads[0], leads,
     urgent: leads.some((l) => l.priority === 'urgent'),
+    staff: leads.some((l) => (l.categories || []).some((c) => MANPOWER.includes(c))),
+    equipment: leads.some((l) => (l.categories || []).some((c) => PRODUCT_CATEGORIES.includes(c))),
     received: leads.reduce((m, l) => (l.created_at < m ? l.created_at : m), leads[0].created_at),
     services: [...new Set(leads.flatMap((l) => String(l.service_names || l.services_requested || '').split(/\s*,\s*/)).filter(Boolean))] }));
 }
 
 function PatientTable({ groups, now, onOpen }) {
+  if (!groups.length) return <Empty title="No patients need these services here">Click the card again to show every patient.</Empty>;
   return (
     <div className="table-wrap"><table className="t">
       <thead><tr><th>Case</th><th>Patient</th><th>All requirements</th><th>Vendor</th><th>Branch</th><th>Received</th></tr></thead>

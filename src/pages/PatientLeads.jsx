@@ -7,11 +7,12 @@ import { db, q, rpc } from '../lib/db.js';
 import { useLoad } from '../lib/hooks.js';
 import { date, dateTime, dayLong, dayStr, isDay, daySpan, PRODUCT_CATEGORIES } from '../lib/fmt.js';
 import { Modal, Button, Badge, Field, Input, PhoneInput, Select, Check, TableSkeleton, ErrorNote, useAction } from '../components/ui.jsx';
+import Icon from '../components/icons.jsx';
 import { RefBadge, LeadActions } from './Leads.jsx';
 import { JobAction, nextJobAction, jobDone, LABEL as JOB_LABEL, ACTION as JOB_ACTION } from './ProviderFulfilment.jsx';
 
 // is_manpower_category() in SQL
-const MANPOWER = ['nursing', 'physio', 'caretaker_attendant', 'eldercare', 'icu', 'homecare'];
+export const MANPOWER = ['nursing', 'physio', 'caretaker_attendant', 'eldercare', 'icu', 'homecare'];
 const PLANNABLE = ['accepted', 'scheduled', 'dispatched', 'in_progress'];
 const MAX_DAYS = 120;
 
@@ -48,6 +49,24 @@ const spanText = (sp) => {
   const n = daySpan(sp[0], sp[1]) || 1;
   return sp[0] === sp[1] ? `${shortDay(sp[0])} (1 day)` : `${shortDay(sp[0])} to ${shortDay(sp[1])} (${n} days)`;
 };
+
+const CARD = {
+  staff: ['Staff Services', 'Attendant · Nurse · Physiotherapy'],
+  equipment: ['Equipment Services', 'Rental · Sales · Delivery · Maintenance'],
+};
+/** The Staff Services / Equipment Services card: a filter on the Leads list (onClick), a column head in the patient view. */
+export function ServiceCard({ kind, count, on = false, onClick }) {
+  const [title, sub] = CARD[kind];
+  const body = <>
+    <Icon name={kind} size={26} className="svc-icon" />
+    <div className="svc-title">{title}</div>
+    <div className="svc-sub">{sub}</div>
+    {count != null && <div className="svc-count muted">{count}</div>}
+  </>;
+  return onClick
+    ? <button type="button" className={`svc-card ${kind} ${on ? 'on' : ''}`} aria-pressed={on} onClick={onClick}>{body}</button>
+    : <div className={`svc-card ${kind}`}>{body}</div>;
+}
 
 export default function PatientLeads({ caseId, leads, onClose, onOpenCase, onOpenLead, reload }) {
   const first = leads[0];
@@ -97,12 +116,12 @@ export default function PatientLeads({ caseId, leads, onClose, onOpenCase, onOpe
         <>
           <div className="grid g2" style={{ gap: 16, alignItems: 'start' }}>
             <section className="col gap-12" aria-label="Manpower">
-              <div className="section-title">Manpower</div>
+              <ServiceCard kind="staff" count={`${manpower.length} service${manpower.length === 1 ? '' : 's'}`} />
               {manpower.length ? manpower.map((i) => <StaffLine key={i.id} item={i} lead={d.leadOf[i.id]} jobs={jobsOf(i.id)} caseStart={first.requested_service_start_on} onSaved={refresh} {...jobProps} />)
                 : <div className="small muted">No nurses, attendants or other staff on this case.</div>}
             </section>
             <section className="col gap-12" aria-label="Equipment">
-              <div className="section-title">Equipment</div>
+              <ServiceCard kind="equipment" count={`${equipment.length} service${equipment.length === 1 ? '' : 's'}`} />
               {equipment.length ? equipment.map((i) => <EquipmentLine key={i.id} item={i} lead={d.leadOf[i.id]} jobs={jobsOf(i.id)} caseStart={first.requested_service_start_on} onSaved={refresh} {...jobProps} />)
                 : <div className="small muted">No beds, equipment or consumables on this case.</div>}
             </section>
