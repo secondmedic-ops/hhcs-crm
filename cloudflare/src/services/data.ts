@@ -55,6 +55,8 @@ export const READ: Record<string, readonly Role[]> = {
   patient_assessments: WITH_PROVIDER,
   patient_observations: ALL,
   case_handoffs: ALL,
+  // security clearance mails for chosen field staff (written by the system only)
+  security_mail_log: [...OPS, 'client_manager', 'client_clinical', 'admin'],
   v_case_handoffs: ALL,
   payment_schedule: ALL, v_payment_schedule: ALL, partner_deployments: WITH_PROVIDER, v_deployments: WITH_PROVIDER, case_journey_history: WITH_PROVIDER,
   service_extension_reminders: [...OPS, 'supervisor'],
@@ -74,7 +76,6 @@ export const READ: Record<string, readonly Role[]> = {
 export const WRITE: Record<string, Partial<Record<'insert' | 'update' | 'upsert' | 'delete', readonly Role[]>>> = {
   case_items: { insert: OPS, update: OPS, delete: OPS },
   partner_deployments: { update: ['agent', 'coordinator', 'supervisor', 'provider'] },
-  security_mail_log: { insert: ['agent', 'coordinator', 'supervisor', 'admin'] },
   complaints: { insert: [...OPS, 'client_manager'], update: ['supervisor', 'coordinator', 'client_manager'] },
   escalations: { insert: [...OPS, ...FIELD_ROLES, 'client_manager', 'client_clinical', 'provider'], update: ['supervisor', 'coordinator', 'medical_desk', 'client_manager', 'client_clinical'] },
   escalation_matrix: { update: ['admin', 'supervisor', 'client_manager'], insert: ['admin', 'supervisor', 'client_manager'] },
@@ -179,7 +180,8 @@ export const RPC: Record<string, readonly Role[]> = {
   set_assigned_person: ['agent', 'coordinator', 'supervisor', 'dispatcher', 'provider'],
   provider_mark_reached: ['provider', 'dispatcher', 'coordinator', 'supervisor'],
   confirm_reached_patient: ['agent', 'coordinator'],
-  resend_security_mail: ['agent', 'coordinator', 'supervisor'],
+  resend_security_mail: ['agent', 'coordinator', 'dispatcher', 'supervisor'],
+  resend_field_staff_security_mail: ['agent', 'coordinator', 'dispatcher', 'supervisor'],
   save_patient_assessment: ['coordinator', 'supervisor', 'medical_desk'],
   coordinator_directory: ALL,
   agent_reassign_coordinator: ['agent', 'telecaller', 'coordinator', 'supervisor', 'admin', 'administrator', 'medical_desk'],
@@ -440,8 +442,6 @@ async function enforceRateImportRules(tx: Tx, fn: string, args: Record<string, u
   }
 }
 
-// Security mail for hospital-pickup caretaker on Home cases
-import { sendSecurityMail } from './security-mail.js';
 
 export async function rpc(c: Ctx, fn: string, args: Record<string, unknown>) {
   if (!allowed(RPC[fn], c.user.role) || partnerRpcBlocked(c.user, fn) || fieldOnlyPartnerRpc(c.user, fn)) throw deny(`"${fn}"`);
@@ -465,17 +465,6 @@ export async function rpc(c: Ctx, fn: string, args: Record<string, unknown>) {
     return { body: { data: result }, changed: [] as string[] };
   }
   const { result, changed } = await asUser(c.sql, c.user.id, (tx) => runRpc(tx, fn, args ?? {})).catch(wrap);
-
-  // Trigger security mail for hospital-pickup caretaker assignments
-  if ((fn === 'confirm_assigned_person' || fn === 'set_assigned_person' || fn === 'resend_security_mail') && result?.data) {
-    const deploymentId = (args?.p_deployment as string) || (args?.p as Record<string, unknown>)?.deployment_id;
-    if (deploymentId) {
-      // Fire and forget - don't block the RPC response
-      sendSecurityMail(c.env, String(deploymentId)).catch((e) => {
-        console.error('Security mail send failed:', e);
-      });
-    }
-  }
 
   return { body: { data: result }, changed };
 }

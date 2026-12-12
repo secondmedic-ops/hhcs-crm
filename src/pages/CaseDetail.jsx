@@ -2007,6 +2007,9 @@ function AssignedPersonPanel({ c, deps, profile, onDone }) {
             const name = d.assigned_person_name || d.staff_name || 'Pending assignment';
             const hasName = Boolean(d.assigned_person_name || d.staff_name);
             const isHospitalDuty = d.duty_location === 'hospital';
+            // every vendor staff job with a named person gets a security clearance mail (migration field_staff_security_mail)
+            const needsSecurity = (d.resource_type || 'staff') === 'staff' && hasName;
+            const securityOpen = needsSecurity && ['scheduled', 'dispatched'].includes(d.status);
             return (
               <div key={d.id} className="panel" style={{ padding: 10 }}>
                 <div className="row between wrap gap-8 items-center">
@@ -2019,10 +2022,10 @@ function AssignedPersonPanel({ c, deps, profile, onDone }) {
                   <div className="row gap-6 wrap">
                     {d.assigned_confirmed_at ? <Badge kind="ok">Person confirmed</Badge> : <Badge kind="warn">Awaiting confirmation</Badge>}
                     {d.reached_patient_at && (d.reached_confirmed_at ? <Badge kind="ok">Arrival confirmed</Badge> : <Badge kind="info">Reached patient</Badge>)}
-                    {isHospitalDuty && d.security_mail_sent_at && (
+                    {needsSecurity && d.security_mail_sent_at && (
                       <Badge kind="ok" title={d.security_mail_to ? `Sent to ${d.security_mail_to}` : 'Sent'}>Security mail sent</Badge>
                     )}
-                    {isHospitalDuty && !d.security_mail_sent_at && <Badge kind="warn">Security mail pending</Badge>}
+                    {securityOpen && !d.security_mail_sent_at && <Badge kind="warn">Security mail pending</Badge>}
                   </div>
                 </div>
                 <div className="tiny muted mt-4">
@@ -2031,8 +2034,8 @@ function AssignedPersonPanel({ c, deps, profile, onDone }) {
                     d.assigned_person_phone && `Phone: ${d.assigned_person_phone}`,
                     d.assigned_person_start && `Start: ${dayLong(d.assigned_person_start)}`,
                     d.reached_patient_at && `Reached: ${dateTime(d.reached_patient_at)}`,
-                    isHospitalDuty && d.security_mail_sent_at && `Security mail: ${dateTime(d.security_mail_sent_at)}`,
-                    isHospitalDuty && d.security_mail_to && `To: ${d.security_mail_to}`,
+                    needsSecurity && d.security_mail_sent_at && `Security mail: ${dateTime(d.security_mail_sent_at)}`,
+                    needsSecurity && d.security_mail_to && `To: ${d.security_mail_to}`,
                   ].filter(Boolean).join(' · ') || 'Waiting for provider details'}
                 </div>
                 {canConfirm && (
@@ -2063,14 +2066,14 @@ function AssignedPersonPanel({ c, deps, profile, onDone }) {
                         Confirm reached with family
                       </Button>
                     )}
-                    {isHospitalDuty && d.assigned_confirmed_at && (
+                    {securityOpen && (
                       <Button size="xs" kind="ghost" icon="mail" disabled={busy}
                         onClick={() => run(async () => {
                           await rpc('resend_security_mail', { p_deployment: d.id });
                           onDone?.();
-                          toast.ok('Security mail resent');
+                          toast.ok('Security mail is being sent again');
                         })}>
-                        Resend security mail
+                        {d.security_mail_sent_at ? 'Resend security mail' : 'Send security mail'}
                       </Button>
                     )}
                   </div>
@@ -2146,6 +2149,15 @@ function FieldPanel({ c, items, asg, staff, teamStaffIds = new Set(), activeBook
   const [modal, setModal] = useState(null);
   const locs = useLoad(() => q(db.from('v_staff_locations').select('*').eq('case_id', c.id)), [c.id], ['staff_locations']);
   const locByStaff = Object.fromEntries((locs.data || []).map((l) => [l.staff_id, l]));
+  // security clearance mail per assignment: the latest log row (migration field_staff_security_mail)
+  const secLog = useLoad(() => q(db.from('security_mail_log').select('assignment_id,to_address,status,error,created_at').eq('case_id', c.id).not('assignment_id', 'is', null).order('created_at', { ascending: false })), [c.id], ['security_mail_log']);
+  const secByAsg = {};
+  for (const l of secLog.data || []) if (!secByAsg[l.assignment_id]) secByAsg[l.assignment_id] = l;
+  const [runSec, secBusy] = useAction();
+  const resendSecurity = (a) => runSec(async () => {
+    await rpc('resend_field_staff_security_mail', { p_assignment: a.id });
+    secLog.reload?.();
+  }, 'Security mail is being sent');
   const rows = asg.data || [];
   const cats = [...new Set(items.map((i) => i.category))];
   const needed = [...new Set(cats.map((k) => CAT_TASK[k]).filter(Boolean))];
@@ -2203,6 +2215,26 @@ function FieldPanel({ c, items, asg, staff, teamStaffIds = new Set(), activeBook
                 Backup: <strong style={{ color: 'var(--ink)' }}>{backupAsg.staff_name}</strong>
               </div>
             )}
+
+            {(() => {
+              const sec = secByAsg[a.id];
+              const open = ['assigned', 'en_route'].includes(a.status);
+              if (!sec && !open) return null;
+              return (
+                <div className="row gap-6 wrap mt-4 small">
+                  {sec?.status === 'sent' && <Badge kind="ok" title={`Sent ${dateTime(sec.created_at)}`}>Security mail sent</Badge>}
+                  {sec?.status === 'failed' && <Badge kind="danger" title={sec.error || ''}>Security mail not sent</Badge>}
+                  {!sec && <Badge kind="warn">Security mail pending</Badge>}
+                  {sec?.status === 'sent' && <span className="tiny muted">to {sec.to_address}</span>}
+                  {sec?.status === 'failed' && sec.error && <span className="tiny danger-text">{sec.error}</span>}
+                  {canDispatch && open && sec && (
+                    <Button size="xs" kind="ghost" icon="mail" disabled={secBusy} onClick={() => resendSecurity(a)}>
+                      {sec.status === 'sent' ? 'Resend security mail' : 'Send security mail'}
+                    </Button>
+                  )}
+                </div>
+              );
+            })()}
 
             <div className="cd-asg-grid small">
               <span><span className="muted">ETA</span> {a.eta ? dateTime(a.eta) : DASH}</span>

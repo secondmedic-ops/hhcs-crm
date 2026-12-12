@@ -71,6 +71,7 @@ describe('Security mail for hospital-pickup caretaker', () => {
     const policies = await db.query(`select policyname from pg_policies where tablename = 'security_mail_log'`);
     const names = policies.rows.map(p => p.policyname);
     expect(names).toContain('security_mail_log_read');
-    expect(names).toContain('security_mail_log_insert');
+    // written by the system only since field_staff_security_mail
+    expect(names).not.toContain('security_mail_log_insert');
   });
 });

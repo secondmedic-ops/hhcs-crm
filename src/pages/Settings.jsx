@@ -219,6 +219,7 @@ function WorkspaceTab() {
     payment_due_alert_days: (Array.isArray(s.payment_due_alert_days) ? s.payment_due_alert_days : [2, 1, 0]).join(', '),
     coordinator_round_limit: s.coordinator_round_limit ?? 3,
     feedback_reply_to: s.feedback_reply_to || '',
+    security_mail_to: s.security_mail_to || '',
     default_coordinator_id: s.default_coordinator_id || '',
     branch_coordinators: s.branch_coordinators || {},
     branch_addresses: s.branch_addresses || {},
@@ -240,12 +241,15 @@ function WorkspaceTab() {
   const band = Number(f.discount_band_pct);
   const save = () => run(async () => {
     if (f.feedback_reply_to && !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(f.feedback_reply_to.trim())) throw new Error('Enter a valid feedback reply email address');
+    const securityTo = f.security_mail_to.split(/[,;\s]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+    if (securityTo.some((x) => !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(x))) throw new Error('Enter valid security desk email addresses, separated by commas');
     const cleanBranchCoords = Object.fromEntries(
       Object.entries(f.branch_coordinators || {}).filter(([, v]) => !!v)
     );
     const patch = {
       brand_name: f.brand_name.trim(), support_number: f.support_number.trim() || null, support_email: f.support_email.trim() || null,
       settings: { ...s, allow_cash: f.allow_cash, collection_model: f.collection_model, idle_logout_minutes: Math.max(0, Number(f.idle_logout_minutes) || 0), quote_show_vendor: f.quote_show_vendor, feedback_expiry_hours: Math.max(1, Math.min(720, Math.trunc(Number(f.feedback_expiry_hours) || 168))), feedback_auto_email: f.feedback_auto_email, feedback_reply_to: f.feedback_reply_to.trim() || null,
+        security_mail_to: securityTo.length ? [...new Set(securityTo)].join(', ') : null,
         patient_followup_days: Math.max(1, Math.min(30, Math.trunc(Number(f.patient_followup_days) || 3))), patient_followup_auto_message: f.patient_followup_auto_message,
         renewal_whatsapp_days_before: Number.isFinite(Number(f.renewal_whatsapp_days_before)) && f.renewal_whatsapp_days_before !== '' ? Math.max(0, Math.min(30, Math.trunc(Number(f.renewal_whatsapp_days_before)))) : 2,
         renewal_call_days_before: Number.isFinite(Number(f.renewal_call_days_before)) && f.renewal_call_days_before !== '' ? Math.max(0, Math.min(30, Math.trunc(Number(f.renewal_call_days_before)))) : 1,
@@ -291,6 +295,9 @@ function WorkspaceTab() {
           <div className="span2"><Check label="Show vendor names on patient quotation PDF" checked={f.quote_show_vendor} onChange={set('quote_show_vendor')} /></div>
           <Field label="Feedback link expiry (hours)" hint="1–720 hours · applies to new requests and replacement links"><Input type="number" min="1" max="720" step="1" value={f.feedback_expiry_hours} onChange={set('feedback_expiry_hours')} /></Field>
           <Field label="Feedback reply email" hint="Mailbox routed to CareDesk through Cloudflare Email Routing. Incoming replies cannot update CareDesk until that routing is connected."><Input type="email" value={f.feedback_reply_to} onChange={set('feedback_reply_to')} /></Field>
+          <Field label="Security desk e-mail" hint="Choosing field staff for a case e-mails these addresses (from the CareDesk mailbox) with the staff name and case details for security clearance · several addresses: separate with commas · a hospital location's own security e-mail is used first" className="span2">
+            <Input value={f.security_mail_to} onChange={set('security_mail_to')} placeholder="security@hospital.com" />
+          </Field>
           <div className="span2"><Check label="Automatically email call feedback links when the sender and customer email are configured" checked={f.feedback_auto_email} onChange={set('feedback_auto_email')} /></div>
           <Field label="Post-service patient follow-up delay (days)" hint="1–30 days · triggers coordinator callback & recovery check-in message after service completion">
             <Input type="number" min="1" max="30" step="1" value={f.patient_followup_days} onChange={set('patient_followup_days')} />

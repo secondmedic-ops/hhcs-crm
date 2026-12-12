@@ -19,6 +19,7 @@ import { deliverFeedbackEmail, type FeedbackEmailClaim } from './feedback';
 import { deliverPatientFollowup, type PatientFollowupClaim } from './patient-followup';
 import { sendWhatsApp } from './myoperator';
 import { deliverPushes } from './push';
+import { deliverSecurityMails } from './security-mail';
 
 /** The inbox reader's last result (integration_settings 'imap_status'): written when it changes, or every 15 minutes
  *  (shared Hyperdrive budget), so a refused login is visible instead of silent. */
@@ -172,6 +173,9 @@ export async function runScheduled(cron: string, env: Env, exec: ExecutionContex
           }
         }
       }
+      // security clearance mails for field staff chosen in the last day that a request could not send (or a retry)
+      try { const r = await deliverSecurityMails(env, sql, mail); changed.push(...r.changed); if (r.sent || r.failed) console.log('security mail', JSON.stringify({ sent: r.sent, failed: r.failed })); }
+      catch (e) { console.log('security mail', (e as Error).message); }
       notifyLive(env, exec, [...new Set(changed)]);
       // phones (Android app): notices this minute's work wrote, and any a request could not push; nothing without Firebase
       try { const r = await deliverPushes(env, sql); if (r.sent || r.failed) console.log('push', JSON.stringify(r)); }
