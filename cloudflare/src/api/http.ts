@@ -1,6 +1,6 @@
 // JSON in and out. Unlike SM ERP, null fields are KEPT: CareDesk screens read row fields that may be null.
 // Errors are {status, error, message, fieldErrors?, timestamp}.
-import { ApiError, BillingError, PHONE_TOO_LONG } from '../domain/errors';
+import { ApiError, BillingError } from '../domain/errors';
 
 const REASON: Record<number, string> = {
   400: 'Bad Request', 401: 'Unauthorized', 403: 'Forbidden', 404: 'Not Found', 405: 'Method Not Allowed',
@@ -50,7 +50,6 @@ export function toResponse(e: unknown): Response {
       if (msg.includes('case_no')) return errorResponse(409, 'Case number already exists. Please submit again.');
       return errorResponse(409, 'That record already exists.');
     }
-    if (pg.code === '23514' && String(pg.message || '').includes('max_10_digits')) return errorResponse(400, PHONE_TOO_LONG);
     if (pg.code === '23514' || pg.code === '23502') return errorResponse(400, 'Invalid value: ' + String(pg.message));
     if (pg.code.startsWith('23')) return errorResponse(409, 'Record conflicts with existing data');
     console.error('Database error', pg.code, pg.message);
