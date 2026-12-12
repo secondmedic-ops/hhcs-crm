@@ -223,6 +223,7 @@ function VisitCard({ a, now, onOpen }) {
 
 function VisitDetail({ a, now, onBack, reload, gps }) {
   const { workspace, profile } = useAuth();
+  const { isDemo } = useMode(); // used by the check-in (doCheckin): it was missing, so "Check in here" failed
   const toast = useToast();
   const [run, busy] = useAction();
 const cs = useLoad(
