@@ -5,7 +5,7 @@ import { setQueryCacheIdentity } from './hooks.js';
 import { DEMO_USERS } from '../demo/seed.js';
 import { api, getStaffSession, setStaffSession as saveStaffSession } from '../api.ts';
 import { stopPush } from './push.js';
-import { goAwayOnSignOut } from './sign-out-away.js';
+import { goAwayOnSignOut, goAvailableOnSignIn, markFreshSignIn } from './sign-out-away.js';
 
 const AuthCtx = createContext(null);
 export const useAuth = () => useContext(AuthCtx);
@@ -126,6 +126,8 @@ export function AuthProvider({ children }) {
         why = null;
       }
     }
+    // a password sign-in makes an agent Available for automatic callbacks (not a reload, not a staff session)
+    if (p && !isDemo && !getStaffSession()) p = await goAvailableOnSignIn(p, rpc);
     setProfile(p);
     // false = no problem; true = no profile row; text = the server's error (shown on the start screen)
     setNoProfile(!p && !isDemo && !isLocal ? (why || true) : false);
@@ -206,6 +208,7 @@ export function AuthProvider({ children }) {
   }, [profile?.id, workspace?.settings?.idle_logout_minutes]);
 
   const signIn = async (email, password) => {
+    markFreshSignIn();
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) throw error;
   };

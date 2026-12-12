@@ -29,3 +29,34 @@ test('a refused or slow request never stops the sign-out', async () => {
   expect(await goAwayOnSignOut({ role: 'agent' }, () => new Promise(() => {}), 50)).toBe(false);
   expect(Date.now() - t0).toBeLessThan(1000);
 });
+
+// Signing in with the password makes an agent Available again, so a signed-in agent gets the automatic callbacks.
+import { goAvailableOnSignIn, markFreshSignIn } from '../../src/lib/sign-out-away.js';
+const memStore = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) }; };
+const okCall = () => { const calls = []; const call = async (fn, args) => { calls.push([fn, args]); return { available: true, available_since: 'T' }; }; return { calls, call }; };
+
+test('a password sign-in makes an Away agent Available, once', async () => {
+  const store = memStore(); const r = okCall();
+  markFreshSignIn(store);
+  const p = await goAvailableOnSignIn({ id: 'a', role: 'agent', active: true, available: false }, r.call, store);
+  expect(p.available).toBe(true);
+  expect(r.calls).toEqual([['set_my_availability', { p_available: true }]]);
+  // the next load (a reload, or the agent pressed Away and reopened the app) leaves them as they are
+  const again = await goAvailableOnSignIn({ id: 'a', role: 'agent', active: true, available: false }, r.call, store);
+  expect(again.available).toBe(false);
+  expect(r.calls.length).toBe(1);
+});
+
+test('no sign-in, other roles, inactive or already Available: nothing changes', async () => {
+  const r = okCall();
+  expect((await goAvailableOnSignIn({ role: 'agent', active: true, available: false }, r.call, memStore())).available).toBe(false);
+  for (const p of [{ role: 'supervisor', active: true }, { role: 'coordinator', active: true }, { role: 'agent', active: false },
+    { role: 'agent', active: true, available: true }]) {
+    const store = memStore(); markFreshSignIn(store);
+    expect(await goAvailableOnSignIn(p, r.call, store)).toBe(p);
+  }
+  expect(r.calls).toEqual([]);
+  const store = memStore(); markFreshSignIn(store);
+  const p = { role: 'agent', active: true, available: false };
+  expect(await goAvailableOnSignIn(p, async () => { throw new Error('offline'); }, store)).toBe(p);
+});
