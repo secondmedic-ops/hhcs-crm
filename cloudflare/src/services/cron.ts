@@ -20,6 +20,7 @@ import { deliverPatientFollowup, type PatientFollowupClaim } from './patient-fol
 import { sendWhatsApp } from './myoperator';
 import { deliverPushes } from './push';
 import { deliverSecurityMails } from './security-mail';
+import { deliverStaffDetailsMails, type StaffDetailsDue } from './staff-details-mail';
 
 /** The inbox reader's last result (integration_settings 'imap_status'): written when it changes, or every 15 minutes
  *  (shared Hyperdrive budget), so a refused login is visible instead of silent. */
@@ -74,14 +75,16 @@ export async function runScheduled(cron: string, env: Env, exec: ExecutionContex
       let feedbackClaim: FeedbackEmailClaim | null = null;
       let followupClaim: PatientFollowupClaim | null = null;
       let securityDue: { kind: 'assignment' | 'deployment'; id: string }[] | undefined;
+      let staffDetailsDue: StaffDetailsDue = [];
       try {
         const r = await asSystem(sql, (tx) => tx`select cron_minute(${missingCallingSettings(mo).length === 0}, ${smtpReady(mail) && !!env.APP_URL}) as r`);
-        const out = (r.result[0]?.r || {}) as { swept?: number; silence?: number; claims?: Claim[]; feedback_email?: FeedbackEmailClaim; patient_followup?: PatientFollowupClaim; service_end?: number | null; security_mail?: { kind: 'assignment' | 'deployment'; id: string }[]; errors?: Record<string, string> };
+        const out = (r.result[0]?.r || {}) as { swept?: number; silence?: number; claims?: Claim[]; feedback_email?: FeedbackEmailClaim; patient_followup?: PatientFollowupClaim; service_end?: number | null; security_mail?: { kind: 'assignment' | 'deployment'; id: string }[]; staff_details_mail?: StaffDetailsDue; errors?: Record<string, string> };
         changed.push(...r.changed);
         claims = out.claims || [];
         feedbackClaim = out.feedback_email || null;
         followupClaim = out.patient_followup || null;
         securityDue = Array.isArray(out.security_mail) ? out.security_mail : undefined;
+        staffDetailsDue = Array.isArray(out.staff_details_mail) ? out.staff_details_mail : [];
         if (out.swept) console.log('missed-call sweep', out.swept);
         if (out.silence) console.log('webhook silence alert', out.silence);
         if (out.service_end) console.log('service ending reminders', out.service_end);
@@ -178,6 +181,9 @@ export async function runScheduled(cron: string, env: Env, exec: ExecutionContex
       // security clearance mails for field staff chosen in the last day that a request could not send (or a retry)
       try { const r = await deliverSecurityMails(env, sql, mail, securityDue); changed.push(...r.changed); if (r.sent || r.failed) console.log('security mail', JSON.stringify({ sent: r.sent, failed: r.failed })); }
       catch (e) { console.log('security mail', (e as Error).message); }
+      // the customer's mail with the chosen staff member's details (a request usually sent it already)
+      try { const r = await deliverStaffDetailsMails(env, sql, mail, staffDetailsDue); changed.push(...r.changed); if (r.sent || r.failed) console.log('staff details mail', JSON.stringify({ sent: r.sent, failed: r.failed })); }
+      catch (e) { console.log('staff details mail', (e as Error).message); }
       notifyLive(env, exec, [...new Set(changed)]);
       // phones (Android app): notices this minute's work wrote, and any a request could not push; nothing without Firebase
       try { const r = await deliverPushes(env, sql); if (r.sent || r.failed) console.log('push', JSON.stringify(r)); }
