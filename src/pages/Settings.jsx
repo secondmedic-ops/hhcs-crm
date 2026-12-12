@@ -11,7 +11,7 @@ import { useLoad } from '../lib/hooks.js';
 import { homeFor, roleAllows, useAuth } from '../lib/auth.jsx';
 import { dateTime, ago, ROLE_LABEL, DEPARTMENTS } from '../lib/fmt.js';
 import {
-  PageHead, Panel, Tabs, Badge, Button, Modal, Drawer, Field, Input, Select, Textarea, Check, Segmented, Kpi,
+  PageHead, Panel, Tabs, Badge, Button, Modal, Drawer, Field, Input, PhoneInput, Select, Textarea, Check, Segmented, Kpi,
   TableSkeleton, Skeleton, Empty, ErrorNote, useAction, useToast,
 } from '../components/ui.jsx';
 import Icon from '../components/icons.jsx';
@@ -756,7 +756,7 @@ function EscEdit({ r, onClose, onSaved }) {
       <div className="small muted mb-12">{r.owner_label}</div>
       <div className="form-grid">
         <Field label="Contact name" className="span2"><Input value={f.contact_name} onChange={set('contact_name')} /></Field>
-        <Field label="Phone"><Input className="mono" value={f.contact_phone} onChange={set('contact_phone')} /></Field>
+        <Field label="Phone"><PhoneInput className="mono" value={f.contact_phone} onChange={set('contact_phone')} /></Field>
         <Field label="Email"><Input type="email" value={f.contact_email} onChange={set('contact_email')} /></Field>
         <Field label="Target minutes" hint="0 = immediate, blank = per DPA"><Input type="number" min="0" className="mono" value={f.target_minutes} onChange={set('target_minutes')} /></Field>
       </div>
@@ -1091,7 +1091,7 @@ function AddVendorModal({ allZones, onClose, onSaved }) {
             <Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Vendor company name" />
           </Field>
           <Field label="Contact phone">
-            <Input className="mono" value={f.contact_phone} onChange={(e) => setF({ ...f, contact_phone: e.target.value })} placeholder="+91..." />
+            <PhoneInput className="mono" value={f.contact_phone} onChange={(e) => setF({ ...f, contact_phone: e.target.value })} placeholder="+91..." />
           </Field>
           <Field label="Categories" hint="Comma-separated (e.g. nursing, physio, beds)">
             <Input value={f.categories} onChange={(e) => setF({ ...f, categories: e.target.value })} />
@@ -1167,7 +1167,7 @@ function EditVendorModal({ provider, onClose, onSaved }) {
           <Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Vendor company name" autoFocus />
         </Field>
         <Field label="Contact phone">
-          <Input className="mono" value={f.contact_phone} onChange={(e) => setF({ ...f, contact_phone: e.target.value })} placeholder="+91..." />
+          <PhoneInput className="mono" value={f.contact_phone} onChange={(e) => setF({ ...f, contact_phone: e.target.value })} placeholder="+91..." />
         </Field>
         <Field label="Categories" hint="Comma-separated (e.g. nursing, physio, beds)">
           <Input value={f.categories} onChange={(e) => setF({ ...f, categories: e.target.value })} />
@@ -1546,7 +1546,7 @@ function TelephonyForm({ u, onClose, onSaved }) {
       <div className="form-grid">
         <Field label="MyOperator user id" hint="MyOperator > Manage > Users > Edit" className="span2"><Input className="mono" value={f.myoperator_user_id} onChange={set('myoperator_user_id')} /></Field>
         <Field label="MyOperator extension" hint="e.g. 11"><Input className="mono" value={f.myoperator_extension} onChange={set('myoperator_extension')} /></Field>
-        <Field label="Mobile" hint="the phone MyOperator rings"><Input className="mono" value={f.phone} onChange={set('phone')} placeholder="+91..." /></Field>
+        <Field label="Mobile" hint="the phone MyOperator rings"><PhoneInput className="mono" value={f.phone} onChange={set('phone')} placeholder="+91..." /></Field>
       </div>
       <div className="tiny faint mt-12">Click-to-call rings this MyOperator user first, then the patient. Incoming calls are matched to the agent by user id, extension or mobile.</div>
     </Modal>
@@ -1601,7 +1601,7 @@ function UserForm({ u, onClose, onSaved, providers = [] }) {
           <Select value={manager} onChange={(e) => setMgr(e.target.value)} placeholder={staff.loading || line.loading ? 'Loading...' : 'No manager'} disabled={staff.loading || line.loading}
             options={managers.map((p) => [p.id, `${p.full_name} · ${ROLE_LABEL[p.role] || p.role}`])} aria-label="Reports to" />
         </Field>}
-        <Field label="Phone"><Input className="mono" value={f.phone} onChange={set('phone')} /></Field>
+        <Field label="Phone"><PhoneInput className="mono" value={f.phone} onChange={set('phone')} /></Field>
         <Field label="Agent code" hint="e.g. A-12"><Input className="mono" value={f.agent_code} onChange={set('agent_code')} /></Field>
         <Field label="Skills" hint="comma-separated: phlebotomy, nursing, ecg, xray"><Input value={f.skills} onChange={set('skills')} /></Field>
         <Field label="Area / Locality" hint="e.g. South Mumbai / Bandra"><Input value={f.area} onChange={set('area')} /></Field>

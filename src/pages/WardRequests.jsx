@@ -6,7 +6,7 @@ import { useAuth } from '../lib/auth.jsx';
 import { dateTime, isDay, isTimed, daySpan, PERIOD_PRESETS } from '../lib/fmt.js';
 import {
   PageHead, Panel, Button, Badge, PriorityBadge, Skeleton, Empty, ErrorNote,
-  Field, Input, Select, Textarea, Check, Segmented, Switch, Modal, useToast, useAction,
+  Field, Input, PhoneInput, Select, Textarea, Check, Segmented, Switch, Modal, useToast, useAction,
 } from '../components/ui.jsx';
 import Icon from '../components/icons.jsx';
 import { RELATIONS as ALL_RELATIONS } from '../lib/caller-relations.js';
@@ -618,7 +618,7 @@ function NewRequestForm({ onSubmitted }) {
               />
             </Field>
             <Field label="10-digit mobile" required>
-              <Input
+              <PhoneInput
                 type="tel"
                 inputMode="tel"
                 value={dmMobile}

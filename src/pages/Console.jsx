@@ -10,7 +10,7 @@ import { sendWhatsAppChat } from '../lib/api.js';
 import { inr, num, pct, dur, time, ago, istDayRange, istDateStr, toLocalInput, fromLocalInput, isDay, REFERRAL_SOURCES, isTimed, PRODUCT_CATEGORIES, unitKey, daySpan, PERIOD_PRESETS, STAGE_LABEL } from '../lib/fmt.js';
 import {
   PageHead, Panel, Kpi, Button, Badge, StageBadge, Countdown, TableSkeleton, Skeleton, Empty, AiTag,
-  Field, Input, Select, Textarea, Tabs, Segmented, Switch, useToast, useAction,
+  Field, Input, PhoneInput, Select, Textarea, Tabs, Segmented, Switch, useToast, useAction,
 } from '../components/ui.jsx';
 import { LiveCallBar, useCalls } from '../components/CallCenter.jsx';
 import Icon from '../components/icons.jsx';
@@ -974,7 +974,7 @@ export default function Console() {
                     <Field label={f.caller_relation === 'self' ? 'Self mobile' : 'Relative mobile'} hint={c ? 'from call' : (f.service_location === 'hospital' && f.caller_relation !== 'self' ? undefined : 'optional')} required={f.service_location === 'hospital' && f.caller_relation !== 'self'} fieldKey="caller_mobile" error={activeErrors.caller_mobile}>
                       {!c ? (
                         <div className="row gap-4" style={{ alignItems: 'stretch' }}>
-                          <Input inputMode="tel" className="grow" value={f.caller_mobile} onChange={set('caller_mobile')} placeholder="98XXXXXXXX" />
+                          <PhoneInput inputMode="tel" className="grow" value={f.caller_mobile} onChange={set('caller_mobile')} placeholder="98XXXXXXXX" />
                           <Button
                             type="button"
                             kind="call"
@@ -1009,7 +1009,7 @@ export default function Console() {
                           )}
                         </div>
                       ) : (
-                        <Input inputMode="tel" value={f.caller_mobile} onChange={set('caller_mobile')} placeholder={`On the call record (${c.customer_number})`} />
+                        <PhoneInput inputMode="tel" value={f.caller_mobile} onChange={set('caller_mobile')} placeholder={`On the call record (${c.customer_number})`} />
                       )}
                     </Field>
                     {!c && <Field label="Source of Lead" fieldKey="source_channel"><Select value={f.source_channel} onChange={set('source_channel')} options={CHANNELS} /></Field>}
@@ -1048,7 +1048,7 @@ export default function Console() {
                       <Field label="Gender" fieldKey="gender" error={activeErrors.gender}><Select className={cls('gender')} value={f.gender} onChange={set('gender')} options={GENDERS} placeholder="Select" /></Field>
                       <Field label="Patient mobile" hint={c ? 'leave blank to use the calling number' : "Patient's WhatsApp number"} required={req.patient_mobile} fieldKey="mobile" error={activeErrors.mobile}>
                         <div className="row gap-4" style={{ alignItems: 'stretch' }}>
-                          <Input inputMode="tel" className={`grow ${cls('mobile')}`} value={f.mobile} onChange={set('mobile')} placeholder="98XXXXXXXX" />
+                          <PhoneInput inputMode="tel" className={`grow ${cls('mobile')}`} value={f.mobile} onChange={set('mobile')} placeholder="98XXXXXXXX" />
                           <Button
                             type="button"
                             kind="call"

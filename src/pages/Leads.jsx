@@ -10,7 +10,7 @@ import { useLoad, useNow } from '../lib/hooks.js';
 import { roleAllows, useAuth } from '../lib/auth.jsx';
 import { num, ago, date, dateTime, dayLong } from '../lib/fmt.js';
 import { pickupSummary } from '../lib/enquiry-items.js';
-import { PageHead, Panel, Kpi, Tabs, Button, Badge, Modal, Field, Input, Textarea, Select, TableSkeleton, Empty, ErrorNote, useAction, useToast } from '../components/ui.jsx';
+import { PageHead, Panel, Kpi, Tabs, Button, Badge, Modal, Field, Input, PhoneInput, Textarea, Select, TableSkeleton, Empty, ErrorNote, useAction, useToast } from '../components/ui.jsx';
 
 export const REF_STATUS = {
   new: ['New', 'warn'], accepted: ['Accepted', 'info'], scheduled: ['Scheduled', 'accent'], dispatched: ['Dispatched', 'accent'], in_progress: ['Deployed', 'plum'],
@@ -401,7 +401,7 @@ function WorkOrders({ lead }) {
           {form.resource_type === 'staff' ? (
             <div className="grid g2" style={{ gap: 8 }}>
               <Field label="Assigned person name"><Input value={form.assigned_person_name} onChange={set('assigned_person_name')} placeholder="Full name" /></Field>
-              <Field label="Phone number"><Input value={form.assigned_person_phone} onChange={set('assigned_person_phone')} placeholder="10-digit mobile" /></Field>
+              <Field label="Phone number"><PhoneInput value={form.assigned_person_phone} onChange={set('assigned_person_phone')} placeholder="10-digit mobile" /></Field>
               <Field label="Role / qualification"><Input value={form.assigned_person_role} onChange={set('assigned_person_role')} placeholder="e.g. GNM Nurse, Physiotherapist" /></Field>
               <Field label="Start date"><Input type="date" value={form.assigned_person_start} onChange={set('assigned_person_start')} /></Field>
               <Field label="Shift"><Select value={form.shift} onChange={set('shift')} options={[['day', 'Day (12 h)'], ['night', 'Night (12 h)'], ['24h', '24 hours']]} /></Field>
@@ -411,7 +411,7 @@ function WorkOrders({ lead }) {
               <Field label="Model"><Input value={form.equipment_model} onChange={set('equipment_model')} placeholder="Airvo 2" /></Field>
               <Field label="Serial number" hint="needed at delivery"><Input value={form.equipment_serial} onChange={set('equipment_serial')} /></Field>
               <Field label="Delivery person name"><Input value={form.assigned_person_name} onChange={set('assigned_person_name')} placeholder="Delivery executive name" /></Field>
-              <Field label="Delivery person phone"><Input value={form.assigned_person_phone} onChange={set('assigned_person_phone')} placeholder="Delivery phone" /></Field>
+              <Field label="Delivery person phone"><PhoneInput value={form.assigned_person_phone} onChange={set('assigned_person_phone')} placeholder="Delivery phone" /></Field>
             </div>
           )}
           <Field label="Note (optional)"><Input value={form.note} onChange={set('note')} /></Field>

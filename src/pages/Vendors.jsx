@@ -5,7 +5,7 @@ import { useLoad } from '../lib/hooks.js';
 import { useAuth } from '../lib/auth.jsx';
 import { inr } from '../lib/fmt.js';
 import {
-  PageHead, Panel, Tabs, Badge, Button, Modal, Field, Input, Select, Textarea, Check,
+  PageHead, Panel, Tabs, Badge, Button, Modal, Field, Input, PhoneInput, Select, Textarea, Check,
   TableSkeleton, Skeleton, Empty, ErrorNote, useToast, useAction,
 } from '../components/ui.jsx';
 import Icon from '../components/icons.jsx';
@@ -465,7 +465,7 @@ export default function Vendors() {
               <Input value={addForm.name} onChange={(e) => setAddForm({ ...addForm, name: e.target.value })} placeholder="Vendor company name" />
             </Field>
             <Field label="Contact phone">
-              <Input className="mono" value={addForm.contact_phone} onChange={(e) => setAddForm({ ...addForm, contact_phone: e.target.value })} placeholder="+91..." />
+              <PhoneInput className="mono" value={addForm.contact_phone} onChange={(e) => setAddForm({ ...addForm, contact_phone: e.target.value })} placeholder="+91..." />
             </Field>
             <Field label="Categories" hint="Comma-separated (e.g. nursing, physio, beds)">
               <Input value={addForm.categories} onChange={(e) => setAddForm({ ...addForm, categories: e.target.value })} />
@@ -496,7 +496,7 @@ export default function Vendors() {
               <Input value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} placeholder="Vendor company name" autoFocus />
             </Field>
             <Field label="Contact phone">
-              <Input className="mono" value={editForm.contact_phone} onChange={(e) => setEditForm({ ...editForm, contact_phone: e.target.value })} placeholder="+91..." />
+              <PhoneInput className="mono" value={editForm.contact_phone} onChange={(e) => setEditForm({ ...editForm, contact_phone: e.target.value })} placeholder="+91..." />
             </Field>
             <Field label="Categories" hint="Comma-separated (e.g. nursing, physio, beds)">
               <Input value={editForm.categories} onChange={(e) => setEditForm({ ...editForm, categories: e.target.value })} />

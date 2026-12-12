@@ -7,7 +7,7 @@
 import { forwardRef, useEffect, useRef, useState, useImperativeHandle } from 'react';
 import { rpc } from '../lib/db.js';
 import { useAuth } from '../lib/auth.jsx';
-import { Field, Input, Button } from './ui.jsx';
+import { Field, Input, PhoneInput, Button } from './ui.jsx';
 import { AIRephraseTextarea } from './AIRephraseTextarea.jsx';
 import { AssessmentHistoryList } from './AssessmentHistory.jsx';
 
@@ -202,7 +202,7 @@ if (examNotes.trim()) exam.notes = examNotes.trim();
             <Input value={fullName} onChange={(e) => setFullName(e.target.value)} />
           </Field>
           <Field label="Mobile">
-            <Input value={mobile2} onChange={(e) => setMobile2(e.target.value)} inputMode="tel" />
+            <PhoneInput value={mobile2} onChange={(e) => setMobile2(e.target.value)} inputMode="tel" />
           </Field>
           <Field label="Age">
             <Input type="number" min="0" max="130" value={age} onChange={(e) => setAge(e.target.value)} inputMode="numeric" />

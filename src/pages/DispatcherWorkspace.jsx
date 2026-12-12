@@ -11,7 +11,7 @@ import { db, q, rpc } from '../lib/db.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useLoad } from '../lib/hooks.js';
 import { time, ago } from '../lib/fmt.js';
-import { PageHead, Panel, Tabs, Badge, Empty, ErrorNote, TableSkeleton, Button, Modal, Field as F, Input, Select, useAction } from '../components/ui.jsx';
+import { PageHead, Panel, Tabs, Badge, Empty, ErrorNote, TableSkeleton, Button, Modal, Field as F, Input, PhoneInput, Select, useAction } from '../components/ui.jsx';
 import Icon from '../components/icons.jsx';
 import StaffMap from '../components/StaffMap.jsx';
 import Leads from './Leads.jsx';
@@ -415,7 +415,7 @@ function AddFieldStaffModal({ providers, onClose, onCreated }) {
           <Input value={f.full_name} onChange={(e) => setF({ ...f, full_name: e.target.value })} placeholder="e.g. Ramesh Patil" />
         </F>
         <F label="Mobile number" hint="10-digit Indian mobile">
-          <Input type="tel" className="mono" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} placeholder="98XXXXXXXX" />
+          <PhoneInput type="tel" className="mono" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} placeholder="98XXXXXXXX" />
         </F>
         <F label="Email address" hint="for system sign-in">
           <Input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} placeholder="field.staff@domain.com" />

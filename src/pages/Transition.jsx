@@ -10,7 +10,7 @@ import { Link } from 'react-router-dom';
 import { db, q, rpc } from '../lib/db.js';
 import { useLoad } from '../lib/hooks.js';
 import { inr, date, dateTime, toLocalInput, fromLocalInput, istDateStr, dayStr, dayLong } from '../lib/fmt.js';
-import { Panel, Button, Badge, Modal, Field, Input, Select, Textarea, Segmented, Check, Skeleton, useAction } from '../components/ui.jsx';
+import { Panel, Button, Badge, Modal, Field, Input, PhoneInput, Select, Textarea, Segmented, Check, Skeleton, useAction } from '../components/ui.jsx';
 import { sendMessage } from '../lib/api.js';
 import ServiceSelect from '../components/ServiceSelect.jsx';
 
@@ -156,7 +156,7 @@ function IntakeForm({ c, onDone }) {
           <Field label="Decision-maker name"><Input value={f.decision_maker_name} onChange={set('decision_maker_name')} /></Field>
           <Field label="Relation to patient"><Input value={f.decision_maker_relation} onChange={set('decision_maker_relation')} placeholder="Son, spouse, daughter" /></Field>
           <Field label="Decision-maker mobile" hint={c.decision_maker_mobile_display ? `now ${c.decision_maker_mobile_display}` : null}>
-            <Input type="tel" value={f.decision_maker_mobile} onChange={set('decision_maker_mobile')} placeholder="98xxxxxxxx" /></Field>
+            <PhoneInput type="tel" value={f.decision_maker_mobile} onChange={set('decision_maker_mobile')} placeholder="98xxxxxxxx" /></Field>
           <Field label="Hospital"><Input value={f.hospital_name} onChange={set('hospital_name')} /></Field>
           <Field label="Building" hint="e.g. OPD building, IPD building, Khadki"><Input value={f.hospital_building} onChange={set('hospital_building')} placeholder="Building name" /></Field>
           <Field label="Floor" hint="e.g. S1, S2, 3rd floor"><Input value={f.hospital_floor} onChange={set('hospital_floor')} placeholder="Floor" /></Field>

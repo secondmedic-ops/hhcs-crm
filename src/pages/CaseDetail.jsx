@@ -27,7 +27,7 @@ import { serviceGroup } from '../lib/service-groups.js';
 import PatientAssessment from '../components/PatientAssessment.jsx';
 import AssessmentHistory from '../components/AssessmentHistory.jsx';
 import {
-  Panel, Button, Badge, StageBadge, SlaBadge, PriorityBadge, Countdown, AiTag, Tabs, Modal, Field, Input, Select, Textarea,
+  Panel, Button, Badge, StageBadge, SlaBadge, PriorityBadge, Countdown, AiTag, Tabs, Modal, Field, Input, PhoneInput, Select, Textarea,
   Segmented, Confirm, Empty, TableSkeleton, Skeleton, ErrorNote, useToast, useAction,
 } from '../components/ui.jsx';
 import { AIRephraseTextarea } from '../components/AIRephraseTextarea.jsx';
@@ -2119,7 +2119,7 @@ function EditAssignedPersonModal({ d, busy, onClose, onSave }) {
       </>}>
       <div className="form-grid">
         <Field label="Assigned person name" required><Input value={f.assigned_person_name} onChange={set('assigned_person_name')} placeholder="Full name" /></Field>
-        <Field label="Phone number"><Input value={f.assigned_person_phone} onChange={set('assigned_person_phone')} placeholder="Mobile number" /></Field>
+        <Field label="Phone number"><PhoneInput value={f.assigned_person_phone} onChange={set('assigned_person_phone')} placeholder="Mobile number" /></Field>
         <Field label="Role / qualification"><Input value={f.assigned_person_role} onChange={set('assigned_person_role')} placeholder="e.g. GNM Nurse" /></Field>
         <Field label="Start date"><Input type="date" value={f.assigned_person_start} onChange={set('assigned_person_start')} /></Field>
       </div>

@@ -8,7 +8,7 @@ import { useLoad } from '../lib/hooks.js';
 import { useAuth } from '../lib/auth.jsx';
 import { inr, num, dateLong, time, dayLong, dur, STAGE_LABEL, CHANNEL_LABEL, outcomeLabel } from '../lib/fmt.js';
 import { currentPatientCase, activePatientServices, renewalDay, patientHistory } from '../lib/patient-history.js';
-import { PageHead, Panel, Badge, Button, StageBadge, SlaBadge, Modal, Field, Input, Select, Skeleton, TableSkeleton, Empty, ErrorNote, AiTag, useAction, useToast } from '../components/ui.jsx';
+import { PageHead, Panel, Badge, Button, StageBadge, SlaBadge, Modal, Field, Input, PhoneInput, Select, Skeleton, TableSkeleton, Empty, ErrorNote, AiTag, useAction, useToast } from '../components/ui.jsx';
 import Icon from '../components/icons.jsx';
 import { AiCallState, SUMMARY_ROLES } from '../components/AiCallState.jsx';
 import { FeedbackHistory } from './Feedback.jsx';
@@ -208,7 +208,7 @@ function EditPatient({ p, onClose, onSaved }) {
         <Field label="Age"><Input type="number" min="0" max="130" value={f.age} onChange={set('age')} /></Field>
         <Field label="Gender"><Select value={f.gender} onChange={set('gender')} placeholder="–" options={[['M', 'Male'], ['F', 'Female'], ['O', 'Other']]} /></Field>
         <Field label="Email"><Input type="email" value={f.email} onChange={set('email')} /></Field>
-        <Field label="Alternate mobile" hint={masked ? 'masked for agents' : '10 digits'}><Input value={f.alt_mobile} onChange={set('alt_mobile')} disabled={masked} className="mono" /></Field>
+        <Field label="Alternate mobile" hint={masked ? 'masked for agents' : '10 digits'}><PhoneInput value={f.alt_mobile} onChange={set('alt_mobile')} disabled={masked} className="mono" /></Field>
         <Field label="Address" className="span2"><Input value={f.address} onChange={set('address')} placeholder="Flat, building, street" /></Field>
         <Field label="Landmark"><Input value={f.landmark} onChange={set('landmark')} /></Field>
         <Field label="Locality"><Input value={f.locality} onChange={set('locality')} /></Field>

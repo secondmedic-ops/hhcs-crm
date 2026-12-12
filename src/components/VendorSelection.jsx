@@ -138,6 +138,21 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
 
   const lines = d.lines;
   const packages = d.vendor_packages || [];
+  // Quick options are priced from exactly what each button picks (an offer serving the case's area, the cheapest first),
+  // and say how many services they cover: a vendor that offers 2 of 4 services must not look cheaper than a mix
+  // that covers 3 (12 Dec 2026).
+  const servingOffers = (l) => (l.offers || []).filter((o) => o.serves_area !== false)
+    .sort((a, b) => Number(a.line_total) - Number(b.line_total));
+  const mixed = lines.reduce((m, l) => {
+    const best = servingOffers(l)[0];
+    return best ? { covered: m.covered + 1, total: m.total + Number(best.line_total || 0) } : m;
+  }, { covered: 0, total: 0 });
+  const quickPackages = packages.map((pkg) => lines.reduce((m, l) => {
+    const best = servingOffers(l).find((o) => o.provider_id === pkg.provider_id);
+    return best ? { ...m, covered: m.covered + 1, total: m.total + Number(best.line_total || 0) } : m;
+  }, { provider_id: pkg.provider_id, provider_name: pkg.provider_name, covered: 0, total: 0 }))
+    .filter((pkg) => pkg.covered > 0)
+    .sort((a, b) => b.covered - a.covered || a.total - b.total);
   const allChosen = d.all_chosen;
   const provList = providers.data || [];
   const providerOptions = provList.map((p) => [p.id, p.code + ' - ' + p.name]);
@@ -181,28 +196,30 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
         </div>
       )}
 
-      {editable && packages.length > 0 && (
+      {editable && (quickPackages.length > 0 || mixed.covered > 0) && (
         <div className="row wrap gap-8 mb-12 p-8 bg-subtle radius-4 items-center">
           <span className="tiny muted"><strong>Quick options:</strong></span>
-          {packages.map((pkg) => (
+          {quickPackages.map((pkg) => (
             <Button
               key={pkg.provider_id}
               size="xs"
               kind="ghost"
               disabled={busy}
+              title={pkg.covered < lines.length ? `${pkg.provider_name} offers ${pkg.covered} of the ${lines.length} services here; the others still need a vendor` : undefined}
               onClick={() => choosePackage(pkg.provider_id)}
             >
-              Choose all {pkg.provider_name} ({inr(pkg.package_total)})
+              {pkg.covered === lines.length ? 'Choose all' : 'Choose'} {pkg.provider_name} ({pkg.covered === lines.length ? '' : `${pkg.covered} of ${lines.length} services · `}{inr(pkg.total)})
             </Button>
           ))}
-          {d.cheapest_total > 0 && (
+          {mixed.covered > 0 && (
             <Button
               size="xs"
               kind="ghost"
               disabled={busy}
+              title="The cheapest vendor serving this area for each service"
               onClick={chooseCheapest}
             >
-              Choose cheapest mixed ({inr(d.cheapest_total)})
+              Choose cheapest mixed ({mixed.covered === lines.length ? '' : `${mixed.covered} of ${lines.length} services · `}{inr(mixed.total)})
             </Button>
           )}
         </div>
@@ -328,14 +345,16 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
 
       <div className="cd-vendor-footer row between wrap gap-12 mt-12 p-10 bg-subtle radius-4">
         <div className="row wrap gap-16 small">
-          {packages.map((pkg) => (
+          {quickPackages.map((pkg) => (
             <div key={pkg.provider_id}>
-              {pkg.provider_name}: <strong>{inr(pkg.package_total)}</strong>
+              {pkg.provider_name}: <strong>{inr(pkg.total)}</strong>
+              {pkg.covered < lines.length && <span className="tiny muted"> ({pkg.covered} of {lines.length} services)</span>}
             </div>
           ))}
-          {d.cheapest_total > 0 && (
+          {mixed.covered > 0 && (
             <div>
-              Cheapest mixed: <strong>{inr(d.cheapest_total)}</strong>
+              Cheapest mixed: <strong>{inr(mixed.total)}</strong>
+              {mixed.covered < lines.length && <span className="tiny muted"> ({mixed.covered} of {lines.length} services)</span>}
             </div>
           )}
         </div>

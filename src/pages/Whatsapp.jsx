@@ -8,7 +8,7 @@ import { RELATIONS } from '../lib/caller-relations.js';
 import { aiExtract, sendWhatsAppChat, whatsappSession } from '../lib/api.js';
 import { useDial } from '../lib/useDial.js';
 import Icon from '../components/icons.jsx';
-import { Badge, Button, Countdown, Empty, Field, Input, Modal, PageHead, PriorityBadge, Segmented, TableSkeleton, SlaBadge, StageBadge, useToast } from '../components/ui.jsx';
+import { Badge, Button, Countdown, Empty, Field, Input, capPhone, Modal, PageHead, PriorityBadge, Segmented, TableSkeleton, SlaBadge, StageBadge, useToast } from '../components/ui.jsx';
 
 const QUICK_REPLIES = [
   { label: 'Acknowledge enquiry', text: 'Namaste, thank you for contacting Hinduja Care@Home. Our care desk is reviewing your request and will share the rate-card estimate shortly.' },
@@ -746,7 +746,8 @@ function NewWhatsAppChatModal({ templates, onClose, onSent }) {
             <input
               className="mono"
               value={mobile}
-              onChange={(e) => setMobile(e.target.value)}
+              inputMode="tel"
+              onChange={(e) => setMobile(capPhone(e.target.value))}
               placeholder="+91 98200 XXXXX"
               autoFocus
             />

@@ -261,6 +261,35 @@ export function Input({ className = '', type, ...p }) {
   }
   return <input className={`input ${className}`} type={type} {...p} />;
 }
+// Phone numbers stop at 10 digits (12 Dec 2026): a country code after "+" (or a leading "91" on a longer number) and a
+// leading trunk "0" do not count. Letters are dropped; spaces and hyphens stay as typed.
+export function capPhone(v) {
+  const s = String(v ?? '').replace(/[^\d+\s-]/g, '').replace(/(?!^)\+/g, '');
+  const digits = s.replace(/\D/g, '');
+  const prefix = s.startsWith('+') ? 2 : digits.length > 10 && digits.startsWith('91') ? 2 : digits.startsWith('0') ? 1 : 0;
+  let seen = 0;
+  let out = '';
+  for (const ch of s) {
+    if (ch >= '0' && ch <= '9') {
+      if (seen >= prefix + 10) continue;
+      seen += 1;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+// An Input for a phone / mobile number: the value never holds more than 10 digits (see capPhone).
+export function PhoneInput({ onChange, ...p }) {
+  return (
+    <Input inputMode="tel" autoComplete="off" {...p}
+      onChange={(e) => {
+        const v = capPhone(e.target.value);
+        if (v !== e.target.value) e.target.value = v;
+        onChange?.(e);
+      }} />
+  );
+}
 export const Textarea = ({ className = '', ...p }) => <textarea className={`input ${className}`} {...p} />;
 export function Select({ options = [], className = '', placeholder, ...p }) {
   return (
