@@ -92,7 +92,7 @@ const SUB_STEPS = {
   booking: ['B1', 'B2', 'B3'],
   deployment: ['D1', 'D2', 'D3'],
   completion: ['C1'],
-  payment: ['Y1', 'Y2'],
+  payment: ['Y1', 'Y3', 'Y2'],
   closure: ['Z1', 'Z2', 'Z3'],
 };
 const ESC_TYPES = [
@@ -794,7 +794,7 @@ function Stepper({ c, hist, loading, cancelledFrom }) {
     if (c.stage === 'booking') return ss === 'B2' ? (vendorServed ? 'dispatcher' : 'field') : 'agent';
     if (c.stage === 'deployment') return ss === 'D1' ? (c.service_names?.includes('Doctor') ? 'doctor' : 'field') : (ss === 'D2' ? (vendorServed ? 'dispatcher' : 'field') : 'agent');
     if (c.stage === 'completion') return 'agent';
-    if (c.stage === 'payment') return ss === 'Y2' ? 'coordinator' : 'agent';
+    if (c.stage === 'payment') return ss === 'Y2' || ss === 'Y3' ? 'coordinator' : 'agent';
     if (c.stage === 'closure') return ss === 'Z1' ? (vendorServed ? 'dispatcher' : 'field') : 'agent';
     return 'agent';
   };

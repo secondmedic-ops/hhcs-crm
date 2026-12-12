@@ -70,7 +70,7 @@ export const STEP_LABEL = {
   B1: 'Leads routed', B2: 'Vendor accepts & assigns', B3: 'Confirm assigned person',
   D1: 'Visit / deliver equipment', D2: 'Vendor marks reached', D3: 'Agent confirms arrival',
   C1: 'Service running & renewals',
-  Y1: 'Collect payment', Y2: 'Payment override',
+  Y1: 'Collect payment', Y2: 'Payment override', Y3: 'Reconcile payment',
   Z1: 'Equipment pickup', Z2: 'Final payment', Z3: 'Feedback & close',
   E3_done: 'Review complete', P5_done: 'Quote accepted', B3_done: 'Booking confirmed', D3_done: 'Arrival confirmed', Y1_done: 'Payment collected',
 };
