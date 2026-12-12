@@ -91,7 +91,7 @@
     },
     "/api/v1/quote-terms/respond": {
       "post": {
-        "summary": "Customer: accept or reject the quote and terms (single use)",
+        "summary": "Customer: accept the quote and terms (single use)",
         "x-access": "feedback-token",
         "security": [
           {
@@ -485,7 +485,7 @@
     },
     "/api/v1/cases/{id}/quote": {
       "post": {
-        "summary": "Send the quote and the Terms & Conditions (e-mail with PDFs, or WhatsApp) with a 24-hour Accept / Reject link",
+        "summary": "Send the quote and the Terms & Conditions (e-mail with PDFs, or WhatsApp) with a 24-hour acceptance link",
         "x-access": [
           "agent",
           "telecaller",

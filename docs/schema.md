@@ -938,6 +938,7 @@
 | accepted_relationship | text | YES |
 | reject_reason | text | YES |
 | reject_note | text | YES |
+| fill_values | jsonb | YES |
 
 ## rate_imports
 | column | type | nullable |
@@ -1204,6 +1205,7 @@
 | is_active | boolean | NO |
 | uploaded_by | uuid | YES |
 | uploaded_at | timestamp with time zone | NO |
+| fill_layout | jsonb | YES |
 
 ## v_access
 | column | type | nullable |
@@ -1952,6 +1954,7 @@
 | uploaded_by | uuid | YES |
 | uploaded_at | timestamp with time zone | YES |
 | uploaded_by_name | text | YES |
+| prefills | boolean | YES |
 
 ## v_whatsapp_chats
 | column | type | nullable |
