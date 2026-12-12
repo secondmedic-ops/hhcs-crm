@@ -1,10 +1,11 @@
 import { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
-import { db, supabase, demoSession, q } from './db.js';
+import { db, supabase, demoSession, q, rpc } from './db.js';
 import { useMode } from './ModeContext.jsx';
 import { setQueryCacheIdentity } from './hooks.js';
 import { DEMO_USERS } from '../demo/seed.js';
 import { api, getStaffSession, setStaffSession as saveStaffSession } from '../api.ts';
 import { stopPush } from './push.js';
+import { goAwayOnSignOut } from './sign-out-away.js';
 
 const AuthCtx = createContext(null);
 export const useAuth = () => useContext(AuthCtx);
@@ -232,6 +233,9 @@ export function AuthProvider({ children }) {
     try {
       // a chosen sign-out stops this phone's pushes; an idle sign-out keeps them, so the user is still told about new work
       if (!isDemo && !isLocal && !staffSession && sessionStorage.getItem('caredesk.idle') !== '1') await stopPush().catch(() => {});
+      // any sign-out, chosen or idle, goes Away first so no automatic callback rings a user who has left
+      // (not when a supervisor leaves a staff session: that agent is still signed in themselves)
+      if (!isDemo && !staffSession) await goAwayOnSignOut(profile, rpc);
       if (staffSession && !isDemo) await api.endStaffSession().catch(() => {});
       if (isDemo || isLocal) {
         demoSession.set(null);

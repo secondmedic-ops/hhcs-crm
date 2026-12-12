@@ -157,7 +157,7 @@ function Availability() {
   };
   return (
     <Button size="sm" kind={on ? 'primary' : undefined} disabled={busy} onClick={toggle} aria-pressed={on}
-      title={on ? 'Available in CRM. Automatic callbacks require an active eligible role, MyOperator link, no active call and auto-dial on. Vendor availability is separate. Click to go Away.' : 'Click to receive auto-dialled callbacks'}>
+      title={on ? 'Available in CRM. Automatic callbacks require an active eligible role, MyOperator link, no active call and auto-dial on. Signing out sets you Away. Vendor availability is separate. Click to go Away.' : 'Click to receive auto-dialled callbacks'}>
       <span className="dot" style={{ color: on ? 'var(--ok)' : 'var(--faint)' }} />{on ? 'Available' : 'Away'}
     </Button>
   );
