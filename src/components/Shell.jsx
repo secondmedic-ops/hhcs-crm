@@ -223,8 +223,31 @@ function Notifications() {
     reload();
     if (go && passed.link) nav(passed.link);
   };
+  // a case was sent to the Dispatcher to find a vendor (ask_dispatcher_for_vendor, role notice): a card until opened or
+  // dismissed, no time limit, so a request made while the Dispatcher was away is shown at their next sign-in
+  const vendorAsk = !call && !answer && !passed && (data || []).find((n) => n.kind === 'vendor_needed' && !n.read_at);
+  const closeVendorAsk = async (go) => {
+    let mark = db.from('notifications').update({ read_at: new Date().toISOString() }).is('read_at', null).eq('kind', 'vendor_needed');
+    mark = vendorAsk.link ? mark.eq('link', vendorAsk.link) : mark.eq('id', vendorAsk.id);
+    await mark;
+    reload();
+    if (go && vendorAsk.link) nav(vendorAsk.link);
+  };
   return (
     <div style={{ position: 'relative' }}>
+      {vendorAsk && (
+        <div className="screenpop" role="alertdialog" aria-label="Find a vendor" style={{ borderTop: '4px solid var(--warn)' }}>
+          <div className="screenpop-head"><strong>{vendorAsk.title}</strong><span className="tiny faint" style={{ marginLeft: 'auto' }}>{ago(vendorAsk.created_at)}</span></div>
+          <div className="panel-body">
+            {vendorAsk.body && <div className="small">{vendorAsk.body}</div>}
+            <div className="tiny muted mt-8">Open the case, then in Vendor selection use Select vendor to choose or add a vendor and its price.</div>
+            <div className="row mt-16">
+              {vendorAsk.link && <Button kind="primary" icon="folder" onClick={() => closeVendorAsk(true)}>Open case</Button>}
+              <Button onClick={() => closeVendorAsk(false)}>Dismiss</Button>
+            </div>
+          </div>
+        </div>
+      )}
       {answer && (
         <div className="screenpop" role="alertdialog" aria-label="Customer answered the quote" style={{ borderTop: `4px solid ${/REJECTED/.test(answer.title) ? 'var(--danger)' : 'var(--ok)'}` }}>
           <div className="screenpop-head"><strong>{answer.title}</strong><span className="tiny faint" style={{ marginLeft: 'auto' }}>{ago(answer.created_at)}</span></div>
@@ -249,7 +272,7 @@ function Notifications() {
           </div>
         </div>
       )}
-      {!answer && !passed && ending && <ServiceEndingPop note={ending} onClose={closeEnding} />}
+      {!answer && !passed && !vendorAsk && ending && <ServiceEndingPop note={ending} onClose={closeEnding} />}
       {call && (
         <div className="screenpop" role="alertdialog" aria-label="Recent call">
           <div className="screenpop-head"><span className="live-dot" /> <strong>{call.title}</strong><span className="tiny faint" style={{ marginLeft: 'auto' }}>{ago(call.created_at)}</span></div>

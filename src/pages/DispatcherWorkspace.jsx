@@ -38,18 +38,62 @@ function slotLabel(s) {
 }
 
 export default function DispatcherWorkspace() {
-  const tabs = [['leads', 'Leads'], ['jobs', 'Jobs'], ['products', 'Products'], ['team', 'Team']];
-  const [tab, setTab] = useState('leads');
+  // cases sent here because no vendor offers a service in the patient's area (ask_dispatcher_for_vendor); before Booking
+  const asks = useLoad(() => q(db.from('v_cases').select('id,case_no,patient_name,service_names,stage,zone_name,pending_since,pending_with_user')
+    .eq('pending_with', 'dispatcher').in('stage', ['enquiry', 'pricing']).order('pending_since', { ascending: true })), [], ['cases']);
+  const askCount = (asks.data || []).length;
+  const tabs = [['vendor', 'Vendor needed', askCount], ['leads', 'Leads'], ['jobs', 'Jobs'], ['products', 'Products'], ['team', 'Team']];
+  const [tab, setTab] = useState(null);
+  // open on "Vendor needed" while a case waits for a vendor, else on Leads
+  useEffect(() => { if (tab == null && asks.data) setTab(askCount ? 'vendor' : 'leads'); }, [asks.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shown = tab || 'leads';
   return (
     <>
       <PageHead title="Dispatcher workspace"
         sub="Vendor work for the SecondMedic Dispatcher once the agent and coordinator have confirmed the requirements: leads, jobs (staff and equipment), products and the field team, for every vendor. Updates are live." />
-      <div className="mb-16"><Tabs tabs={tabs} value={tab} onChange={setTab} /></div>
-      {tab === 'leads' && <Leads embedded />}
-      {tab === 'jobs' && <ProviderFulfilment embedded />}
-      {tab === 'products' && <Knowledge embedded />}
-      {tab === 'team' && <Team />}
+      <div className="mb-16"><Tabs tabs={tabs} value={shown} onChange={setTab} /></div>
+      {shown === 'vendor' && <VendorNeeded asks={asks} />}
+      {shown === 'leads' && <Leads embedded />}
+      {shown === 'jobs' && <ProviderFulfilment embedded />}
+      {shown === 'products' && <Knowledge embedded />}
+      {shown === 'team' && <Team />}
     </>
+  );
+}
+
+// Cases waiting for the Dispatcher to find a vendor: the service(s) asked for come from the "Find a vendor" notice.
+// Choosing a vendor for every service on the case screen sends the case back to the agent by itself
+// (trg_vendor_found_hand_back), and it leaves this list.
+function VendorNeeded({ asks }) {
+  const nav = useNavigate();
+  const notes = useLoad(() => q(db.from('notifications').select('link,body,created_at').eq('kind', 'vendor_needed')
+    .order('created_at', { ascending: false }).limit(200)), [], ['notifications']);
+  const askFor = {};
+  for (const n of (notes.data || [])) if (n.link && !askFor[n.link]) askFor[n.link] = n.body;
+  const rows = asks.data || [];
+  return (
+    <Panel tight title="Vendor needed" sub="No vendor offers these services in the patient's area. Open the case, then in Vendor selection use Select vendor to choose or add a vendor and its price. When every service has a vendor the case goes back to the agent for the quote.">
+      {asks.error && <ErrorNote error={asks.error} />}
+      {asks.loading ? <TableSkeleton rows={3} cols={5} /> : !rows.length ? (
+        <Empty title="No case is waiting for a vendor">Cases sent to you with Send to Dispatcher show here.</Empty>
+      ) : (
+        <div className="table-wrap"><table className="t">
+          <thead><tr><th>Case</th><th>Patient</th><th>Find a vendor for</th><th>Area</th><th>Waiting</th><th /></tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id} className="click" onClick={() => nav(`/cases/${r.id}`)}>
+                <td className="mono small">{r.case_no}</td>
+                <td className="small">{r.patient_name || '–'}</td>
+                <td className="small">{(askFor[`/cases/${r.id}`] || '').replace(/^Find a vendor for: /, '') || r.service_names || '–'}</td>
+                <td className="small">{r.zone_name || <span className="faint">Area not set</span>}</td>
+                <td className="small muted">{r.pending_since ? ago(r.pending_since) : '–'}</td>
+                <td><Button size="xs" kind="primary" icon="folder" onClick={(e) => { e.stopPropagation(); nav(`/cases/${r.id}`); }}>Open case</Button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table></div>
+      )}
+    </Panel>
   );
 }
 

@@ -39,6 +39,10 @@ test('a service without a vendor offer sends the case to the Dispatcher', { time
     expect(r.missing).toContain(items[0].service_name);
     const [kase] = (await db.query(`select pending_with, pending_manual from cases where id = $1`, [cid])).rows;
     expect(kase).toEqual({ pending_with: 'dispatcher', pending_manual: true });
+    // the case is held by the Dispatcher (the one active Dispatcher), not by the agent who sent it
+    const disps = (await db.query(`select id from profiles where workspace_id = $1 and role = 'dispatcher' and active`, [ws])).rows;
+    const [{ pending_with_user: holder }] = (await db.query(`select pending_with_user from cases where id = $1`, [cid])).rows;
+    expect(holder).toBe(disps.length === 1 ? disp : null);
     const notes = (await db.query(`select role::text as role, user_id, title, body from notifications where kind = 'vendor_needed'`)).rows;
     expect(notes).toHaveLength(1);
     expect(notes[0]).toMatchObject({ role: 'dispatcher', user_id: null });
@@ -52,6 +56,19 @@ test('a service without a vendor offer sends the case to the Dispatcher', { time
         values ($1, $2, $3, $4, 500, current_date - 1, 'active')`, [ws, prov, i.service_id, i.unit]);
     }
     await expect(as('agent', `select ask_dispatcher_for_vendor($1, null)`, [cid])).rejects.toThrow(/already has a vendor offer/);
+
+    // the Dispatcher chooses a vendor for every service: the case goes back to its step holder, the hand-off notice
+    // says the vendor was found and the Dispatcher's "find a vendor" notice is cleared
+    for (const i of (await db.query(`select id from case_items where case_id = $1 and not excluded`, [cid])).rows) {
+      await as('disp', `select choose_custom_vendor($1, $2, 650, 'Standard')`, [i.id, prov]);
+    }
+    const [back] = (await db.query(`select pending_with, pending_manual from cases where id = $1`, [cid])).rows;
+    expect(back.pending_with).not.toBe('dispatcher');
+    expect(back.pending_manual).toBe(false);
+    const open = (await db.query(`select count(*)::int as n from notifications where kind = 'vendor_needed' and read_at is null`)).rows[0].n;
+    expect(open).toBe(0);
+    const log = (await db.query(`select count(*)::int as n from case_handoffs where case_id = $1 and note like 'Vendor found%'`, [cid])).rows[0].n;
+    expect(log).toBe(1);
   } finally {
     await db.close();
   }
