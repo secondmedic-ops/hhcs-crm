@@ -2,6 +2,7 @@
 // Book My Medicare staff land here and see only their own leads (row-level security); supervisors, coordinators,
 // agents and Hinduja management use it to track every transfer. Recordings are never shown here.
 import ProviderProgress from '../components/ProviderProgress.jsx';
+import PatientLeads from './PatientLeads.jsx';
 import { useState } from 'react';
 import * as XLSX from 'xlsx';
 import { useNavigate } from 'react-router-dom';
@@ -101,8 +102,9 @@ function LeadStep({ lead, to, onClose, onDone }) {
   );
 }
 
-/** embedded: inside the BMM workspace (no page head); providerId: only that provider's leads, no provider filter. */
-export default function Leads({ embedded = false, providerId = null } = {}) {
+/** embedded: inside the Dispatcher workspace (no page head); providerId: only that provider's leads, no vendor filter;
+ *  byPatient: one row per patient (case) with every vendor lead and requirement in it, opening Manpower | Equipment. */
+export default function Leads({ embedded = false, providerId = null, byPatient = false } = {}) {
   const nav = useNavigate();
   const now = useNow(30000);
   const { profile } = useAuth();
@@ -111,6 +113,7 @@ export default function Leads({ embedded = false, providerId = null } = {}) {
   const [provider, setProvider] = useState(providerId || '');
   const [branch, setBranch] = useState('');
   const [open, setOpen] = useState(null);
+  const [openCase, setOpenCase] = useState(null);
 
   const { data, loading, error, reload } = useLoad(async () => {
     const [rows, providers] = await Promise.all([
@@ -152,15 +155,15 @@ export default function Leads({ embedded = false, providerId = null } = {}) {
         <div className="panel-body row wrap" style={{ paddingBottom: 0, justifyContent: 'space-between', gap: 12 }}>
           <Tabs value={tab} onChange={setTab} tabs={[['open', 'Open', byTab.open.length], ['new', 'New', byTab.new.length], ['completed', 'Completed', byTab.completed.length], ['closed', 'Declined / cancelled', byTab.closed.length]]} />
           <div className="row" style={{ gap: 8 }}>
-            {!isProvider && !providerId && <Select value={provider} onChange={(e) => setProvider(e.target.value)} placeholder="All providers" options={(data?.providers || []).map((p) => [p.id, p.name])} />}
+            {!isProvider && !providerId && <Select value={provider} onChange={(e) => setProvider(e.target.value)} placeholder="All vendors" options={(data?.providers || []).map((p) => [p.id, p.name])} />}
             {branches.length > 0 && <Select value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="All branches" options={branches} />}
           </div>
         </div>
         {loading ? <TableSkeleton rows={6} cols={7} /> : !rows?.length ? (
           <Empty title={tab === 'new' ? 'No new leads' : 'No leads here'}>{isProvider ? 'New leads appear here the moment the call centre registers a case for your services.' : null}</Empty>
-        ) : (
+        ) : byPatient ? <PatientTable groups={groupByCase(rows)} now={now} onOpen={setOpenCase} /> : (
           <div className="table-wrap"><table className="t">
-            <thead><tr><th>Case</th><th>Patient</th><th>Services and requirements</th>{!isProvider && !providerId && <th>Provider</th>}<th>Branch</th><th>Status</th><th>Received</th><th /></tr></thead>
+            <thead><tr><th>Case</th><th>Patient</th><th>Services and requirements</th>{!isProvider && !providerId && <th>Vendor</th>}<th>Branch</th><th>Status</th><th>Received</th><th /></tr></thead>
             <tbody>{rows.map((r) => (
               <tr key={r.id} className="click" onClick={() => setOpen(r)}>
                 <td className="mono small nowrap">{r.case_no}{r.priority === 'urgent' && <div><Badge kind="danger">Urgent</Badge></div>}</td>
@@ -179,8 +182,41 @@ export default function Leads({ embedded = false, providerId = null } = {}) {
           </table></div>
         )}
       </Panel>
+      {openCase && <PatientLeads caseId={openCase} leads={(data?.rows || []).filter((x) => x.case_id === openCase && (x.status !== 'cancelled' || tab === 'closed'))}
+        onClose={() => setOpenCase(null)} onOpenCase={() => nav(`/cases/${openCase}`)} onOpenLead={(l) => { setOpenCase(null); setOpen(l); }} reload={reload} />}
       {open && <LeadDrawer lead={(data?.rows || []).find((x) => x.id === open.id) || open} onClose={() => setOpen(null)} onOpenCase={() => nav(`/cases/${open.case_id}`)} reload={reload} />}
     </>
+  );
+}
+
+/** Leads grouped by case (one open case per mobile, so one entry per patient), newest first. */
+function groupByCase(rows) {
+  const by = new Map();
+  rows.forEach((r) => { if (!by.has(r.case_id)) by.set(r.case_id, []); by.get(r.case_id).push(r); });
+  return [...by.values()].map((leads) => ({ id: leads[0].case_id, first: leads[0], leads,
+    urgent: leads.some((l) => l.priority === 'urgent'),
+    received: leads.reduce((m, l) => (l.created_at < m ? l.created_at : m), leads[0].created_at),
+    services: [...new Set(leads.flatMap((l) => String(l.service_names || l.services_requested || '').split(/\s*,\s*/)).filter(Boolean))] }));
+}
+
+function PatientTable({ groups, now, onOpen }) {
+  return (
+    <div className="table-wrap"><table className="t">
+      <thead><tr><th>Case</th><th>Patient</th><th>All requirements</th><th>Vendor</th><th>Branch</th><th>Received</th></tr></thead>
+      <tbody>{groups.map(({ id, first: r, leads, urgent, received, services }) => (
+        <tr key={id} className="click" onClick={() => onOpen(id)}>
+          <td className="mono small nowrap">{r.case_no}{urgent && <div><Badge kind="danger">Urgent</Badge></div>}</td>
+          <td style={{ maxWidth: 200 }}><div className="small strong truncate">{r.patient_name}</div>
+            <div className="tiny muted">{[r.patient_age, r.patient_gender].filter(Boolean).join('')}{r.patient_mobile ? ` · ${r.patient_mobile}` : ''}</div></td>
+          <td style={{ maxWidth: 320 }}><div className="small">{services.join(', ') || '–'}</div>
+            {r.care_type === 'post_discharge' && <div className="tiny warn-text">Post-discharge{r.expected_discharge_on ? ` · discharge ${date(r.expected_discharge_on)}` : ''}{r.plan_days ? ` · ${r.plan_days} days` : ''}</div>}
+            {r.requested_service_start_on && <div className="tiny muted">From {dayLong(r.requested_service_start_on)}{r.requested_service_end_on ? ` to ${dayLong(r.requested_service_end_on)}` : ''}</div>}</td>
+          <td className="small">{leads.map((l) => <div key={l.id} className="row nowrap" style={{ gap: 6, marginBottom: 2 }}>{l.provider_name} <RefBadge status={l.status} /></div>)}</td>
+          <td className="small">{r.branch || <span className="faint">–</span>}</td>
+          <td className="small nowrap" title={dateTime(received)}>{ago(received, now)}</td>
+        </tr>
+      ))}</tbody>
+    </table></div>
   );
 }
 

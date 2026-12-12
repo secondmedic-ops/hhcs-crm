@@ -53,7 +53,7 @@ export default function DispatcherWorkspace() {
         sub="Vendor work for the SecondMedic Dispatcher once the agent and coordinator have confirmed the requirements: leads, jobs (staff and equipment), products and the field team, for every vendor. Updates are live." />
       <div className="mb-16"><Tabs tabs={tabs} value={shown} onChange={setTab} /></div>
       {shown === 'vendor' && <VendorNeeded asks={asks} />}
-      {shown === 'leads' && <Leads embedded />}
+      {shown === 'leads' && <Leads embedded byPatient />}
       {shown === 'jobs' && <ProviderFulfilment embedded />}
       {shown === 'products' && <Knowledge embedded />}
       {shown === 'team' && <Team />}

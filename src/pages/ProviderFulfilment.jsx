@@ -8,9 +8,13 @@ import { useLoad } from '../lib/hooks.js';
 import { dateTime, dayLong, toLocalInput, fromLocalInput } from '../lib/fmt.js';
 import { pickupSummary } from '../lib/enquiry-items.js';
 import { PageHead, Panel, Button, Badge, Modal, Field, Input, PhoneInput, Select, Textarea, Check, TableSkeleton, Empty, ErrorNote, useAction } from '../components/ui.jsx';
-const LABEL = { scheduled: 'Scheduled', dispatched: 'Dispatched', arrived: 'On site', delivered: 'Delivered', installed: 'Installed', active: 'Service active', completed: 'Completed', returned: 'Returned', cancelled: 'Cancelled' };
+export const LABEL = { scheduled: 'Scheduled', dispatched: 'Dispatched', arrived: 'On site', delivered: 'Delivered', installed: 'Installed', active: 'Service active', completed: 'Completed', returned: 'Returned', cancelled: 'Cancelled' };
 const NEXT = { staff: { scheduled: 'dispatched', dispatched: 'arrived', arrived: 'active', active: 'completed' }, equipment: { scheduled: 'dispatched', dispatched: 'delivered', delivered: 'installed', installed: 'active', active: 'completed', completed: 'returned' } };
-const ACTION = { dispatched: 'Dispatch / en route', arrived: 'Check in', delivered: 'Confirm delivery', installed: 'Confirm installation', active: 'Start service', completed: 'Complete service', returned: 'Confirm return', assign: 'Assign field staff', reschedule: 'Reschedule job', report_issue: 'Report a problem', resolve_issue: 'Resolve problem', cancelled: 'Cancel job' };
+export const ACTION = { dispatched: 'Dispatch / en route', arrived: 'Check in', delivered: 'Confirm delivery', installed: 'Confirm installation', active: 'Start service', completed: 'Complete service', returned: 'Confirm return', assign: 'Assign field staff', reschedule: 'Reschedule job', report_issue: 'Report a problem', resolve_issue: 'Resolve problem', cancelled: 'Cancel job' };
+/** The next step a job can take (equipment without setup skips installation; a held rental goes straight to return). */
+export const nextJobAction = (j) => (j.on_hold && j.resource_type==='equipment' && j.return_required && ['delivered','installed','active'].includes(j.status) ? 'returned'
+  : j.resource_type==='equipment' && j.status==='delivered' && !j.setup_required ? (j.return_required ? 'active' : 'completed') : NEXT[j.resource_type]?.[j.status]);
+export const jobDone = (j) => j.status==='returned' || j.status==='cancelled' || (j.status==='completed' && !j.return_required);
 /** embedded: inside the BMM workspace (no page head); providerId: only that provider's leads and jobs. */
 export default function ProviderFulfilment({ embedded = false, providerId = null } = {}) {
   const { profile } = useAuth();
@@ -23,7 +27,7 @@ export default function ProviderFulfilment({ embedded = false, providerId = null
  useEffect(() => { const timer=setInterval(() => { if(document.visibilityState==='visible') board.reload(); },120000); return () => clearInterval(timer); },[referral]);
  const mine=(x) => !providerId || x.provider_id===providerId;
  const data=board.data || {}, leads=(data.leads || []).filter(mine), all=(data.jobs || []).filter(mine), staff=data.staff || [];
- const done=(j) => j.status==='returned' || j.status==='cancelled' || (j.status==='completed' && !j.return_required);
+ const done=jobDone;
  const jobs=all.filter((j) => filter==='all' || (filter==='issues' ? j.issue_open : filter==='done' ? done(j) : !done(j)));
  const field=profile.role==='field_staff';
  const show=(job,action) => setDialog({job,action,eventId:crypto.randomUUID()});
@@ -48,7 +52,7 @@ export default function ProviderFulfilment({ embedded = false, providerId = null
   </Panel>
   <Panel title={field ? 'My work orders' : 'Work orders'} actions={<Select value={filter} onChange={(e) => setFilter(e.target.value)} options={[['open','Open'],['issues','Problems'],['done','Completed / cancelled'],['all','All']]} />}>
    {board.loading ? <TableSkeleton rows={4} cols={4} /> : jobs.length ? <div className="col gap-12">{jobs.map((j) => {
-    const next=j.on_hold && j.resource_type==='equipment' && j.return_required && ['delivered','installed','active'].includes(j.status) ? 'returned' : j.resource_type==='equipment' && j.status==='delivered' && !j.setup_required ? (j.return_required ? 'active' : 'completed') : NEXT[j.resource_type]?.[j.status];
+    const next=nextJobAction(j);
     return <div key={j.id} className="panel" style={{padding:12}}>
      <div className="row between wrap gap-8"><strong>{j.service_name}</strong><div className="row gap-4"><Badge kind={done(j) ? 'ok' : 'info'}>{LABEL[j.status]}</Badge>{j.issue_open && <Badge kind="danger">Problem open</Badge>}{j.on_hold && <Badge kind="warn">On hold</Badge>}</div></div>
      <div className="small mt-8">{j.case_no} · {j.patient_name} · {j.provider_name}</div><div className="small muted">{j.address} {j.pincode}</div>
@@ -190,7 +194,7 @@ function PlanForm({lead,staff,onClose,onDone}) {
   </div><p className="small muted">Plan each agreed shift, visit or product unit separately. Type the person name and phone directly.</p></div></div>
  </Modal>;
 }
-function JobAction({job,action,eventId,staff,onClose,onDone}) {
+export function JobAction({job,action,eventId,staff,onClose,onDone}) {
  const [f,setF]=useState({note:'',equipment_serial:job.equipment_serial || '',confirmed_by:'',handover_confirmed:false,assigned_staff_id:job.assigned_staff_id || '',assigned_person_name:job.assigned_person_name || '',assigned_person_phone:job.assigned_person_phone || '',assigned_person_role:job.assigned_person_role || '',assigned_person_start:job.assigned_person_start || '',scheduled_at:toLocalInput(job.scheduled_at),scheduled_end:toLocalInput(job.scheduled_end)});
  const [run,busy]=useAction(), confirmation=['completed','returned'].includes(action) || (action==='cancelled' && !['scheduled','dispatched'].includes(job.status)), reason=['report_issue','resolve_issue','cancelled'].includes(action);
  const set=(key) => (e) => setF({...f,[key]:e.target.type==='checkbox' ? e.target.checked : e.target.value});
