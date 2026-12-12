@@ -10,11 +10,11 @@ import { mailEnv, safeSmtpError, sendMail, smtpReady } from './smtp';
 
 import { securityMailText, type Kind, type SecurityMailClaim } from '../domain/security-mail-text';
 
-/** Sends every clearance mail that is due (a few per run). Never throws. */
-export async function deliverSecurityMails(env: Env, sql: Sql, mail?: Env): Promise<{ sent: number; failed: number; changed: string[] }> {
+/** Sends every clearance mail that is due (a few per run). Never throws. dueList: what the minute cron's cron_minute
+ *  already returned as 'security_mail' (saves a transaction every minute); without it the database is asked here. */
+export async function deliverSecurityMails(env: Env, sql: Sql, mail?: Env, dueList?: { kind: Kind; id: string }[]): Promise<{ sent: number; failed: number; changed: string[] }> {
   const out = { sent: 0, failed: 0, changed: [] as string[] };
-  const due = await asSystem(sql, (tx) => tx`select security_mail_due(10) as d`);
-  const list = (due.result[0]?.d || []) as { kind: Kind; id: string }[];
+  const list = dueList ?? ((await asSystem(sql, (tx) => tx`select security_mail_due(10) as d`)).result[0]?.d || []) as { kind: Kind; id: string }[];
   if (!list.length) return out;
   const menv = mail || await mailEnv(env, sql);
   for (const item of list) {
