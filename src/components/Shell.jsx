@@ -213,11 +213,15 @@ function Notifications() {
     reload();
     if (go && answer.link) nav(answer.link);
   };
-  // a case was passed to this agent (trg_case_pending_agent_notify): a card until opened or dismissed, for 24 hours at most
-  const passed = !call && !answer && roleAllows(['agent', 'telecaller'], profile.role)
-    && (data || []).find((n) => n.kind === 'case_handoff' && n.user_id && !n.read_at && Date.now() - new Date(n.created_at) < 24 * 3600e3);
+  // a case was passed to this agent (trg_case_pending_agent_notify) or coordinator (trg_case_pending_coordinator_notify,
+  // or the forward-for-review / assignment notice that stands in for it when written in the same moment): a card until
+  // opened or dismissed, for 24 hours at most
+  const passKinds = roleAllows(['agent', 'telecaller'], profile.role) ? ['case_handoff']
+    : profile.role === 'coordinator' ? ['case_handoff', 'case_assignment'] : [];
+  const passed = !call && !answer && passKinds.length > 0
+    && (data || []).find((n) => passKinds.includes(n.kind) && n.user_id && !n.read_at && Date.now() - new Date(n.created_at) < 24 * 3600e3);
   const closePassed = async (go) => {
-    let mark = db.from('notifications').update({ read_at: new Date().toISOString() }).is('read_at', null).eq('kind', 'case_handoff');
+    let mark = db.from('notifications').update({ read_at: new Date().toISOString() }).is('read_at', null).in('kind', passKinds);
     mark = passed.link ? mark.eq('link', passed.link) : mark.eq('id', passed.id);
     await mark;
     reload();
