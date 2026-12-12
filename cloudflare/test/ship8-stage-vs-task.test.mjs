@@ -239,7 +239,9 @@ test('ship8: stage vs task - sub-steps, pending_with, hand-off, and visibility',
     step = (await asSystem(`select * from case_step_of($1)`, [caseId]))[0];
     expect(step.step).toBe('Y1_done');
 
-    // --- 16. Advance to closure -> Z3 (agent) ---
+    // --- 16. Advance to closure -> Z3 (agent): the vendor's lead is closed first; an open one keeps the case with the
+    //         Dispatcher (Z1, 20261212110000_closure_leads_report_feedback) ---
+    await asService(`update case_referrals set status='completed', completed_at=now() where case_id=$1 and status not in ('completed','declined','cancelled')`, [caseId]);
     // Bypass gate checks for test - direct stage update via service role
     console.log('Updating stage to closure...');
     await asService(`update cases set stage='closure', closed_at=now(), closed_by=$1 where id=$2`, [users.agent, caseId]);
