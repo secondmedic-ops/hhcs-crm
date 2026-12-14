@@ -1938,6 +1938,17 @@
       "delivery_executive",
       "doctor"
     ],
+    "security_mail_log": [
+      "agent",
+      "telecaller",
+      "coordinator",
+      "dispatcher",
+      "supervisor",
+      "medical_desk",
+      "client_manager",
+      "client_clinical",
+      "admin"
+    ],
     "v_case_handoffs": [
       "agent",
       "telecaller",
@@ -2467,14 +2478,6 @@
         "coordinator",
         "supervisor",
         "provider"
-      ]
-    },
-    "security_mail_log": {
-      "insert": [
-        "agent",
-        "coordinator",
-        "supervisor",
-        "admin"
       ]
     },
     "complaints": {
@@ -3446,25 +3449,22 @@
       "provider"
     ],
     "choose_item_partner": [
-      "agent",
       "dispatcher",
-      "coordinator",
       "supervisor"
     ],
     "clear_item_partner": [
-      "agent",
       "dispatcher",
-      "coordinator",
       "supervisor"
     ],
     "choose_item_rate_partner": [
-      "agent",
       "dispatcher",
-      "coordinator",
       "supervisor"
     ],
     "choose_custom_partner": [
-      "agent",
+      "dispatcher",
+      "supervisor"
+    ],
+    "dispatcher_submit_partners": [
       "dispatcher",
       "supervisor"
     ],
@@ -3543,6 +3543,13 @@
     "resend_security_mail": [
       "agent",
       "coordinator",
+      "dispatcher",
+      "supervisor"
+    ],
+    "resend_field_staff_security_mail": [
+      "agent",
+      "coordinator",
+      "dispatcher",
       "supervisor"
     ],
     "save_patient_assessment": [

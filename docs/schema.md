@@ -66,6 +66,13 @@
 | reassign_reason | text | YES |
 | reassign_note | text | YES |
 | visit_time | time without time zone | YES |
+| security_mail_sent_at | timestamp with time zone | YES |
+| security_mail_to | text | YES |
+| security_mail_attempts | integer | NO |
+| security_mail_claimed_at | timestamp with time zone | YES |
+| customer_mail_sent_at | timestamp with time zone | YES |
+| customer_mail_attempts | integer | NO |
+| customer_mail_claimed_at | timestamp with time zone | YES |
 
 ## audit_log
 | column | type | nullable |
@@ -710,6 +717,46 @@
 | confirmed_arrival_at | timestamp with time zone | YES |
 | security_mail_sent_at | timestamp with time zone | YES |
 | security_mail_to | text | YES |
+| security_mail_attempts | integer | NO |
+| security_mail_claimed_at | timestamp with time zone | YES |
+| customer_mail_sent_at | timestamp with time zone | YES |
+| customer_mail_attempts | integer | NO |
+| customer_mail_claimed_at | timestamp with time zone | YES |
+
+## partner_offers
+| column | type | nullable |
+|---|---|---|
+| id | uuid | NO |
+| workspace_id | uuid | NO |
+| provider_id | uuid | NO |
+| service_id | uuid | NO |
+| unit | text | NO |
+| price | numeric | NO |
+| tax_basis | text | YES |
+| variant | text | YES |
+| lead_time_hours | integer | YES |
+| zone_ids | ARRAY | YES |
+| note | text | YES |
+| effective_from | date | NO |
+| effective_to | date | YES |
+| status | text | NO |
+| created_by | uuid | YES |
+| created_at | timestamp with time zone | NO |
+| replaced_at | timestamp with time zone | YES |
+
+## partner_price_imports
+| column | type | nullable |
+|---|---|---|
+| id | uuid | NO |
+| workspace_id | uuid | NO |
+| provider_id | uuid | NO |
+| file_name | text | NO |
+| row_count | integer | NO |
+| changed_count | integer | NO |
+| options | jsonb | YES |
+| content_hash | text | NO |
+| imported_by | uuid | YES |
+| imported_at | timestamp with time zone | NO |
 
 ## patient_assessments
 | column | type | nullable |
@@ -996,13 +1043,14 @@
 | id | uuid | NO |
 | workspace_id | uuid | NO |
 | case_id | uuid | NO |
-| deployment_id | uuid | NO |
+| deployment_id | uuid | YES |
 | to_address | text | NO |
 | subject | text | NO |
 | body | text | NO |
 | status | text | NO |
 | error | text | YES |
 | created_at | timestamp with time zone | NO |
+| assignment_id | uuid | YES |
 
 ## service_end_reminders
 | column | type | nullable |
@@ -1993,41 +2041,6 @@
 | inbound_count | integer | YES |
 | outbound_count | integer | YES |
 | message_count | integer | YES |
-
-## partner_offers
-| column | type | nullable |
-|---|---|---|
-| id | uuid | NO |
-| workspace_id | uuid | NO |
-| provider_id | uuid | NO |
-| service_id | uuid | NO |
-| unit | text | NO |
-| price | numeric | NO |
-| tax_basis | text | YES |
-| variant | text | YES |
-| lead_time_hours | integer | YES |
-| zone_ids | ARRAY | YES |
-| note | text | YES |
-| effective_from | date | NO |
-| effective_to | date | YES |
-| status | text | NO |
-| created_by | uuid | YES |
-| created_at | timestamp with time zone | NO |
-| replaced_at | timestamp with time zone | YES |
-
-## partner_price_imports
-| column | type | nullable |
-|---|---|---|
-| id | uuid | NO |
-| workspace_id | uuid | NO |
-| provider_id | uuid | NO |
-| file_name | text | NO |
-| row_count | integer | NO |
-| changed_count | integer | NO |
-| options | jsonb | YES |
-| content_hash | text | NO |
-| imported_by | uuid | YES |
-| imported_at | timestamp with time zone | NO |
 
 ## webhook_events
 | column | type | nullable |
