@@ -130,12 +130,15 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   check((await rpc('dispatcher', 'clear_item_partner', {})).status !== 403, 'dispatcher clear_item_partner passes role gate');
   check((await rpc('dispatcher', 'refer_case', {})).status !== 403, 'dispatcher refer_case passes role gate');
   check((await rpc('dispatcher', 'choose_custom_partner', {})).status !== 403, 'dispatcher choose_custom_partner passes role gate');
-  check((await rpc('agent', 'choose_item_partner', {})).status !== 403, 'agent choose_item_partner passes role gate');
-  check((await rpc('agent', 'clear_item_partner', {})).status !== 403, 'agent clear_item_partner passes role gate');
-  check((await rpc('agent', 'choose_custom_partner', {})).status !== 403, 'agent choose_custom_partner passes role gate');
+  // only the Dispatcher or a supervisor chooses partners (20261214130000)
+  check((await rpc('agent', 'choose_item_partner', {})).status === 403, 'agent choose_item_partner refused by role gate');
+  check((await rpc('agent', 'clear_item_partner', {})).status === 403, 'agent clear_item_partner refused by role gate');
+  check((await rpc('agent', 'choose_custom_partner', {})).status === 403, 'agent choose_custom_partner refused by role gate');
+  check((await rpc('dispatcher', 'dispatcher_submit_partners', {})).status !== 403, 'dispatcher dispatcher_submit_partners passes role gate');
+  check((await rpc('agent', 'dispatcher_submit_partners', {})).status === 403, 'agent dispatcher_submit_partners refused by role gate');
   check((await rpc('agent', 'refer_case', {})).status !== 403, 'agent refer_case passes role gate');
-  check((await rpc('coord', 'choose_item_partner', {})).status !== 403, 'coordinator choose_item_partner passes role gate');
-  check((await rpc('coord', 'choose_item_rate_partner', {})).status !== 403, 'coordinator choose_item_rate_partner passes role gate');
+  check((await rpc('coord', 'choose_item_partner', {})).status === 403, 'coordinator choose_item_partner refused by role gate');
+  check((await rpc('coord', 'choose_item_rate_partner', {})).status === 403, 'coordinator choose_item_rate_partner refused by role gate');
   check((await rpc('coord', 'choose_custom_partner', {})).status === 403, 'coordinator cannot choose_custom_partner');
   check((await rpc('coord', 'refer_case', {})).status === 403, 'coordinator cannot refer_case');
   check((await rpc('dispatcher', 'my_team', {})).status !== 403, 'dispatcher my_team passes role gate');
@@ -716,7 +719,8 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   check(note.status === 200, 'provider adds a progress note', JSON.stringify(note.body));
   const done = await rpc('bmm', 'update_referral', { p_id: lead?.id, p_status: 'completed', p_note: 'Shift done' });
   const st = await batch('agent', [sel('v_cases', { cols: 'stage,provider_names', filters: [{ col: 'id', op: 'eq', val: pcid }], mode: 'single' })]);
-  check(done.status === 200 && st.body?.results?.[0]?.data?.stage === 'closed', 'provider completes -> case closed for the agent too', JSON.stringify(st.body));
+  // 20261214140000: finished partner work no longer closes the case; the agent takes it through payment and closure
+  check(done.status === 200 && st.body?.results?.[0]?.data?.stage && st.body.results[0].data.stage !== 'closed', 'provider completes -> case stays open for the agent (payment and closure)', JSON.stringify(st.body));
   // ---- 7b2. expected discharge / requested service start captured on the enquiry, corrected on the case
   const dcid = (await rpc('agent', 'create_enquiry', { p: { consent: true, services_requested: 'ECG at home', expected_discharge_on: '2026-10-18',
     requested_service_start_on: '2026-10-20', requested_service_end_on: '2026-10-27', patient: { full_name: 'Dates Patient', mobile: '9811177004', address: 'Mahim W', pincode: '400016' } } })).body?.data?.case_id;
