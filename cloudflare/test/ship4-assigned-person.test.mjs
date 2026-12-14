@@ -89,7 +89,7 @@ test('ship4: typed provider person, confirm_assigned_person, Booking manpower ga
   // route_case skips enquiry/pricing stages; add manual referral so BMM visibility works
   await db.query(`insert into case_referrals(workspace_id, case_id, provider_id, categories, status, auto, created_by) values ($1, $2, $3, '{"nursing"}', 'new', true, $4) on conflict (case_id, provider_id) do nothing`, [ws, cid, prov.BMM, users.agent1]);
   const nurseItem = (await db.query(`select id from case_items where case_id = $1`, [cid])).rows[0];
-  await db.query(`update case_items set vendor_id = $1 where id = $2`, [prov.BMM, nurseItem.id]);
+  await db.query(`update case_items set partner_id = $1 where id = $2`, [prov.BMM, nurseItem.id]);
   await as('agent1', `select send_quote($1, $2)`, [cid, tpl]);
   await as('agent1', `select record_quote_response($1, 'accepted', null, 'Agreed')`, [cid]);
   await as('coord1', `select confirm_booking($1, now() + interval '2 hours', $2, $3)`, [cid, users.coord1, tplBook]);
@@ -126,7 +126,7 @@ test('ship4: typed provider person, confirm_assigned_person, Booking manpower ga
   // SM provider cannot see BMM lead or mark reached
   await expectErr('provSm', `select provider_mark_reached($1, now(), null)`, [d1.id], /Not allowed/);
 
-  // The Dispatcher may confirm the vendor's person too (Booking work on vendor cases, 9 Dec 2026)
+  // The Dispatcher may confirm the partner's person too (Booking work on partner cases, 9 Dec 2026)
   const [{ dconf }] = await as('disp', `select confirm_assigned_person($1, null) as dconf`, [d1.id]);
   expect(dconf.ok).toBe(true);
 
@@ -134,7 +134,7 @@ test('ship4: typed provider person, confirm_assigned_person, Booking manpower ga
   const [{ conf }] = await as('agent1', `select confirm_assigned_person($1, 'Verified qualification') as conf`, [d1.id]);
   expect(conf.ok).toBe(true);
   expect(conf.person_name).toBe('Sunita Patil');
-  expect(conf.vendor_desk_phone).toBe('02240001111');
+  expect(conf.partner_desk_phone).toBe('02240001111');
 
   const coordNotifs = await as('coord1', `select title from notifications where user_id = $1 and link = $2`, [users.coord1, `/cases/${cid}`]);
   expect(coordNotifs.some((n) => n.title.includes('Assigned person confirmed'))).toBe(true);

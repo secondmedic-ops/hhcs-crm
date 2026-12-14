@@ -176,7 +176,7 @@ test('web push: iPhone / browser devices get each notice once; a dropped subscri
       (${ws.id}, ${disp}, ${'tok-android-disp-' + 'd'.repeat(30)}, 'android')`;
     await sql`delete from notifications`;
     const [n] = await sql`insert into notifications (workspace_id, role, kind, title, body, link)
-      values (${ws.id}, 'dispatcher', 'vendor_needed', 'Vendor needed · call 98200 12345', 'Patient details stay in the CRM', '/cases/z') returning id`;
+      values (${ws.id}, 'dispatcher', 'partner_needed', 'Partner needed · call 98200 12345', 'Patient details stay in the CRM', '/cases/z') returning id`;
 
     // Web Push only: the Android phone is left alone (no Firebase key), both web devices are tried, the dropped one goes
     expect(await deliverPushes(env, sql)).toEqual({ sent: 1, gone: 1, failed: 0 });
@@ -185,8 +185,8 @@ test('web push: iPhone / browser devices get each notice once; a dropped subscri
     expect(sent.headers).toMatchObject({ 'Content-Encoding': 'aes128gcm', TTL: '86400', Urgency: 'high' });
     expect(sent.headers.Authorization).toMatch(/^vapid t=.+, k=/);
     const payload = JSON.parse(await decryptWebPush(sent.body, phone.ua, phone.auth));
-    expect(payload).toEqual({ id: n.id, title: 'Vendor needed · call …', body: 'Open CareDesk to view.', link: '/cases/z' });
-    expect(Buffer.from(sent.body).toString()).not.toContain('Vendor');
+    expect(payload).toEqual({ id: n.id, title: 'Partner needed · call …', body: 'Open CareDesk to view.', link: '/cases/z' });
+    expect(Buffer.from(sent.body).toString()).not.toContain('Partner');
     expect((await sql`select platform from push_devices where user_id in (${disp}, ${disp2}) order by platform`).map((r) => r.platform)).toEqual(['android', 'web']);
 
     // once only

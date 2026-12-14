@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
 
-test('ship6: renew_service payment guard, vendor pricing, lead continuity, renewal callback outcomes & role checks', async () => {
+test('ship6: renew_service payment guard, partner pricing, lead continuity, renewal callback outcomes & role checks', async () => {
   const db = await createTestDb();
   for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
     await db.exec(readFileSync(join(dir, f), 'utf8'));
@@ -56,9 +56,9 @@ test('ship6: renew_service payment guard, vendor pricing, lead continuity, renew
 
   const today = (await db.query(`select ws_today($1) as d`, [ws])).rows[0].d;
 
-  // Create vendor offer for BMM on NURSE-12H and initial B2B buying rate
+  // Create partner offer for BMM on NURSE-12H and initial B2B buying rate
   const [{ id: offerId }] = (await db.query(
-    `insert into vendor_offers (workspace_id, provider_id, service_id, unit, price, tax_basis, status, effective_from)
+    `insert into partner_offers (workspace_id, provider_id, service_id, unit, price, tax_basis, status, effective_from)
      values ($1, $2, $3, $4, 2100, 'no_gst', 'active', $5) returning id`,
     [ws, prov.BMM, nurseSvc.id, nurseSvc.unit, today]
   )).rows;
@@ -78,7 +78,7 @@ test('ship6: renew_service payment guard, vendor pricing, lead continuity, renew
     }
   };
 
-  // Build enquiry -> coordinator review -> vendor selection -> customer accept -> booking
+  // Build enquiry -> coordinator review -> partner selection -> customer accept -> booking
   const [{ create_enquiry: enq }] = await as(users.agent1, `select create_enquiry($1::jsonb)`, [JSON.stringify({
     patient: { full_name: 'Renewal Flow Patient', mobile: '9820099111', address: '55 Pali Hill', pincode: '400050' },
     caller_name: 'Meera Nair',
@@ -94,21 +94,21 @@ test('ship6: renew_service payment guard, vendor pricing, lead continuity, renew
     [ws, cid, enq.patient_id, users.coord1]);
   await as(users.coord1, `select coordinator_complete_review($1, $2::jsonb)`, [cid, JSON.stringify({ note: 'Verified', outcome: 'confirm_service' })]);
 
-  // Add equipment rental line too and map zone/vendors
+  // Add equipment rental line too and map zone/partners
   const [{ id: nurseItem }] = (await db.query(`select id from case_items where case_id = $1 and service_id = $2`, [cid, nurseSvc.id])).rows;
   const [{ id: eqpItem }] = (await db.query(
     `insert into case_items (case_id, service_id, period_days, service_start_on) values ($1, $2, 5, '2026-11-10') returning id`,
     [cid, eqpSvc.id]
   )).rows;
 
-  // coordinator picks vendor for nurse & equipment (BMM / SM)
-  await as(users.agent1, `select choose_item_vendor($1, $2, 'Initial vendor')`, [nurseItem, offerId]);
+  // coordinator picks partner for nurse & equipment (BMM / SM)
+  await as(users.agent1, `select choose_item_partner($1, $2, 'Initial partner')`, [nurseItem, offerId]);
   const [{ id: smEqpOffer }] = (await db.query(
-    `insert into vendor_offers (workspace_id, provider_id, service_id, unit, price, tax_basis, status, effective_from)
+    `insert into partner_offers (workspace_id, provider_id, service_id, unit, price, tax_basis, status, effective_from)
      values ($1, $2, $3, $4, 3000, 'incl_gst', 'active', $5) returning id`,
     [ws, prov.SM, eqpSvc.id, eqpSvc.unit, today]
   )).rows;
-  await as(users.agent1, `select choose_item_vendor($1, $2, 'SM equipment')`, [eqpItem, smEqpOffer]);
+  await as(users.agent1, `select choose_item_partner($1, $2, 'SM equipment')`, [eqpItem, smEqpOffer]);
 
   // A separate partner equipment line exercises the managed pickup workflow.
   const [{ id: bmmEqpItem }] = (await db.query(
@@ -116,11 +116,11 @@ test('ship6: renew_service payment guard, vendor pricing, lead continuity, renew
     [cid, eqpSvc.id]
   )).rows;
   const [{ id: bmmEqpOffer }] = (await db.query(
-    `insert into vendor_offers (workspace_id, provider_id, service_id, unit, price, tax_basis, status, effective_from)
+    `insert into partner_offers (workspace_id, provider_id, service_id, unit, price, tax_basis, status, effective_from)
      values ($1, $2, $3, $4, 2800, 'incl_gst', 'active', $5) returning id`,
     [ws, prov.BMM, eqpSvc.id, eqpSvc.unit, today]
   )).rows;
-  await as(users.agent1, `select choose_item_vendor($1, $2, 'Partner equipment')`, [bmmEqpItem, bmmEqpOffer]);
+  await as(users.agent1, `select choose_item_partner($1, $2, 'Partner equipment')`, [bmmEqpItem, bmmEqpOffer]);
 
   // Move Enquiry -> Pricing, then quote & accept -> Booking -> provider accepts referral
   await as(users.agent1, `select advance_case($1, 'Requirements reviewed')`, [cid]);
@@ -144,8 +144,8 @@ test('ship6: renew_service payment guard, vendor pricing, lead continuity, renew
   await expect(as(users.provBmm, `select renew_service($1, $2::uuid[], 7)`, [cid, [nurseItem]])).rejects.toThrow(/Not allowed/i);
   await expect(as(users.admin, `select renew_service($1, $2::uuid[], 7)`, [cid, [nurseItem]])).rejects.toThrow(/Not allowed/i);
 
-  // Bump BMM's vendor price & buying rate before renewal to verify today's price/cost snapshot
-  await db.query(`update vendor_offers set price = 2400 where id = $1`, [offerId]);
+  // Bump BMM's partner price & buying rate before renewal to verify today's price/cost snapshot
+  await db.query(`update partner_offers set price = 2400 where id = $1`, [offerId]);
   await db.query(`update provider_rates set rate = 1700 where provider_id = $1 and service_id = $2`, [prov.BMM, nurseSvc.id]);
 
   // coordinator overrides payment guard -> unblocks renewal!
@@ -158,7 +158,7 @@ test('ship6: renew_service payment guard, vendor pricing, lead continuity, renew
   expect(Number(renewRes.total)).toBeGreaterThan(Number(initialTotal));
 
   const [newLine] = (await db.query(
-    `select service_start_on::text start_on, service_end_on::text end_on, period_days, unit_price, line_total, vendor_id, vendor_offer_id
+    `select service_start_on::text start_on, service_end_on::text end_on, period_days, unit_price, line_total, partner_id, partner_offer_id
      from case_items where id = $1`,
     [renewRes.created_ids[0]]
   )).rows;
@@ -167,7 +167,7 @@ test('ship6: renew_service payment guard, vendor pricing, lead continuity, renew
   expect(newLine.period_days).toBe(7);
   expect(Number(newLine.unit_price)).toBe(2400);
   expect(Number(newLine.line_total)).toBe(2400 * 7);
-  expect(newLine.vendor_id).toBe(prov.BMM);
+  expect(newLine.partner_id).toBe(prov.BMM);
 
   // Buying rate snapshot captured for the renewed line
   const [newCost] = (await db.query(`select buy_rate, source from case_item_costs where case_item_id = $1`, [renewRes.created_ids[0]])).rows;

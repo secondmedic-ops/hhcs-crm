@@ -20,7 +20,7 @@ import { WhatsAppChat } from '../components/WhatsAppChat.jsx';
 import CaseMargins from '../components/CaseMargins.jsx';
 import FinalInvoiceModal from '../components/FinalInvoiceModal.jsx';
 import { downloadQuotationPdf, generateQuotationPdfBytes } from '../lib/pdf.js';
-import VendorSelection from '../components/VendorSelection.jsx';
+import PartnerSelection from '../components/PartnerSelection.jsx';
 import ServiceSelect from '../components/ServiceSelect.jsx';
 import { pickupSummary } from '../lib/enquiry-items.js';
 import { serviceGroup } from '../lib/service-groups.js';
@@ -216,7 +216,7 @@ export default function CaseDetail() {
     'Requirements reviewed by coordinator': profile?.role === 'coordinator' && (c.coordinator_id === profile?.id || !c.coordinator_id) && open && { k: 'review' },
     'coordinator assigned': can('supervisor', 'coordinator') && open && { k: 'coordinator' },
     // Booking: confirm every recorded nurse / attendant in one click (same roles as the Assigned person panel), or plan
-    // them in Provider fulfilment when the vendor's people are not recorded yet
+    // them in Provider fulfilment when the partner's people are not recorded yet
     'Assigned person confirmed': c.stage === 'booking' && open && canConfirmPerson && (toConfirm.length
       ? { k: 'confirm_person', addOnly: true, label: `Confirm ${toConfirm.length === 1 ? 'person' : `${toConfirm.length} persons`}` }
       : { to: '/fulfilment', addOnly: true, label: 'Record person' }),
@@ -456,7 +456,7 @@ export default function CaseDetail() {
         <Confirm title={`Take ${c.case_no} back to add services?`} needReason reasonLabel="What does the customer want to add or change?"
           confirmLabel="Take back to Pricing" busy={busy} onClose={() => setModal(null)}
           onConfirm={async (reason) => { const r = await run(() => rpc('take_back_for_service_change', { p_case: id, p_reason: reason }), 'Case is back in Pricing: add the services, then the coordinator confirms them'); if (r !== undefined) { cs.reload(); extra.reload(); handoffs.reload(); } setModal(null); }}>
-          <p className="small">The case moves back to <strong>Pricing</strong>, so the agent can add or change services. The coordinator is notified and must <strong>confirm the changed services</strong> before the revised quotation can be sent. The earlier customer acceptance is cleared; the case returns to the Dispatcher when the customer accepts the revised quotation (online, or recorded by the agent after a call). Vendors, staff and the booked slot are kept.</p>
+          <p className="small">The case moves back to <strong>Pricing</strong>, so the agent can add or change services. The coordinator is notified and must <strong>confirm the changed services</strong> before the revised quotation can be sent. The earlier customer acceptance is cleared; the case returns to the Dispatcher when the customer accepts the revised quotation (online, or recorded by the agent after a call). Partners, staff and the booked slot are kept.</p>
         </Confirm>
       )}
       {modal?.k === 'confirmchange' && (
@@ -785,17 +785,17 @@ function Stepper({ c, hist, loading, cancelledFrom }) {
   const stepBase = isDoneToken ? currentStepCode.slice(0, -5) : currentStepCode;
   const currentStageSubSteps = c.stage !== 'closed' && c.stage !== 'cancelled' ? (SUB_STEPS[c.stage] || []) : [];
   const currentSubStepIdx = currentStageSubSteps.indexOf(stepBase);
-  // Same rule as case_step_of() (20261208180000): a case served by a vendor other than SecondMedic is the Dispatcher's.
-  const vendorServed = [].concat(c.provider_names || []).join(',').split(',').some((n) => n.trim() && !/secondmedic/i.test(n));
+  // Same rule as case_step_of() (20261208180000): a case served by a partner other than SecondMedic is the Dispatcher's.
+  const partnerServed = [].concat(c.provider_names || []).join(',').split(',').some((n) => n.trim() && !/secondmedic/i.test(n));
   const holderFor = (ss, ssCur) => {
     if (ssCur && c.pending_with) return c.pending_with;
     if (c.stage === 'enquiry') return ss === 'E1' ? 'agent' : 'coordinator';
     if (c.stage === 'pricing') return ss === 'P2' || ss === 'P3' ? 'coordinator' : 'agent';
-    if (c.stage === 'booking') return ss === 'B2' ? (vendorServed ? 'dispatcher' : 'field') : 'agent';
-    if (c.stage === 'deployment') return ss === 'D1' ? (c.service_names?.includes('Doctor') ? 'doctor' : 'field') : (ss === 'D2' ? (vendorServed ? 'dispatcher' : 'field') : 'agent');
+    if (c.stage === 'booking') return ss === 'B2' ? (partnerServed ? 'dispatcher' : 'field') : 'agent';
+    if (c.stage === 'deployment') return ss === 'D1' ? (c.service_names?.includes('Doctor') ? 'doctor' : 'field') : (ss === 'D2' ? (partnerServed ? 'dispatcher' : 'field') : 'agent');
     if (c.stage === 'completion') return 'agent';
     if (c.stage === 'payment') return ss === 'Y2' || ss === 'Y3' ? 'coordinator' : 'agent';
-    if (c.stage === 'closure') return ss === 'Z1' ? (vendorServed ? 'dispatcher' : 'field') : 'agent';
+    if (c.stage === 'closure') return ss === 'Z1' ? (partnerServed ? 'dispatcher' : 'field') : 'agent';
     return 'agent';
   };
   return (
@@ -1313,16 +1313,16 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
   );
 
   const activeItems = rows.filter((r) => !r.excluded);
-  const unselectedVendors = activeItems.filter((r) => !r.vendor_id);
-  const allVendorsChosen = activeItems.length > 0 && unselectedVendors.length === 0;
+  const unselectedPartners = activeItems.filter((r) => !r.partner_id);
+  const allPartnersChosen = activeItems.length > 0 && unselectedPartners.length === 0;
 
-  const enrichItemsWithVendors = async (rawItems) => {
+  const enrichItemsWithPartners = async (rawItems) => {
     try {
       const provs = await q(db.from('providers').select('id,name,code'));
       const provMap = Object.fromEntries((provs || []).map((p) => [p.id, p.name]));
       return rawItems.map((it) => ({
         ...it,
-        vendor_name: it.vendor_id ? provMap[it.vendor_id] : null,
+        partner_name: it.partner_id ? provMap[it.partner_id] : null,
       }));
     } catch {
       return rawItems;
@@ -1334,8 +1334,8 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
       toast('No active services added to this case yet.', 'warn');
       return;
     }
-    if (unselectedVendors.length > 0) {
-      toast('Choose a vendor for every service before generating the quotation PDF.', 'warn');
+    if (unselectedPartners.length > 0) {
+      toast('Choose a partner for every service before generating the quotation PDF.', 'warn');
       return;
     }
     const unpriced = activeItems.filter((r) => !r.unit_price || Number(r.unit_price) <= 0);
@@ -1350,7 +1350,7 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
         p_entity_id: c.id,
         p_meta: { what: 'quotation_pdf' },
       }).catch(() => {});
-      const enriched = await enrichItemsWithVendors(activeItems);
+      const enriched = await enrichItemsWithPartners(activeItems);
       downloadQuotationPdf({ k: c, patient: null, items: enriched, workspace });
       toast.ok(`Quotation PDF downloaded for Case ${c.case_no}`);
     } catch (err) {
@@ -1363,8 +1363,8 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
       toast('No active services added to this case yet.', 'warn');
       return;
     }
-    if (unselectedVendors.length > 0) {
-      toast('Choose a vendor for every service before sharing the quotation.', 'warn');
+    if (unselectedPartners.length > 0) {
+      toast('Choose a partner for every service before sharing the quotation.', 'warn');
       return;
     }
     const unpriced = activeItems.filter((r) => !r.unit_price || Number(r.unit_price) <= 0);
@@ -1379,7 +1379,7 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
         p_entity_id: c.id,
         p_meta: { what: 'quotation_pdf' },
       }).catch(() => {});
-      const enriched = await enrichItemsWithVendors(activeItems);
+      const enriched = await enrichItemsWithPartners(activeItems);
       setShareQuotation({ k: c, patient: null, items: enriched, workspace });
     } catch (err) {
       toast(err.message || 'Failed to prepare quotation for sharing', 'error');
@@ -1508,7 +1508,7 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
       let pdf = null;
       if (tplKind === 'email') {
         // the same quotation as "Download Quotation PDF", attached to the e-mail
-        const bytes = generateQuotationPdfBytes({ k: c, patient: null, items: await enrichItemsWithVendors(activeItems), workspace });
+        const bytes = generateQuotationPdfBytes({ k: c, patient: null, items: await enrichItemsWithPartners(activeItems), workspace });
         let bin = '';
         for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
         pdf = btoa(bin);
@@ -1807,20 +1807,20 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
           <div className="small muted row gap-4"><Icon name="stamp" size={13} />{lastDisc.title} approved by {lastDisc.decided_by_name || 'Hinduja approver'} · {dateTime(lastDisc.decided_at)}</div>
         )}
 
-        {/* Multi-vendor selection component */}
+        {/* Multi-partner selection component */}
         {activeItems.length > 0 && (
-          <VendorSelection c={c} items={rows} canAct={canAct && can('agent', 'dispatcher', 'coordinator', 'supervisor')} onReload={items.reload} />
+          <PartnerSelection c={c} items={rows} canAct={canAct && can('agent', 'dispatcher', 'coordinator', 'supervisor')} onReload={items.reload} />
         )}
 
         {canAct && c.stage === 'enquiry' && (
           <div className="row between wrap gap-8 items-center">
             <div className="tiny muted">
               Advance the case to Pricing to send the quote via template.
-              {!allVendorsChosen && <span className="warn-text"> Select a vendor for every service before generating quotes.</span>}
+              {!allPartnersChosen && <span className="warn-text"> Select a partner for every service before generating quotes.</span>}
             </div>
             <div className="row gap-8">
-              <Button size="sm" kind="outline" icon="share" disabled={busy || !allVendorsChosen} onClick={handleShareQuote}>Share quotation</Button>
-              <Button size="sm" kind="outline" icon="print" disabled={busy || !allVendorsChosen} onClick={handleDownloadPdf}>Download Quotation PDF</Button>
+              <Button size="sm" kind="outline" icon="share" disabled={busy || !allPartnersChosen} onClick={handleShareQuote}>Share quotation</Button>
+              <Button size="sm" kind="outline" icon="print" disabled={busy || !allPartnersChosen} onClick={handleDownloadPdf}>Download Quotation PDF</Button>
             </div>
           </div>
         )}
@@ -1853,10 +1853,10 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
                 {termsQ.data && !activeTerms && <span className="tiny warn-text">No Terms uploaded: ask the admin (Settings)</span>}
                 {tplKind === 'email' && patientQ.data && !hasEmail && <span className="tiny warn-text">Add customer e-mail or choose WhatsApp</span>}
                 {!c.pincode && <span className="tiny warn-text">Add pincode first</span>}
-                {!allVendorsChosen && <span className="tiny warn-text">Pick a vendor for {unselectedVendors.length} service(s)</span>}
-                <Button size="sm" kind="ghost" icon="share" disabled={busy || !allVendorsChosen} onClick={handleShareQuote}>Share quotation</Button>
-                <Button size="sm" kind="ghost" icon="print" disabled={busy || !allVendorsChosen} onClick={handleDownloadPdf}>Download Quotation PDF</Button>
-                <Button kind="primary" icon={tplKind === 'email' ? 'mail' : 'chat'} disabled={busy || !tid || !['approved', 'sent'].includes(c.quote_status) || Number(c.subtotal) <= 0 || !allVendorsChosen || !c.pincode || !activeTerms || (tplKind === 'email' && !hasEmail)} onClick={send}>{c.quote_status === 'sent' ? 'Resend quote and terms' : 'Send quote and terms'}</Button>
+                {!allPartnersChosen && <span className="tiny warn-text">Pick a partner for {unselectedPartners.length} service(s)</span>}
+                <Button size="sm" kind="ghost" icon="share" disabled={busy || !allPartnersChosen} onClick={handleShareQuote}>Share quotation</Button>
+                <Button size="sm" kind="ghost" icon="print" disabled={busy || !allPartnersChosen} onClick={handleDownloadPdf}>Download Quotation PDF</Button>
+                <Button kind="primary" icon={tplKind === 'email' ? 'mail' : 'chat'} disabled={busy || !tid || !['approved', 'sent'].includes(c.quote_status) || Number(c.subtotal) <= 0 || !allPartnersChosen || !c.pincode || !activeTerms || (tplKind === 'email' && !hasEmail)} onClick={send}>{c.quote_status === 'sent' ? 'Resend quote and terms' : 'Send quote and terms'}</Button>
               </div>
             </div>
           </div>
@@ -1880,8 +1880,8 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
               {canRecordResp && c.quote_response !== 'accepted' && (
                 <div className="row gap-8 items-center">
                   {!c.pincode && <span className="tiny warn-text">Add pincode first</span>}
-                  {!allVendorsChosen && <span className="tiny warn-text">Pick a vendor for {unselectedVendors.length} service(s)</span>}
-                  <Button size="sm" kind="primary" icon="check" disabled={busy || !['approved', 'sent'].includes(c.quote_status) || Number(c.total) <= 0 || !allVendorsChosen || !c.pincode}
+                  {!allPartnersChosen && <span className="tiny warn-text">Pick a partner for {unselectedPartners.length} service(s)</span>}
+                  <Button size="sm" kind="primary" icon="check" disabled={busy || !['approved', 'sent'].includes(c.quote_status) || Number(c.total) <= 0 || !allPartnersChosen || !c.pincode}
                     onClick={() => run(() => rpc('record_quote_response', { p_case: c.id, p_response: 'accepted', p_reason: null, p_note: null }), 'Customer accepted quotation · moved to Booking')}>
                     Yes, accepted
                   </Button>
@@ -1993,7 +1993,7 @@ function AssignedPersonPanel({ c, deps, profile, onDone }) {
     if (c.stage !== 'booking') return null;
     return (
       <Panel title="Assigned person & arrival" sub="Provider-assigned caregivers and delivery personnel; confirm assignment and family arrival">
-        <div className="small muted">No person recorded yet. In Providers, open <strong>Track fulfilment</strong> on each vendor and add the person the vendor is sending (name and phone). Then confirm the person here to clear the Booking gate.</div>
+        <div className="small muted">No person recorded yet. In Providers, open <strong>Track fulfilment</strong> on each partner and add the person the partner is sending (name and phone). Then confirm the person here to clear the Booking gate.</div>
       </Panel>
     );
   }
@@ -2007,7 +2007,7 @@ function AssignedPersonPanel({ c, deps, profile, onDone }) {
             const name = d.assigned_person_name || d.staff_name || 'Pending assignment';
             const hasName = Boolean(d.assigned_person_name || d.staff_name);
             const isHospitalDuty = d.duty_location === 'hospital';
-            // every vendor staff job with a named person gets a security clearance mail (migration field_staff_security_mail)
+            // every partner staff job with a named person gets a security clearance mail (migration field_staff_security_mail)
             const needsSecurity = (d.resource_type || 'staff') === 'staff' && hasName;
             const securityOpen = needsSecurity && ['scheduled', 'dispatched'].includes(d.status);
             return (

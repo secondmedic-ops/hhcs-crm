@@ -405,7 +405,7 @@ weekly_rollup = [
         'Phase / Sprint Theme': 'Core Architecture, Security Foundation & Telephony Pipeline',
         'Key Objectives': '1. Scaffold CareDesk CRM architecture on Cloudflare Worker + Supabase Postgres.\n2. Enforce strict 8-role RBAC and DPDP Act 2023 compliant data masking.\n3. Integrate MyOperator Helpline (+91 80493 68621) with InCall/AfterCall webhooks.\n4. Establish Book My Medicare (BMM) provider lead routing and legacy data migration.',
         'Major Technical Deliverables': '• Complete Supabase schema (25+ tables, RLS policies, audit_log).\n• MyOperator webhook listener with call recording ingestion.\n• Locked rate card with in-app discount approval gate.\n• SLA engine with 3-level escalation triggers.\n• Provider routing engine (SecondMedic vs BMM) and Khar/Mahim branch isolation.',
-        'Business Value & Operational Impact': 'Eliminated manual case intake; established centralized patient timeline; guaranteed complete role separation between hospital clinicians, call center agents, and outside vendors.',
+        'Business Value & Operational Impact': 'Eliminated manual case intake; established centralized patient timeline; guaranteed complete role separation between hospital clinicians, call center agents, and outside partners.',
         'Logged Hours': 10.67,
         'Deliverables Count': 6,
         'Automated Test Pass Rate': '100% (24 checks)',
@@ -428,7 +428,7 @@ weekly_rollup = [
         'Calendar Period': '19-Oct-2026 to 25-Oct-2026 (Current)',
         'Phase / Sprint Theme': 'Enterprise Hardening, Dual Bank Accounts, Zero-Trust Confinement & UAT Cutover',
         'Key Objectives': '1. Segregate patient payment collections into dual dedicated bank accounts.\n2. Conflate callback telemetry by separating "Agent Unavailable" from "Unreachable".\n3. Confine BMM machine API access with strict token boundaries and security gates.\n4. Validate multi-role health checks, prepare management matrix, and run production smoke suites.',
-        'Major Technical Deliverables': '• REQ-11 / GAP-04: Dual destination accounts (Account 1: Hinduja Direct vs Account 2: SecondMedic Escrow) in PayModal, database schema, and MIS ledger.\n• Dedicated agent_unavailable callback status with claim logic and UI queue filters.\n• Zero-trust machine token confinement preventing external vendor access to sensitive clinical records.\n• Executive management response matrix and Claude action execution scripts.\n• End-to-end production smoke test suite verifying 401 unauthenticated boundary protection.',
+        'Major Technical Deliverables': '• REQ-11 / GAP-04: Dual destination accounts (Account 1: Hinduja Direct vs Account 2: SecondMedic Escrow) in PayModal, database schema, and MIS ledger.\n• Dedicated agent_unavailable callback status with claim logic and UI queue filters.\n• Zero-trust machine token confinement preventing external partner access to sensitive clinical records.\n• Executive management response matrix and Claude action execution scripts.\n• End-to-end production smoke test suite verifying 401 unauthenticated boundary protection.',
         'Business Value & Operational Impact': 'Eliminated financial ledger ambiguity for hospital accounting; sanitized operational SLA metrics; established airtight enterprise API boundaries for external partners.',
         'Logged Hours': 5.50,
         'Deliverables Count': 5,
@@ -500,7 +500,7 @@ monthly_subsystems = [
     {
         'Subsystem': '9. Medicare Field Fulfilment Portal',
         'Components': 'provider_fulfilment_portal.sql, ProviderFulfilment.jsx',
-        'Scope & Capabilities': 'Dedicated vendor portal for Book My Medicare to accept leads, plan delivery shifts, log equipment serial numbers, and track installation to handover.',
+        'Scope & Capabilities': 'Dedicated partner portal for Book My Medicare to accept leads, plan delivery shifts, log equipment serial numbers, and track installation to handover.',
         'Compliance & Security': 'Scoped RLS: provider staff only see assigned cases and cannot view hospital clinical triage notes or call audio.',
         'Status': 'Production Ready'
     },
@@ -633,7 +633,7 @@ management_matrix = [
         'Technical & Architectural Reference': 'bmm_machine_confinement.sql, GET/POST /api/v1/bmm/leads, docs/BMM-CONNECTION-DESIGN.md, ProviderFulfilment.jsx.',
         'Action Owner': 'SecondMedic Ops / Hinduja Stakeholders / BMM',
         'Next Action Required': 'Supply BMM technical contact, approve technical questionnaire dispatch, and grant authorization to interface with BMM technical team.',
-        'Resolution Status': 'Phase 1 Ready · Blocked on External Vendor Docs'
+        'Resolution Status': 'Phase 1 Ready · Blocked on External Partner Docs'
     },
     {
         'Item #': 'M-03', 'Category': 'Business Decisions',
@@ -1059,7 +1059,7 @@ def create_report_workbook():
         ('Sprint 5: Commercial Governance', '15-Oct-2026', 'Rates, Margins & Fulfilment Portal', 'provider_rates, 70/30 margin share, BMM Fulfilment Portal, F007 callback outcomes', 'Guaranteed margin transparency and live partner job tracking'),
         ('Sprint 6: Clinical Catalogue', '16-Oct-2026', '101 Services & Shift Logistics', '101 catalogue items, product guidance scripts, Day/Night nursing shifts, home X-ray options', 'Standardized medical guidance and automated quotation creation'),
         ('Sprint 7: Automated MIS Mail', '17-Oct-2026', 'Gmail SMTP Port 465 & Security', 'smtp.ts client, mis_email_delivery.sql, 30% default share fallback, public scanner guard', 'Automated daily MIS reporting to management distribution lists'),
-        ('Sprint 8: Enterprise Hardening', '19-Oct-2026', 'Dual Bank Accounts & BMM Boundary', 'Account 1/2 bank segregation, Agent Unavailable status, BMM token confinement, smoke suite', 'Audit-ready financial ledgers and zero-trust vendor security')
+        ('Sprint 8: Enterprise Hardening', '19-Oct-2026', 'Dual Bank Accounts & BMM Boundary', 'Account 1/2 bank segregation, Agent Unavailable status, BMM token confinement, smoke suite', 'Audit-ready financial ledgers and zero-trust partner security')
     ]
 
     for ri, (phase, dt, ms, cap, imp) in enumerate(milestones, start=12):

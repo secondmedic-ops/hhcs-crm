@@ -1,5 +1,5 @@
 // Choosing field staff sends the hospital security desk a clearance mail with the person's name and the case details
-// (migration field_staff_security_mail): SecondMedic field staff (assign_staff / reassign_staff) and a vendor staff job
+// (migration field_staff_security_mail): SecondMedic field staff (assign_staff / reassign_staff) and a partner staff job
 // once it names a person; a changed person gets a fresh mail; no security address = one failed log row, no retries.
 import { test, expect } from 'vitest';
 import { createTestDb } from './pglite.mjs';
@@ -79,7 +79,7 @@ test('field staff chosen -> security clearance mail is due, claimed once, record
     await db.query(`update assignments set security_mail_claimed_at = now() - interval '3 minutes' where id = $1`, [a2]);
     expect(await due()).toEqual([`assignment:${a2}`]);
 
-    // a vendor staff job: due once it names a person, again when the person changes; equipment never
+    // a partner staff job: due once it names a person, again when the person changes; equipment never
     const nursing = (await one(`select id from services where workspace_id = $1 and active and category = 'nursing' order by code limit 1`, [ws])).id;
     const line = (await one(`insert into case_items(case_id, service_id) values ($1, $2) returning id`, [cid, nursing])).id;
     const bmm = (await one(`select id from providers where workspace_id = $1 and code = 'BMM'`, [ws])).id;
@@ -92,7 +92,7 @@ test('field staff chosen -> security clearance mail is due, claimed once, record
     await db.query(`update partner_deployments set assigned_person_name = 'Nurse Meena', assigned_person_phone = '9833300001', assigned_person_role = 'GNM Nurse' where id = $1`, [job]);
     expect(await due()).toEqual([`deployment:${job}`]);
     const kd = await claim('deployment', job);
-    expect(kd).toMatchObject({ staff_name: 'Nurse Meena', staff_phone: '9833300001', staff_role: 'GNM Nurse', vendor: expect.any(String), case_no: 'HHC-261212-00001' });
+    expect(kd).toMatchObject({ staff_name: 'Nurse Meena', staff_phone: '9833300001', staff_role: 'GNM Nurse', partner: expect.any(String), case_no: 'HHC-261212-00001' });
     await done('deployment', job, 'security@hinduja.test');
     expect(await due()).toEqual([]);
     await db.query(`update partner_deployments set assigned_person_name = 'Nurse Kavya' where id = $1`, [job]);

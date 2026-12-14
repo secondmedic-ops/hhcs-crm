@@ -309,7 +309,7 @@ const bm = await mk({ patient: { full_name: 'Nurse Patient', mobile: '9811100001
 const mix = await mk({ patient: { full_name: 'Mixed Patient', mobile: '9811100002', address: 'Mahim', pincode: '400016' }, branch: 'Mahim',
   services_requested: 'ECG and nursing', service_ids: [svc['ECG-12'], svc['NURS-HOME']] });
 const txt = await mk({ patient: { full_name: 'Text Patient', mobile: '9811100003', address: 'Dadar', pincode: '400028' }, services_requested: 'Needs a hospital bed and an attendant' });
-// leads reach providers only at the Assigned-person / Vendor stage (booking+), 20261202220000: move the three
+// leads reach providers only at the Assigned-person / Partner stage (booking+), 20261202220000: move the three
 // enquiries to booking and let route_case route them (by item category, or by free text when there are no items)
 // (the new cases take turns between the two coordinators: this one is not COORD's)
 await db.query(`do $$ begin perform rpc_on(); update cases set coordinator_id = '${coord2Id}', owner_id = '${coord2Id}' where id = '${bm.case_id}';
@@ -411,8 +411,8 @@ async function dispatcherRpcOk(fn, sqlCall, params) {
 await dispatcherRpcOk('assign_staff', `select assign_staff('00000000-0000-0000-0000-000000000000',$1,'visit')`, [users.field]);
 await dispatcherRpcOk('reassign_staff', `select reassign_staff('00000000-0000-0000-0000-000000000000','00000000-0000-0000-0000-000000000000',$1,'x')`, [users.field]);
 await dispatcherRpcOk('refer_case', `select refer_case('00000000-0000-0000-0000-000000000000',$1,'x')`, [smId]);
-await dispatcherRpcOk('choose_item_vendor', `select choose_item_vendor('00000000-0000-0000-0000-000000000000','00000000-0000-0000-0000-000000000000','x')`, []);
-await dispatcherRpcOk('clear_item_vendor', `select clear_item_vendor('00000000-0000-0000-0000-000000000000','x')`, []);
+await dispatcherRpcOk('choose_item_partner', `select choose_item_partner('00000000-0000-0000-0000-000000000000','00000000-0000-0000-0000-000000000000','x')`, []);
+await dispatcherRpcOk('clear_item_partner', `select clear_item_partner('00000000-0000-0000-0000-000000000000','x')`, []);
 await as('dispatcher', `select my_team()`); ok(true, 'dispatcher my_team passes role gate');
 try { await as('dispatcher', `select confirm_assigned_person('00000000-0000-0000-0000-000000000000', null)`); ok(true, 'dispatcher confirm_assigned_person passes role gate'); }
 catch (e) { /role|Not allowed for your role/i.test(e.message) ? fail('dispatcher confirm_assigned_person blocked by role gate') : ok(true, 'dispatcher confirm_assigned_person passes role gate (business error)'); }
@@ -621,7 +621,7 @@ reset === null ? ok('scope change after sign-off clears the sign-off') : fail('s
 await as('coord', `select set_item_scope($1, true)`, [await itemId('MONITOR')]);
 await as('coord', `select record_signoff($1, $2::jsonb)`, [pd.case_id, JSON.stringify({ signed_by: 'A. Mehta (son)', mode: 'whatsapp' })]);
 await expectError('coord', `select set_item_scope($1, false, 'x', null, 'made_up')`, [await itemId('SUCTION')], 'Unknown reason category');
-// leads reach providers only at the Assigned-person / Vendor stage (booking+), 20261202220000
+// leads reach providers only at the Assigned-person / Partner stage (booking+), 20261202220000
 await db.query(`do $$ begin perform rpc_on(); update cases set stage = 'booking' where id = '${pd.case_id}'; perform route_case('${pd.case_id}'); end $$`);
 const split = await refs(pd.case_id);
 const smR = split.find((r) => r.code === 'SM'); const bmR = split.find((r) => r.code === 'BMM');

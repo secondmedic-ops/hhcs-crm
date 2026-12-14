@@ -300,7 +300,7 @@ export async function confirmDeploymentPerson(c: Ctx, body: J) {
     c.changed.push(...logChg);
     whatsapp = { sent: false, reason: 'no_patient_mobile' };
   } else {
-    const params = [String(res.person_name || ''), String(res.person_role || 'Caregiver'), String(res.vendor_desk_phone || '')];
+    const params = [String(res.person_name || ''), String(res.person_role || 'Caregiver'), String(res.partner_desk_phone || '')];
     try {
       const delivery = await sendWhatsApp(
         c.env,

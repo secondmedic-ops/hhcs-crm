@@ -20,7 +20,7 @@ test('provider field fulfilment is scoped, versioned and completes every unit be
    try{return (await db.query(sql,args)).rows;}finally{await db.exec('reset role');}
   };
   const fn=async(who,sql,args=[])=>(await as(who,sql,args))[0]?.v;
-  // leads reach providers only at the Assigned-person / Vendor stage (booking+), 20261202220000
+  // leads reach providers only at the Assigned-person / Partner stage (booking+), 20261202220000
   const toBooking=(id)=>db.query(`do $$ begin perform rpc_on(); update cases set stage='booking' where id='${id}'; perform route_case('${id}'); end $$`);
   const services=(await db.query("select id,code,category from services where category in ('nursing','beds') order by code")).rows;
   const nurse=services.find((s)=>s.category==='nursing'),bed=services.find((s)=>s.category==='beds');
@@ -29,7 +29,7 @@ test('provider field fulfilment is scoped, versioned and completes every unit be
   await db.exec("select set_config('request.jwt.claim.role','service_role',false);select rpc_on();");
   await db.query('update cases set coordinator_id=$1 where id=$2',[ids.coord,cid]);
   await db.query('update case_items set qty=2 where case_id=$1 and service_id=$2',[cid,nurse.id]);
-  // leads reach providers only at the Assigned-person / Vendor stage (booking+), 20261202220000
+  // leads reach providers only at the Assigned-person / Partner stage (booking+), 20261202220000
   await db.query("update cases set stage='booking' where id=$1",[cid]);
   await db.query('select route_case($1)',[cid]);
   const ref=(await db.query('select id from case_referrals where case_id=$1 and provider_id=$2',[cid,pv.BMM])).rows[0].id;

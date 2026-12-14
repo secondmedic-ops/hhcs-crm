@@ -1,8 +1,8 @@
 import { test, expect } from 'vitest';
 import {
   mapRateHeaders,
-  mapVendorB2BHeaders,
-  resolveVendorB2BService,
+  mapPartnerB2BHeaders,
+  resolvePartnerB2BService,
   normalizeTaxBasis,
   sheetCategory,
 } from '../src/domain/rate-sheet';
@@ -68,8 +68,8 @@ test('latest diagnostic labels reuse exact catalogue codes and their units witho
   expect(deriveUnit({ ...row, service_name: 'Unknown imaging service' }, {}, catalogue).unitLabel).toBe('');
 });
 
-test('vendor B2B upload maps Service/Equipment, Category, Type, Vendor price and matches existing services only', () => {
-  const map = mapVendorB2BHeaders(['Service/Equipment', 'Category', 'Type', 'Vendor price'], { code: 'SAGAR', name: 'Sagar Enterprise' });
+test('partner B2B upload maps Service/Equipment, Category, Type, Partner price and matches existing services only', () => {
+  const map = mapPartnerB2BHeaders(['Service/Equipment', 'Category', 'Type', 'Partner price'], { code: 'SAGAR', name: 'Sagar Enterprise' });
   expect(map).toMatchObject({
     service_name: '0',
     category: '1',
@@ -88,24 +88,24 @@ test('vendor B2B upload maps Service/Equipment, Category, Type, Vendor price and
 
   const duCaretaker = deriveUnit({ service_name: 'Caretaker / Attendant', category: 'Manpower', service_type: '12 hours' }, {}, catalogue);
   expect(duCaretaker.unitLabel).toBe('12 hours');
-  expect(resolveVendorB2BService({ service_name: 'Caretaker / Attendant', unit: duCaretaker.unitLabel, unitKey: duCaretaker.unitKey }, catalogue))
+  expect(resolvePartnerB2BService({ service_name: 'Caretaker / Attendant', unit: duCaretaker.unitLabel, unitKey: duCaretaker.unitKey }, catalogue))
     .toMatchObject({ service: catalogue[0], matchedBy: 'name_unit' });
 
   const duEquip = deriveUnit({ service_name: 'Oxygen Concentrator 5L - Philips', category: 'Equipment Hire', service_type: 'Respiratory' }, {}, catalogue);
   expect(duEquip.unitLabel).toBe('month');
-  expect(resolveVendorB2BService({ service_name: 'Oxygen Concentrator 5L - Philips', unit: duEquip.unitLabel, unitKey: duEquip.unitKey }, catalogue))
+  expect(resolvePartnerB2BService({ service_name: 'Oxygen Concentrator 5L - Philips', unit: duEquip.unitLabel, unitKey: duEquip.unitKey }, catalogue))
     .toMatchObject({ service: catalogue[1], matchedBy: 'name_unit' });
 
   const duHolter = deriveUnit({ service_name: 'Holter Monitoring', category: 'Diagnostics', service_type: '48 Hours' }, {}, catalogue);
   expect(duHolter.unitLabel).toBe('48 hours');
-  expect(resolveVendorB2BService({ service_name: 'Holter Monitoring', unit: duHolter.unitLabel, unitKey: duHolter.unitKey }, catalogue))
+  expect(resolvePartnerB2BService({ service_name: 'Holter Monitoring', unit: duHolter.unitLabel, unitKey: duHolter.unitKey }, catalogue))
     .toMatchObject({ service: catalogue[3], matchedBy: 'name_unit' });
 
   // Unmatched names stay unmatched (existing catalogue only; never creates new services)
-  expect(resolveVendorB2BService({ service_name: 'Brand New Unknown Service', unit: 'day' }, catalogue))
+  expect(resolvePartnerB2BService({ service_name: 'Brand New Unknown Service', unit: 'day' }, catalogue))
     .toMatchObject({ service: null, matchedBy: 'none' });
 
-  // Real vendor wording vs real catalogue names (7 Dec 2026: 58 of 78 rows were "No match")
+  // Real partner wording vs real catalogue names (7 Dec 2026: 58 of 78 rows were "No match")
   const real = [
     { id: 'c12', code: 'CARETAKER-12H', name: 'Caretaker /Attendant', unit: '12 hours' },
     { id: 'c24', code: 'CARETAKER-24H', name: 'Caretaker /Attendant', unit: '24 hours' },
@@ -118,7 +118,7 @@ test('vendor B2B upload maps Service/Equipment, Category, Type, Vendor price and
     { id: 'h48', code: 'HOLTER-48H', name: 'Holter Monitoring', unit: '48 hours' },
     { id: 'pn', code: 'PHYSIO-NEURO', name: 'Home Physiotherapy – Neuro', unit: 'session' },
   ];
-  const pick = (service_name, unit) => resolveVendorB2BService({ service_name, unit }, real);
+  const pick = (service_name, unit) => resolvePartnerB2BService({ service_name, unit }, real);
   expect(pick('Attendant / Caretaker', '12 hours')).toMatchObject({ service: { code: 'CARETAKER-12H' } });
   expect(pick('Attendant / Caretaker', '24 hours')).toMatchObject({ service: { code: 'CARETAKER-24H' } });
   expect(pick('General Nurse', '12 hours')).toMatchObject({ service: { code: 'NURSING-GENERAL-12H' } });

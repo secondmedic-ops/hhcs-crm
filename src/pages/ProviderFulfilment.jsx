@@ -131,7 +131,7 @@ function LiveLocation({jobs}) {
  </div>;
 }
 const SHIFT={day:'Day shift',night:'Night shift','24h':'24-hour'};
-/** What was agreed for this lead's case, shown beside the work-order form: dates, requirements, patient, vendors. */
+/** What was agreed for this lead's case, shown beside the work-order form: dates, requirements, patient, partners. */
 function CaseBrief({lead,itemId}) {
  const {profile}=useAuth();
  const info=useLoad(async () => {
@@ -147,7 +147,7 @@ function CaseBrief({lead,itemId}) {
  if(!c) return <ErrorNote error={info.error || 'Case details are not available to your login yet.'} />;
  const none=<span className="muted">Not given</span>;
  const start=c.booked_slot || lead.scheduled_at || c.preferred_slot;
- const vendors=info.data.refs.filter((r) => !['declined','cancelled'].includes(r.status));
+ const partners=info.data.refs.filter((r) => !['declined','cancelled'].includes(r.status));
  const agreed=info.data.items.filter((i) => (lead.items || []).some((l) => l.id===i.id));
  const hospital=[c.hospital_name || c.branch,c.hospital_building,c.hospital_floor,c.hospital_ward && `Ward ${c.hospital_ward}`,c.hospital_room && `Room ${c.hospital_room}`,c.hospital_bed && `Bed ${c.hospital_bed}`].filter(Boolean).join(', ');
  const row=(label,value) => value ? <><dt>{label}</dt><dd>{value}</dd></> : null;
@@ -161,7 +161,7 @@ function CaseBrief({lead,itemId}) {
    {row('Discharge',c.expected_discharge_on && dayLong(c.expected_discharge_on))}
    <dt>Requirements</dt><dd style={{whiteSpace:'pre-wrap'}}>{[c.services_requested,c.additional_info].filter(Boolean).join('\n') || none}</dd>
    {row('Clinical notes',c.clinical_notes)}
-   <dt>Selected vendor{vendors.length>1 ? 's' : ''}</dt><dd>{vendors.length ? vendors.map((r) => <div key={r.id}><strong>{r.provider_name}</strong>{vendors.length>1 && r.service_names ? <span className="muted"> · {r.service_names}</span> : null}</div>) : lead.provider_name}</dd>
+   <dt>Selected partner{partners.length>1 ? 's' : ''}</dt><dd>{partners.length ? partners.map((r) => <div key={r.id}><strong>{r.provider_name}</strong>{partners.length>1 && r.service_names ? <span className="muted"> · {r.service_names}</span> : null}</div>) : lead.provider_name}</dd>
    <dt>Services</dt><dd>{agreed.length ? agreed.map((i) => <div key={i.id} className="mb-8">
     <span style={{fontWeight:i.id===itemId ? 600 : undefined}}>{i.service_name} × {i.qty}{i.unit ? ' '+i.unit : ''}</span>
     <div className="tiny muted">{[i.service_start_on && dayLong(i.service_start_on)+(i.service_end_on ? ' to '+dayLong(i.service_end_on) : ''),i.period_days && `${i.period_days} days`,SHIFT[i.shift] || i.shift,i.cover_per_day===2 && '24-hour cover',i.visit_time && `Visit time ${String(i.visit_time).slice(0,5)}`,i.scheduled_at && dateTime(i.scheduled_at)+' IST',pickupSummary(i)].filter(Boolean).join(' · ')}</div>

@@ -18,7 +18,7 @@ A follow-up is first eligible at the time the agent chose, inside working hours 
 
 Automatic selection retains the existing operational roles: agent, coordinator, supervisor. The account must be active, in the callback workspace, marked Available, have a nonblank MyOperator link and have no ringing/answered call or outstanding callback reservation. The least recently auto-dialled eligible agent is selected first. Manual calls share the profile reservation lock with automatic calls. A long answered call never becomes free merely because 30 minutes passed.
 
-Calling remains in the CRM backend through the existing peer-to-peer user-dial API. The linked MyOperator campaign must be configured to ring the agent first and bridge the customer after the agent answers. The CRM cannot verify that campaign setting or reliable live vendor busy state from the existing integration. CRM Available is a routing preference, separate from vendor availability. A rejected or busy request is handled safely without a browser extension or number reveal.
+Calling remains in the CRM backend through the existing peer-to-peer user-dial API. The linked MyOperator campaign must be configured to ring the agent first and bridge the customer after the agent answers. The CRM cannot verify that campaign setting or reliable live partner busy state from the existing integration. CRM Available is a routing preference, separate from partner availability. A rejected or busy request is handled safely without a browser extension or number reveal.
 
 MyOperator documents that a call.answered event can describe either leg. Outbound callbacks require customer-leg evidence (type/phone plus answered status/time/talk), or a correlated final answered call log; an agent-only answer and an accepted API request are not proof of reaching the customer. NOANSWER is not ANSWER. Uncorrelated same-number logs cannot adopt a CRM outbound reservation. Session, provider ID and correlation matches are workspace scoped. If actual customer answer time is unavailable, a final successful log uses the call end as the conservative reach time, rather than pretending the call start was the answer time.
 
@@ -34,11 +34,11 @@ Missing calling configuration leaves callbacks pending without creating a call. 
 
 ## Local verification
 
-All tests use disposable data or vendor stand-ins. The backend suite covers the real migration chain, role/workspace isolation, all three windows and all five attempt limits, spacing/deadline boundaries, Away/inactive/unlinked/ineligible agents, long calls, repeated claims, fair selection, stale-attempt linkage, short-call recovery, missing talk time, outcomes, SLA and MIS. Transport tests distinguish explicit rejection from uncertainty and verify missing configuration makes no claim or provider request.
+All tests use disposable data or partner stand-ins. The backend suite covers the real migration chain, role/workspace isolation, all three windows and all five attempt limits, spacing/deadline boundaries, Away/inactive/unlinked/ineligible agents, long calls, repeated claims, fair selection, stale-attempt linkage, short-call recovery, missing talk time, outcomes, SLA and MIS. Transport tests distinguish explicit rejection from uncertainty and verify missing configuration makes no claim or provider request.
 
 The real Worker rehearsal also checks concurrent manual claims, duplicate inbound deliveries, later follow-ups, agent-only answers, customer NOANSWER, unrelated same-number logs, real API permissions, cron initiation and readiness reporting through direct and batched screen reads. Project-required backend/frontend type checks, frontend build, API contract validation and lint accompany these checks. These checks do not prove live telephony works.
 
-## Live verification: pending an authorized test number and vendor access
+## Live verification: pending an authorized test number and partner access
 
 No live test call is authorized by the deployment request. Use an agreed test number, never a real patient, and record timestamp, callback ID, call ID and correlation reference without publishing phone numbers or credentials.
 
@@ -50,9 +50,9 @@ No live test call is authorized by the deployment request. Use an agreed test nu
 6. Confirm first eligibility at queue creation and an attempt on an eligible scheduler run, without waiting for the full window.
 7. Observe the agent phone ringing before customer connection. Agent answer alone must not mark Reached.
 8. Confirm customer connection moves to Reached/Needs outcome, removes the pending count, and a recorded outcome alone marks Done.
-9. Test Away/busy/no eligible agent and a failed customer connection; verify attempt count, truthful reason, spacing, deadline and no duplicate dial. Check a short call and an uncertain request only with a controlled vendor test setup.
+9. Test Away/busy/no eligible agent and a failed customer connection; verify attempt count, truthful reason, spacing, deadline and no duplicate dial. Check a short call and an uncertain request only with a controlled partner test setup.
 10. Restore all temporary settings/availability and record results separately from local evidence.
 
 Before the next AI Studio session, load the latest GitHub version so its screen edits retain these changes.
 
-Vendor references: [Webhook event semantics](https://support.myoperator.com/portal/en/kb/articles/how-do-i-configure-and-manage-webhook-in-myoperator), [payload fields and correlation](https://support.myoperator.com/portal/en/kb/articles/what-is-the-exact-payload-structure-for-every-myoperator-webhook-v2-event).
+Partner references: [Webhook event semantics](https://support.myoperator.com/portal/en/kb/articles/how-do-i-configure-and-manage-webhook-in-myoperator), [payload fields and correlation](https://support.myoperator.com/portal/en/kb/articles/what-is-the-exact-payload-structure-for-every-myoperator-webhook-v2-event).

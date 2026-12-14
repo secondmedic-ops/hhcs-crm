@@ -30,7 +30,7 @@
 sequenceDiagram
     autonumber
     participant C as Customer / Patient
-    participant MO as MyOperator Vendor
+    participant MO as MyOperator Partner
     participant CRM as CareDesk Worker / DB
     participant AG as CareDesk Agent (mo-a07)
 
@@ -89,7 +89,7 @@ sequenceDiagram
 - ✅ Agent role is blocked from executing system autodial_claim()
 
 ### Step 3: Mark test agent Available in CRM and verify MyOperator linkage
-*Ensures test agent A-07 is active, linked to vendor user ID mo-a07, and marked Available.*  
+*Ensures test agent A-07 is active, linked to partner user ID mo-a07, and marked Available.*  
 
 - ✅ Test agent marked Available in CRM
 - ✅ Test agent linked to MyOperator user ID mo-a07

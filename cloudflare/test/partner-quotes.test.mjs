@@ -1,4 +1,4 @@
-// Multi-vendor quotation flow tests (vendor_offers, selection, quote gating, routing)
+// Multi-partner quotation flow tests (partner_offers, selection, quote gating, routing)
 import { test, expect } from 'vitest';
 import { createTestDb } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -6,7 +6,7 @@ import { join } from 'node:path';
 
 const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
 
-test('multi-vendor quotation flow: Phase 2 vendor selling prices', { timeout: 120_000 }, async () => {
+test('multi-partner quotation flow: Phase 2 partner selling prices', { timeout: 120_000 }, async () => {
   const problems = [];
   let checks = 0;
   const ok = () => { checks++; };
@@ -82,9 +82,9 @@ test('multi-vendor quotation flow: Phase 2 vendor selling prices', { timeout: 12
   check(Boolean(nurseSvcId), 'nursing service exists');
   check(Boolean(prov.BMM && prov.SM), 'both BMM and SM providers exist');
 
-  // 1. coordinator or supervisor can set a vendor offer
+  // 1. coordinator or supervisor can set a partner offer
   const offerBmm1400 = (await as('coord', `
-    select set_vendor_offer(jsonb_build_object(
+    select set_partner_offer(jsonb_build_object(
       'provider_id', $1::uuid,
       'service_id', $2::uuid,
       'unit', 'shift',
@@ -94,11 +94,11 @@ test('multi-vendor quotation flow: Phase 2 vendor selling prices', { timeout: 12
       'effective_from', $3::date
     )) as id
   `, [prov.BMM, nurseSvcId, today]))[0].id;
-  check(Boolean(offerBmm1400), 'set_vendor_offer created BMM 1400 offer');
+  check(Boolean(offerBmm1400), 'set_partner_offer created BMM 1400 offer');
 
   // Second offer: SM for same service at 1500
   const offerSm1500 = (await as('sup', `
-    select set_vendor_offer(jsonb_build_object(
+    select set_partner_offer(jsonb_build_object(
       'provider_id', $1::uuid,
       'service_id', $2::uuid,
       'unit', 'shift',
@@ -108,11 +108,11 @@ test('multi-vendor quotation flow: Phase 2 vendor selling prices', { timeout: 12
       'effective_from', $3::date
     )) as id
   `, [prov.SM, nurseSvcId, today]))[0].id;
-  check(Boolean(offerSm1500), 'set_vendor_offer created SM 1500 offer');
+  check(Boolean(offerSm1500), 'set_partner_offer created SM 1500 offer');
 
-  // 2. Client manager or unpermitted role cannot set vendor offer
+  // 2. Client manager or unpermitted role cannot set partner offer
   await expectError('client', `
-    select set_vendor_offer(jsonb_build_object(
+    select set_partner_offer(jsonb_build_object(
       'provider_id', $1::uuid,
       'service_id', $2::uuid,
       'price', 1600,
@@ -120,35 +120,35 @@ test('multi-vendor quotation flow: Phase 2 vendor selling prices', { timeout: 12
     ))
   `, [prov.SM, nurseSvcId, today], 'Not allowed for your role');
 
-  // 3. vendor_offers_for returns active offers sorted by price asc (BMM 1400 then SM 1500)
+  // 3. partner_offers_for returns active offers sorted by price asc (BMM 1400 then SM 1500)
   const offersList = (await as('agent', `
-    select vendor_offers_for($1::uuid) as r
+    select partner_offers_for($1::uuid) as r
   `, [nurseSvcId]))[0].r;
 
-  check(Array.isArray(offersList) && offersList.length >= 2, 'vendor_offers_for returned offers array', offersList);
+  check(Array.isArray(offersList) && offersList.length >= 2, 'partner_offers_for returned offers array', offersList);
   check(Number(offersList[0].price) === 1400 && offersList[0].provider_code === 'BMM', 'cheapest offer first is BMM 1400');
   check(Number(offersList[1].price) === 1500 && offersList[1].provider_code === 'SM', 'second offer is SM 1500');
 
-  // 4. Provider login sees only its own offer in vendor_offers_for
+  // 4. Provider login sees only its own offer in partner_offers_for
   const bmmOffers = (await as('bmm', `
-    select vendor_offers_for($1::uuid) as r
+    select partner_offers_for($1::uuid) as r
   `, [nurseSvcId]))[0].r;
-  check(bmmOffers.length === 1 && bmmOffers[0].provider_code === 'BMM', 'provider sees only own offer in vendor_offers_for');
+  check(bmmOffers.length === 1 && bmmOffers[0].provider_code === 'BMM', 'provider sees only own offer in partner_offers_for');
 
-  // 5. Provider login querying vendor_offers table via RLS sees only its own rows
-  const bmmRows = await as('bmm', `select id, provider_id, price from vendor_offers`);
-  check(bmmRows.length === 1 && bmmRows[0].provider_id === prov.BMM, 'provider RLS isolates vendor_offers to own provider');
+  // 5. Provider login querying partner_offers table via RLS sees only its own rows
+  const bmmRows = await as('bmm', `select id, provider_id, price from partner_offers`);
+  check(bmmRows.length === 1 && bmmRows[0].provider_id === prov.BMM, 'provider RLS isolates partner_offers to own provider');
 
   // 6. Overlap protection: cannot insert overlapping active offer for same provider/service/unit/variant
   await expectError('sup', `
-    insert into vendor_offers(workspace_id, provider_id, service_id, unit, price, variant, effective_from, status)
+    insert into partner_offers(workspace_id, provider_id, service_id, unit, price, variant, effective_from, status)
     values ($1, $2, $3, 'shift', 1450, 'Day shift', $4, 'active')
-  `, [ws, prov.BMM, nurseSvcId, today], 'Overlapping vendor offers');
+  `, [ws, prov.BMM, nurseSvcId, today], 'Overlapping partner offers');
 
   // 7. Versioning: set a new offer from today + 7 closes previous offer on today + 7
   const futureDate = new Date(Date.parse(today + 'T00:00:00Z') + 7 * 86400e3).toISOString().slice(0, 10);
   const offerBmm1450 = (await as('coord', `
-    select set_vendor_offer(jsonb_build_object(
+    select set_partner_offer(jsonb_build_object(
       'provider_id', $1::uuid,
       'service_id', $2::uuid,
       'unit', 'shift',
@@ -159,7 +159,7 @@ test('multi-vendor quotation flow: Phase 2 vendor selling prices', { timeout: 12
   `, [prov.BMM, nurseSvcId, futureDate]))[0].id;
   check(Boolean(offerBmm1450), 'new offer created from future date');
 
-  const oldOffer = (await owner(`select to_char(effective_to, 'YYYY-MM-DD') as effective_to from vendor_offers where id = $1`, [offerBmm1400]))[0];
+  const oldOffer = (await owner(`select to_char(effective_to, 'YYYY-MM-DD') as effective_to from partner_offers where id = $1`, [offerBmm1400]))[0];
   check(oldOffer.effective_to === futureDate, 'previous offer closed on future date', oldOffer);
 
   if (problems.length) {
@@ -167,7 +167,7 @@ test('multi-vendor quotation flow: Phase 2 vendor selling prices', { timeout: 12
   }
 });
 
-test('multi-vendor quotation flow: Phase 3 vendor selection & quote gate', { timeout: 120_000 }, async () => {
+test('multi-partner quotation flow: Phase 3 partner selection & quote gate', { timeout: 120_000 }, async () => {
   const problems = [];
   let checks = 0;
   const ok = () => { checks++; };
@@ -241,9 +241,9 @@ test('multi-vendor quotation flow: Phase 3 vendor selection & quote gate', { tim
   const bedSvc = svcs['BED-HOSP'] || svcs['BED-ICU'] || svcs['BED-MANUAL'];
   check(Boolean(nurseSvc && bedSvc), 'nurse and bed services exist');
 
-  // Create vendor offers for BMM and SM
+  // Create partner offers for BMM and SM
   const offerBmmNurse = (await as('coord', `
-    select set_vendor_offer(jsonb_build_object(
+    select set_partner_offer(jsonb_build_object(
       'provider_id', $1::uuid,
       'service_id', $2::uuid,
       'unit', $3::text,
@@ -253,7 +253,7 @@ test('multi-vendor quotation flow: Phase 3 vendor selection & quote gate', { tim
   `, [prov.BMM, nurseSvc.id, nurseSvc.unit || 'day', today]))[0].id;
 
   const offerSmNurse = (await as('coord', `
-    select set_vendor_offer(jsonb_build_object(
+    select set_partner_offer(jsonb_build_object(
       'provider_id', $1::uuid,
       'service_id', $2::uuid,
       'unit', $3::text,
@@ -263,7 +263,7 @@ test('multi-vendor quotation flow: Phase 3 vendor selection & quote gate', { tim
   `, [prov.SM, nurseSvc.id, nurseSvc.unit || 'day', today]))[0].id;
 
   const offerBmmBed = (await as('coord', `
-    select set_vendor_offer(jsonb_build_object(
+    select set_partner_offer(jsonb_build_object(
       'provider_id', $1::uuid,
       'service_id', $2::uuid,
       'unit', $3::text,
@@ -273,7 +273,7 @@ test('multi-vendor quotation flow: Phase 3 vendor selection & quote gate', { tim
   `, [prov.BMM, bedSvc.id, bedSvc.unit || 'day', today]))[0].id;
 
   const offerSmBed = (await as('coord', `
-    select set_vendor_offer(jsonb_build_object(
+    select set_partner_offer(jsonb_build_object(
       'provider_id', $1::uuid,
       'service_id', $2::uuid,
       'unit', $3::text,
@@ -297,9 +297,9 @@ test('multi-vendor quotation flow: Phase 3 vendor selection & quote gate', { tim
   const caseId = caseRes.case_id;
   check(Boolean(caseId), 'case created');
 
-  const itemsBefore = await as('agent', `select id, service_id, unit_price, line_total, vendor_id from case_items where case_id = $1 order by created_at`, [caseId]);
+  const itemsBefore = await as('agent', `select id, service_id, unit_price, line_total, partner_id from case_items where case_id = $1 order by created_at`, [caseId]);
   check(itemsBefore.length === 2, '2 case items created');
-  check(itemsBefore[0].vendor_id == null && itemsBefore[1].vendor_id == null, 'items start with no vendor');
+  check(itemsBefore[0].partner_id == null && itemsBefore[1].partner_id == null, 'items start with no partner');
 
   // Advance case to pricing stage using rpc_on and set coordinator_id
   await owner(`
@@ -313,38 +313,38 @@ test('multi-vendor quotation flow: Phase 3 vendor selection & quote gate', { tim
   const tplId = (await owner(`select id from templates where kind = 'whatsapp' and status = 'approved' limit 1`))[0]?.id;
   check(Boolean(tplId), 'quote template found');
 
-  // 1. send_quote blocked because items have no vendor
+  // 1. send_quote blocked because items have no partner
   await expectError('agent', `
     select send_quote($1::uuid, $2::uuid)
-  `, [caseId, tplId], 'Choose a vendor for every service before sending the quotation');
+  `, [caseId, tplId], 'Choose a partner for every service before sending the quotation');
 
-  // 2. case_vendor_matrix inspection
-  const matrix = (await as('agent', `select case_vendor_matrix($1::uuid) as r`, [caseId]))[0].r;
+  // 2. case_partner_matrix inspection
+  const matrix = (await as('agent', `select case_partner_matrix($1::uuid) as r`, [caseId]))[0].r;
   check(matrix.all_chosen === false, 'matrix shows all_chosen false');
   check(matrix.lines.length === 2, 'matrix lists 2 lines');
-  check(matrix.vendor_packages.length === 2, 'matrix lists both BMM and SM packages');
+  check(matrix.partner_packages.length === 2, 'matrix lists both BMM and SM packages');
   check(matrix.cheapest_total > 0, 'cheapest_total is computed', matrix.cheapest_total);
 
-  // 3. Choose vendor for line 1 (nurse: BMM @ 1400)
+  // 3. Choose partner for line 1 (nurse: BMM @ 1400)
   const item1Id = itemsBefore[0].id;
-  await as('agent', `select choose_item_vendor($1::uuid, $2::uuid)`, [item1Id, offerBmmNurse]);
+  await as('agent', `select choose_item_partner($1::uuid, $2::uuid)`, [item1Id, offerBmmNurse]);
 
-  const item1After = (await as('agent', `select unit_price, vendor_price, vendor_id, line_total from case_items where id = $1`, [item1Id]))[0];
-  check(Number(item1After.vendor_price) === 1400, 'item 1 vendor_price set to 1400');
+  const item1After = (await as('agent', `select unit_price, partner_price, partner_id, line_total from case_items where id = $1`, [item1Id]))[0];
+  check(Number(item1After.partner_price) === 1400, 'item 1 partner_price set to 1400');
   check(Number(item1After.unit_price) === 1400, 'item 1 unit_price re-priced to 1400');
-  check(item1After.vendor_id === prov.BMM, 'item 1 vendor_id set to BMM');
+  check(item1After.partner_id === prov.BMM, 'item 1 partner_id set to BMM');
 
-  // send_quote still blocked because line 2 has no vendor
+  // send_quote still blocked because line 2 has no partner
   await expectError('agent', `
     select send_quote($1::uuid, $2::uuid)
-  `, [caseId, tplId], 'Choose a vendor for every service before sending the quotation');
+  `, [caseId, tplId], 'Choose a partner for every service before sending the quotation');
 
-  // 4. Choose vendor for line 2 (bed: SM @ 450)
+  // 4. Choose partner for line 2 (bed: SM @ 450)
   const item2Id = itemsBefore[1].id;
-  await as('agent', `select choose_item_vendor($1::uuid, $2::uuid)`, [item2Id, offerSmBed]);
+  await as('agent', `select choose_item_partner($1::uuid, $2::uuid)`, [item2Id, offerSmBed]);
 
-  const matrixAfter = (await as('agent', `select case_vendor_matrix($1::uuid) as r`, [caseId]))[0].r;
-  check(matrixAfter.all_chosen === true, 'matrix shows all_chosen true once all lines have vendors');
+  const matrixAfter = (await as('agent', `select case_partner_matrix($1::uuid) as r`, [caseId]))[0].r;
+  check(matrixAfter.all_chosen === true, 'matrix shows all_chosen true once all lines have partners');
 
   // 5. send_quote now succeeds!
   const quoteResult = (await as('agent', `select send_quote($1::uuid, $2::uuid) as r`, [caseId, tplId]))[0].r;
@@ -353,7 +353,7 @@ test('multi-vendor quotation flow: Phase 3 vendor selection & quote gate', { tim
   const caseAfterSend = (await owner(`select quote_status from cases where id = $1`, [caseId]))[0];
   check(caseAfterSend.quote_status === 'sent', 'case quote_status set to sent');
 
-  // 6. Stage gate: once agreed / booked, changing vendor requires supervisor with a reason
+  // 6. Stage gate: once agreed / booked, changing partner requires supervisor with a reason
   await owner(`
     do $$ begin
       perform rpc_on();
@@ -362,28 +362,28 @@ test('multi-vendor quotation flow: Phase 3 vendor selection & quote gate', { tim
   `);
 
   await expectError('coord', `
-    select choose_item_vendor($1::uuid, $2::uuid)
-  `, [item1Id, offerSmNurse], 'Prices on this booking are agreed: only a supervisor can amend the vendor');
+    select choose_item_partner($1::uuid, $2::uuid)
+  `, [item1Id, offerSmNurse], 'Prices on this booking are agreed: only a supervisor can amend the partner');
 
   await expectError('agent', `
-    select choose_item_vendor($1::uuid, $2::uuid)
-  `, [item1Id, offerSmNurse], 'Prices on this booking are agreed: only a supervisor can amend the vendor');
+    select choose_item_partner($1::uuid, $2::uuid)
+  `, [item1Id, offerSmNurse], 'Prices on this booking are agreed: only a supervisor can amend the partner');
 
   await expectError('sup', `
-    select choose_item_vendor($1::uuid, $2::uuid, 'bad')
-  `, [item1Id, offerSmNurse], 'Give a reason for amending the vendor');
+    select choose_item_partner($1::uuid, $2::uuid, 'bad')
+  `, [item1Id, offerSmNurse], 'Give a reason for amending the partner');
 
   await as('sup', `
-    select choose_item_vendor($1::uuid, $2::uuid, 'Switched to SecondMedic nurse on patient request')
+    select choose_item_partner($1::uuid, $2::uuid, 'Switched to SecondMedic nurse on patient request')
   `, [item1Id, offerSmNurse]);
 
-  const item1Switched = (await as('agent', `select vendor_id, vendor_price from case_items where id = $1`, [item1Id]))[0];
-  check(item1Switched.vendor_id === prov.SM && Number(item1Switched.vendor_price) === 1500, 'supervisor amendment switched vendor to SM 1500');
+  const item1Switched = (await as('agent', `select partner_id, partner_price from case_items where id = $1`, [item1Id]))[0];
+  check(item1Switched.partner_id === prov.SM && Number(item1Switched.partner_price) === 1500, 'supervisor amendment switched partner to SM 1500');
 
-  // 7. Clear vendor restores rate card price
-  await as('sup', `select clear_item_vendor($1::uuid, 'Cleared vendor on supervisor order')`, [item1Id]);
-  const item1Cleared = (await as('agent', `select vendor_id, vendor_price, unit_price from case_items where id = $1`, [item1Id]))[0];
-  check(item1Cleared.vendor_id == null && item1Cleared.vendor_price == null, 'vendor cleared');
+  // 7. Clear partner restores rate card price
+  await as('sup', `select clear_item_partner($1::uuid, 'Cleared partner on supervisor order')`, [item1Id]);
+  const item1Cleared = (await as('agent', `select partner_id, partner_price, unit_price from case_items where id = $1`, [item1Id]))[0];
+  check(item1Cleared.partner_id == null && item1Cleared.partner_price == null, 'partner cleared');
   check(Number(item1Cleared.unit_price) === Number(nurseSvc.price), 'unit_price restored to service rate card price');
 
   if (problems.length) {
@@ -391,7 +391,7 @@ test('multi-vendor quotation flow: Phase 3 vendor selection & quote gate', { tim
   }
 });
 
-test('multi-vendor quotation flow: Phase 4 raise to chosen vendors and provider RLS', { timeout: 120_000 }, async () => {
+test('multi-partner quotation flow: Phase 4 raise to chosen partners and provider RLS', { timeout: 120_000 }, async () => {
   const problems = [];
   let checks = 0;
   const ok = () => { checks++; };
@@ -452,9 +452,9 @@ test('multi-vendor quotation flow: Phase 4 raise to chosen vendors and provider 
   const bedSvc = svcs['BED-HOSP'] || svcs['BED-ICU'] || svcs['BED-MANUAL'];
   check(Boolean(nurseSvc && bedSvc), 'nurse and bed services exist');
 
-  // Vendor offers: BMM for nurse, SM for bed
+  // Partner offers: BMM for nurse, SM for bed
   const offerBmmNurse = (await as('coord', `
-    select set_vendor_offer(jsonb_build_object(
+    select set_partner_offer(jsonb_build_object(
       'provider_id', $1::uuid,
       'service_id', $2::uuid,
       'unit', $3::text,
@@ -464,7 +464,7 @@ test('multi-vendor quotation flow: Phase 4 raise to chosen vendors and provider 
   `, [prov.BMM, nurseSvc.id, nurseSvc.unit || 'day', today]))[0].id;
 
   const offerSmBed = (await as('coord', `
-    select set_vendor_offer(jsonb_build_object(
+    select set_partner_offer(jsonb_build_object(
       'provider_id', $1::uuid,
       'service_id', $2::uuid,
       'unit', $3::text,
@@ -493,11 +493,11 @@ test('multi-vendor quotation flow: Phase 4 raise to chosen vendors and provider 
   const nurseItem = items.find((i) => i.service_id === nurseSvc.id);
   const bedItem = items.find((i) => i.service_id === bedSvc.id);
 
-  // 2. Choose vendors: nurse -> BMM, bed -> SM
-  await as('agent', `select choose_item_vendor($1::uuid, $2::uuid)`, [nurseItem.id, offerBmmNurse]);
-  await as('agent', `select choose_item_vendor($1::uuid, $2::uuid)`, [bedItem.id, offerSmBed]);
+  // 2. Choose partners: nurse -> BMM, bed -> SM
+  await as('agent', `select choose_item_partner($1::uuid, $2::uuid)`, [nurseItem.id, offerBmmNurse]);
+  await as('agent', `select choose_item_partner($1::uuid, $2::uuid)`, [bedItem.id, offerSmBed]);
 
-  // 3. Move case to booking -> routes case to each vendor
+  // 3. Move case to booking -> routes case to each partner
   await owner(`
     do $$ begin
       perform rpc_on();
@@ -529,7 +529,7 @@ test('multi-vendor quotation flow: Phase 4 raise to chosen vendors and provider 
 
   // 5. Test Provider RLS Visibility:
   // Login as BMM: can see only nurseItem, NOT bedItem
-  const bmmItems = await as('bmm', `select id, service_name, unit_price, line_total, vendor_id from case_items where case_id = $1`, [caseId]);
+  const bmmItems = await as('bmm', `select id, service_name, unit_price, line_total, partner_id from case_items where case_id = $1`, [caseId]);
   check(bmmItems.length === 1, 'BMM provider sees exactly 1 item', bmmItems.length);
   check(bmmItems[0]?.id === nurseItem.id, 'BMM sees nurse item only');
   check(Number(bmmItems[0]?.unit_price) === 1400, 'BMM sees its own selling price 1400');
@@ -538,7 +538,7 @@ test('multi-vendor quotation flow: Phase 4 raise to chosen vendors and provider 
   check(bmmPortal[0].r.leads.length === 1 && bmmPortal[0].r.leads[0].provider_id === prov.BMM, 'BMM sees only its own referral row');
 
   // Login as SM provider: can see only bedItem, NOT nurseItem
-  const smItems = await as('sm_prov', `select id, service_name, unit_price, line_total, vendor_id from case_items where case_id = $1`, [caseId]);
+  const smItems = await as('sm_prov', `select id, service_name, unit_price, line_total, partner_id from case_items where case_id = $1`, [caseId]);
   check(smItems.length === 1, 'SM provider sees exactly 1 item', smItems.length);
   check(smItems[0]?.id === bedItem.id, 'SM sees bed item only');
   check(Number(smItems[0]?.unit_price) === 450, 'SM sees its own selling price 450');
@@ -548,7 +548,7 @@ test('multi-vendor quotation flow: Phase 4 raise to chosen vendors and provider 
 
   // 6. Supervisor amendment: reassign nurse from BMM to SM
   const offerSmNurse = (await as('coord', `
-    select set_vendor_offer(jsonb_build_object(
+    select set_partner_offer(jsonb_build_object(
       'provider_id', $1::uuid,
       'service_id', $2::uuid,
       'unit', $3::text,
@@ -558,7 +558,7 @@ test('multi-vendor quotation flow: Phase 4 raise to chosen vendors and provider 
   `, [prov.SM, nurseSvc.id, nurseSvc.unit || 'day', today]))[0].id;
 
   await as('sup', `
-    select choose_item_vendor($1::uuid, $2::uuid, 'Reassigned nurse to SM on patient request')
+    select choose_item_partner($1::uuid, $2::uuid, 'Reassigned nurse to SM on patient request')
   `, [nurseItem.id, offerSmNurse]);
 
   // Check referrals after amendment:
@@ -579,7 +579,7 @@ test('multi-vendor quotation flow: Phase 4 raise to chosen vendors and provider 
   const smItemsAfter = await as('sm_prov', `select id from case_items where case_id = $1`, [caseId]);
   check(smItemsAfter.length === 2, 'SM sees both items after amendment');
 
-  // 7. Agent & dispatcher can select/clear/custom-assign vendors on enquiry without overlap failures
+  // 7. Agent & dispatcher can select/clear/custom-assign partners on enquiry without overlap failures
   const dispId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
   await db.query(`insert into profiles(id, workspace_id, full_name, role) values ($1, $2, 'Test Dispatcher', 'dispatcher')`, [dispId, ws]);
   users.disp = dispId;
@@ -588,13 +588,13 @@ test('multi-vendor quotation flow: Phase 4 raise to chosen vendors and provider 
     caller_name: 'Agent Caller', consent: true, services_requested: 'Nursing'
   })]))[0].r;
   const itemA = (await as('agent', `insert into case_items(case_id, service_id, qty) values ($1, $2, 1) returning id`, [case2Res.case_id, nurseSvc.id]))[0];
-  await as('agent', `select choose_custom_vendor($1::uuid, $2::uuid, 1450, 'Standard')`, [itemA.id, prov.BMM]);
+  await as('agent', `select choose_custom_partner($1::uuid, $2::uuid, 1450, 'Standard')`, [itemA.id, prov.BMM]);
   // Updating the custom price on the same provider/service/variant/day replaces instead of raising overlap
-  await as('agent', `select choose_custom_vendor($1::uuid, $2::uuid, 1550, 'Standard')`, [itemA.id, prov.BMM]);
-  await as('disp', `select clear_item_vendor($1::uuid, null)`, [itemA.id]);
-  await as('disp', `select choose_item_vendor($1::uuid, $2::uuid, null)`, [itemA.id, offerSmNurse]);
-  const itemAAfter = (await as('agent', `select vendor_id, vendor_price from case_items where id = $1`, [itemA.id]))[0];
-  check(itemAAfter.vendor_id === prov.SM && Number(itemAAfter.vendor_price) === 1500, 'dispatcher assigned SM after clear', itemAAfter);
+  await as('agent', `select choose_custom_partner($1::uuid, $2::uuid, 1550, 'Standard')`, [itemA.id, prov.BMM]);
+  await as('disp', `select clear_item_partner($1::uuid, null)`, [itemA.id]);
+  await as('disp', `select choose_item_partner($1::uuid, $2::uuid, null)`, [itemA.id, offerSmNurse]);
+  const itemAAfter = (await as('agent', `select partner_id, partner_price from case_items where id = $1`, [itemA.id]))[0];
+  check(itemAAfter.partner_id === prov.SM && Number(itemAAfter.partner_price) === 1500, 'dispatcher assigned SM after clear', itemAAfter);
 
   if (problems.length) {
     throw new Error(`${problems.length} checks failed:\n` + problems.join('\n'));

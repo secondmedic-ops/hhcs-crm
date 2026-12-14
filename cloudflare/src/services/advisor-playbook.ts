@@ -102,7 +102,7 @@ export const CALL_TYPES: CallType[] = [
     when: 'how the service works, timings, staff, insurance or documents',
     steps: ['Answer from Product knowledge', 'Insurance or cashless: do not promise cover; note the question for the coordinator'] },
   { id: 'not_a_patient_call', label: 'Not a patient call', group: 'other', products: false,
-    when: 'wrong number, vendor, job seeker or spam',
+    when: 'wrong number, partner, job seeker or spam',
     steps: ['Politely close the call: no enquiry is needed'] },
 ];
 export const CALL_TYPE = new Map(CALL_TYPES.map((t) => [t.id, t]));

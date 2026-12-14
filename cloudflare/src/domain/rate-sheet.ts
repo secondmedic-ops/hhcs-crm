@@ -17,7 +17,7 @@ export const RATE_FIELDS: [string, string, string[]][] = [
   ['b2b', 'Quotation Start (B2B)', ['quotationstartb2b', 'b2brate', 'b2b', 'buyingrate', 'partnerbuyingrateb2b', 'partnerbuyingrate', 'buyingrateb2b']],
   ['provider_code', 'Provider Code', ['providercode', 'provider', 'suppliercode', 'supplier']],
   ['unit', 'Unit', ['unit', 'uom', 'unitperdaypervisitpermonth', 'unitperdayvisitmonth', 'billingbasis', 'basis', 'per', 'unitfrequency', 'unitofmeasure', 'duration', 'shiftduration']],
-  // A vendor's own listed tariff is never the Hinduja patient price.
+  // A partner's own listed tariff is never the Hinduja patient price.
   ['b2c', 'B2C Rate', ['b2crate', 'b2c', 'sellingrate', 'proposedhindujapatientprice', 'hindujapatientprice', 'patientprice', 'sellingpriceb2c', 'sellingprice']],
   ['effective_from', 'Effective From', ['effectivefrom', 'effectivedate']],
 ];
@@ -55,21 +55,22 @@ export function sheetCategory(category: unknown, name: unknown): string {
 
 const normHeaderKey = (s: unknown) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
 
-export const VENDOR_B2B_FIELDS: [string, string, string[]][] = [
+// Sheets made before the rename (14 Dec 2026) still say "Vendor price": those headers keep matching.
+export const PARTNER_B2B_FIELDS: [string, string, string[]][] = [
   ['service_code', 'Service Code', ['servicecode', 'code', 'itemcode']],
   ['service_name', 'Service/Equipment', ['servicename', 'service', 'name', 'serviceequipmentdiagnostics', 'serviceequipment', 'description', 'itemname', 'item']],
   ['category', 'Category', ['category', 'clinicalcategory']],
   ['service_type', 'Type', ['type', 'servicetype', 'equipmenttype', 'variant']],
   ['unit', 'Unit', ['unit', 'uom', 'billingunit', 'unitperdaypervisitpermonth', 'unitperdayvisitmonth', 'billingbasis', 'basis', 'per', 'unitfrequency', 'unitofmeasure', 'duration', 'shiftduration']],
-  ['b2b', 'Vendor price (B2B)', ['vendorprice', 'vendorpriceb2b', 'quotationstartb2b', 'b2brate', 'b2b', 'buyingrate', 'buyingrateb2b', 'partnerbuyingrateb2b', 'partnerbuyingrate', 'costprice', 'rate', 'price']],
+  ['b2b', 'Partner price (B2B)', ['partnerprice', 'partnerpriceb2b', 'vendorprice', 'vendorpriceb2b', 'quotationstartb2b', 'b2brate', 'b2b', 'buyingrate', 'buyingrateb2b', 'partnerbuyingrateb2b', 'partnerbuyingrate', 'costprice', 'rate', 'price']],
   ['b2b_tax', 'GST basis', ['gstbasis', 'b2bgstbasis', 'b2btax', 'gstbasisb2b', 'taxbasis']],
   ['effective_from', 'Effective From', ['effectivefrom', 'fromdate', 'effectivedate']],
 ];
 
-/** Maps Excel headers for a single vendor's B2B rate upload (including "Vendor price" -> b2b). */
-export function mapVendorB2BHeaders(headers: string[], provider?: { code?: string; name?: string } | null): Record<string, string> {
+/** Maps Excel headers for a single partner's B2B rate upload (including "Partner price" -> b2b). */
+export function mapPartnerB2BHeaders(headers: string[], provider?: { code?: string; name?: string } | null): Record<string, string> {
   const map: Record<string, string> = {};
-  for (const [key, , aliases] of VENDOR_B2B_FIELDS) {
+  for (const [key, , aliases] of PARTNER_B2B_FIELDS) {
     const index = headers.findIndex((header, i) => aliases.includes(normHeaderKey(header)) && !Object.values(map).includes(String(i)));
     map[key] = index < 0 ? '' : String(index);
   }
@@ -80,7 +81,7 @@ export function mapVendorB2BHeaders(headers: string[], provider?: { code?: strin
       .filter(({ h, i }) => {
         if (Object.values(map).includes(i)) return false;
         const key = normHeaderKey(h);
-        const stripped = key.replace(/(?:(?:buying|selling|vendor)?(?:rate|price)|cost|b2b|b2c)+$/, '');
+        const stripped = key.replace(/(?:(?:buying|selling|partner|vendor)?(?:rate|price)|cost|b2b|b2c)+$/, '');
         return names.includes(key) || names.includes(stripped);
       });
     if (matches.length === 1) map.b2b = matches[0].i;
@@ -97,9 +98,9 @@ export function normalizeTaxBasis(value: unknown): '' | 'incl_gst' | 'excl_gst' 
   return String(value).trim();
 }
 
-export type VendorServiceMatchKind = 'code' | 'name' | 'name_unit' | 'manual' | 'ambiguous' | 'none';
+export type PartnerServiceMatchKind = 'code' | 'name' | 'name_unit' | 'manual' | 'ambiguous' | 'none';
 
-export interface VendorServiceCandidate extends ServiceCatalogueItem {
+export interface PartnerServiceCandidate extends ServiceCatalogueItem {
   id: string;
 }
 
@@ -109,7 +110,7 @@ const rawMatchName = (v: unknown) =>
   normText(v).replace(/\s*\/\s*/g, '/').replace(/\s*-\s*/g, '-');
 const normMatchUnit = (v: unknown) => normText(v).replace(/^per\s+/, '');
 
-const unitFits = (s: VendorServiceCandidate, unitLabel: string, unitKey: CanonicalUnitKey | null) => {
+const unitFits = (s: PartnerServiceCandidate, unitLabel: string, unitKey: CanonicalUnitKey | null) => {
   const uNorm = normMatchUnit(unitLabel);
   const sNorm = normMatchUnit(s.unit);
   if (uNorm && sNorm && sNorm === uNorm) return true;
@@ -119,7 +120,7 @@ const unitFits = (s: VendorServiceCandidate, unitLabel: string, unitKey: Canonic
   return Boolean(unitKey && s.unit && parseUnitText(s.unit)?.unitKey === unitKey);
 };
 
-// Word-based name matching for vendor sheets: "Attendant / Caretaker" = "Caretaker /Attendant",
+// Word-based name matching for partner sheets: "Attendant / Caretaker" = "Caretaker /Attendant",
 // "General Nurse" ~ "General Nursing (ANM/GNM)", "O2 Concentrator 10 Litre" ~ "Oxygen Concentrator 10L".
 const STOP_WORDS = new Set(['a', 'an', 'the', 'and', 'with', 'for', 'of', 'at', 'in', 'on', 'per', 'by', 'to', 'or', 'only', 'home', 'service', 'services', 'charge', 'charges', 'rate']);
 const SYNONYMS: Record<string, string> = {
@@ -155,7 +156,7 @@ const FUZZY_MIN = 0.5;
 const FUZZY_TIE = 0.05;
 
 /** Best catalogue service by word overlap, unit-aware. null = nothing close enough (caller may try other fallbacks). */
-function fuzzyVendorService(name: string, unitLabel: string, unitKey: CanonicalUnitKey | null, services: VendorServiceCandidate[]) {
+function fuzzyPartnerService(name: string, unitLabel: string, unitKey: CanonicalUnitKey | null, services: PartnerServiceCandidate[]) {
   const scored = services
     .map((s) => ({ s, score: nameScore(name, s.name) }))
     .filter((x) => x.score >= FUZZY_MIN)
@@ -180,11 +181,11 @@ function fuzzyVendorService(name: string, unitLabel: string, unitKey: CanonicalU
   return { service: null, matchedBy: 'none' as const, candidates: scored.slice(0, 5).map((x) => x.s) };
 }
 
-/** Matches a parsed vendor rate row against existing active catalogue services only (never creates services). */
-export function resolveVendorB2BService(
+/** Matches a parsed partner rate row against existing active catalogue services only (never creates services). */
+export function resolvePartnerB2BService(
   row: { service_code?: unknown; service_name?: unknown; unit?: unknown; unitKey?: CanonicalUnitKey | null },
-  services: VendorServiceCandidate[]
-): { service: VendorServiceCandidate | null; matchedBy: VendorServiceMatchKind; candidates?: VendorServiceCandidate[] } {
+  services: PartnerServiceCandidate[]
+): { service: PartnerServiceCandidate | null; matchedBy: PartnerServiceMatchKind; candidates?: PartnerServiceCandidate[] } {
   const code = String(row.service_code || '').trim();
   if (code) {
     const match = services.find((s) => s.code.toUpperCase() === code.toUpperCase()) || null;
@@ -205,7 +206,7 @@ export function resolveVendorB2BService(
   const targetClean = cleanMatchName(name);
   const exact = services.filter((s) => rawMatchName(s.name) === targetRaw || cleanMatchName(s.name) === targetClean);
   if (!exact.length) {
-    const fuzzy = fuzzyVendorService(name, unitLabel, unitKey, services);
+    const fuzzy = fuzzyPartnerService(name, unitLabel, unitKey, services);
     if (fuzzy) return fuzzy;
     // Fallback: substring match for names like "IV Drip with Cannula", "Physiotherapy – Ortho"
     const upper = name.toUpperCase();

@@ -1,4 +1,4 @@
-// Vendor price import test suite (Ship 2)
+// Partner price import test suite (Ship 2)
 import { test, expect } from 'vitest';
 import { createTestDb } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -6,7 +6,7 @@ import { join } from 'node:path';
 
 const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
 
-test('vendor price Excel import check and submit', { timeout: 120000 }, async () => {
+test('partner price Excel import check and submit', { timeout: 120000 }, async () => {
   const db = await createTestDb();
   try {
     for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
@@ -43,18 +43,18 @@ test('vendor price Excel import check and submit', { timeout: 120000 }, async ()
       { service_code: svc.code, variant: 'Standard', unit: svc.unit, b2c: 1500, b2c_tax: 'incl_gst', b2b: 1000, b2b_tax: 'incl_gst', effective_from: '2026-12-05' }
     ]);
 
-    const checkRes = await as(`select vendor_price_import_check($1, $2::jsonb) as r`, [provId, rows]);
+    const checkRes = await as(`select partner_price_import_check($1, $2::jsonb) as r`, [provId, rows]);
     expect(checkRes[0].r.ok).toBe(true);
     expect(checkRes[0].r.rows[0].status).toBe('new');
     expect(checkRes[0].r.rows[0].errors).toEqual([]);
 
-    const submitRes = await as(`select submit_vendor_price_import($1, $2::jsonb, $3) as r`, [provId, rows, 'prices.xlsx']);
+    const submitRes = await as(`select submit_partner_price_import($1, $2::jsonb, $3) as r`, [provId, rows, 'prices.xlsx']);
     expect(submitRes[0].r.ok).toBe(true);
     expect(submitRes[0].r.changed_count).toBeGreaterThan(0);
 
-    // Both prices are written: B2C to vendor_offers, B2B to provider_rates.
+    // Both prices are written: B2C to partner_offers, B2B to provider_rates.
     const offer = (await db.query(
-      `select price from vendor_offers where provider_id=$1 and service_id=$2 and status='active' and effective_from<=current_date and (effective_to is null or effective_to>current_date) limit 1`,
+      `select price from partner_offers where provider_id=$1 and service_id=$2 and status='active' and effective_from<=current_date and (effective_to is null or effective_to>current_date) limit 1`,
       [provId, svc.id]
     )).rows[0];
     expect(Number(offer.price)).toBe(1500);
@@ -65,10 +65,10 @@ test('vendor price Excel import check and submit', { timeout: 120000 }, async ()
     expect(Number(rate.rate)).toBe(1000);
 
     // Idempotent: the same content submitted twice applies once.
-    const again = await as(`select submit_vendor_price_import($1, $2::jsonb, $3) as r`, [provId, rows, 'prices.xlsx']);
+    const again = await as(`select submit_partner_price_import($1, $2::jsonb, $3) as r`, [provId, rows, 'prices.xlsx']);
     expect(again[0].r.ok).toBe(true);
     expect(again[0].r.message).toMatch(/idempotent/i);
-    const importCount = (await db.query(`select count(*)::int n from vendor_price_imports where provider_id=$1`, [provId])).rows[0].n;
+    const importCount = (await db.query(`select count(*)::int n from partner_price_imports where provider_id=$1`, [provId])).rows[0].n;
     expect(importCount).toBe(1);
 
   } finally {
@@ -78,7 +78,7 @@ test('vendor price Excel import check and submit', { timeout: 120000 }, async ()
 
 // Multi-row: an empty cell on a later row must NOT inherit the previous row's price (per-row variable reset),
 // and an invalid row must make the whole check report ok = false with row-level errors.
-test('vendor price import: per-row reset and ok flag', { timeout: 120000 }, async () => {
+test('partner price import: per-row reset and ok flag', { timeout: 120000 }, async () => {
   const db = await createTestDb();
   try {
     for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
@@ -118,7 +118,7 @@ test('vendor price import: per-row reset and ok flag', { timeout: 120000 }, asyn
       { service_code: svc2.code, variant: 'Standard', unit: svc2.unit, b2c: '', b2c_tax: '', b2b: '', b2b_tax: '', effective_from: '2026-12-05' },
     ]);
 
-    const checkRes = await as(`select vendor_price_import_check($1, $2::jsonb) as r`, [provId, rows]);
+    const checkRes = await as(`select partner_price_import_check($1, $2::jsonb) as r`, [provId, rows]);
     const r = checkRes[0].r;
     expect(r.ok).toBe(true);
     expect(r.rows).toHaveLength(2);
@@ -132,14 +132,14 @@ test('vendor price import: per-row reset and ok flag', { timeout: 120000 }, asyn
     expect(r.rows[1].warnings.join(' ')).toMatch(/ignored/i);
 
     // Submit writes only row 1; row 2 is not written.
-    const submitRes = await as(`select submit_vendor_price_import($1, $2::jsonb, $3) as r`, [provId, rows, 'multi.xlsx']);
+    const submitRes = await as(`select submit_partner_price_import($1, $2::jsonb, $3) as r`, [provId, rows, 'multi.xlsx']);
     expect(submitRes[0].r.ok).toBe(true);
     const svc1Offer = (await db.query(
-      `select price from vendor_offers where provider_id=$1 and service_id=$2 and status='active' limit 1`, [provId, svc1.id]
+      `select price from partner_offers where provider_id=$1 and service_id=$2 and status='active' limit 1`, [provId, svc1.id]
     )).rows[0];
     expect(Number(svc1Offer.price)).toBe(1500);
     const svc2Offer = (await db.query(
-      `select count(*)::int n from vendor_offers where provider_id=$1 and service_id=$2`, [provId, svc2.id]
+      `select count(*)::int n from partner_offers where provider_id=$1 and service_id=$2`, [provId, svc2.id]
     )).rows[0].n;
     expect(svc2Offer).toBe(0);
     const svc2Rate = (await db.query(
@@ -151,7 +151,7 @@ test('vendor price import: per-row reset and ok flag', { timeout: 120000 }, asyn
     const badRows = JSON.stringify([
       { service_code: svc1.code, variant: 'Standard', unit: svc1.unit, b2c: 1500, b2c_tax: '', b2b: '', b2b_tax: '', effective_from: '2026-12-05' },
     ]);
-    const badRes = await as(`select vendor_price_import_check($1, $2::jsonb) as r`, [provId, badRows]);
+    const badRes = await as(`select partner_price_import_check($1, $2::jsonb) as r`, [provId, badRows]);
     expect(badRes[0].r.ok).toBe(false);
     expect(badRes[0].r.rows[0].errors.length).toBeGreaterThan(0);
 
@@ -160,7 +160,7 @@ test('vendor price import: per-row reset and ok flag', { timeout: 120000 }, asyn
   }
 });
 
-test('vendor price import allows dispatcher and administrator only, and writes B2B rates cleanly', { timeout: 120000 }, async () => {
+test('partner price import allows dispatcher and administrator only, and writes B2B rates cleanly', { timeout: 120000 }, async () => {
   const db = await createTestDb();
   try {
     for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
@@ -207,23 +207,23 @@ test('vendor price import allows dispatcher and administrator only, and writes B
     ]);
     const opts = JSON.stringify({ buy_tax_basis: 'excl_gst', effective_from: '2026-12-07' });
 
-    // Supervisor, coordinator, and platform admin cannot import vendor Excel sheets.
+    // Supervisor, coordinator, and platform admin cannot import partner Excel sheets.
     for (const deniedId of [supId, coordId, adminId]) {
-      await expect(asUser(deniedId, `select vendor_price_import_check($1, $2::jsonb, $3::jsonb) as r`, [provId, rows, opts]))
-        .rejects.toThrow(/Not allowed to import vendor prices/i);
-      await expect(asUser(deniedId, `select submit_vendor_price_import($1, $2::jsonb, $3, $4::jsonb) as r`, [provId, rows, 'b2b.xlsx', opts]))
-        .rejects.toThrow(/Not allowed to import vendor prices/i);
+      await expect(asUser(deniedId, `select partner_price_import_check($1, $2::jsonb, $3::jsonb) as r`, [provId, rows, opts]))
+        .rejects.toThrow(/Not allowed to import partner prices/i);
+      await expect(asUser(deniedId, `select submit_partner_price_import($1, $2::jsonb, $3, $4::jsonb) as r`, [provId, rows, 'b2b.xlsx', opts]))
+        .rejects.toThrow(/Not allowed to import partner prices/i);
     }
 
     // Dispatcher checks and submits B2B rates using file-level GST basis and Effective From.
-    const checkRes = await asUser(dispId, `select vendor_price_import_check($1, $2::jsonb, $3::jsonb) as r`, [provId, rows, opts]);
+    const checkRes = await asUser(dispId, `select partner_price_import_check($1, $2::jsonb, $3::jsonb) as r`, [provId, rows, opts]);
     expect(checkRes[0].r.ok).toBe(true);
     expect(checkRes[0].r.summary.b2b_new).toBe(2);
     expect(checkRes[0].r.rows[0].b2b).toBe(1200.5);
     expect(checkRes[0].r.rows[0].b2b_tax).toBe('excl_gst');
     expect(checkRes[0].r.rows[1].effective_from).toBe('2026-12-08');
 
-    const submitRes = await asUser(dispId, `select submit_vendor_price_import($1, $2::jsonb, $3, $4::jsonb) as r`, [provId, rows, 'disp-b2b.xlsx', opts]);
+    const submitRes = await asUser(dispId, `select submit_partner_price_import($1, $2::jsonb, $3, $4::jsonb) as r`, [provId, rows, 'disp-b2b.xlsx', opts]);
     expect(submitRes[0].r.ok).toBe(true);
     expect(submitRes[0].r.b2b_applied).toBe(2);
 
@@ -239,7 +239,7 @@ test('vendor price import allows dispatcher and administrator only, and writes B
       { row: 2, service_id: svc1.id, unit: svc1.unit, b2b: '1300' },
       { row: 3, service_id: svc1.id, unit: svc1.unit, b2b: '1400' },
     ]);
-    const dupCheck = await asUser(dispId, `select vendor_price_import_check($1, $2::jsonb, $3::jsonb) as r`, [provId, dupRows, opts]);
+    const dupCheck = await asUser(dispId, `select partner_price_import_check($1, $2::jsonb, $3::jsonb) as r`, [provId, dupRows, opts]);
     expect(dupCheck[0].r.ok).toBe(false);
     expect(Number(dupCheck[0].r.rows[0].old_b2b)).toBe(1200.5);
     expect(dupCheck[0].r.rows[0].b2b_status).toBe('changed');

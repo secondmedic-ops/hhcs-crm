@@ -280,10 +280,10 @@ test('ship1: intake coordinator workflow, routing priority, review hand-back, an
       }),
     ]);
     const cidBmm = enqBmmOnly.case_id;
-    // The agent assigns the line to BMM (vendors see only lines assigned to them, 20261203020000)
+    // The agent assigns the line to BMM (partners see only lines assigned to them, 20261203020000)
     const [bmmLine] = (await db.query(`select i.id, i.service_id, i.unit, ws_today(c.workspace_id)::text as today from case_items i join cases c on c.id = i.case_id where i.case_id=$1`, [cidBmm])).rows;
-    const [{ id: bmmOffer }] = await as('coord', `select set_vendor_offer(jsonb_build_object('provider_id', $1::uuid, 'service_id', $2::uuid, 'unit', $3::text, 'price', 1400, 'effective_from', $4::date)) as id`, [bmmProv, bmmLine.service_id, bmmLine.unit, bmmLine.today]);
-    await as('agent', `select choose_item_vendor($1::uuid, $2::uuid)`, [bmmLine.id, bmmOffer]);
+    const [{ id: bmmOffer }] = await as('coord', `select set_partner_offer(jsonb_build_object('provider_id', $1::uuid, 'service_id', $2::uuid, 'unit', $3::text, 'price', 1400, 'effective_from', $4::date)) as id`, [bmmProv, bmmLine.service_id, bmmLine.unit, bmmLine.today]);
+    await as('agent', `select choose_item_partner($1::uuid, $2::uuid)`, [bmmLine.id, bmmOffer]);
     // Give prov1 visibility via referral (route_case skips enquiry stage)
     await db.exec('reset role');
     await db.query(`select set_config('request.jwt.claim.role', 'service_role', true), set_config('request.jwt.claim.sub', '', true)`);
@@ -291,7 +291,7 @@ test('ship1: intake coordinator workflow, routing priority, review hand-back, an
       `insert into case_referrals(workspace_id, case_id, provider_id, categories, status, auto, created_by) values ($1, $2, $3, '{"nursing"}', 'new', true, $4) on conflict (case_id, provider_id) do nothing`,
       [ws, cidBmm, bmmProv, users.agent]
     );
-    // Providers only see a case once it reaches the Assigned-person / Vendor stage (booking+), 20261202220000
+    // Providers only see a case once it reaches the Assigned-person / Partner stage (booking+), 20261202220000
     await db.query(`do $$ begin perform rpc_on(); update cases set stage = 'booking' where id = '${cidBmm}'; end $$`);
     await db.exec('reset role');
     const prov1Items = await as('prov1', `select service_code from case_items where case_id=$1`, [cidBmm]);

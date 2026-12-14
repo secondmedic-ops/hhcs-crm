@@ -1,4 +1,4 @@
-// Closure of a vendor-served case (migration 20261212110000_closure_leads_report_feedback; HHC-261209-00003 sat in
+// Closure of a partner-served case (migration 20261212110000_closure_leads_report_feedback; HHC-261209-00003 sat in
 // Closure with "Report delivered" and "Zero pending referrals" unmet and no feedback e-mail):
 // - a nursing line priced in shifts (qty 7) is delivered by one nurse, so the lead can be completed;
 // - once the service is completed, finished leads close themselves and an unused lead is cancelled, which starts the
@@ -12,7 +12,7 @@ import { join } from 'node:path';
 
 const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
 
-test('a finished vendor case closes its leads, asks for feedback and needs no report', { timeout: 120000 }, async () => {
+test('a finished partner case closes its leads, asks for feedback and needs no report', { timeout: 120000 }, async () => {
   const db = await createTestDb();
   try {
     for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) await db.exec(readFileSync(join(dir, f), 'utf8'));

@@ -1,5 +1,5 @@
 // Security clearance mail when field staff are chosen for a case (migration field_staff_security_mail).
-// SecondMedic field staff (assignments) and a vendor staff job's named person (partner_deployments) each get one mail to
+// SecondMedic field staff (assignments) and a partner staff job's named person (partner_deployments) each get one mail to
 // the hospital security desk, sent from the CareDesk mailbox (Settings > E-mail). The database decides who is due and
 // to whom (security_mail_due / security_mail_claim) and records the outcome (security_mail_done); this file only writes
 // and sends the mail. Runs after any request that changed assignments / partner_deployments and in the minute cron.
@@ -43,7 +43,7 @@ export async function deliverSecurityMails(env: Env, sql: Sql, mail?: Env, dueLi
   return out;
 }
 
-/** After a request that changed assignments or vendor jobs: send any clearance mail, and the customer's staff-details
+/** After a request that changed assignments or partner jobs: send any clearance mail, and the customer's staff-details
  *  mail (services/staff-details-mail.ts), now instead of at the next minute. One query asks for both due lists. */
 export function securityMailSoon(env: Env, exec: ExecutionContext, changed: string[]) {
   if (!changed.includes('assignments') && !changed.includes('partner_deployments')) return;

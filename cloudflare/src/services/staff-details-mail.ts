@@ -1,5 +1,5 @@
 // The customer gets the chosen field staff member's details by e-mail (migration staff_details_mail_to_customer).
-// SecondMedic field staff (assignments) and a vendor staff job's named person (partner_deployments) each get one mail to
+// SecondMedic field staff (assignments) and a partner staff job's named person (partner_deployments) each get one mail to
 // the patient's e-mail address, sent from the CareDesk mailbox (Settings > E-mail). The database decides who is due and
 // the address (staff_details_mail_due / staff_details_mail_claim) and records the outcome on the timeline
 // (staff_details_mail_done); this file only writes and sends the mail. Runs after any request that changed assignments /

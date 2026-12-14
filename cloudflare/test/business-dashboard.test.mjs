@@ -94,7 +94,7 @@ test('business dashboard: admin switch, role gate, Hinduja share and totals', { 
     const lines = (await db.query(`select i.id, i.qty, i.line_total::numeric lt from case_items i where i.case_id = $1`, [booked])).rows;
     const lt = (id) => Number(lines.find((x) => x.id === id).lt);
     const m1 = lt(l1) - 2 * 600;                       // BMM rate
-    const m2 = Math.round(lt(l2) * 30) / 100;          // no vendor: SecondMedic default share of 30%
+    const m2 = Math.round(lt(l2) * 30) / 100;          // no partner: SecondMedic default share of 30%
     const r2 = (x) => Math.round(x * 100) / 100;
 
     let d = await dash('hinduja');
@@ -104,15 +104,15 @@ test('business dashboard: admin switch, role gate, Hinduja share and totals', { 
     expect(Number(d.margin.margin)).toBe(r2(m1 + m2));
     expect(d.margin.hinduja_margin).toBeNull();
     expect(Number(d.margin.sm_margin)).toBe(r2(m1 + m2));
-    expect(Number(d.vendors.find((v) => v.code === 'BMM').margin)).toBe(r2(m1));
-    expect(Number(d.vendors.find((v) => v.vendor === 'Vendor not chosen').margin)).toBe(r2(m2));
+    expect(Number(d.partners.find((v) => v.code === 'BMM').margin)).toBe(r2(m1));
+    expect(Number(d.partners.find((v) => v.partner === 'Partner not chosen').margin)).toBe(r2(m2));
     expect(Number(d.collection.amount)).toBe(1000);
     expect(Number(d.collection.to_hinduja)).toBe(1000);
     expect(Number(d.outstanding.amount)).toBe(1500);
     expect(d.outstanding.ageing[0]).toMatchObject({ label: '0-30 days', n: 1 });
     expect(d.top_services.length).toBe(2);
 
-    // With a 20% Hinduja share, each vendor's margin splits 20 / 80.
+    // With a 20% Hinduja share, each partner's margin splits 20 / 80.
     await as('admin', `select set_business_dashboard_share(20)`);
     d = await dash('sup');
     const h = r2(r2(m1 * 0.2) + r2(m2 * 0.2));

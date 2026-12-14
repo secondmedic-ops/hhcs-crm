@@ -54,7 +54,7 @@ test('a nurse + equipment case waits for every job at each step', { timeout: 120
        values ($1, $2, $3, $4, $5, $6) returning id`, [ws, cid, ref, line, type, name])).rows[0].id;
     const set = (id, col) => db.query(`update partner_deployments set ${col} = now() where id = $1`, [id]);
 
-    // Booking: the vendor (Book My Medicare) has to assign both
+    // Booking: the partner (Book My Medicare) has to assign both
     await toStage('booking');
     expect(await step()).toBe('B2/dispatcher');
     const nurse = await job(nurseLine, 'staff', 'Nurse Asha');

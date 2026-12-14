@@ -29,7 +29,7 @@ test('home X-ray options retain prices, units, routing and existing case snapsho
     expect(lines.map((v) => [v.code, v.unit_price, v.unit])).toEqual(rows.map((v) => [v.code, v.price, v.unit]));
     expect((await db.query('select total::text from cases where id=$1', [r.case_id])).rows[0].total).toBe('3422.00');
     const routed = async () => (await db.query("select p.code from case_referrals cr join providers p on p.id=cr.provider_id where cr.case_id=$1", [r.case_id])).rows.map((v) => v.code);
-    // leads reach providers only at the Assigned-person / Vendor stage (booking+), 20261202220000
+    // leads reach providers only at the Assigned-person / Partner stage (booking+), 20261202220000
     expect(await routed()).toEqual([]);
     await db.exec('reset role');
     await db.query(`do $$ begin perform rpc_on(); update cases set stage = 'booking' where id = '${r.case_id}'; perform route_case('${r.case_id}'); end $$`);

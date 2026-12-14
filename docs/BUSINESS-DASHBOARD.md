@@ -15,7 +15,7 @@ Migration `20261130170000_business_dashboard.sql`. Screen `src/pages/BusinessDas
 | Total cases | Cases opened in the period (IST dates), branch filter optional |
 | Ongoing cases | Of those, not closed and not stopped; breakdown by current stage |
 | Stopped cases | Patient did not want the service: case cancelled, or quote declined. Reasons from the decline reason or cancel reason |
-| Margin | Bookings confirmed in the period. **B2C** = patient billing after discount. **B2B** = billing minus vendor cost (`margin_lines()`, the same rules as MIS > Margins), split **Hinduja Hospitals (client)** and **SecondMedic**, with SecondMedic's margin per vendor |
+| Margin | Bookings confirmed in the period. **B2C** = patient billing after discount. **B2B** = billing minus partner cost (`margin_lines()`, the same rules as MIS > Margins), split **Hinduja Hospitals (client)** and **SecondMedic**, with SecondMedic's margin per partner |
 | Collection | Payments received in the period, by mode and by receiving account (Hinduja / SecondMedic). Refunds are money given back, so they stay out of Collection. |
 | Refund | Refunds to patients: **completed** (refund payments recorded in the period, shown as a positive ₹) and **pending** (money still owed back as of today, ignoring the date range). Count, total and case list for each. |
 | Outstanding | Owed today on every confirmed, not cancelled booking (`total - amount_collected`), ageing by days since booking, largest first |
@@ -24,8 +24,8 @@ Migration `20261130170000_business_dashboard.sql`. Screen `src/pages/BusinessDas
 ## Margin rules
 
 - Decision (user, 30 Nov 2026): Hinduja management may see **aggregate** margins here. Per-case buying rates stay hidden from them (`case_item_costs` is not readable, `case_margins()` unchanged).
-- Hinduja's share = `workspaces.settings.hinduja_margin_share_pct`, set on the access screen (`set_business_dashboard_share()`, admin / administrator). Each vendor's margin splits share / rest; empty = not agreed yet, the whole margin shows under SecondMedic.
-- Lines without a usable vendor rate follow the SecondMedic default share (30%) and are marked *Assumed*; lines with unit or GST basis mismatches are left out and counted.
+- Hinduja's share = `workspaces.settings.hinduja_margin_share_pct`, set on the access screen (`set_business_dashboard_share()`, admin / administrator). Each partner's margin splits share / rest; empty = not agreed yet, the whole margin shows under SecondMedic.
+- Lines without a usable partner rate follow the SecondMedic default share (30%) and are marked *Assumed*; lines with unit or GST basis mismatches are left out and counted.
 
 ## Refund rules
 

@@ -260,12 +260,12 @@
 | shift | text | YES |
 | staff_count | integer | NO |
 | surcharge | numeric | NO |
-| vendor_offer_id | uuid | YES |
-| vendor_id | uuid | YES |
-| vendor_price | numeric | YES |
-| vendor_variant | text | YES |
-| vendor_chosen_at | timestamp with time zone | YES |
-| vendor_chosen_by | uuid | YES |
+| partner_offer_id | uuid | YES |
+| partner_id | uuid | YES |
+| partner_price | numeric | YES |
+| partner_variant | text | YES |
+| partner_chosen_at | timestamp with time zone | YES |
+| partner_chosen_by | uuid | YES |
 | scheduled_at | timestamp with time zone | YES |
 | late_arrival_notified_at | timestamp with time zone | YES |
 | duty_location | text | YES |
@@ -1994,7 +1994,7 @@
 | outbound_count | integer | YES |
 | message_count | integer | YES |
 
-## vendor_offers
+## partner_offers
 | column | type | nullable |
 |---|---|---|
 | id | uuid | NO |
@@ -2015,7 +2015,7 @@
 | created_at | timestamp with time zone | NO |
 | replaced_at | timestamp with time zone | YES |
 
-## vendor_price_imports
+## partner_price_imports
 | column | type | nullable |
 |---|---|---|
 | id | uuid | NO |

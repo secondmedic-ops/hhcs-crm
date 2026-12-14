@@ -1,7 +1,7 @@
-// Dispatcher workspace (decision of 8 Dec 2026, replaces the BMM workspace): Book My Medicare is only a vendor now; the
-// SecondMedic Dispatcher arranges the equipment, manpower and the rest for every vendor-served case once the agent and
+// Dispatcher workspace (decision of 8 Dec 2026, replaces the BMM workspace): Book My Medicare is only a partner now; the
+// SecondMedic Dispatcher arranges the equipment, manpower and the rest for every partner-served case once the agent and
 // coordinator have confirmed the requirements. Leads | Jobs | Products | Team, reusing the Provider leads, Provider
-// fulfilment and Product knowledge screens across all vendors. Supervisors, coordinators and Hinduja management open
+// fulfilment and Product knowledge screens across all partners. Supervisors, coordinators and Hinduja management open
 // the same view to follow the work. What each login may read or do is still decided by the API and the database
 // (RLS, migration 20261208180000_dispatcher_replaces_bmm), not by this page.
 import { useState, useEffect } from 'react';
@@ -38,21 +38,21 @@ function slotLabel(s) {
 }
 
 export default function DispatcherWorkspace() {
-  // cases sent here because no vendor offers a service in the patient's area (ask_dispatcher_for_vendor); before Booking
+  // cases sent here because no partner offers a service in the patient's area (ask_dispatcher_for_partner); before Booking
   const asks = useLoad(() => q(db.from('v_cases').select('id,case_no,patient_name,service_names,stage,zone_name,pending_since,pending_with_user')
     .eq('pending_with', 'dispatcher').in('stage', ['enquiry', 'pricing']).order('pending_since', { ascending: true })), [], ['cases']);
   const askCount = (asks.data || []).length;
-  const tabs = [['vendor', 'Vendor needed', askCount], ['leads', 'Leads'], ['jobs', 'Jobs'], ['products', 'Products'], ['team', 'Team']];
+  const tabs = [['partner', 'Partner needed', askCount], ['leads', 'Leads'], ['jobs', 'Jobs'], ['products', 'Products'], ['team', 'Team']];
   const [tab, setTab] = useState(null);
-  // open on "Vendor needed" while a case waits for a vendor, else on Leads
-  useEffect(() => { if (tab == null && asks.data) setTab(askCount ? 'vendor' : 'leads'); }, [asks.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  // open on "Partner needed" while a case waits for a partner, else on Leads
+  useEffect(() => { if (tab == null && asks.data) setTab(askCount ? 'partner' : 'leads'); }, [asks.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const shown = tab || 'leads';
   return (
     <>
       <PageHead title="Dispatcher workspace"
-        sub="Vendor work for the SecondMedic Dispatcher once the agent and coordinator have confirmed the requirements: leads, jobs (staff and equipment), products and the field team, for every vendor. Updates are live." />
+        sub="Partner work for the SecondMedic Dispatcher once the agent and coordinator have confirmed the requirements: leads, jobs (staff and equipment), products and the field team, for every partner. Updates are live." />
       <div className="mb-16"><Tabs tabs={tabs} value={shown} onChange={setTab} /></div>
-      {shown === 'vendor' && <VendorNeeded asks={asks} />}
+      {shown === 'partner' && <PartnerNeeded asks={asks} />}
       {shown === 'leads' && <Leads embedded byPatient />}
       {shown === 'jobs' && <ProviderFulfilment embedded />}
       {shown === 'products' && <Knowledge embedded />}
@@ -61,30 +61,30 @@ export default function DispatcherWorkspace() {
   );
 }
 
-// Cases waiting for the Dispatcher to find a vendor: the service(s) asked for come from the "Find a vendor" notice.
-// Choosing a vendor for every service on the case screen sends the case back to the agent by itself
-// (trg_vendor_found_hand_back), and it leaves this list.
-function VendorNeeded({ asks }) {
+// Cases waiting for the Dispatcher to find a partner: the service(s) asked for come from the "Find a partner" notice.
+// Choosing a partner for every service on the case screen sends the case back to the agent by itself
+// (trg_partner_found_hand_back), and it leaves this list.
+function PartnerNeeded({ asks }) {
   const nav = useNavigate();
-  const notes = useLoad(() => q(db.from('notifications').select('link,body,created_at').eq('kind', 'vendor_needed')
+  const notes = useLoad(() => q(db.from('notifications').select('link,body,created_at').eq('kind', 'partner_needed')
     .order('created_at', { ascending: false }).limit(200)), [], ['notifications']);
   const askFor = {};
   for (const n of (notes.data || [])) if (n.link && !askFor[n.link]) askFor[n.link] = n.body;
   const rows = asks.data || [];
   return (
-    <Panel tight title="Vendor needed" sub="No vendor offers these services in the patient's area. Open the case, then in Vendor selection use Select vendor to choose or add a vendor and its price. When every service has a vendor the case goes back to the agent for the quote.">
+    <Panel tight title="Partner needed" sub="No partner offers these services in the patient's area. Open the case, then in Partner selection use Select partner to choose or add a partner and its price. When every service has a partner the case goes back to the agent for the quote.">
       {asks.error && <ErrorNote error={asks.error} />}
       {asks.loading ? <TableSkeleton rows={3} cols={5} /> : !rows.length ? (
-        <Empty title="No case is waiting for a vendor">Cases sent to you with Send to Dispatcher show here.</Empty>
+        <Empty title="No case is waiting for a partner">Cases sent to you with Send to Dispatcher show here.</Empty>
       ) : (
         <div className="table-wrap"><table className="t">
-          <thead><tr><th>Case</th><th>Patient</th><th>Find a vendor for</th><th>Area</th><th>Waiting</th><th /></tr></thead>
+          <thead><tr><th>Case</th><th>Patient</th><th>Find a partner for</th><th>Area</th><th>Waiting</th><th /></tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.id} className="click" onClick={() => nav(`/cases/${r.id}`)}>
                 <td className="mono small">{r.case_no}</td>
                 <td className="small">{r.patient_name || '–'}</td>
-                <td className="small">{(askFor[`/cases/${r.id}`] || '').replace(/^Find a vendor for: /, '') || r.service_names || '–'}</td>
+                <td className="small">{(askFor[`/cases/${r.id}`] || '').replace(/^Find a partner for: /, '') || r.service_names || '–'}</td>
                 <td className="small">{r.zone_name || <span className="faint">Area not set</span>}</td>
                 <td className="small muted">{r.pending_since ? ago(r.pending_since) : '–'}</td>
                 <td><Button size="xs" kind="primary" icon="folder" onClick={(e) => { e.stopPropagation(); nav(`/cases/${r.id}`); }}>Open case</Button></td>
@@ -101,7 +101,7 @@ function Team() {
   const nav = useNavigate();
   const { profile } = useAuth();
   // Live location: Dispatcher, supervisor, administrator (set_location_sharing). New logins: the administrator only
-  // (POST /api/v1/admin/users), for the vendor picked in the form.
+  // (POST /api/v1/admin/users), for the partner picked in the form.
   const canManage = ['dispatcher', 'supervisor', 'administrator', 'admin'].includes(profile.role);
   const canAddStaff = profile.role === 'administrator';
   const prov = useLoad(() => q(db.from('providers').select('id,code,name,active').order('name')), [], ['providers']);
@@ -289,7 +289,7 @@ function Team() {
       <Panel
         tight
         title="Field team"
-        sub="Field and delivery staff logins, with the vendor each one works for. The administrator adds logins; the Dispatcher, supervisors and the administrator switch live location. When on, that login shares GPS once a minute while one of its jobs is under way."
+        sub="Field and delivery staff logins, with the partner each one works for. The administrator adds logins; the Dispatcher, supervisors and the administrator switch live location. When on, that login shares GPS once a minute while one of its jobs is under way."
         actions={
           canAddStaff ? (
             <Button size="sm" kind="primary" icon="plus" onClick={() => setShowAddModal(true)}>
@@ -301,7 +301,7 @@ function Team() {
         <ErrorNote error={team.error} />
         {team.loading ? <TableSkeleton rows={4} cols={4} /> : !rows.length ? <Empty title="No field staff yet">The administrator adds field and delivery staff logins here or in Settings &gt; Users.</Empty> : (
           <div className="table-wrap"><table className="t">
-            <thead><tr><th>Name</th><th>Vendor</th><th>Contact</th><th>Status</th><th>Live location</th></tr></thead>
+            <thead><tr><th>Name</th><th>Partner</th><th>Contact</th><th>Status</th><th>Live location</th></tr></thead>
             <tbody>{rows.map((p) => (
               <tr key={p.id}>
                 <td className="small strong">{p.full_name}</td>
@@ -365,7 +365,7 @@ function AddFieldStaffModal({ providers, onClose, onCreated }) {
   };
 
   const submit = () => run(async () => {
-    if (!f.provider_id) throw new Error('Choose the vendor this person works for');
+    if (!f.provider_id) throw new Error('Choose the partner this person works for');
     if (!f.full_name.trim()) throw new Error('Full name is required');
     if (!f.phone.trim()) throw new Error('Mobile number is required');
     if (!f.email.trim()) throw new Error('Email address is required');
@@ -407,8 +407,8 @@ function AddFieldStaffModal({ providers, onClose, onCreated }) {
     >
       <ErrorNote error={err} />
       <div className="form-grid">
-        <F label="Vendor" className="span2" hint="the login only sees this vendor's jobs">
-          <Select value={f.provider_id} onChange={(e) => setF({ ...f, provider_id: e.target.value })} placeholder="Choose vendor"
+        <F label="Partner" className="span2" hint="the login only sees this partner's jobs">
+          <Select value={f.provider_id} onChange={(e) => setF({ ...f, provider_id: e.target.value })} placeholder="Choose partner"
             options={providers.map((p) => [p.id, p.name])} />
         </F>
         <F label="Full name" className="span2" hint="as shown on ID">
@@ -439,7 +439,7 @@ function AddFieldStaffModal({ providers, onClose, onCreated }) {
         </F>
       </div>
       <div className="tiny faint mt-12">
-        The login is locked to the chosen vendor. Delivery staff use this login to sign in to the mobile field app (/visits) to accept jobs, stream GPS breadcrumbs, and check in.
+        The login is locked to the chosen partner. Delivery staff use this login to sign in to the mobile field app (/visits) to accept jobs, stream GPS breadcrumbs, and check in.
       </div>
     </Modal>
   );

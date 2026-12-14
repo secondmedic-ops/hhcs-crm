@@ -1,5 +1,5 @@
 // Text of the customer's "your staff member" mail when field staff are chosen (services/staff-details-mail.ts sends it).
-// Customer-facing: the brand is the workspace's (Hinduja Care@Home); never the vendor or SecondMedic.
+// Customer-facing: the brand is the workspace's (Hinduja Care@Home); never the partner or SecondMedic.
 
 export type Kind = 'assignment' | 'deployment';
 export interface StaffDetailsClaim {

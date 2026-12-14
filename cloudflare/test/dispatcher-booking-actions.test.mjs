@@ -1,5 +1,5 @@
-// The Dispatcher does the Booking work on a vendor-served case: assigns and reassigns field staff and submits the case
-// to another vendor (migration 20261209190000_dispatcher_booking_actions; confirming the vendor's person is covered in
+// The Dispatcher does the Booking work on a partner-served case: assigns and reassigns field staff and submits the case
+// to another partner (migration 20261209190000_dispatcher_booking_actions; confirming the partner's person is covered in
 // ship4-assigned-person). Roles outside operations are still refused.
 import { test, expect } from 'vitest';
 import { createTestDb } from './pglite.mjs';
@@ -8,7 +8,7 @@ import { join } from 'node:path';
 
 const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
 
-test('the Dispatcher assigns and reassigns field staff and refers a vendor case', { timeout: 120000 }, async () => {
+test('the Dispatcher assigns and reassigns field staff and refers a partner case', { timeout: 120000 }, async () => {
   const db = await createTestDb();
   try {
     for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) await db.exec(readFileSync(join(dir, f), 'utf8'));
@@ -40,7 +40,7 @@ test('the Dispatcher assigns and reassigns field staff and refers a vendor case'
     await db.query(`insert into case_referrals(workspace_id, case_id, provider_id, categories, status, auto)
       values ($1, $2, $3, '{"caretaker_attendant"}', 'accepted', true)`, [ws, cid, prov.BMM]);
 
-    // the Dispatcher sees the vendor case and assigns SecondMedic field staff to it
+    // the Dispatcher sees the partner case and assigns SecondMedic field staff to it
     expect((await as('disp', `select can_see_case($1) ok`, [cid]))[0].ok).toBe(true);
     const slot = new Date(Date.now() + 3 * 3600e3).toISOString();
     const [{ assign_staff: asg }] = await as('disp', `select assign_staff($1, $2, 'eldercare', $3)`, [cid, users.staffA, slot]);
@@ -50,10 +50,10 @@ test('the Dispatcher assigns and reassigns field staff and refers a vendor case'
     const [{ reassign_staff: asg2 }] = await as('disp', `select reassign_staff($1, $2, $3, 'staff_unavailable', $4, 'Attendant A on leave')`, [cid, asg, users.staffB, slot]);
     expect((await db.query(`select staff_id from assignments where id = $1`, [asg2])).rows[0].staff_id).toBe(users.staffB);
 
-    // ... and the Dispatcher can submit the case to another vendor
+    // ... and the Dispatcher can submit the case to another partner
     const other = Object.entries(prov).find(([code]) => !['SM', 'BMM'].includes(code));
     if (other) {
-      await as('disp', `select refer_case($1, $2, 'Second vendor for the night shift')`, [cid, other[1]]);
+      await as('disp', `select refer_case($1, $2, 'Second partner for the night shift')`, [cid, other[1]]);
       expect((await db.query(`select count(*)::int n from case_referrals where case_id = $1 and provider_id = $2`, [cid, other[1]])).rows[0].n).toBe(1);
     }
 

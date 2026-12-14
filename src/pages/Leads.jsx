@@ -33,7 +33,7 @@ const NEXT = {
   in_progress: [['completed', 'Mark completed', 'primary']],
 };
 
-// Same roles as update_referral: the Dispatcher moves and cancels vendor leads like a supervisor; only supervisors and
+// Same roles as update_referral: the Dispatcher moves and cancels partner leads like a supervisor; only supervisors and
 // Hinduja management reopen a closed lead.
 const MOVERS = ['supervisor', 'dispatcher', 'client_manager'];
 const REOPENERS = ['supervisor', 'client_manager'];
@@ -102,8 +102,8 @@ function LeadStep({ lead, to, onClose, onDone }) {
   );
 }
 
-/** embedded: inside the Dispatcher workspace (no page head); providerId: only that provider's leads, no vendor filter;
- *  byPatient: one row per patient (case) with every vendor lead and requirement in it, opening Manpower | Equipment. */
+/** embedded: inside the Dispatcher workspace (no page head); providerId: only that provider's leads, no partner filter;
+ *  byPatient: one row per patient (case) with every partner lead and requirement in it, opening Manpower | Equipment. */
 export default function Leads({ embedded = false, providerId = null, byPatient = false } = {}) {
   const nav = useNavigate();
   const now = useNow(30000);
@@ -167,7 +167,7 @@ export default function Leads({ embedded = false, providerId = null, byPatient =
         <div className="panel-body row wrap" style={{ paddingBottom: 0, justifyContent: 'space-between', gap: 12 }}>
           <Tabs value={tab} onChange={setTab} tabs={[['open', 'Open', byTab.open.length], ['new', 'New', byTab.new.length], ['completed', 'Completed', byTab.completed.length], ['closed', 'Declined / cancelled', byTab.closed.length]]} />
           <div className="row" style={{ gap: 8 }}>
-            {!isProvider && !providerId && <Select value={provider} onChange={(e) => setProvider(e.target.value)} placeholder="All vendors" options={(data?.providers || []).map((p) => [p.id, p.name])} />}
+            {!isProvider && !providerId && <Select value={provider} onChange={(e) => setProvider(e.target.value)} placeholder="All partners" options={(data?.providers || []).map((p) => [p.id, p.name])} />}
             {branches.length > 0 && <Select value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="All branches" options={branches} />}
           </div>
         </div>
@@ -175,7 +175,7 @@ export default function Leads({ embedded = false, providerId = null, byPatient =
           <Empty title={tab === 'new' ? 'No new leads' : 'No leads here'}>{isProvider ? 'New leads appear here the moment the call centre registers a case for your services.' : null}</Empty>
         ) : byPatient ? <PatientTable groups={groupByCase(rows).filter((g) => !svc || g[svc])} now={now} onOpen={setOpenCase} /> : (
           <div className="table-wrap"><table className="t">
-            <thead><tr><th>Case</th><th>Patient</th><th>Services and requirements</th>{!isProvider && !providerId && <th>Vendor</th>}<th>Branch</th><th>Status</th><th>Received</th><th /></tr></thead>
+            <thead><tr><th>Case</th><th>Patient</th><th>Services and requirements</th>{!isProvider && !providerId && <th>Partner</th>}<th>Branch</th><th>Status</th><th>Received</th><th /></tr></thead>
             <tbody>{rows.map((r) => (
               <tr key={r.id} className="click" onClick={() => setOpen(r)}>
                 <td className="mono small nowrap">{r.case_no}{r.priority === 'urgent' && <div><Badge kind="danger">Urgent</Badge></div>}</td>
@@ -217,7 +217,7 @@ function PatientTable({ groups, now, onOpen }) {
   if (!groups.length) return <Empty title="No patients need these services here">Click the card again to show every patient.</Empty>;
   return (
     <div className="table-wrap"><table className="t">
-      <thead><tr><th>Case</th><th>Patient</th><th>All requirements</th><th>Vendor</th><th>Branch</th><th>Received</th></tr></thead>
+      <thead><tr><th>Case</th><th>Patient</th><th>All requirements</th><th>Partner</th><th>Branch</th><th>Received</th></tr></thead>
       <tbody>{groups.map(({ id, first: r, leads, urgent, received, services }) => (
         <tr key={id} className="click" onClick={() => onOpen(id)}>
           <td className="mono small nowrap">{r.case_no}{urgent && <div><Badge kind="danger">Urgent</Badge></div>}</td>
@@ -431,7 +431,7 @@ function WorkOrders({ lead }) {
       ) : <div className="small muted">Nothing dispatched yet.</div>}
       {lead.fulfilment_managed && canMove(profile, lead) && ['accepted', 'scheduled', 'dispatched', 'in_progress'].includes(lead.status) && (
         <div className="row gap-8 items-center wrap">
-          <span className="small muted">This lead's nurses, attendants and equipment are planned in Provider fulfilment: add the person the vendor sends there, then confirm the person on the case.</span>
+          <span className="small muted">This lead's nurses, attendants and equipment are planned in Provider fulfilment: add the person the partner sends there, then confirm the person on the case.</span>
           <Button size="sm" kind="primary" onClick={() => nav(`/fulfilment?referral=${lead.id}`)}>Plan work orders</Button>
         </div>
       )}

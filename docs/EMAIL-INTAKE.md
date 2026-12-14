@@ -2,7 +2,7 @@
 
 CareDesk CRM receives inbound emails via Cloudflare Email Routing (`handleEmail` in `cloudflare/src/services/email.ts`) and IMAP reading of the homecare@hindujahospital.com inbox (`syncGmailInbox` in `cloudflare/src/services/imap.ts`, mailbox saved in Settings, see section 7).
 
-The mailbox CareDesk used first (`customer.support@secondmedic.com`, retired on 18 Nov 2026) was a general mailbox receiving unrelated communications (pharmacy order replies, insurer GMC emails, vendor solicitations, and automated bounce notices), CareDesk enforces strict, multi-tiered rule-based intake gating before creating any new enquiry cases.
+The mailbox CareDesk used first (`customer.support@secondmedic.com`, retired on 18 Nov 2026) was a general mailbox receiving unrelated communications (pharmacy order replies, insurer GMC emails, partner solicitations, and automated bounce notices), CareDesk enforces strict, multi-tiered rule-based intake gating before creating any new enquiry cases.
 
 ---
 

@@ -178,7 +178,7 @@ test('ship8: stage vs task - sub-steps, pending_with, hand-off, and visibility',
     // --- 9. Booking stage: B2 -> B3 (route_case already called by record_quote_response) ---
     step = (await asSystem(`select * from case_step_of($1)`, [caseId]))[0];
     expect(step.step).toBe('B2'); // leads already routed by record_quote_response
-    expect(step.holder).toBe('dispatcher'); // nursing is vendor work: the Dispatcher (20261208180000)
+    expect(step.holder).toBe('dispatcher'); // nursing is partner work: the Dispatcher (20261208180000)
 
     // Assign person
     const referralId = (await asSystem(`select id from case_referrals where case_id=$1 and status <> 'cancelled' limit 1`, [caseId]))[0].id;
@@ -195,14 +195,14 @@ test('ship8: stage vs task - sub-steps, pending_with, hand-off, and visibility',
     // Set booked slot and confirmation for stage gate
     await asService(`update cases set booked_slot=now()+interval '1 day', booking_confirmed_at=now() where id=$1`, [caseId]);
 
-    // --- 10. Advance to deployment -> D2: the vendor's nurse is not at the patient yet, the Dispatcher marks reached
+    // --- 10. Advance to deployment -> D2: the partner's nurse is not at the patient yet, the Dispatcher marks reached
     //         (20261210090000_case_step_every_job) ---
     await as('agent', `select advance_case($1, 'to deployment')`, [caseId]);
     step = (await asSystem(`select * from case_step_of($1)`, [caseId]))[0];
     expect(step.step).toBe('D2');
     expect(step.holder).toBe('dispatcher');
 
-    // --- 11. Vendor marks reached -> D3 (agent confirms arrival with the family) ---
+    // --- 11. Partner marks reached -> D3 (agent confirms arrival with the family) ---
     await db.query(`update partner_deployments set reached_patient_at=now() where case_id=$1`, [caseId]);
     step = (await asSystem(`select * from case_step_of($1)`, [caseId]))[0];
     expect(step.step).toBe('D3');
@@ -223,7 +223,7 @@ test('ship8: stage vs task - sub-steps, pending_with, hand-off, and visibility',
     expect(step.step).toBe('C1');
     expect(step.holder).toBe('agent');
 
-    // --- 14. Advance to payment -> Y1 (agent): the vendor's job has to be over first
+    // --- 14. Advance to payment -> Y1 (agent): the partner's job has to be over first
     //         (20261212090000_vendor_jobs_clear_stage_gates) ---
     await db.query(`update partner_deployments set status='completed', completed_at=now() where case_id=$1`, [caseId]);
     await as('agent', `select advance_case($1, 'to payment')`, [caseId]);
@@ -239,7 +239,7 @@ test('ship8: stage vs task - sub-steps, pending_with, hand-off, and visibility',
     step = (await asSystem(`select * from case_step_of($1)`, [caseId]))[0];
     expect(step.step).toBe('Y1_done');
 
-    // --- 16. Advance to closure -> Z3 (agent): the vendor's lead is closed first; an open one keeps the case with the
+    // --- 16. Advance to closure -> Z3 (agent): the partner's lead is closed first; an open one keeps the case with the
     //         Dispatcher (Z1, 20261212110000_closure_leads_report_feedback) ---
     await asService(`update case_referrals set status='completed', completed_at=now() where case_id=$1 and status not in ('completed','declined','cancelled')`, [caseId]);
     // Bypass gate checks for test - direct stage update via service role

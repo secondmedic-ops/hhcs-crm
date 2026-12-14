@@ -66,12 +66,12 @@ export const HOLDER_LABEL = {
 };
 export const STEP_LABEL = {
   E1: 'Enquiry created', E2: 'Coordinator assessment', E3: 'Bedside review',
-  P1: 'Rate card & vendor', P2: 'Discount approval', P3: 'Sent back to coordinator', P4: 'Quote sent', P5: 'Patient decision',
-  B1: 'Leads routed', B2: 'Vendor accepts & assigns', B3: 'Confirm assigned person',
-  D1: 'Visit / deliver equipment', D2: 'Vendor marks reached', D3: 'Agent confirms arrival',
+  P1: 'Rate card & partner', P2: 'Discount approval', P3: 'Sent back to coordinator', P4: 'Quote sent', P5: 'Patient decision',
+  B1: 'Leads routed', B2: 'Partner accepts & assigns', B3: 'Confirm assigned person',
+  D1: 'Visit / deliver equipment', D2: 'Partner marks reached', D3: 'Agent confirms arrival',
   C1: 'Service running & renewals',
   Y1: 'Collect payment', Y2: 'Payment override', Y3: 'Reconcile payment',
-  Z1: 'Equipment pickup / close vendor leads', Z2: 'Final payment', Z3: 'Feedback & close',
+  Z1: 'Equipment pickup / close partner leads', Z2: 'Final payment', Z3: 'Feedback & close',
   E3_done: 'Review complete', P5_done: 'Quote accepted', B3_done: 'Booking confirmed', D3_done: 'Arrival confirmed', Y1_done: 'Payment collected',
 };
 export const SLA_LABEL = {
@@ -88,7 +88,7 @@ export const DEPARTMENTS = [
   ['administrator', 'Administration', 'Full access: everything supervisors, Hinduja management and the platform admin can do; creates staff of any role.'],
   ['agent', 'Contact centre', 'Calls and WhatsApp, new enquiries, quotes, the callback queue. Plays recordings of their own and unassigned calls. Sees full numbers on calls and callbacks, masked phone numbers elsewhere.'],
   ['coordinator', 'Coordination', 'All active cases, booking, field and hospital-visit assignment, reconciliation.'],
-  ['dispatcher', 'Dispatch', 'Dispatcher role (SecondMedic staff): case dispatch, vendor coordination, manpower and equipment allocation.'],
+  ['dispatcher', 'Dispatch', 'Dispatcher role (SecondMedic staff): case dispatch, partner coordination, manpower and equipment allocation.'],
   ['supervisor', 'Supervision', 'Everything operational: recordings, QA, MIS, audit, controlled export.'],
   ['field_staff', 'Field team', 'Only their assigned visits: check-in, samples, payment collection, hospital validation visits.'],
   ['phlebotomist', 'Phlebotomy team', 'Home sample collection, tube barcoding and cold-chain lab handover.'],

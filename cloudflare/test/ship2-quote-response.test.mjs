@@ -71,7 +71,7 @@ test('ship2: customer quote response Yes/No, persuade callbacks, auto-cancel Los
   }
 
   // Helper to take an enquiry from intake -> review -> pricing + quote sent
-  async function createQuotedCase(mobile, svcId = nurseSvc.id, vendor = prov.BMM) {
+  async function createQuotedCase(mobile, svcId = nurseSvc.id, partner = prov.BMM) {
     const [{ res: enq }] = await as('agent1', `select create_enquiry($1::jsonb) as res`, [JSON.stringify({
       patient: { full_name: 'Patient ' + mobile, mobile, address: '10 Hill Road', pincode: '400050' },
       caller_name: 'Caller ' + mobile,
@@ -86,9 +86,9 @@ test('ship2: customer quote response Yes/No, persuade callbacks, auto-cancel Los
     await as('coord1', `select coordinator_complete_review($1, $2::jsonb)`, [cid, JSON.stringify({ outcome: 'confirm_service' })]);
     await as('agent1', `select advance_case($1, null)`, [cid]);
     // route_case skips enquiry/pricing stages; add manual referral so provider visibility works
-    await db.query(`insert into case_referrals(workspace_id, case_id, provider_id, categories, status, auto, created_by) values ($1, $2, $3, '{"nursing"}', 'new', true, $4) on conflict (case_id, provider_id) do nothing`, [ws, cid, vendor, users.agent1]);
+    await db.query(`insert into case_referrals(workspace_id, case_id, provider_id, categories, status, auto, created_by) values ($1, $2, $3, '{"nursing"}', 'new', true, $4) on conflict (case_id, provider_id) do nothing`, [ws, cid, partner, users.agent1]);
     const item = (await db.query(`select id from case_items where case_id = $1 limit 1`, [cid])).rows[0];
-    await db.query(`update case_items set vendor_id = $1 where id = $2`, [vendor, item.id]);
+    await db.query(`update case_items set partner_id = $1 where id = $2`, [partner, item.id]);
     await as('agent1', `select send_quote($1, $2)`, [cid, tpl]);
     return cid;
   }

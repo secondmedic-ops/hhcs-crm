@@ -1,5 +1,5 @@
-// Ship 3: the customer picks a fulfilment vendor per line on the public quote page.
-// The choice records vendor_id / vendor_offer_id but never changes the quoted total.
+// Ship 3: the customer picks a fulfilment partner per line on the public quote page.
+// The choice records partner_id / partner_offer_id but never changes the quoted total.
 import { test, expect } from 'vitest';
 import { createTestDb } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -10,7 +10,7 @@ const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
 const PDF_B64 = Buffer.from('%PDF-1.4\n% terms\n%%EOF\n').toString('base64');
 const newHash = () => createHash('sha256').update(randomBytes(32).toString('hex')).digest('hex');
 
-test('customer picks a per-line vendor; the quoted total is unchanged', { timeout: 180000 }, async () => {
+test('customer picks a per-line partner; the quoted total is unchanged', { timeout: 180000 }, async () => {
   const db = await createTestDb();
   try {
     for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) await db.exec(readFileSync(join(dir, f), 'utf8'));
@@ -28,7 +28,7 @@ test('customer picks a per-line vendor; the quoted total is unchanged', { timeou
     const svc = (await db.query(`select id, unit from services where workspace_id = $1 and active and price > 0 order by code limit 1`, [ws])).rows[0];
     let provs = (await db.query(`select id, code from providers where workspace_id = $1 and active order by code limit 2`, [ws])).rows;
     if (provs.length < 2) {
-      await db.query(`insert into providers (workspace_id, code, name, active) values ($1, 'QAV', 'QA Vendor', true) on conflict (workspace_id, code) do nothing`, [ws]);
+      await db.query(`insert into providers (workspace_id, code, name, active) values ($1, 'QAV', 'QA Partner', true) on conflict (workspace_id, code) do nothing`, [ws]);
       provs = (await db.query(`select id, code from providers where workspace_id = $1 and active order by code limit 2`, [ws])).rows;
     }
     expect(provs.length).toBeGreaterThanOrEqual(2);
@@ -48,9 +48,9 @@ test('customer picks a per-line vendor; the quoted total is unchanged', { timeou
       finally { await db.query(`select set_config('request.jwt.claim.role', '', false)`); }
     }
 
-    // Two active vendor offers for the same service/unit (different providers).
+    // Two active partner offers for the same service/unit (different providers).
     const istDate = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
-    const mkOffer = (provId, price) => as('coord1', `select set_vendor_offer($1::jsonb) as id`, [JSON.stringify({
+    const mkOffer = (provId, price) => as('coord1', `select set_partner_offer($1::jsonb) as id`, [JSON.stringify({
       provider_id: provId, service_id: svc.id, unit: svc.unit, price, effective_from: istDate,
     })]).then((r) => r[0].id);
     const offerA = await mkOffer(provA.id, 1000);
@@ -69,31 +69,31 @@ test('customer picks a per-line vendor; the quoted total is unchanged', { timeou
     await as('agent1', `select advance_case($1, null)`, [cid]);
     await db.query(`insert into case_referrals(workspace_id, case_id, provider_id, categories, status, auto, created_by) values ($1, $2, $3, '{"nursing"}', 'new', true, $4) on conflict (case_id, provider_id) do nothing`, [ws, cid, provA.id, users.agent1]);
     const itemId = (await db.query(`select id from case_items where case_id = $1 and not excluded order by created_at limit 1`, [cid])).rows[0].id;
-    await as('agent1', `select choose_item_vendor($1, $2)`, [itemId, offerA]);
+    await as('agent1', `select choose_item_partner($1, $2)`, [itemId, offerA]);
     await as('admin', `select upload_terms_document('QV Terms', 'qv.pdf', $1)`, [PDF_B64]);
 
     const hash = newHash();
     await as('agent1', `select send_quote($1, $2), quote_terms_issue($1, $3, 'email')`, [cid, tplMail.id, hash]);
     const [before] = (await db.query(`select total, subtotal from cases where id = $1`, [cid])).rows;
-    const [lineBefore] = (await db.query(`select line_total, vendor_id from case_items where id = $1`, [itemId])).rows;
-    expect(lineBefore.vendor_id).toBe(provA.id);
+    const [lineBefore] = (await db.query(`select line_total, partner_id from case_items where id = $1`, [itemId])).rows;
+    expect(lineBefore.partner_id).toBe(provA.id);
 
-    // Open: the line offers both vendors.
+    // Open: the line offers both partners.
     const [{ r: opened }] = await system(`select quote_terms_open($1) as r`, [hash]);
     const line = opened.items.find((it) => it.id === itemId);
     expect(line.options.length).toBeGreaterThanOrEqual(2);
     expect(line.options.some((o) => o.offer_id === offerB)).toBe(true);
 
-    // Accept and pick vendor B for the line.
+    // Accept and pick partner B for the line.
     const [{ r: ok }] = await system(
       `select quote_terms_respond($1,'accepted','Ravi Kumar','Son',null,null,$2::jsonb) as r`,
       [hash, JSON.stringify([{ item_id: itemId, offer_id: offerB }])]);
     expect(ok).toMatchObject({ ok: true, status: 'accepted', needs_review: false });
 
-    // The vendor changed, the quoted money did not.
-    const [lineAfter] = (await db.query(`select line_total, vendor_id, vendor_offer_id from case_items where id = $1`, [itemId])).rows;
-    expect(lineAfter.vendor_id).toBe(provB.id);
-    expect(lineAfter.vendor_offer_id).toBe(offerB);
+    // The partner changed, the quoted money did not.
+    const [lineAfter] = (await db.query(`select line_total, partner_id, partner_offer_id from case_items where id = $1`, [itemId])).rows;
+    expect(lineAfter.partner_id).toBe(provB.id);
+    expect(lineAfter.partner_offer_id).toBe(offerB);
     expect(lineAfter.line_total).toBe(lineBefore.line_total);
     const [after] = (await db.query(`select total, subtotal, stage from cases where id = $1`, [cid])).rows;
     expect(after.total).toBe(before.total);

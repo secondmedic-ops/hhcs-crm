@@ -171,7 +171,7 @@ export default function Console() {
     return null;
   }, [c?.patient_id, mobileLookup]);
   const services = useLoad(() => q(db.from('services').select('id,code,name,category,price,tat_hours,unit').is('active', true).order('category').order('name')), []);
-  const vendorOffers = useLoad(() => q(db.from('vendor_offers').select('id,service_id,provider_id,price,unit,variant,status,effective_from,effective_to').eq('status', 'active')), [], ['vendor_offers']);
+  const partnerOffers = useLoad(() => q(db.from('partner_offers').select('id,service_id,provider_id,price,unit,variant,status,effective_from,effective_to').eq('status', 'active')), [], ['partner_offers']);
   const providers = useLoad(() => q(db.from('providers').select('id,code,name,categories').is('active', true)), []);
   const providerFor = (cat) => (providers.data || []).find((p) => (p.categories || []).includes(cat))?.name;
   const branches = workspace?.settings?.branches || [];
@@ -303,8 +303,8 @@ export default function Console() {
   const svcById = useMemo(() => Object.fromEntries((services.data || []).map((s) => [s.id, s])), [services.data]);
   const todayStr = istDateStr(0);
   const activeOffers = useMemo(() => {
-    return (vendorOffers.data || []).filter((o) => o.status === 'active' && o.effective_from <= todayStr && (!o.effective_to || o.effective_to > todayStr));
-  }, [vendorOffers.data, todayStr]);
+    return (partnerOffers.data || []).filter((o) => o.status === 'active' && o.effective_from <= todayStr && (!o.effective_to || o.effective_to > todayStr));
+  }, [partnerOffers.data, todayStr]);
 
   const offersBySvc = useMemo(() => {
     const map = {};
@@ -323,8 +323,8 @@ export default function Console() {
       const maxP = Math.max(...prices);
       const u = sOffers[0].unit || s.unit || 'unit';
       const uText = u && u !== 'unit' ? ` per ${u}` : '';
-      const nVendors = new Set(sOffers.map((o) => o.provider_id)).size;
-      const vText = ` · ${nVendors} vendor${nVendors === 1 ? '' : 's'}`;
+      const nPartners = new Set(sOffers.map((o) => o.provider_id)).size;
+      const vText = ` · ${nPartners} partner${nPartners === 1 ? '' : 's'}`;
       if (minP === maxP) {
         return `Rate ${inr(minP)}${uText}${vText}`;
       }

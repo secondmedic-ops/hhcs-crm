@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
 
-test('ship3: provider_zones, pincode zone_id mapping, nearby-first vendor matrix and coordinator zone override', async () => {
+test('ship3: provider_zones, pincode zone_id mapping, nearby-first partner matrix and coordinator zone override', async () => {
   const db = await createTestDb();
   for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
     await db.exec(readFileSync(join(dir, f), 'utf8'));
@@ -75,8 +75,8 @@ test('ship3: provider_zones, pincode zone_id mapping, nearby-first vendor matrix
   const svc = (await db.query(`select id, unit from services where workspace_id = $1 and active and price > 0 limit 1`, [ws])).rows[0];
   const [{ d: today }] = (await db.query(`select ws_today($1)::text d`, [ws])).rows;
 
-  const [{ offer_sm: offSm }] = (await as('coord', `select set_vendor_offer(jsonb_build_object('provider_id', $1::uuid, 'service_id', $2::uuid, 'unit', $3::text, 'price', 1500, 'effective_from', $4::date)) as offer_sm`, [prov.SM, svc.id, svc.unit, today])).rows ?? (await as('coord', `select set_vendor_offer(jsonb_build_object('provider_id', $1::uuid, 'service_id', $2::uuid, 'unit', $3::text, 'price', 1500, 'effective_from', $4::date)) as offer_sm`, [prov.SM, svc.id, svc.unit, today]));
-  const offBmm = (await as('coord', `select set_vendor_offer(jsonb_build_object('provider_id', $1::uuid, 'service_id', $2::uuid, 'unit', $3::text, 'price', 1000, 'effective_from', $4::date)) as id`, [prov.BMM, svc.id, svc.unit, today]))[0].id;
+  const [{ offer_sm: offSm }] = (await as('coord', `select set_partner_offer(jsonb_build_object('provider_id', $1::uuid, 'service_id', $2::uuid, 'unit', $3::text, 'price', 1500, 'effective_from', $4::date)) as offer_sm`, [prov.SM, svc.id, svc.unit, today])).rows ?? (await as('coord', `select set_partner_offer(jsonb_build_object('provider_id', $1::uuid, 'service_id', $2::uuid, 'unit', $3::text, 'price', 1500, 'effective_from', $4::date)) as offer_sm`, [prov.SM, svc.id, svc.unit, today]));
+  const offBmm = (await as('coord', `select set_partner_offer(jsonb_build_object('provider_id', $1::uuid, 'service_id', $2::uuid, 'unit', $3::text, 'price', 1000, 'effective_from', $4::date)) as id`, [prov.BMM, svc.id, svc.unit, today]))[0].id;
 
   // 3. Case created with no pincode first, then pincode updated via set_case_requirements -> zone_id resolved via zone_for_pincode
   const [{ res: enq }] = await as('agent', `select create_enquiry($1::jsonb) as res`, [JSON.stringify({
@@ -99,23 +99,23 @@ test('ship3: provider_zones, pincode zone_id mapping, nearby-first vendor matrix
   expect(cRow.pincode).toBe(pinA);
   expect(cRow.zone_id).toBe(zoneA.id);
 
-  // 4. case_vendor_matrix returns serves_area and lists SM (zoneA) first despite BMM being cheaper
-  const [{ m: matrix }] = await as('agent', `select case_vendor_matrix($1) as m`, [cid]);
+  // 4. case_partner_matrix returns serves_area and lists SM (zoneA) first despite BMM being cheaper
+  const [{ m: matrix }] = await as('agent', `select case_partner_matrix($1) as m`, [cid]);
   expect(matrix.zone_id).toBe(zoneA.id);
-  const offers = matrix.lines[0].offers.filter((o) => !o.rate_card); // the two selling offers (vendors with only a buying rate follow)
+  const offers = matrix.lines[0].offers.filter((o) => !o.rate_card); // the two selling offers (partners with only a buying rate follow)
   expect(offers.length).toBe(2);
   expect(offers[0].provider_id).toBe(prov.SM);
   expect(offers[0].serves_area).toBe(true);
   expect(offers[1].provider_id).toBe(prov.BMM);
   expect(offers[1].serves_area).toBe(false);
 
-  // 5. choose_item_vendor refuses outside-zone BMM for agent, allows SM for agent; the coordinator and the supervisor
-  //    also choose in Enquiry / Pricing (9 Dec 2026), and are refused the outside-zone vendor too
+  // 5. choose_item_partner refuses outside-zone BMM for agent, allows SM for agent; the coordinator and the supervisor
+  //    also choose in Enquiry / Pricing (9 Dec 2026), and are refused the outside-zone partner too
   const itemId = matrix.lines[0].item_id;
-  await expectErr('agent', `select choose_item_vendor($1, $2, null)`, [itemId, offBmm], /does not service this case zone/i);
-  await as('agent', `select choose_item_vendor($1, $2, null)`, [itemId, offSm]);
-  await expectErr('coord', `select choose_item_vendor($1, $2, 'coordinator override')`, [itemId, offBmm], /does not service this case zone/i);
-  await expectErr('sup', `select choose_item_vendor($1, $2, 'supervisor override')`, [itemId, offBmm], /does not service this case zone/i);
+  await expectErr('agent', `select choose_item_partner($1, $2, null)`, [itemId, offBmm], /does not service this case zone/i);
+  await as('agent', `select choose_item_partner($1, $2, null)`, [itemId, offSm]);
+  await expectErr('coord', `select choose_item_partner($1, $2, 'coordinator override')`, [itemId, offBmm], /does not service this case zone/i);
+  await expectErr('sup', `select choose_item_partner($1, $2, 'supervisor override')`, [itemId, offBmm], /does not service this case zone/i);
 
   // 6. Updating pincode to pinB flips zone_id to zoneB cleanly
   await as('agent', `select set_case_requirements($1, $2::jsonb)`, [cid, JSON.stringify({ service_location: 'home', address: '99 Bandra', pincode: pinB })]);

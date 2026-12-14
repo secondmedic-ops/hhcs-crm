@@ -12,14 +12,14 @@ import Icon from '../components/icons.jsx';
 
 const GST = { incl_gst: 'Includes GST', excl_gst: 'GST extra', no_gst: 'No GST charged' };
 const VIEW_ROLES = ['dispatcher', 'administrator', 'supervisor', 'coordinator', 'client_manager'];
-// roles that may read vendors' buying rates (provider_rates policy: supervisor, coordinator, admin, dispatcher)
+// roles that may read partners' buying rates (provider_rates policy: supervisor, coordinator, admin, dispatcher)
 const RATE_ROLES = ['dispatcher', 'administrator', 'admin', 'supervisor', 'coordinator'];
 // same unit spelling as unit_key() in SQL, close enough to pair a buying rate with a selling offer
 const unitKey = (u) => String(u || '').trim().toLowerCase().replace(/^per\s+/, '').replace(/s$/, '');
 const inForce = (from, to) => (!from || from <= TODAY) && (!to || to > TODAY);
 const TODAY = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
 
-export default function Vendors() {
+export default function Partners() {
   const { profile } = useAuth();
   const isWrite = profile?.role === 'administrator' || profile?.role === 'dispatcher';
   const toast = useToast();
@@ -33,8 +33,8 @@ export default function Vendors() {
   const [tab, setTab] = useState('');
 
   const prov = useLoad(() => q(db.from('providers').select('id,code,name,active,categories,contact_phone,archive_reason').order('name')), [], ['providers']);
-  const offers = useLoad(() => q(db.from('vendor_offers').select('id,service_id,provider_id,price,unit,variant,status,effective_from,effective_to,zone_ids,lead_time_hours,note').order('effective_from', { ascending: false })), [], ['vendor_offers']);
-  // buying rates (the vendor's own rate per service): only rate readers may load them; others see selling prices only
+  const offers = useLoad(() => q(db.from('partner_offers').select('id,service_id,provider_id,price,unit,variant,status,effective_from,effective_to,zone_ids,lead_time_hours,note').order('effective_from', { ascending: false })), [], ['partner_offers']);
+  // buying rates (the partner's own rate per service): only rate readers may load them; others see selling prices only
   const canSeeRates = RATE_ROLES.includes(profile?.role);
   const rates = useLoad(() => (canSeeRates
     ? q(db.from('provider_rates').select('id,provider_id,service_id,unit,rate,tax_basis,effective_from,effective_to,status,note').eq('status', 'valid').order('effective_from', { ascending: false })).catch(() => [])
@@ -66,7 +66,7 @@ export default function Vendors() {
     activeByProvider[p.id] = (byProvider[p.id] || []).filter((o) => o.status === 'active' && o.effective_from <= TODAY && (!o.effective_to || o.effective_to > TODAY));
   }
 
-  // every service a vendor has a rate or a selling price for: one row per service and unit (per variant for offers)
+  // every service a partner has a rate or a selling price for: one row per service and unit (per variant for offers)
   const ratesByProvider = {};
   for (const r of (rates.data || [])) {
     if (r.effective_to && r.effective_to <= TODAY) continue;
@@ -134,51 +134,51 @@ export default function Vendors() {
     const f = addForm;
     const code = String(f.code || '').trim().toUpperCase();
     if (!code || !/^[A-Z0-9_-]+$/.test(code)) { toast.error('Code must be uppercase letters, numbers, hyphens or underscores without spaces'); return; }
-    if (!f.name.trim()) { toast.error('Vendor name is required'); return; }
+    if (!f.name.trim()) { toast.error('Partner name is required'); return; }
     const cats = f.categories.split(',').map((x) => x.trim()).filter(Boolean);
-    await rpc('admin_add_vendor', { p: { code, name: f.name.trim(), contact_phone: f.contact_phone.trim() || null, categories: cats, zone_ids: addZoneSel.size ? [...addZoneSel] : null } });
+    await rpc('admin_add_partner', { p: { code, name: f.name.trim(), contact_phone: f.contact_phone.trim() || null, categories: cats, zone_ids: addZoneSel.size ? [...addZoneSel] : null } });
     setAddModal(false);
     setAddForm({ code: '', name: '', contact_phone: '', categories: 'nursing, physio' });
     setAddZoneSel(new Set());
     prov.reload();
-  }, 'Vendor added successfully');
+  }, 'Partner added successfully');
 
   const [editForm, setEditForm] = useState({ name: '', contact_phone: '', categories: '' });
 
   const editSave = () => run(async () => {
     const p = editModal;
     const f = editForm;
-    if (!f.name.trim()) { toast.error('Vendor name is required'); return; }
+    if (!f.name.trim()) { toast.error('Partner name is required'); return; }
     const cats = f.categories.split(',').map((x) => x.trim()).filter(Boolean);
-    await rpc('admin_update_vendor', { p: { id: p.id, name: f.name.trim(), contact_phone: f.contact_phone.trim() || null, categories: cats } });
+    await rpc('admin_update_partner', { p: { id: p.id, name: f.name.trim(), contact_phone: f.contact_phone.trim() || null, categories: cats } });
     setEditModal(null);
     prov.reload();
-  }, 'Vendor updated successfully');
+  }, 'Partner updated successfully');
 
   const [confirmCode, setConfirmCode] = useState('');
   const [archiveReason, setArchiveReason] = useState('');
 
   const archiveSave = () => run(async () => {
     const p = archiveModal;
-    if (confirmCode.trim().toUpperCase() !== p.code) { toast.error(`Type vendor code "${p.code}" to confirm archiving`); return; }
+    if (confirmCode.trim().toUpperCase() !== p.code) { toast.error(`Type partner code "${p.code}" to confirm archiving`); return; }
     if (!archiveReason.trim()) { toast.error('Provide a reason for archiving'); return; }
-    await rpc('archive_vendor', { p_provider: p.id, p_reason: archiveReason.trim() });
+    await rpc('archive_partner', { p_provider: p.id, p_reason: archiveReason.trim() });
     setArchiveModal(null);
     setConfirmCode('');
     setArchiveReason('');
     prov.reload();
-  }, 'Vendor archived successfully');
+  }, 'Partner archived successfully');
 
   const [restoreReason, setRestoreReason] = useState('');
 
   const restoreSave = () => run(async () => {
     const p = restoreModal;
     if (!restoreReason.trim()) { toast.error('Provide a reason for restoration'); return; }
-    await rpc('restore_vendor', { p_provider: p.id, p_reason: restoreReason.trim() });
+    await rpc('restore_partner', { p_provider: p.id, p_reason: restoreReason.trim() });
     setRestoreModal(null);
     setRestoreReason('');
     prov.reload();
-  }, 'Vendor restored successfully');
+  }, 'Partner restored successfully');
 
   const zoneSave = () => run(async () => {
     const p = zoneModal;
@@ -188,7 +188,7 @@ export default function Vendors() {
     prov.reload();
   }, 'Service zones updated');
 
-  // ------------------------------------------------------------------ vendor list extractor (CSV / Excel bulk import)
+  // ------------------------------------------------------------------ partner list extractor (CSV / Excel bulk import)
   const [importModal, setImportModal] = useState(false);
   const [importFile, setImportFile] = useState(null); // { name, wb, sheet, grid, head }
   const [importMap, setImportMap] = useState({});
@@ -265,12 +265,12 @@ export default function Vendors() {
       const code = edit.code || normalizeCode(rawCode);
       const name = edit.name || rawName;
       const errors = [];
-      if (!rawCode) errors.push('Vendor code is required');
-      else if (!code) errors.push('Vendor code could not be normalized (use letters/numbers)');
+      if (!rawCode) errors.push('Partner code is required');
+      else if (!code) errors.push('Partner code could not be normalized (use letters/numbers)');
       else if (existingCodes.has(code)) errors.push(`Code "${code}" already exists`);
       else if (codesInFile.has(code)) errors.push(`Duplicate code "${code}" in this file`);
       else codesInFile.add(code);
-      if (!name) errors.push('Vendor name is required');
+      if (!name) errors.push('Partner name is required');
       const zoneIds = [];
       if (zoneText) {
         for (const zname of zoneText.split(/[,\/;]/)) {
@@ -291,7 +291,7 @@ export default function Vendors() {
     if (!canImport) throw new Error('Fix the row errors before importing.');
     for (const r of importRows) {
       const cats = r.categories.split(',').map((x) => x.trim()).filter(Boolean);
-      await rpc('admin_add_vendor', {
+      await rpc('admin_add_partner', {
         p: { code: r.code, name: r.name, contact_phone: r.phone || null, categories: cats, zone_ids: r.zoneIds.length ? r.zoneIds : null },
       });
     }
@@ -300,7 +300,7 @@ export default function Vendors() {
     setImportMap({});
     setImportEdits({});
     prov.reload();
-  }, `${importRows.length} vendor(s) imported`);
+  }, `${importRows.length} partner(s) imported`);
 
   const autoImportMap = (heads) => {
     const map = {};
@@ -308,8 +308,8 @@ export default function Vendors() {
       const idx = heads.findIndex((h) => keywords.some((k) => String(h || '').toLowerCase().includes(k)));
       if (idx >= 0) map[key] = String(idx);
     };
-    guess('code', ['code', 'vendor code', 'vendor id', 'vendor_code', 'vid', 'id', 'vendorid', 'vendor id']);
-    guess('name', ['name', 'vendor name', 'vendor', 'supplier', 'party', 'vendor_name', 'vendorname', 'firm', 'company']);
+    guess('code', ['code', 'partner code', 'partner id', 'partner_code', 'vid', 'id', 'partnerid', 'partner id']);
+    guess('name', ['name', 'partner name', 'partner', 'supplier', 'party', 'partner_name', 'partnername', 'firm', 'company']);
     guess('phone', ['phone', 'contact', 'mobile', 'tel', 'telephone', 'cell', 'number']);
     guess('categories', ['category', 'categories', 'service', 'type', 'segment']);
     guess('zones', ['zone', 'zones', 'area', 'areas', 'location', 'city', 'region', 'pincode']);
@@ -327,16 +327,16 @@ export default function Vendors() {
 
   return (
     <>
-      <PageHead title="Vendors" sub="Every vendor has its own tab listing all its services and rates. Vendor add / edit / archive is handled by Dispatcher and Administrator.">
+      <PageHead title="Partners" sub="Every partner has its own tab listing all its services and rates. Partner add / edit / archive is handled by Dispatcher and Administrator.">
         <div className="row gap-8 items-center">
           {isWrite && <Check label="Show archived" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />}
-          {isWrite && <Button size="sm" kind="primary" icon="plus" disabled={busy} onClick={() => { setAddForm({ code: '', name: '', contact_phone: '', categories: 'nursing, physio' }); setAddZoneSel(new Set()); setAddModal(true); }}>Add vendor</Button>}
-          {isWrite && <Button size="sm" icon="upload" onClick={() => setImportModal(true)}>Import vendor list</Button>}
+          {isWrite && <Button size="sm" kind="primary" icon="plus" disabled={busy} onClick={() => { setAddForm({ code: '', name: '', contact_phone: '', categories: 'nursing, physio' }); setAddZoneSel(new Set()); setAddModal(true); }}>Add partner</Button>}
+          {isWrite && <Button size="sm" icon="upload" onClick={() => setImportModal(true)}>Import partner list</Button>}
         </div>
       </PageHead>
 
       {active.length === 0
-        ? <Empty title="No vendors">No active vendors. Dispatcher or Administrator can add a vendor using &quot;Add vendor&quot; above.</Empty>
+        ? <Empty title="No partners">No active partners. Dispatcher or Administrator can add a partner using &quot;Add partner&quot; above.</Empty>
         : (
           <div className="col gap-12">
             <Panel tight>
@@ -344,9 +344,9 @@ export default function Vendors() {
             </Panel>
 
             {showArchived && archived.length > 0 && (
-              <Panel tight title="Archived vendors">
+              <Panel tight title="Archived partners">
                 <div className="table-wrap"><table className="t compact">
-                  <thead><tr><th>Vendor</th><th>Categories</th><th className="right">Actions</th></tr></thead>
+                  <thead><tr><th>Partner</th><th>Categories</th><th className="right">Actions</th></tr></thead>
                   <tbody>
                     {archived.map((row) => (
                       <tr key={row.id}>
@@ -364,18 +364,18 @@ export default function Vendors() {
               <Panel tight>
                 <div className="row between wrap gap-8 items-center mb-10">
                   <div>
-                    <strong className="upper small">Vendor · {p.name}</strong>
-                    <div className="tiny muted">Every service this vendor provides, with the vendor's buying rate and the price the patient is quoted.</div>
+                    <strong className="upper small">Partner · {p.name}</strong>
+                    <div className="tiny muted">Every service this partner provides, with the partner's buying rate and the price the patient is quoted.</div>
                   </div>
                   <div className="row gap-8 items-center">
-                    {isWrite && <Button size="sm" icon="edit" onClick={() => { setEditModal(p); setEditForm({ name: p.name || '', contact_phone: p.contact_phone || '', categories: (p.categories || []).join(', ') }); }}>Edit vendor</Button>}
+                    {isWrite && <Button size="sm" icon="edit" onClick={() => { setEditModal(p); setEditForm({ name: p.name || '', contact_phone: p.contact_phone || '', categories: (p.categories || []).join(', ') }); }}>Edit partner</Button>}
                     {isWrite && p.active && <Button size="sm" icon="pin" onClick={() => { setZoneModal(p); setZoneSel(new Set(zonesByProv[tab] || [])); }}>Service zones</Button>}
                     {isWrite && p.active && <Button size="xs" kind="danger" onClick={() => { setArchiveModal(p); setConfirmCode(''); setArchiveReason(''); }}>Archive</Button>}
                   </div>
                 </div>
                 <div className="panel-body">
                   <dl className="kv grid g2">
-                    <dt>Vendor</dt><dd><strong>{p.name}</strong> <span className="mono">({p.code})</span></dd>
+                    <dt>Partner</dt><dd><strong>{p.name}</strong> <span className="mono">({p.code})</span></dd>
                     <dt>Categories</dt><dd>{(p.categories || []).join(', ') || '–'}</dd>
                     <dt>Service zones</dt><dd>{zoneNames(zonesByProv[tab] || [])}</dd>
                     <dt>Contact phone</dt><dd className="mono">{p.contact_phone || '–'}</dd>
@@ -408,9 +408,9 @@ export default function Vendors() {
                   {rates.loading
                     ? <TableSkeleton rows={6} />
                     : rows.length === 0
-                      ? <Empty title="No services yet">This vendor has no buying rates or selling prices. Upload its price list in Settings &gt; Rate card &gt; Vendor prices.</Empty>
+                      ? <Empty title="No services yet">This partner has no buying rates or selling prices. Upload its price list in Settings &gt; Rate card &gt; Partner prices.</Empty>
                       : shown.length === 0
-                        ? <Empty title="No match">No service of this vendor matches the search.</Empty>
+                        ? <Empty title="No match">No service of this partner matches the search.</Empty>
                         : (
                           <div className="table-wrap"><table className="t compact">
                             <thead>
@@ -452,17 +452,17 @@ export default function Vendors() {
       }
 
       {addModal && (
-        <Modal title="Add vendor" onClose={() => setAddModal(false)}
+        <Modal title="Add partner" onClose={() => setAddModal(false)}
           footer={<>
             <Button onClick={() => setAddModal(false)}>Cancel</Button>
-            <Button kind="primary" disabled={busy} onClick={addSave}>Save vendor</Button>
+            <Button kind="primary" disabled={busy} onClick={addSave}>Save partner</Button>
           </>}>
           <div className="form-grid">
-            <Field label="Vendor code" hint="e.g. BMM, uppercase, no spaces" required>
+            <Field label="Partner code" hint="e.g. BMM, uppercase, no spaces" required>
               <Input className="mono" value={addForm.code} onChange={(e) => setAddForm({ ...addForm, code: e.target.value.toUpperCase() })} placeholder="ABC" autoFocus />
             </Field>
-            <Field label="Vendor name" required>
-              <Input value={addForm.name} onChange={(e) => setAddForm({ ...addForm, name: e.target.value })} placeholder="Vendor company name" />
+            <Field label="Partner name" required>
+              <Input value={addForm.name} onChange={(e) => setAddForm({ ...addForm, name: e.target.value })} placeholder="Partner company name" />
             </Field>
             <Field label="Contact phone">
               <PhoneInput className="mono" value={addForm.contact_phone} onChange={(e) => setAddForm({ ...addForm, contact_phone: e.target.value })} placeholder="+91..." />
@@ -483,17 +483,17 @@ export default function Vendors() {
       )}
 
       {editModal && (
-        <Modal title={`Edit vendor · ${editModal.code}`} onClose={() => setEditModal(null)}
+        <Modal title={`Edit partner · ${editModal.code}`} onClose={() => setEditModal(null)}
           footer={<>
             <Button onClick={() => setEditModal(null)}>Cancel</Button>
             <Button kind="primary" disabled={busy} onClick={editSave}>Save changes</Button>
           </>}>
           <div className="form-grid">
-            <Field label="Vendor code" hint="Cannot be changed">
+            <Field label="Partner code" hint="Cannot be changed">
               <Input className="mono" value={editModal.code} readOnly />
             </Field>
-            <Field label="Vendor name" required>
-              <Input value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} placeholder="Vendor company name" autoFocus />
+            <Field label="Partner name" required>
+              <Input value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} placeholder="Partner company name" autoFocus />
             </Field>
             <Field label="Contact phone">
               <PhoneInput className="mono" value={editForm.contact_phone} onChange={(e) => setEditForm({ ...editForm, contact_phone: e.target.value })} placeholder="+91..." />
@@ -506,35 +506,35 @@ export default function Vendors() {
       )}
 
       {archiveModal && (
-        <Modal title={`Archive vendor · ${archiveModal.code} (${archiveModal.name})`} onClose={() => setArchiveModal(null)}
+        <Modal title={`Archive partner · ${archiveModal.code} (${archiveModal.name})`} onClose={() => setArchiveModal(null)}
           footer={<>
             <Button onClick={() => setArchiveModal(null)}>Cancel</Button>
             <Button kind="danger" disabled={busy || confirmCode.trim().toUpperCase() !== archiveModal.code || !archiveReason.trim()} onClick={archiveSave}>
-              Archive vendor
+              Archive partner
             </Button>
           </>}>
           <div className="col gap-12 small">
             <div className="badge danger p-10 mb-8" style={{ whiteSpace: 'normal', height: 'auto' }}>
-              <strong>Archiving removes this vendor from all tabs.</strong> Staff logins linked to the vendor are deactivated. Prices stay on record but are no longer offered.
+              <strong>Archiving removes this partner from all tabs.</strong> Staff logins linked to the partner are deactivated. Prices stay on record but are no longer offered.
             </div>
-            <Field label={`Type vendor code "${archiveModal.code}" to confirm`} required>
+            <Field label={`Type partner code "${archiveModal.code}" to confirm`} required>
               <Input className="mono" value={confirmCode} onChange={(e) => setConfirmCode(e.target.value)} placeholder={archiveModal.code} />
             </Field>
             <Field label="Archive reason" required>
-              <Textarea rows={2} value={archiveReason} onChange={(e) => setArchiveReason(e.target.value)} placeholder="e.g. Vendor terminated contract" />
+              <Textarea rows={2} value={archiveReason} onChange={(e) => setArchiveReason(e.target.value)} placeholder="e.g. Partner terminated contract" />
             </Field>
           </div>
         </Modal>
       )}
 
       {restoreModal && (
-        <Modal title={`Restore vendor · ${restoreModal.code} (${restoreModal.name})`} onClose={() => setRestoreModal(null)}
+        <Modal title={`Restore partner · ${restoreModal.code} (${restoreModal.name})`} onClose={() => setRestoreModal(null)}
           footer={<>
             <Button onClick={() => setRestoreModal(null)}>Cancel</Button>
-            <Button kind="primary" disabled={busy || !restoreReason.trim()} onClick={restoreSave}>Restore vendor</Button>
+            <Button kind="primary" disabled={busy || !restoreReason.trim()} onClick={restoreSave}>Restore partner</Button>
           </>}>
           <div className="col gap-12 small">
-            <div>Restoring this vendor reactivates its profile so it appears as a tab again. Prices must be re-uploaded.</div>
+            <div>Restoring this partner reactivates its profile so it appears as a tab again. Prices must be re-uploaded.</div>
             <Field label="Restoration reason" required>
               <Textarea rows={2} value={restoreReason} onChange={(e) => setRestoreReason(e.target.value)} placeholder="e.g. Contract renewed" />
             </Field>
@@ -561,31 +561,31 @@ export default function Vendors() {
       )}
 
       {importModal && (
-        <Modal title="Import vendor list (Excel / CSV)" wide onClose={() => setImportModal(false)}
+        <Modal title="Import partner list (Excel / CSV)" wide onClose={() => setImportModal(false)}
           footer={<>
             <Button onClick={() => setImportModal(false)}>Cancel</Button>
-            {canImport && <Button kind="primary" disabled={busy} onClick={runImport}>Import vendors</Button>}
+            {canImport && <Button kind="primary" disabled={busy} onClick={runImport}>Import partners</Button>}
           </>}>
           <div className="col gap-12 small">
             <div className="row wrap items-center gap-8 p-8 bg-subtle radius-4">
               <div>
-                <strong>Vendor list file</strong>
-                <div className="tiny muted">Upload a CSV or Excel sheet with one vendor per row. Columns are auto-detected; remap any column below.</div>
+                <strong>Partner list file</strong>
+                <div className="tiny muted">Upload a CSV or Excel sheet with one partner per row. Columns are auto-detected; remap any column below.</div>
               </div>
               <Button size="sm" kind="ghost" icon="download" onClick={() => {
                 const wb = XLSX.utils.book_new();
                 XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
-                  ['Vendor code', 'Vendor name', 'Contact phone', 'Categories', 'Zones'],
+                  ['Partner code', 'Partner name', 'Contact phone', 'Categories', 'Zones'],
                   ['NURSECARE', 'Nurse Care Services', '+919800000000', 'nursing, physio', 'Khar, Bandra'],
                   ['BEDRENT', 'Bed Rental Co', '+919800000001', 'beds, equipment', 'Mahim'],
-                ]), 'Vendors');
-                XLSX.writeFile(wb, 'vendor-list-template.xlsx');
+                ]), 'Partners');
+                XLSX.writeFile(wb, 'partner-list-template.xlsx');
               }}>Download template</Button>
             </div>
 
             <div className="row wrap gap-8 items-end">
-              <Field label="Vendor list file (.xlsx or .csv)">
-                <input type="file" accept=".xlsx,.xls,.csv" aria-label="Vendor list file" disabled={busy} onChange={openImportFile} />
+              <Field label="Partner list file (.xlsx or .csv)">
+                <input type="file" accept=".xlsx,.xls,.csv" aria-label="Partner list file" disabled={busy} onChange={openImportFile} />
               </Field>
               {importFile && importFile.wb.SheetNames.length > 1 && (
                 <Field label="Worksheet">
@@ -615,7 +615,7 @@ export default function Vendors() {
                   <div className="tiny muted">Unmapped columns are ignored.</div>
                 </div>
                 <div className="grid g4" style={{ gap: 10 }}>
-                  {[['code', 'Vendor code'], ['name', 'Vendor name'], ['phone', 'Contact phone'], ['categories', 'Categories'], ['zones', 'Zones']].map(([k, label]) => (
+                  {[['code', 'Partner code'], ['name', 'Partner name'], ['phone', 'Contact phone'], ['categories', 'Categories'], ['zones', 'Zones']].map(([k, label]) => (
                     <Field key={k} label={label}>
                       <Select value={importMap[k] ?? ''} disabled={busy}
                         onChange={(e) => { setImportMap((prev) => ({ ...prev, [k]: e.target.value })); }}
@@ -671,8 +671,8 @@ export default function Vendors() {
 
                 {canImport && (
                   <div className="row gap-8 items-center">
-                    <div><strong>{importRows.length} vendor(s) ready to import.</strong></div>
-                    <div className="tiny muted">Existing codes are skipped; new vendors are created active.</div>
+                    <div><strong>{importRows.length} partner(s) ready to import.</strong></div>
+                    <div className="tiny muted">Existing codes are skipped; new partners are created active.</div>
                   </div>
                 )}
               </>

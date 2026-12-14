@@ -1,5 +1,5 @@
 // Choosing field staff e-mails the customer the person's details (migration staff_details_mail_to_customer):
-// SecondMedic field staff (assign_staff / reassign_staff) and a vendor staff job once it names a person; a changed person
+// SecondMedic field staff (assign_staff / reassign_staff) and a partner staff job once it names a person; a changed person
 // gets a fresh mail; no patient e-mail = one timeline note, no retries; cron_minute hands out the due list.
 import { test, expect } from 'vitest';
 import { createTestDb } from './pglite.mjs';
@@ -77,7 +77,7 @@ test('field staff chosen -> customer staff-details mail is due, claimed once, re
     expect(await claim('assignment', a2)).toEqual({ skip: 'sent' });
     expect(await due()).toEqual([]);
 
-    // a vendor staff job: due once it names a person, again when the person changes; equipment never
+    // a partner staff job: due once it names a person, again when the person changes; equipment never
     const nursing = (await one(`select id, name from services where workspace_id = $1 and active and category = 'nursing' order by code limit 1`, [ws]));
     const line = (await one(`insert into case_items(case_id, service_id) values ($1, $2) returning id`, [cid, nursing.id])).id;
     const bmm = (await one(`select id from providers where workspace_id = $1 and code = 'BMM'`, [ws])).id;
@@ -91,7 +91,7 @@ test('field staff chosen -> customer staff-details mail is due, claimed once, re
     expect(await due()).toEqual([`deployment:${job}`]);
     const kd = await claim('deployment', job);
     expect(kd).toMatchObject({ staff_name: 'Nurse Meena', staff_phone: '9833300011', staff_role: 'GNM Nurse', task: nursing.name, start_date: '2026-12-14' });
-    expect(kd).not.toHaveProperty('vendor');
+    expect(kd).not.toHaveProperty('partner');
     await done('deployment', job, kd.to);
     expect(await due()).toEqual([]);
     await db.query(`update partner_deployments set assigned_person_name = 'Nurse Kavya' where id = $1`, [job]);
@@ -100,7 +100,7 @@ test('field staff chosen -> customer staff-details mail is due, claimed once, re
     await db.query(`update partner_deployments set status = 'cancelled' where id = $1`, [job]);
     expect(await due()).toEqual([]);
 
-    // the mail names the staff member, the case and the helpline, and not the vendor
+    // the mail names the staff member, the case and the helpline, and not the partner
     const mail = staffDetailsMailText({ ...kd, from: null, until: null, support_number: '+91 80493 68621', support_email: null });
     expect(mail.subject).toBe(`${kd.brand}: your staff member Nurse Meena [HHC-261212-00011]`);
     expect(mail.text).toContain('Dear Rohit Rao,');

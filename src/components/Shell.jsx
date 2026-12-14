@@ -157,7 +157,7 @@ function Availability() {
   };
   return (
     <Button size="sm" kind={on ? 'primary' : undefined} disabled={busy} onClick={toggle} aria-pressed={on}
-      title={on ? 'Available in CRM. Automatic callbacks require an active eligible role, MyOperator link, no active call and auto-dial on. Signing out sets you Away; agents are set Available when they sign in. Vendor availability is separate. Click to go Away.' : 'Click to receive auto-dialled callbacks'}>
+      title={on ? 'Available in CRM. Automatic callbacks require an active eligible role, MyOperator link, no active call and auto-dial on. Signing out sets you Away; agents are set Available when they sign in. Partner availability is separate. Click to go Away.' : 'Click to receive auto-dialled callbacks'}>
       <span className="dot" style={{ color: on ? 'var(--ok)' : 'var(--faint)' }} />{on ? 'Available' : 'Away'}
     </Button>
   );
@@ -227,27 +227,27 @@ function Notifications() {
     reload();
     if (go && passed.link) nav(passed.link);
   };
-  // a case was sent to the Dispatcher to find a vendor (ask_dispatcher_for_vendor, role notice): a card until opened or
+  // a case was sent to the Dispatcher to find a partner (ask_dispatcher_for_partner, role notice): a card until opened or
   // dismissed, no time limit, so a request made while the Dispatcher was away is shown at their next sign-in
-  const vendorAsk = !call && !answer && !passed && (data || []).find((n) => n.kind === 'vendor_needed' && !n.read_at);
-  const closeVendorAsk = async (go) => {
-    let mark = db.from('notifications').update({ read_at: new Date().toISOString() }).is('read_at', null).eq('kind', 'vendor_needed');
-    mark = vendorAsk.link ? mark.eq('link', vendorAsk.link) : mark.eq('id', vendorAsk.id);
+  const partnerAsk = !call && !answer && !passed && (data || []).find((n) => n.kind === 'partner_needed' && !n.read_at);
+  const closePartnerAsk = async (go) => {
+    let mark = db.from('notifications').update({ read_at: new Date().toISOString() }).is('read_at', null).eq('kind', 'partner_needed');
+    mark = partnerAsk.link ? mark.eq('link', partnerAsk.link) : mark.eq('id', partnerAsk.id);
     await mark;
     reload();
-    if (go && vendorAsk.link) nav(vendorAsk.link);
+    if (go && partnerAsk.link) nav(partnerAsk.link);
   };
   return (
     <div style={{ position: 'relative' }}>
-      {vendorAsk && (
-        <div className="screenpop" role="alertdialog" aria-label="Find a vendor" style={{ borderTop: '4px solid var(--warn)' }}>
-          <div className="screenpop-head"><strong>{vendorAsk.title}</strong><span className="tiny faint" style={{ marginLeft: 'auto' }}>{ago(vendorAsk.created_at)}</span></div>
+      {partnerAsk && (
+        <div className="screenpop" role="alertdialog" aria-label="Find a partner" style={{ borderTop: '4px solid var(--warn)' }}>
+          <div className="screenpop-head"><strong>{partnerAsk.title}</strong><span className="tiny faint" style={{ marginLeft: 'auto' }}>{ago(partnerAsk.created_at)}</span></div>
           <div className="panel-body">
-            {vendorAsk.body && <div className="small">{vendorAsk.body}</div>}
-            <div className="tiny muted mt-8">Open the case, then in Vendor selection use Select vendor to choose or add a vendor and its price.</div>
+            {partnerAsk.body && <div className="small">{partnerAsk.body}</div>}
+            <div className="tiny muted mt-8">Open the case, then in Partner selection use Select partner to choose or add a partner and its price.</div>
             <div className="row mt-16">
-              {vendorAsk.link && <Button kind="primary" icon="folder" onClick={() => closeVendorAsk(true)}>Open case</Button>}
-              <Button onClick={() => closeVendorAsk(false)}>Dismiss</Button>
+              {partnerAsk.link && <Button kind="primary" icon="folder" onClick={() => closePartnerAsk(true)}>Open case</Button>}
+              <Button onClick={() => closePartnerAsk(false)}>Dismiss</Button>
             </div>
           </div>
         </div>
@@ -276,7 +276,7 @@ function Notifications() {
           </div>
         </div>
       )}
-      {!answer && !passed && !vendorAsk && ending && <ServiceEndingPop note={ending} onClose={closeEnding} />}
+      {!answer && !passed && !partnerAsk && ending && <ServiceEndingPop note={ending} onClose={closeEnding} />}
       {call && (
         <div className="screenpop" role="alertdialog" aria-label="Recent call">
           <div className="screenpop-head"><span className="live-dot" /> <strong>{call.title}</strong><span className="tiny faint" style={{ marginLeft: 'auto' }}>{ago(call.created_at)}</span></div>

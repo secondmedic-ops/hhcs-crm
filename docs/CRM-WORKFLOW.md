@@ -130,12 +130,12 @@ Priority order (first match wins):
 
 ---
 
-## Ship 3 – Nearby Vendors
+## Ship 3 – Nearby Partners
 
 - **Service zones (`provider_zones`)**: maps each provider to active zones (`Settings > Providers`).
 - **Automatic case zone resolution**: inserting or updating `cases.pincode` automatically resolves `cases.zone_id` via `zone_for_pincode`.
-- **Quotation matrix (`case_vendor_matrix`)**: returns `serves_area` per vendor offer and package, listing nearby vendors first.
-- **Zone enforcement (`choose_item_vendor`)**: refuses out-of-zone vendors for agents; only the case coordinator may assign an outside-area vendor.
+- **Quotation matrix (`case_partner_matrix`)**: returns `serves_area` per partner offer and package, listing nearby partners first.
+- **Zone enforcement (`choose_item_partner`)**: refuses out-of-zone partners for agents; only the case coordinator may assign an outside-area partner.
 
 ---
 
@@ -147,7 +147,7 @@ Priority order (first match wins):
   - No live GPS tracking is run for provider logins.
 - **Confirmation (`confirm_assigned_person` & `POST /api/v1/deployments/{id}/confirm-person`)**:
   - Owning agent or case coordinator confirms the assigned caregiver/person.
-  - Notifies owning agent and coordinator, and sends the patient WhatsApp template `"caregiver_assigned"` (`[name, role, vendor desk number]`) via AuthKey/WABA; if missing/unconfigured, logs `"not sent"` on the timeline and succeeds cleanly.
+  - Notifies owning agent and coordinator, and sends the patient WhatsApp template `"caregiver_assigned"` (`[name, role, partner desk number]`) via AuthKey/WABA; if missing/unconfigured, logs `"not sent"` on the timeline and succeeds cleanly.
 - **Booking gate (`case_gates`)**: requires `"Assigned person confirmed"` for manpower lines before leaving Booking.
 - **Reached patient (`provider_mark_reached`, `confirm_reached_patient`)**: provider marks arrival time per deployment line; owning agent or coordinator confirms arrival with the family.
 
@@ -166,7 +166,7 @@ Priority order (first match wins):
 
 - **RPC `renew_service(p_case, p_items uuid[], p_days int)`**: callable by the owning agent (`owner_id`) or case coordinator (`coordinator_id`) on booked/active cases (`booking` through `closure`).
 - **Payment guard**: blocked while `case_amount_due(case) > 0`; settled payment or coordinator `override_payment_guard` unblocks renewal.
-- **Renewal pricing & routing**: creates new time-based `case_items` rows starting `(old.service_end_on + 1)` for `p_days`, preserving the chosen vendor at today's active `vendor_offers` price and buying cost (`case_item_costs`), recalculating SQL totals (`recalc_case`), and keeping existing provider `case_referrals` carrying on.
+- **Renewal pricing & routing**: creates new time-based `case_items` rows starting `(old.service_end_on + 1)` for `p_days`, preserving the chosen partner at today's active `partner_offers` price and buying cost (`case_item_costs`), recalculating SQL totals (`recalc_case`), and keeping existing provider `case_referrals` carrying on.
 - **Renewal callbacks (`Callbacks.jsx`, `callback_close`)**: closing a `'renewal'` callback as `'renewing'` notifies owner/coordinator and opens the case; `'not_renewing'` sets `return_required = true` and `pickup_requested_at` on open equipment `partner_deployments`, notifying the equipment provider Desk and coordinator through the existing returns step.
 
 ---
@@ -192,12 +192,12 @@ Previously, `case_stage` enum included task values (`agent_task`, `coordinator_t
 | Pricing | Discount approved/rejected | P3 | coordinator | `decide_approval` |
 | Pricing | Quote sent / awaiting response | P4 | agent | `send_quote` |
 | Pricing | Customer accepted | P5_done | agent | `record_quote_response('accepted')` → advances to booking |
-| **Booking** | Lead routed, awaiting vendor | B1 | field | `route_case` not run |
-| Booking | Vendor chosen, awaiting person | B2 | field | `choose_item_vendor` |
+| **Booking** | Lead routed, awaiting partner | B1 | field | `route_case` not run |
+| Booking | Partner chosen, awaiting person | B2 | field | `choose_item_partner` |
 | Booking | Person assigned, awaiting confirm | B3 | agent | `partner_deployments` insert |
 | Booking | Person confirmed | B3_done | agent | `confirm_assigned_person` |
 | **Deployment** | Assigned person, awaiting reach | D1 | field | `advance_case('to deployment')` |
-| Deployment | Vendor marked reached | D2 | field | `provider_mark_reached` |
+| Deployment | Partner marked reached | D2 | field | `provider_mark_reached` |
 | Deployment | Arrival confirmed | D3 | agent | `confirm_reached_patient` |
 | **Completion** | Service active | C1 | agent | `advance_case('to completion')` |
 | Completion | Service ending, payment check | C2 | agent | `service_end_scan` |

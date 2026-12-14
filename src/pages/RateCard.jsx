@@ -8,9 +8,9 @@ import {
   RATE_FIELDS as FIELDS,
   mapRateHeaders as autoMap,
   sheetCategory,
-  VENDOR_B2B_FIELDS,
-  mapVendorB2BHeaders,
-  resolveVendorB2BService,
+  PARTNER_B2B_FIELDS,
+  mapPartnerB2BHeaders,
+  resolvePartnerB2BService,
   normalizeTaxBasis,
 } from '../../cloudflare/src/domain/rate-sheet.ts';
 import { db, q, rpc } from '../lib/db.js';
@@ -48,7 +48,7 @@ export function RatesTab() {
   const [sp, setSp] = useSearchParams();
   const views = [
     ['selling', 'Selling rates (B2C)', null],
-    ['vendor', 'Vendor prices', null],
+    ['partner', 'Partner prices', null],
     ['buying', 'Buying rates (B2B)', BUYING_VIEWERS],
     ['import', 'Import rates', RATE_MANAGERS],
   ].filter(([, , roles]) => !roles || roleAllows(roles, profile.role));
@@ -57,7 +57,7 @@ export function RatesTab() {
     <div className="col gap-12">
       {views.length > 1 && <div className="row"><Segmented value={view} onChange={(v) => setSp({ tab: 'rates', view: v }, { replace: true })} options={views.map(([k, l]) => [k, l])} /></div>}
       {view === 'selling' && <SellingRates />}
-      {view === 'vendor' && <VendorPrices />}
+      {view === 'partner' && <PartnerPrices />}
       {view === 'buying' && <BuyingRates />}
       {view === 'import' && <ImportRates />}
     </div>
@@ -151,13 +151,13 @@ function RateChange({ s, onClose, onDone }) {
   );
 }
 
-// ------------------------------------------------------------------ vendor selling prices
-function VendorPrices() {
+// ------------------------------------------------------------------ partner selling prices
+function PartnerPrices() {
   const { profile, can } = useAuth();
   const isProvider = profile?.role === 'provider';
   const manager = can('coordinator', 'supervisor', 'admin', 'dispatcher') && !isProvider;
-  // Excel B2B rate upload inside Set vendor price is restricted to dispatcher and administrator.
-  const canUploadVendorExcel = can('dispatcher', 'administrator') && !isProvider;
+  // Excel B2B rate upload inside Set partner price is restricted to dispatcher and administrator.
+  const canUploadPartnerExcel = can('dispatcher', 'administrator') && !isProvider;
   const today = istDateStr(0);
 
   const [groupBy, setGroupBy] = useState('service');
@@ -168,8 +168,8 @@ function VendorPrices() {
   const [edit, setEdit] = useState(null);
   const [ending, setEnding] = useState(null);
 
-  const offers = useLoad(() => q(db.from('vendor_offers').select('*').order('effective_from', { ascending: false }).range(0, 4999)), [], ['vendor_offers']);
-  // Each vendor's buying rates (what SecondMedic pays them, e.g. from the Excel upload) are listed here too,
+  const offers = useLoad(() => q(db.from('partner_offers').select('*').order('effective_from', { ascending: false }).range(0, 4999)), [], ['partner_offers']);
+  // Each partner's buying rates (what SecondMedic pays them, e.g. from the Excel upload) are listed here too,
   // labelled "Buying rate", for the roles allowed to see costs.
   const seeBuying = roleAllows(BUYING_VIEWERS, profile?.role) && !isProvider;
   const [show, setShow] = useState('all');
@@ -232,7 +232,7 @@ function VendorPrices() {
         tight
         title={
           <div className="row wrap items-center" style={{ gap: 8 }}>
-            <Segmented value={groupBy} onChange={setGroupBy} options={[['service', 'By service'], ['vendor', 'By vendor']]} />
+            <Segmented value={groupBy} onChange={setGroupBy} options={[['service', 'By service'], ['partner', 'By partner']]} />
             {seeBuying && (
               <Segmented value={show} onChange={setShow} options={[['all', 'All prices'], ['offer', 'Patient prices'], ['buying', 'Buying rates']]} />
             )}
@@ -245,9 +245,9 @@ function VendorPrices() {
               <Select
                 value={prov}
                 onChange={(e) => setProv(e.target.value)}
-                options={[['', 'All vendors'], ...(provs.data || []).map((p) => [p.id, p.code + ' · ' + p.name])]}
+                options={[['', 'All partners'], ...(provs.data || []).map((p) => [p.id, p.code + ' · ' + p.name])]}
                 style={{ width: 180 }}
-                aria-label="Filter vendor"
+                aria-label="Filter partner"
               />
             )}
             <Select
@@ -262,18 +262,18 @@ function VendorPrices() {
               value={find}
               onChange={(e) => setFind(e.target.value)}
               style={{ width: 200 }}
-              aria-label="Search vendor offers"
+              aria-label="Search partner offers"
             />
           </div>
         }
         actions={
           <div className="row gap-8 items-center">
-            {manager && <Button size="sm" kind="primary" icon="plus" onClick={() => setEdit(prov ? { provider_id: prov } : {})}>Set vendor price</Button>}
+            {manager && <Button size="sm" kind="primary" icon="plus" onClick={() => setEdit(prov ? { provider_id: prov } : {})}>Set partner price</Button>}
           </div>
         }
         sub={seeBuying
-          ? 'Per vendor: patient prices (what a case line is billed when the agent chooses that vendor) and buying rates (what SecondMedic pays the vendor, e.g. from the Excel upload).'
-          : 'Patient-facing selling prices by vendor. Each line on a case is priced according to the vendor chosen by the agent.'}
+          ? 'Per partner: patient prices (what a case line is billed when the agent chooses that partner) and buying rates (what SecondMedic pays the partner, e.g. from the Excel upload).'
+          : 'Patient-facing selling prices by partner. Each line on a case is priced according to the partner chosen by the agent.'}
       >
         <ErrorNote error={offers.error || rates.error} />
         {offers.loading || rates.loading || svcs.loading || provs.loading ? (
@@ -286,11 +286,11 @@ function VendorPrices() {
                   {groupBy === 'service' ? (
                     <>
                       <th>Service</th>
-                      <th>Vendor</th>
+                      <th>Partner</th>
                     </>
                   ) : (
                     <>
-                      <th>Vendor</th>
+                      <th>Partner</th>
                       <th>Service</th>
                     </>
                   )}
@@ -362,29 +362,29 @@ function VendorPrices() {
             </table>
           </div>
         ) : (
-          <Empty title="No vendor prices found">
-            {manager ? 'Click "Set vendor price" to add the first vendor selling offer.' : 'No vendor prices match the current filters.'}
+          <Empty title="No partner prices found">
+            {manager ? 'Click "Set partner price" to add the first partner selling offer.' : 'No partner prices match the current filters.'}
           </Empty>
         )}
       </Panel>
 
       {edit && (
-        <SetVendorPrice
+        <SetPartnerPrice
           init={edit}
-          uploadVendor={!edit.service_id && prov ? P[prov] : null}
-          canUploadExcel={canUploadVendorExcel}
+          uploadPartner={!edit.service_id && prov ? P[prov] : null}
+          canUploadExcel={canUploadPartnerExcel}
           services={(svcs.data || []).filter((s) => s.active)}
           providers={(provs.data || []).filter((p) => p.active)}
           zones={zones.data || []}
           onClose={() => setEdit(null)}
-          onDone={(vendorId) => {
+          onDone={(partnerId) => {
             setEdit(null); offers.reload(); rates.reload();
-            if (vendorId) { setProv(vendorId); setShow('all'); setTiming('active'); setGroupBy('vendor'); }
+            if (partnerId) { setProv(partnerId); setShow('all'); setTiming('active'); setGroupBy('partner'); }
           }}
         />
       )}
       {ending && (
-        <EndVendorPrice
+        <EndPartnerPrice
           r={ending}
           label={`${P[ending.provider_id]?.code} · ${S[ending.service_id]?.code}${ending.variant ? ` (${ending.variant})` : ''}`}
           onClose={() => setEnding(null)}
@@ -395,13 +395,13 @@ function VendorPrices() {
   );
 }
 
-function SetVendorPrice({ init, uploadVendor, canUploadExcel, services, providers, zones, onClose, onDone }) {
+function SetPartnerPrice({ init, uploadPartner, canUploadExcel, services, providers, zones, onClose, onDone }) {
   const [run, busy] = useAction();
   const today = istDateStr(0);
-  const showUploadTab = Boolean(uploadVendor) && canUploadExcel;
+  const showUploadTab = Boolean(uploadPartner) && canUploadExcel;
   const [mode, setMode] = useState('single');
   const [f, setF] = useState({
-    provider_id: init.provider_id || uploadVendor?.id || (providers[0]?.id || ''),
+    provider_id: init.provider_id || uploadPartner?.id || (providers[0]?.id || ''),
     service_id: init.service_id || '',
     variant: init.variant || '',
     unit: init.unit || '',
@@ -425,7 +425,7 @@ function SetVendorPrice({ init, uploadVendor, canUploadExcel, services, provider
   const ok = f.provider_id && f.service_id && /^\d+(\.\d{1,2})?$/.test(f.price.trim()) && f.from && (f.unit || s?.unit);
 
   const save = () => run(async () => {
-    await rpc('set_vendor_offer', {
+    await rpc('set_partner_offer', {
       p: {
         provider_id: f.provider_id,
         service_id: f.service_id,
@@ -440,7 +440,7 @@ function SetVendorPrice({ init, uploadVendor, canUploadExcel, services, provider
       },
     });
     onDone();
-  }, 'Vendor price saved');
+  }, 'Partner price saved');
 
   const tabs = showUploadTab ? (
     <div className="mb-12">
@@ -450,8 +450,8 @@ function SetVendorPrice({ init, uploadVendor, canUploadExcel, services, provider
 
   if (mode === 'upload' && showUploadTab) {
     return (
-      <VendorB2BExcelModal
-        provider={uploadVendor}
+      <PartnerB2BExcelModal
+        provider={uploadPartner}
         services={services}
         tabs={tabs}
         onClose={onClose}
@@ -462,19 +462,19 @@ function SetVendorPrice({ init, uploadVendor, canUploadExcel, services, provider
 
   return (
     <Modal
-      title="Set vendor price"
+      title="Set partner price"
       onClose={onClose}
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
-          <Button kind="primary" disabled={!ok || busy} onClick={save}>Save vendor price</Button>
+          <Button kind="primary" disabled={!ok || busy} onClick={save}>Save partner price</Button>
         </>
       }
     >
       {tabs}
       <div className="form-grid">
-        <Field label="Vendor">
-          <Select value={f.provider_id} onChange={set('provider_id')} placeholder="Choose vendor" options={providers.map((p) => [p.id, `${p.code} · ${p.name}`])} />
+        <Field label="Partner">
+          <Select value={f.provider_id} onChange={set('provider_id')} placeholder="Choose partner" options={providers.map((p) => [p.id, `${p.code} · ${p.name}`])} />
         </Field>
         <Field label="Service">
           <ServiceSelect services={services}
@@ -514,18 +514,18 @@ function SetVendorPrice({ init, uploadVendor, canUploadExcel, services, provider
         </Field>
       </div>
       <div className="tiny faint mt-8">
-        This is the selling price charged to the patient when this vendor is selected on a case line. A new price dated today or earlier takes effect immediately, closing any previous version for this vendor, service, and variant.
+        This is the selling price charged to the patient when this partner is selected on a case line. A new price dated today or earlier takes effect immediately, closing any previous version for this partner, service, and variant.
       </div>
       {!showUploadTab && canUploadExcel && !init.service_id && (
         <div className="tiny muted mt-4">
-          To bulk-upload B2B rates from Excel for a vendor, select that vendor in the Vendor prices dropdown before clicking Set vendor price.
+          To bulk-upload B2B rates from Excel for a partner, select that partner in the Partner prices dropdown before clicking Set partner price.
         </div>
       )}
     </Modal>
   );
 }
 
-function VendorB2BExcelModal({ provider, services, tabs, onClose, onDone }) {
+function PartnerB2BExcelModal({ provider, services, tabs, onClose, onDone }) {
   const [run, busy] = useAction();
   const [file, setFile] = useState(null); // { name, wb, sheet, grid, head }
   const [map, setMap] = useState({});
@@ -539,7 +539,7 @@ function VendorB2BExcelModal({ provider, services, tabs, onClose, onDone }) {
     const grid = sheetGrid(base.wb.Sheets[sheet]);
     const head = headAt ?? firstHeader(grid.rows);
     setFile({ ...base, sheet, grid, head });
-    setMap(mapVendorB2BHeaders(grid.rows[head]?.cells || [], provider));
+    setMap(mapPartnerB2BHeaders(grid.rows[head]?.cells || [], provider));
     setResolutions({});
     setCheckState(null);
     setFilter('all');
@@ -565,7 +565,7 @@ function VendorB2BExcelModal({ provider, services, tabs, onClose, onDone }) {
   const headers = file ? (file.grid.rows[file.head]?.cells || []) : [];
   const dataRows = useMemo(
     () => (file
-      ? file.grid.rows.slice(file.head + 1).filter((g) => VENDOR_B2B_FIELDS.some(([k]) => map[k] !== '' && map[k] != null && g.cells[Number(map[k])]))
+      ? file.grid.rows.slice(file.head + 1).filter((g) => PARTNER_B2B_FIELDS.some(([k]) => map[k] !== '' && map[k] != null && g.cells[Number(map[k])]))
       : []),
     [file, map]
   );
@@ -593,7 +593,7 @@ function VendorB2BExcelModal({ provider, services, tabs, onClose, onDone }) {
       const selected = services.find((s) => s.id === resolutions[g.n]);
       const resolved = selected
         ? { service: selected, matchedBy: 'manual' }
-        : resolveVendorB2BService({ service_code, service_name, unit: unitLabel, unitKey }, services);
+        : resolvePartnerB2BService({ service_code, service_name, unit: unitLabel, unitKey }, services);
       const { service, matchedBy } = resolved;
 
       const b2b = rawB2b !== '' ? rawB2b : null;
@@ -645,8 +645,8 @@ function VendorB2BExcelModal({ provider, services, tabs, onClose, onDone }) {
   const missingDate = pricedRows.some((r) => !r.effective_from);
 
   const blockers = [
-    !mapped('b2b') && 'Match the Vendor price (B2B) column.',
-    mapped('b2b') && dataRows.length > 0 && pricedRows.length === 0 && 'No values found in the mapped Vendor price (B2B) column.',
+    !mapped('b2b') && 'Match the Partner price (B2B) column.',
+    mapped('b2b') && dataRows.length > 0 && pricedRows.length === 0 && 'No values found in the mapped Partner price (B2B) column.',
     missingTax && 'Choose the GST basis for B2B rates.',
     missingDate && 'Set Effective From (no date column in this file).',
   ].filter(Boolean);
@@ -656,7 +656,7 @@ function VendorB2BExcelModal({ provider, services, tabs, onClose, onDone }) {
   const summary = check?.summary;
   const b2bChanges = summary ? (summary.b2b_new || 0) + (summary.b2b_changed || 0) : 0;
   // Submit sets every price that passed the check; rows with problems (no catalogue match, bad value) are skipped
-  // and stay in the check report, so one bad row no longer blocks the whole vendor sheet.
+  // and stay in the check report, so one bad row no longer blocks the whole partner sheet.
   const problemRows = new Set(checkRows.filter((r) => (r.errors?.length || 0) > 0).map((r) => Number(r.row)));
   const submitCount = checkRows.filter((r) => !problemRows.has(Number(r.row)) && ['new', 'changed'].includes(r.b2b_status)).length;
   const skipCount = checkRows.filter((r) => problemRows.has(Number(r.row)) && r.b2b != null).length;
@@ -688,13 +688,13 @@ function VendorB2BExcelModal({ provider, services, tabs, onClose, onDone }) {
 
   const downloadTemplate = () => {
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Service/Equipment', 'Category', 'Type', 'Vendor price']]), 'Rates');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Service/Equipment', 'Category', 'Type', 'Partner price']]), 'Rates');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
       ['Column', 'What to enter'],
       ['Service/Equipment', 'Service or equipment name matching the CareDesk catalogue (see "Rate card" sheet).'],
       ['Category', 'Manpower, Doctor Visit, Equipment Hire, or Diagnostics.'],
       ['Type', 'Billing period or type (e.g. 12 hours, 24 hours, Per visit, Single session, Respiratory, Bed).'],
-      ['Vendor price', `What SecondMedic pays ${provider.code} (${provider.name}) per unit in rupees (B2B rate). Blank = ignored.`],
+      ['Partner price', `What SecondMedic pays ${provider.code} (${provider.name}) per unit in rupees (B2B rate). Blank = ignored.`],
       ['Service Code (optional)', 'Add if you want exact matching by CareDesk code.'],
       ['Effective From (optional)', 'YYYY-MM-DD or DD-MM-YYYY. Otherwise set once in this screen.'],
       ['GST basis', 'Selected in this screen for all imported B2B rates: Includes GST, GST extra, or No GST charged.'],
@@ -705,7 +705,7 @@ function VendorB2BExcelModal({ provider, services, tabs, onClose, onDone }) {
       Category: CAT[s.category] || s.category,
       Unit: s.unit,
     }))), 'Rate card');
-    XLSX.writeFile(wb, `Vendor-B2B-template-${provider.code}.xlsx`);
+    XLSX.writeFile(wb, `Partner-B2B-template-${provider.code}.xlsx`);
   };
 
   const downloadCheckReport = () => {
@@ -719,12 +719,12 @@ function VendorB2BExcelModal({ provider, services, tabs, onClose, onDone }) {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'Check');
     const stamp = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 16).replace(/[-:T]/g, '');
-    XLSX.writeFile(wb, `vendor-b2b-check-${provider.code}-${stamp}.xlsx`);
+    XLSX.writeFile(wb, `partner-b2b-check-${provider.code}-${stamp}.xlsx`);
   };
 
   const runCheck = () => run(async () => {
     if (!canCheck) throw new Error(blockers[0] || 'Upload a valid Excel or CSV file first.');
-    const res = await rpc('vendor_price_import_check', { p_provider: provider.id, p_rows: serverRows, p_options: serverOptions });
+    const res = await rpc('partner_price_import_check', { p_provider: provider.id, p_rows: serverRows, p_options: serverOptions });
     setCheckState({ data: res, signature, payload: serverRows, options: serverOptions });
     setFilter(res.ok ? 'changes' : 'errors');
   }, 'Prices checked');
@@ -732,18 +732,18 @@ function VendorB2BExcelModal({ provider, services, tabs, onClose, onDone }) {
   const submitImport = () => run(async () => {
     if (!readyToSubmit) throw new Error('Check the file first: no new or changed prices without problems to submit.');
     const payload = checkState.payload.filter((r) => !problemRows.has(Number(r.row)));
-    await rpc('submit_vendor_price_import', {
+    await rpc('submit_partner_price_import', {
       p_provider: provider.id,
       p_rows: payload,
       p_file_name: file.name,
       p_options: checkState.options,
     });
-    onDone(provider.id); // the Vendor prices list then opens on this vendor, showing the new buying rates
+    onDone(provider.id); // the Partner prices list then opens on this partner, showing the new buying rates
   }, skipCount
     ? `Buying rates saved for ${provider.code} (${skipCount} row(s) with problems skipped)`
     : `Buying rates saved for ${provider.code}`);
 
-  // Optional backup of the vendor's current buying rates (was downloaded automatically on every Submit).
+  // Optional backup of the partner's current buying rates (was downloaded automatically on every Submit).
   const downloadCurrentRates = () => run(async () => {
     const today = istDateStr(0);
     const currentRates = await q(
@@ -763,13 +763,13 @@ function VendorB2BExcelModal({ provider, services, tabs, onClose, onDone }) {
       : services.map((s) => ({ 'Service Code': s.code, 'Service Name': s.name, Unit: s.unit }));
     const backupWb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(backupWb, XLSX.utils.json_to_sheet(backupRows), 'Current B2B Rates');
-    XLSX.writeFile(backupWb, `Vendor-prices-backup-${provider.code}-${today}.xlsx`);
+    XLSX.writeFile(backupWb, `Partner-prices-backup-${provider.code}-${today}.xlsx`);
   });
 
   return (
     <Modal
       wide
-      title="Set vendor price"
+      title="Set partner price"
       onClose={onClose}
       footer={
         <>
@@ -789,8 +789,8 @@ function VendorB2BExcelModal({ provider, services, tabs, onClose, onDone }) {
       <div className="col gap-12 small">
         <div className="row wrap items-center justify-between gap-8 p-8 bg-subtle radius-4">
           <div>
-            <strong>Vendor:</strong> <span className="mono">{provider.code}</span> · {provider.name}
-            <div className="tiny muted">Imports B2B buying rates for this vendor only, matched to existing catalogue services.</div>
+            <strong>Partner:</strong> <span className="mono">{provider.code}</span> · {provider.name}
+            <div className="tiny muted">Imports B2B buying rates for this partner only, matched to existing catalogue services.</div>
           </div>
           <div className="row gap-4">
             <Button size="sm" kind="ghost" icon="download" disabled={busy} onClick={downloadCurrentRates}>Download current rates</Button>
@@ -800,7 +800,7 @@ function VendorB2BExcelModal({ provider, services, tabs, onClose, onDone }) {
 
         <div className="row wrap gap-8 items-end">
           <Field label="Price sheet file (.xlsx or .csv)">
-            <input type="file" accept=".xlsx,.xls,.csv" aria-label="Vendor price sheet file" disabled={busy} onChange={openFile} />
+            <input type="file" accept=".xlsx,.xls,.csv" aria-label="Partner price sheet file" disabled={busy} onChange={openFile} />
           </Field>
           {file && file.wb.SheetNames.length > 1 && (
             <Field label="Worksheet">
@@ -827,7 +827,7 @@ function VendorB2BExcelModal({ provider, services, tabs, onClose, onDone }) {
               <summary>Column mapping & B2B defaults ({dataRows.length} rows)</summary>
               <div className="col gap-8 mt-6 p-8 bg-subtle radius-4">
                 <div className="grid g4" style={{ gap: 10 }}>
-                  {VENDOR_B2B_FIELDS.map(([k, label]) => (
+                  {PARTNER_B2B_FIELDS.map(([k, label]) => (
                     <Field key={k} label={label}>
                       <Select
                         aria-label={`${label} column`}
@@ -861,7 +861,7 @@ function VendorB2BExcelModal({ provider, services, tabs, onClose, onDone }) {
                     />
                   </Field>
                 </div>
-                <div className="tiny faint">GST basis is never assumed. Expected headers: Service/Equipment, Category, Type, Vendor price (mapped as B2B).</div>
+                <div className="tiny faint">GST basis is never assumed. Expected headers: Service/Equipment, Category, Type, Partner price (mapped as B2B).</div>
                 {blockers.length > 0 && <div className="danger-text">Before checking: {blockers.join(' ')}</div>}
                 {unmatchedPriced.length > 0 && (
                   <div className="warn-text">{unmatchedPriced.length} priced row(s) are not yet matched to an existing catalogue service. Choose the service on each row below.</div>
@@ -991,20 +991,20 @@ function VendorB2BExcelModal({ provider, services, tabs, onClose, onDone }) {
   );
 }
 
-function EndVendorPrice({ r, label, onClose, onDone }) {
+function EndPartnerPrice({ r, label, onClose, onDone }) {
   const [run, busy] = useAction();
   const [end, setEnd] = useState(istDateStr(1));
   return (
     <Modal
-      title={`End vendor price · ${label}`}
+      title={`End partner price · ${label}`}
       onClose={onClose}
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
           <Button kind="danger" disabled={busy || !end} onClick={() => run(async () => {
-            await rpc('set_vendor_offer', { p: { action: 'end', id: r.id, end_date: end } });
+            await rpc('set_partner_offer', { p: { action: 'end', id: r.id, end_date: end } });
             onDone();
-          }, 'Vendor price ended')}>End price</Button>
+          }, 'Partner price ended')}>End price</Button>
         </>
       }
     >

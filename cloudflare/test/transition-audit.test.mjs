@@ -346,14 +346,14 @@ test('Audit requirements 3-7: intake, call wrap-up, hospital validation, commerc
   expect(caseAfterRenewedSignoff.signoff_at).not.toBeNull();
 
   // Verify SM referral cancelled because all SM items were excluded. Routing (which also cancels a lead whose
-  // items are all gone) runs only at the Assigned-person / Vendor stage (booking+), 20261202220000.
+  // items are all gone) runs only at the Assigned-person / Partner stage (booking+), 20261202220000.
   await setCase("update cases set stage = 'booking' where id = $1", [caseId]);
   await setCase('select route_case($1)', [caseId]);
   const referralsAfterSecondSignoff = (await db.query('select provider_id, categories, status from case_referrals where case_id = $1', [caseId])).rows;
   const smRef2 = referralsAfterSecondSignoff.find(r => r.provider_id === pv.SM);
   expect(smRef2.status).toBe('cancelled');
 
-  // Leads reach providers only at the Assigned-person / Vendor stage (booking+), 20261202220000
+  // Leads reach providers only at the Assigned-person / Partner stage (booking+), 20261202220000
   const toBooking = async (id) => { await setCase("update cases set stage = 'booking' where id = $1", [id]); await setCase('select route_case($1)', [id]); };
 
   // Multi-case routing tests:

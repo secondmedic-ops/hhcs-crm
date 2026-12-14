@@ -126,17 +126,17 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   // dispatcher can call dispatch-related RPCs (role gate passes; business logic may still reject for missing preconditions)
   check((await rpc('dispatcher', 'assign_staff', {})).status !== 403, 'dispatcher assign_staff passes role gate');
   check((await rpc('dispatcher', 'reassign_staff', {})).status !== 403, 'dispatcher reassign_staff passes role gate');
-  check((await rpc('dispatcher', 'choose_item_vendor', {})).status !== 403, 'dispatcher choose_item_vendor passes role gate');
-  check((await rpc('dispatcher', 'clear_item_vendor', {})).status !== 403, 'dispatcher clear_item_vendor passes role gate');
+  check((await rpc('dispatcher', 'choose_item_partner', {})).status !== 403, 'dispatcher choose_item_partner passes role gate');
+  check((await rpc('dispatcher', 'clear_item_partner', {})).status !== 403, 'dispatcher clear_item_partner passes role gate');
   check((await rpc('dispatcher', 'refer_case', {})).status !== 403, 'dispatcher refer_case passes role gate');
-  check((await rpc('dispatcher', 'choose_custom_vendor', {})).status !== 403, 'dispatcher choose_custom_vendor passes role gate');
-  check((await rpc('agent', 'choose_item_vendor', {})).status !== 403, 'agent choose_item_vendor passes role gate');
-  check((await rpc('agent', 'clear_item_vendor', {})).status !== 403, 'agent clear_item_vendor passes role gate');
-  check((await rpc('agent', 'choose_custom_vendor', {})).status !== 403, 'agent choose_custom_vendor passes role gate');
+  check((await rpc('dispatcher', 'choose_custom_partner', {})).status !== 403, 'dispatcher choose_custom_partner passes role gate');
+  check((await rpc('agent', 'choose_item_partner', {})).status !== 403, 'agent choose_item_partner passes role gate');
+  check((await rpc('agent', 'clear_item_partner', {})).status !== 403, 'agent clear_item_partner passes role gate');
+  check((await rpc('agent', 'choose_custom_partner', {})).status !== 403, 'agent choose_custom_partner passes role gate');
   check((await rpc('agent', 'refer_case', {})).status !== 403, 'agent refer_case passes role gate');
-  check((await rpc('coord', 'choose_item_vendor', {})).status !== 403, 'coordinator choose_item_vendor passes role gate');
-  check((await rpc('coord', 'choose_item_rate_vendor', {})).status !== 403, 'coordinator choose_item_rate_vendor passes role gate');
-  check((await rpc('coord', 'choose_custom_vendor', {})).status === 403, 'coordinator cannot choose_custom_vendor');
+  check((await rpc('coord', 'choose_item_partner', {})).status !== 403, 'coordinator choose_item_partner passes role gate');
+  check((await rpc('coord', 'choose_item_rate_partner', {})).status !== 403, 'coordinator choose_item_rate_partner passes role gate');
+  check((await rpc('coord', 'choose_custom_partner', {})).status === 403, 'coordinator cannot choose_custom_partner');
   check((await rpc('coord', 'refer_case', {})).status === 403, 'coordinator cannot refer_case');
   check((await rpc('dispatcher', 'my_team', {})).status !== 403, 'dispatcher my_team passes role gate');
   check((await rpc('dispatcher', 'confirm_assigned_person', {})).status !== 403, 'dispatcher confirm_assigned_person passes role gate');
@@ -684,7 +684,7 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
     patient: { full_name: 'Provider Patient', mobile: '9811177001', address: 'Mahim W', pincode: '400016' }, services_requested: 'Nursing', service_ids: [nurse] } });
   const pcid = pe.body?.data?.case_id;
   check(pe.status === 200 && pcid, 'agent registers a nursing case with branch', JSON.stringify(pe.body));
-  // leads reach providers only at the Assigned-person / Vendor stage (booking+), 20261202220000
+  // leads reach providers only at the Assigned-person / Partner stage (booking+), 20261202220000
   if (pcid) await sql.unsafe(`do $$ begin perform rpc_on(); update cases set stage = 'booking' where id = '${pcid}'; perform route_case('${pcid}'); end $$`);
   const me = await call('bmm', 'GET', '/api/v1/me');
   check(me.status === 200 && me.body?.role === 'field_staff', 'Book My Medicare login works', JSON.stringify(me.body));
@@ -709,7 +709,7 @@ export async function runApiTests({ base, token, sql, wrongKey, obdCalls, gemini
   check(acc.status === 200 && acc.body?.data?.status === 'accepted', 'provider accepts the lead', JSON.stringify(acc.body));
   check((await call('bmm', 'POST', `/api/v1/deployments/${lead?.id}/confirm-person`, {})).status === 403, 'provider cannot confirm assigned person');
   check((await call('admin', 'POST', `/api/v1/deployments/${lead?.id}/confirm-person`, {})).status === 403, 'admin cannot confirm assigned person');
-  // the Dispatcher may (vendor Booking work): the route lets it through; a lead id is no work order, so the database answers
+  // the Dispatcher may (partner Booking work): the route lets it through; a lead id is no work order, so the database answers
   const dconf = await call('dispatcher', 'POST', `/api/v1/deployments/${lead?.id}/confirm-person`, {});
   check(dconf.status !== 403 && /Deployment not found/i.test(JSON.stringify(dconf.body)), 'dispatcher reaches confirm assigned person', `${dconf.status} ${JSON.stringify(dconf.body).slice(0, 160)}`);
   const note = await data('bmm', 'interactions', { op: 'insert', rows: [{ workspace_id: ws, case_id: pcid, channel: 'note', actor_id: U.bmm, summary: 'Progress note', body: 'Night 1 fine' }] });

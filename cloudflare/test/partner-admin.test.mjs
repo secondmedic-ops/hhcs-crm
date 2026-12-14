@@ -1,4 +1,4 @@
-// Vendor administrator management test suite (Ship 1)
+// Partner administrator management test suite (Ship 1)
 import { test, expect } from 'vitest';
 import { createTestDb } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -6,7 +6,7 @@ import { join } from 'node:path';
 
 const dir = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
 
-test('vendor administration: add, archive, restore (administrator only)', { timeout: 120000 }, async () => {
+test('partner administration: add, archive, restore (administrator only)', { timeout: 120000 }, async () => {
   const db = await createTestDb();
   try {
     for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {
@@ -54,34 +54,34 @@ test('vendor administration: add, archive, restore (administrator only)', { time
       expect(threw).toBe(true);
     }
 
-    // 1. Non-administrator cannot add vendor
-    await expectError('admin', `select admin_add_vendor($1::jsonb)`, [JSON.stringify({ code: 'TESTV', name: 'Test Vendor' })], /Only an administrator/);
-    await expectError('sup', `select admin_add_vendor($1::jsonb)`, [JSON.stringify({ code: 'TESTV', name: 'Test Vendor' })], /Only an administrator/);
+    // 1. Non-administrator cannot add partner
+    await expectError('admin', `select admin_add_partner($1::jsonb)`, [JSON.stringify({ code: 'TESTV', name: 'Test Partner' })], /Only an administrator/);
+    await expectError('sup', `select admin_add_partner($1::jsonb)`, [JSON.stringify({ code: 'TESTV', name: 'Test Partner' })], /Only an administrator/);
 
-    // 2. Administrator adds vendor successfully
-    const [{ admin_add_vendor: provId }] = await as('administrator', `select admin_add_vendor($1::jsonb)`, [
-      JSON.stringify({ code: 'TESTV', name: 'Test Vendor Inc', contact_phone: '9876543210', categories: ['nursing'] }),
+    // 2. Administrator adds partner successfully
+    const [{ admin_add_partner: provId }] = await as('administrator', `select admin_add_partner($1::jsonb)`, [
+      JSON.stringify({ code: 'TESTV', name: 'Test Partner Inc', contact_phone: '9876543210', categories: ['nursing'] }),
     ]);
     expect(provId).toBeDefined();
 
-    // Verify vendor exists and active
+    // Verify partner exists and active
     const pRow = (await db.query(`select active, code from providers where id = $1`, [provId])).rows[0];
     expect(pRow.active).toBe(true);
     expect(pRow.code).toBe('TESTV');
 
-    // 3. Non-administrator cannot archive vendor
-    await expectError('admin', `select archive_vendor($1, $2)`, [provId, 'testing archive'], /Only an administrator/);
+    // 3. Non-administrator cannot archive partner
+    await expectError('admin', `select archive_partner($1, $2)`, [provId, 'testing archive'], /Only an administrator/);
 
-    // 4. Administrator archives vendor successfully
-    const [{ archive_vendor: arcRes }] = await as('administrator', `select archive_vendor($1, $2)`, [provId, 'Vendor closing down']);
+    // 4. Administrator archives partner successfully
+    const [{ archive_partner: arcRes }] = await as('administrator', `select archive_partner($1, $2)`, [provId, 'Partner closing down']);
     expect(arcRes.ok).toBe(true);
 
     const pArchived = (await db.query(`select active, archived_at, archive_reason from providers where id = $1`, [provId])).rows[0];
     expect(pArchived.active).toBe(false);
-    expect(pArchived.archive_reason).toBe('Vendor closing down');
+    expect(pArchived.archive_reason).toBe('Partner closing down');
 
-    // 5. Administrator restores vendor successfully
-    const [{ restore_vendor: resRes }] = await as('administrator', `select restore_vendor($1, $2)`, [provId, 'Vendor reopening']);
+    // 5. Administrator restores partner successfully
+    const [{ restore_partner: resRes }] = await as('administrator', `select restore_partner($1, $2)`, [provId, 'Partner reopening']);
     expect(resRes.ok).toBe(true);
 
     const pRestored = (await db.query(`select active, archived_at from providers where id = $1`, [provId])).rows[0];

@@ -165,7 +165,7 @@ class TestReporter {
     mdLines.push('sequenceDiagram');
     mdLines.push('    autonumber');
     mdLines.push('    participant C as Customer / Patient');
-    mdLines.push('    participant MO as MyOperator Vendor');
+    mdLines.push('    participant MO as MyOperator Partner');
     mdLines.push('    participant CRM as CareDesk Worker / DB');
     mdLines.push('    participant AG as CareDesk Agent (mo-a07)');
     mdLines.push('');
@@ -548,7 +548,7 @@ async function runTelephonySimulation() {
   reporter.startStep(
     3,
     'Mark test agent Available in CRM and verify MyOperator linkage',
-    'Ensures test agent A-07 is active, linked to vendor user ID mo-a07, and marked Available.'
+    'Ensures test agent A-07 is active, linked to partner user ID mo-a07, and marked Available.'
   );
 
   // Set agent available

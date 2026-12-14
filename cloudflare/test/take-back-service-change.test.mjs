@@ -52,7 +52,7 @@ test('take back from Booking to add services: roles, reset of the old acceptance
   await db.query(`insert into calls(workspace_id, direction, customer_number, status, case_id) values ($1,'inbound','+919820199001','completed',$2)`, [ws, cid]);
   await as('coord1', `select coordinator_complete_review($1, $2::jsonb)`, [cid, JSON.stringify({ outcome: 'confirm_service' })]);
   await as('agent1', `select advance_case($1, null)`, [cid]);
-  await db.query(`update case_items set vendor_id = $1 where case_id = $2`, [bmm, cid]);
+  await db.query(`update case_items set partner_id = $1 where case_id = $2`, [bmm, cid]);
   await as('agent1', `select send_quote($1, $2)`, [cid, tpl]);
   await as('agent1', `select record_quote_response($1, 'accepted', null, 'Confirmed on call')`, [cid]);
   const caseRow = async () => (await db.query(`select stage, owner_id, quote_status, quote_response, signoff_at, total from cases where id = $1`, [cid])).rows[0];
@@ -77,7 +77,7 @@ test('take back from Booking to add services: roles, reset of the old acceptance
 
   // The agent adds the service; the coordinator must confirm the changed requirement before it can be submitted
   const before = Number(back.total);
-  await as('agent1', `insert into case_items (case_id, service_id, qty, vendor_id) values ($1, $2, 1, $3)`, [cid, extra.id, bmm]);
+  await as('agent1', `insert into case_items (case_id, service_id, qty, partner_id) values ($1, $2, 1, $3)`, [cid, extra.id, bmm]);
   expect(Number((await caseRow()).total)).toBeGreaterThan(before);
   await expectErr('agent1', `select send_quote($1, $2)`, [cid, tpl], /coordinator to confirm/);
   await expectErr('agent1', `select record_quote_response($1, 'accepted', null, null)`, [cid], /coordinator to confirm/);

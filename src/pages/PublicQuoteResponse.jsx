@@ -35,8 +35,8 @@ export default function PublicQuoteResponse() {
       (r.items || []).forEach((it) => {
         const opts = it.options || [];
         if (opts.length) {
-          const keep = it.vendor_offer_id && opts.some((o) => o.offer_id === it.vendor_offer_id);
-          init[it.id] = keep ? it.vendor_offer_id : opts[0].offer_id;
+          const keep = it.partner_offer_id && opts.some((o) => o.offer_id === it.partner_offer_id);
+          init[it.id] = keep ? it.partner_offer_id : opts[0].offer_id;
         }
       });
       setChoices(init);

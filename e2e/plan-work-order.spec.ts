@@ -21,7 +21,7 @@ test('Plan work order shows the case details and keeps what was filled in', asyn
   await open.click();
   const box = page.getByRole('dialog', { name: new RegExp(lead.case_no) });
   const brief = box.getByRole('region', { name: 'Case details' });
-  for (const label of ['Start date & time', 'End date', 'Requirements', /^Selected vendors?$/, 'Services', 'Patient', 'Address']) {
+  for (const label of ['Start date & time', 'End date', 'Requirements', /^Selected partners?$/, 'Services', 'Patient', 'Address']) {
     await expect(brief.locator('dt').filter({ hasText: label }).first()).toBeVisible();
   }
   await expect(brief).toContainText(lead.patient_name);

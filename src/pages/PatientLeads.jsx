@@ -1,4 +1,4 @@
-// One patient's vendor leads in the Dispatcher workspace (user, 12 Dec 2026): every lead of the case together, with
+// One patient's partner leads in the Dispatcher workspace (user, 12 Dec 2026): every lead of the case together, with
 // Manpower and Equipment side by side. Staff are assigned day-wise (a person covers a range of the line's days; another
 // person can take the rest), equipment runs as one continuous rental for its days. Each assignment is one job
 // (plan_provider_job), so the case step, stage gates and closure rules count it like any other job.
@@ -70,13 +70,13 @@ export function ServiceCard({ kind, count, on = false, onClick }) {
 
 export default function PatientLeads({ caseId, leads, onClose, onOpenCase, onOpenLead, reload }) {
   const first = leads[0];
-  const vendorLeads = leads.filter((l) => l.provider_code !== 'SM');
+  const partnerLeads = leads.filter((l) => l.provider_code !== 'SM');
   const [dialog, setDialog] = useState(null);
   const [run, busy] = useAction();
   const board = useLoad(async () => {
     const [items, portals] = await Promise.all([
-      q(db.from('case_items').select('id,service_name,category,qty,unit,excluded,period_days,service_start_on,service_end_on,cover_per_day,shift,staff_count,vendor_id').eq('case_id', caseId).order('created_at')),
-      Promise.all(vendorLeads.map((l) => rpc('provider_portal', { p_referral: l.id }).catch(() => null))),
+      q(db.from('case_items').select('id,service_name,category,qty,unit,excluded,period_days,service_start_on,service_end_on,cover_per_day,shift,staff_count,partner_id').eq('case_id', caseId).order('created_at')),
+      Promise.all(partnerLeads.map((l) => rpc('provider_portal', { p_referral: l.id }).catch(() => null))),
     ]);
     const leadOf = {}; const jobs = [];
     portals.forEach((p) => {
@@ -84,7 +84,7 @@ export default function PatientLeads({ caseId, leads, onClose, onOpenCase, onOpe
       jobs.push(...(p?.jobs || []));
     });
     return { items: items.filter((i) => !i.excluded), leadOf, jobs };
-  }, [caseId, vendorLeads.map((l) => l.id).join()], ['case_items', 'partner_deployments', 'case_referrals']);
+  }, [caseId, partnerLeads.map((l) => l.id).join()], ['case_items', 'partner_deployments', 'case_referrals']);
 
   const d = board.data;
   const jobsOf = (id) => (d?.jobs || []).filter((j) => j.case_item_id === id && j.status !== 'cancelled');
@@ -136,9 +136,9 @@ export default function PatientLeads({ caseId, leads, onClose, onOpenCase, onOpe
 
 /** Why a line cannot be assigned yet, or null when it can. */
 function blocked(lead) {
-  if (!lead) return 'No vendor lead covers this service yet.';
+  if (!lead) return 'No partner lead covers this service yet.';
   if (lead.on_hold) return 'This lead is on hold.';
-  if (!lead.can_manage) return 'Your login cannot assign this vendor\'s work.';
+  if (!lead.can_manage) return 'Your login cannot assign this partner\'s work.';
   if (lead.status === 'new') return 'Accept the lead first.';
   return null;
 }

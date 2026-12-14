@@ -53,7 +53,7 @@ test('patient summary and history at mobile and desktop for coordinator, agent a
         for (const providerId of [staff.provider_id, sm.id]) await tx`insert into case_referrals(workspace_id, case_id, provider_id, status)
           values (${staff.workspace_id}, ${id}, ${providerId}, 'accepted')`;
       }
-      await tx`insert into case_items(case_id, service_id, service_code, service_name, category, vendor_id, period_days, service_start_on, unit_price, qty, line_total)
+      await tx`insert into case_items(case_id, service_id, service_code, service_name, category, partner_id, period_days, service_start_on, unit_price, qty, line_total)
         values (${current}, ${service.id}, ${service.code}, 'Sample active nursing service', ${service.category}, ${staff.provider_id}, 14,
           (now() at time zone 'Asia/Kolkata')::date, 1250, 1, 1250)`;
       await tx`insert into patient_assessments(workspace_id, patient_id, case_id, diagnosis, created_by, created_at)

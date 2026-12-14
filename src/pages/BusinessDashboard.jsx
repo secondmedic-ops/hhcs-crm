@@ -1,7 +1,7 @@
 // Business dashboard (/business, sidebar: below Live dashboard). Seniors only: an administrator, or a supervisor /
 // Hinduja management / Hinduja clinical login the admin switched on (Settings > Side panels > Business dashboard).
 // Data: business_dashboard() in 20261130170000_business_dashboard.sql. Tiles follow the client's sketch:
-// total | ongoing | stopped | margin (B2C, B2B Hinduja | SecondMedic per vendor) | collection | outstanding | top services.
+// total | ongoing | stopped | margin (B2C, B2B Hinduja | SecondMedic per partner) | collection | outstanding | top services.
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { rpc } from '../lib/db.js';
@@ -72,7 +72,7 @@ export default function BusinessDashboard() {
   const completed = rf?.completed, pending = rf?.pending;
   const go = (id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   const shareSet = m && m.hinduja_share_pct != null;
-  const vendors = d?.vendors || [];
+  const partners = d?.partners || [];
 
   return (
     <div className="bd">
@@ -221,7 +221,7 @@ export default function BusinessDashboard() {
       </div>
 
       <div id="bd-margin" className="mt-12">
-        <Section tone="margin" title="Margin" sub="Bookings confirmed in the period. Gross margin = patient billing after discount minus vendor cost; not cash received.">
+        <Section tone="margin" title="Margin" sub="Bookings confirmed in the period. Gross margin = patient billing after discount minus partner cost; not cash received.">
           {!d ? <TableSkeleton rows={5} cols={5} /> : (
             <div className="bd-margin">
               <div className="bd-margin-col">
@@ -229,13 +229,13 @@ export default function BusinessDashboard() {
                 <div className="bd-stats">
                   <Stat l="Billed to patients" v={inr0(m.b2c_net_selling)} tone="margin" />
                   <Stat l="Bookings" v={num(m.bookings)} />
-                  <Stat l="Vendor cost (B2B)" v={inr0(m.b2b_buying)} />
+                  <Stat l="Partner cost (B2B)" v={inr0(m.b2b_buying)} />
                   <Stat l="Gross margin" v={m.margin_pct != null ? pct(m.margin_pct, 1) : '–'} tone="margin" />
                 </div>
                 {(m.incomplete_lines > 0 || m.assumed_lines > 0) && (
                   <div className="tiny muted mt-8">
                     {m.incomplete_lines > 0 && <>{num(m.incomplete_lines)} service lines left out (cost, unit or GST basis not settled). </>}
-                    {m.assumed_lines > 0 && <>{num(m.assumed_lines)} lines use the assumed SecondMedic share (no vendor rate yet).</>}
+                    {m.assumed_lines > 0 && <>{num(m.assumed_lines)} lines use the assumed SecondMedic share (no partner rate yet).</>}
                   </div>
                 )}
               </div>
@@ -246,21 +246,21 @@ export default function BusinessDashboard() {
                   <Stat l={shareSet ? `Hinduja share · ${pct(m.hinduja_share_pct, 0)} of margin` : 'Hinduja share not set'} v={shareSet ? inr(m.hinduja_margin) : '–'} tone="total" />
                 </div>
                 {shareSet ? (
-                  <table className="t bd-table mt-8"><thead><tr><th>Vendor</th><th className="right">Hinduja share</th></tr></thead>
-                    <tbody>{vendors.map((v) => <tr key={v.vendor_id || 'none'}><td>{v.vendor}</td><td className="right mono">{inr(v.hinduja_margin)}</td></tr>)}</tbody>
+                  <table className="t bd-table mt-8"><thead><tr><th>Partner</th><th className="right">Hinduja share</th></tr></thead>
+                    <tbody>{partners.map((v) => <tr key={v.partner_id || 'none'}><td>{v.partner}</td><td className="right mono">{inr(v.hinduja_margin)}</td></tr>)}</tbody>
                   </table>
                 ) : <div className="tiny muted mt-8">The platform admin sets Hinduja's agreed share in Settings &gt; Side panels &gt; Business dashboard. Until then the whole margin shows under SecondMedic.</div>}
               </div>
 
               <div className="bd-margin-col bd-wide">
-                <div className="bd-head">B2B · SecondMedic, margin per vendor</div>
+                <div className="bd-head">B2B · SecondMedic, margin per partner</div>
                 <div className="bd-stats"><Stat l="SecondMedic margin" v={inr0(m.sm_margin)} tone="collection" /></div>
-                {vendors.length ? (
+                {partners.length ? (
                   <div className="table-wrap"><table className="t bd-table mt-8">
-                    <thead><tr><th>Vendor</th><th className="right">Bookings</th><th className="right">Billed</th><th className="right">Vendor cost</th><th className="right">SecondMedic margin</th><th className="right">Margin %</th></tr></thead>
-                    <tbody>{vendors.map((v) => (
-                      <tr key={v.vendor_id || 'none'}>
-                        <td>{v.vendor}{v.assumed_lines > 0 && <> <Badge kind="warn" title="Some lines are costed at the assumed SecondMedic share">Assumed</Badge></>}</td>
+                    <thead><tr><th>Partner</th><th className="right">Bookings</th><th className="right">Billed</th><th className="right">Partner cost</th><th className="right">SecondMedic margin</th><th className="right">Margin %</th></tr></thead>
+                    <tbody>{partners.map((v) => (
+                      <tr key={v.partner_id || 'none'}>
+                        <td>{v.partner}{v.assumed_lines > 0 && <> <Badge kind="warn" title="Some lines are costed at the assumed SecondMedic share">Assumed</Badge></>}</td>
                         <td className="right mono">{num(v.bookings)}</td>
                         <td className="right mono">{inr(v.net_selling)}</td>
                         <td className="right mono">{inr(v.buying)}</td>

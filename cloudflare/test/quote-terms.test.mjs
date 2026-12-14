@@ -64,7 +64,7 @@ test('quote and terms: upload, issue, accept, reject, expiry, supersede, review,
       await as('coord1', `select coordinator_complete_review($1, $2::jsonb)`, [cid, JSON.stringify({ outcome: 'confirm_service' })]);
       await as('agent1', `select advance_case($1, null)`, [cid]);
       await db.query(`insert into case_referrals(workspace_id, case_id, provider_id, categories, status, auto, created_by) values ($1, $2, $3, '{"nursing"}', 'new', true, $4) on conflict (case_id, provider_id) do nothing`, [ws, cid, prov.BMM, users.agent1]);
-      await db.query(`update case_items set vendor_id = $1 where case_id = $2`, [prov.BMM, cid]);
+      await db.query(`update case_items set partner_id = $1 where case_id = $2`, [prov.BMM, cid]);
       return cid;
     }
     async function sendWithTerms(cid, tpl, channel) {

@@ -6,18 +6,18 @@ import { inr, CAT_LABEL } from '../lib/fmt.js';
 import { Button, Badge, Skeleton, Modal, Field, Textarea, Input, Select, useToast, useAction } from './ui.jsx';
 import Icon from './icons.jsx';
 
-export default function VendorSelection({ c, items = [], canAct = false, onReload }) {
+export default function PartnerSelection({ c, items = [], canAct = false, onReload }) {
   const { can } = useAuth();
-  // only the Dispatcher (and a supervisor) may put any vendor on a service at a typed price; everyone else chooses from
-  // the vendors' own offers, and a service nobody offers goes to the Dispatcher (no fixed vendor)
+  // only the Dispatcher (and a supervisor) may put any partner on a service at a typed price; everyone else chooses from
+  // the partners' own offers, and a service nobody offers goes to the Dispatcher (no fixed partner)
   const canPickAny = can('dispatcher', 'supervisor');
   const toast = useToast();
   const [run, busy] = useAction();
-  const matrix = useLoad(() => rpc('case_vendor_matrix', { p_case: c.id }), [c.id], ['case_items', 'cases', 'vendor_offers']);
+  const matrix = useLoad(() => rpc('case_partner_matrix', { p_case: c.id }), [c.id], ['case_items', 'cases', 'partner_offers']);
   const providers = useLoad(() => q(db.from('providers').select('id,code,name').is('active', true).order('code')), []);
   const [reasonModal, setReasonModal] = useState(null); // { item, offer, action: 'choose' | 'clear' }
   const [reason, setReason] = useState('');
-  const [vendorModalLine, setVendorModalLine] = useState(null);
+  const [partnerModalLine, setPartnerModalLine] = useState(null);
   const [customProviderId, setCustomProviderId] = useState('');
   const [customPrice, setCustomPrice] = useState('');
   const [customVariant, setCustomVariant] = useState('Standard');
@@ -45,10 +45,10 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
     await doClear(item.item_id);
   };
 
-  // a vendor with only a buying rate (rate_card) is chosen at the Hinduja rate-card price; its buying rate stays hidden
+  // a partner with only a buying rate (rate_card) is chosen at the Hinduja rate-card price; its buying rate stays hidden
   const pick = (itemId, offer, rsn = null) => (offer.rate_card
-    ? rpc('choose_item_rate_vendor', { p_item: itemId, p_provider: offer.provider_id, p_reason: rsn })
-    : rpc('choose_item_vendor', { p_item: itemId, p_offer: offer.offer_id, p_reason: rsn }));
+    ? rpc('choose_item_rate_partner', { p_item: itemId, p_provider: offer.provider_id, p_reason: rsn })
+    : rpc('choose_item_partner', { p_item: itemId, p_offer: offer.offer_id, p_reason: rsn }));
 
   const doChoose = async (itemId, offer, rsn = null) => {
     const res = await run(async () => {
@@ -57,36 +57,36 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
       onReload?.();
     });
     if (res !== undefined) {
-      toast.ok('Vendor chosen for service');
+      toast.ok('Partner chosen for service');
       setReasonModal(null);
     }
   };
 
   const doClear = async (itemId, rsn = null) => {
     const res = await run(async () => {
-      await rpc('clear_item_vendor', { p_item: itemId, p_reason: rsn });
+      await rpc('clear_item_partner', { p_item: itemId, p_reason: rsn });
       await matrix.reload();
       onReload?.();
     });
     if (res !== undefined) {
-      toast.ok('Vendor selection cleared');
+      toast.ok('Partner selection cleared');
       setReasonModal(null);
     }
   };
 
   const askDispatcher = async (missing) => {
     const res = await run(async () => {
-      await rpc('ask_dispatcher_for_vendor', { p_case: c.id, p_note: null });
+      await rpc('ask_dispatcher_for_partner', { p_case: c.id, p_note: null });
       await matrix.reload();
       onReload?.();
     });
-    if (res !== undefined) toast.ok('Sent to the Dispatcher to find a vendor for ' + missing.join(', '));
+    if (res !== undefined) toast.ok('Sent to the Dispatcher to find a partner for ' + missing.join(', '));
   };
 
   const handleAssignCustom = async (line) => {
     if (!customProviderId || !customPrice) return;
     await run(async () => {
-      await rpc('choose_custom_vendor', {
+      await rpc('choose_custom_partner', {
         p_item: line.item_id,
         p_provider: customProviderId,
         p_price: Number(customPrice),
@@ -94,8 +94,8 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
       });
       await matrix.reload();
       onReload?.();
-    }, 'Custom vendor assigned');
-    setVendorModalLine(null);
+    }, 'Custom partner assigned');
+    setPartnerModalLine(null);
     setCustomProviderId('');
     setCustomPrice('');
     setCustomVariant('Standard');
@@ -113,7 +113,7 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
       await matrix.reload();
       onReload?.();
     });
-    toast.ok('Vendor package selected');
+    toast.ok('Partner package selected');
   };
 
   const chooseCheapest = async () => {
@@ -137,9 +137,9 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
   if (!d || !d.lines || d.lines.length === 0) return null;
 
   const lines = d.lines;
-  const packages = d.vendor_packages || [];
+  const packages = d.partner_packages || [];
   // Quick options are priced from exactly what each button picks (an offer serving the case's area, the cheapest first),
-  // and say how many services they cover: a vendor that offers 2 of 4 services must not look cheaper than a mix
+  // and say how many services they cover: a partner that offers 2 of 4 services must not look cheaper than a mix
   // that covers 3 (12 Dec 2026).
   const servingOffers = (l) => (l.offers || []).filter((o) => o.serves_area !== false)
     .sort((a, b) => Number(a.line_total) - Number(b.line_total));
@@ -157,25 +157,25 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
   const provList = providers.data || [];
   const providerOptions = provList.map((p) => [p.id, p.code + ' - ' + p.name]);
   const providerPlaceholder = providers.loading ? 'Loading providers...' : provList.length === 0 ? 'No active providers found' : 'Select provider';
-  // a service with no chosen vendor and no offer from a vendor serving this area
-  const noVendor = (l) => !l.current_vendor_id && !(l.offers || []).some((o) => o.serves_area !== false);
-  const missing = lines.filter(noVendor).map((l) => l.service_name);
+  // a service with no chosen partner and no offer from a partner serving this area
+  const noPartner = (l) => !l.current_partner_id && !(l.offers || []).some((o) => o.serves_area !== false);
+  const missing = lines.filter(noPartner).map((l) => l.service_name);
   const withDispatcher = c.pending_with === 'dispatcher';
 
   return (
-    <div className="cd-vendor-selection mt-16 mb-16">
+    <div className="cd-partner-selection mt-16 mb-16">
       <div className="row between wrap gap-8 items-center mb-8">
         <div>
-          <strong className="upper small">Vendor selection & comparison</strong>
+          <strong className="upper small">Partner selection & comparison</strong>
           <div className="tiny muted">
-            Every service must have a vendor selected before the quote can be sent. Prices shown are vendor selling rates.
+            Every service must have a partner selected before the quote can be sent. Prices shown are partner selling rates.
           </div>
         </div>
         <div className="row gap-8 items-center">
           {allChosen ? (
-            <Badge kind="ok">All vendors chosen</Badge>
+            <Badge kind="ok">All partners chosen</Badge>
           ) : (
-            <Badge kind="warn">Vendors needed ({lines.filter((l) => !l.current_vendor_id).length} unselected)</Badge>
+            <Badge kind="warn">Partners needed ({lines.filter((l) => !l.current_partner_id).length} unselected)</Badge>
           )}
         </div>
       </div>
@@ -183,8 +183,8 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
       {missing.length > 0 && (
         <div className="row between wrap gap-8 mb-12 p-8 bg-subtle radius-4 items-center">
           <div className="small">
-            No vendor offers <strong>{missing.join(', ')}</strong>{d.zone_name ? ` in ${d.zone_name}` : ''}.{' '}
-            {canPickAny ? 'Find a vendor, add its price and choose it below.' : 'The Dispatcher finds a vendor and adds its price.'}
+            No partner offers <strong>{missing.join(', ')}</strong>{d.zone_name ? ` in ${d.zone_name}` : ''}.{' '}
+            {canPickAny ? 'Find a partner, add its price and choose it below.' : 'The Dispatcher finds a partner and adds its price.'}
           </div>
           {withDispatcher ? (
             <Badge kind="outline">With the Dispatcher</Badge>
@@ -205,7 +205,7 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
               size="xs"
               kind="ghost"
               disabled={busy}
-              title={pkg.covered < lines.length ? `${pkg.provider_name} offers ${pkg.covered} of the ${lines.length} services here; the others still need a vendor` : undefined}
+              title={pkg.covered < lines.length ? `${pkg.provider_name} offers ${pkg.covered} of the ${lines.length} services here; the others still need a partner` : undefined}
               onClick={() => choosePackage(pkg.provider_id)}
             >
               {pkg.covered === lines.length ? 'Choose all' : 'Choose'} {pkg.provider_name} ({pkg.covered === lines.length ? '' : `${pkg.covered} of ${lines.length} services · `}{inr(pkg.total)})
@@ -216,7 +216,7 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
               size="xs"
               kind="ghost"
               disabled={busy}
-              title="The cheapest vendor serving this area for each service"
+              title="The cheapest partner serving this area for each service"
               onClick={chooseCheapest}
             >
               Choose cheapest mixed ({mixed.covered === lines.length ? '' : `${mixed.covered} of ${lines.length} services · `}{inr(mixed.total)})
@@ -227,7 +227,7 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
 
       <div className="col gap-12">
         {lines.map((line) => {
-          const hasChosen = Boolean(line.current_vendor_id);
+          const hasChosen = Boolean(line.current_partner_id);
           const chosenOffer = line.offers?.find((o) => o.is_chosen);
 
           return (
@@ -244,12 +244,12 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
                   {hasChosen ? (
                     <div className="row gap-8 items-center">
                       <Badge kind="outline">
-                        Selected: {chosenOffer?.provider_name || 'Vendor'}{line.current_vendor_variant ? ` · ${line.current_vendor_variant}` : ''} ({inr(line.current_line_total)})
+                        Selected: {chosenOffer?.provider_name || 'Partner'}{line.current_partner_variant ? ` · ${line.current_partner_variant}` : ''} ({inr(line.current_line_total)})
                       </Badge>
                       {editable && (
                         <>
                           <Button size="xs" kind="outline" disabled={busy} onClick={() => {
-                            setVendorModalLine(line);
+                            setPartnerModalLine(line);
                             setCustomProviderId(chosenOffer?.provider_id || '');
                             setCustomPrice(line.current_unit_price || '');
                             setCustomVariant('Standard');
@@ -264,15 +264,15 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
                     </div>
                   ) : (
                     <div className="row gap-8 items-center">
-                      <Badge kind="warn">Select vendor to quote</Badge>
+                      <Badge kind="warn">Select partner to quote</Badge>
                       {editable && (line.offers?.length > 0 || canPickAny) && (
                         <Button size="xs" kind="outline" disabled={busy} onClick={() => {
-                          setVendorModalLine(line);
+                          setPartnerModalLine(line);
                           setCustomProviderId('');
                           setCustomPrice(line.current_unit_price || '');
                           setCustomVariant('Standard');
                         }}>
-                          Select vendor
+                          Select partner
                         </Button>
                       )}
                     </div>
@@ -285,7 +285,7 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
                   <table className="table table-compact">
                     <thead>
                       <tr>
-                        <th>Vendor</th>
+                        <th>Partner</th>
                         <th>Option / Variant</th>
                         <th className="num">Rate</th>
                         <th className="num">Line total</th>
@@ -301,9 +301,9 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
                             <span className="tiny muted mono">({opt.provider_code})</span>
                             {' '}{opt.serves_area === false
                               ? <Badge kind="warn">Outside area</Badge>
-                              : opt.area_set === false ? <Badge kind="outline" title="This vendor's service areas are not set">Area not set</Badge>
+                              : opt.area_set === false ? <Badge kind="outline" title="This partner's service areas are not set">Area not set</Badge>
                               : d.zone_name ? <Badge kind="ok">Serves {d.zone_name}</Badge> : null}
-                            {opt.rate_card && <> <Badge kind="outline" title="Quoted at the Hinduja rate-card price; the vendor's rate is SecondMedic's cost">Rate card</Badge></>}
+                            {opt.rate_card && <> <Badge kind="outline" title="Quoted at the Hinduja rate-card price; the partner's rate is SecondMedic's cost">Rate card</Badge></>}
                           </td>
                           <td>{opt.variant || 'Standard'}</td>
                           <td className="num">{inr(opt.price)} / {opt.unit}</td>
@@ -320,7 +320,7 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
                                   size="xs"
                                   kind="outline"
                                   disabled={busy || opt.serves_area === false}
-                                  title={opt.serves_area === false ? 'This vendor does not serve the case area' : undefined}
+                                  title={opt.serves_area === false ? 'This partner does not serve the case area' : undefined}
                                   onClick={() => handleChoose(line, opt)}
                                 >
                                   Choose
@@ -335,7 +335,7 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
                 </div>
               ) : (
                 <div className="small muted p-8">
-                  No vendor offers this service yet.{withDispatcher ? ' The Dispatcher is finding one.' : canPickAny ? '' : ' Send the case to the Dispatcher to find one.'}
+                  No partner offers this service yet.{withDispatcher ? ' The Dispatcher is finding one.' : canPickAny ? '' : ' Send the case to the Dispatcher to find one.'}
                 </div>
               )}
             </div>
@@ -343,7 +343,7 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
         })}
       </div>
 
-      <div className="cd-vendor-footer row between wrap gap-12 mt-12 p-10 bg-subtle radius-4">
+      <div className="cd-partner-footer row between wrap gap-12 mt-12 p-10 bg-subtle radius-4">
         <div className="row wrap gap-16 small">
           {quickPackages.map((pkg) => (
             <div key={pkg.provider_id}>
@@ -387,31 +387,31 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
           }
         >
           <div className="small muted mb-8">
-            This case has advanced past enquiry/pricing or has a signed-off plan. Amending the vendor requires a supervisor audit note (at least 5 characters).
+            This case has advanced past enquiry/pricing or has a signed-off plan. Amending the partner requires a supervisor audit note (at least 5 characters).
           </div>
           <Field label="Amendment reason">
             <Textarea
               rows={3}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="e.g. Patient asked to switch to another vendor's nurse"
+              placeholder="e.g. Patient asked to switch to another partner's nurse"
             />
           </Field>
         </Modal>
       )}
 
-      {vendorModalLine && (
+      {partnerModalLine && (
         <Modal
-          title={`Select Vendor · ${vendorModalLine.service_name}`}
-          onClose={() => setVendorModalLine(null)}
-          footer={<Button onClick={() => setVendorModalLine(null)}>Close</Button>}
+          title={`Select Partner · ${partnerModalLine.service_name}`}
+          onClose={() => setPartnerModalLine(null)}
+          footer={<Button onClick={() => setPartnerModalLine(null)}>Close</Button>}
         >
           <div className="col gap-12">
-            {vendorModalLine.offers?.length > 0 ? (
+            {partnerModalLine.offers?.length > 0 ? (
               <div>
-                <div className="small font-weight-600 mb-6">Available vendor offers:</div>
+                <div className="small font-weight-600 mb-6">Available partner offers:</div>
                 <div className="col gap-6">
-                  {vendorModalLine.offers.map((opt) => (
+                  {partnerModalLine.offers.map((opt) => (
                     <div key={opt.offer_id || `rate-${opt.provider_id}`} className="row between items-center p-8 bg-subtle radius-4">
                       <div>
                         <strong>{opt.provider_name}</strong> ({opt.provider_code}) · {opt.variant || 'Standard'} · <strong>{inr(opt.price)} / {opt.unit}</strong>
@@ -421,8 +421,8 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
                         kind={opt.is_chosen ? 'ok' : 'primary'}
                         disabled={busy || opt.is_chosen}
                         onClick={() => {
-                          handleChoose(vendorModalLine, opt);
-                          setVendorModalLine(null);
+                          handleChoose(partnerModalLine, opt);
+                          setPartnerModalLine(null);
                         }}
                       >
                         {opt.is_chosen ? 'Selected' : 'Choose'}
@@ -432,7 +432,7 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
                 </div>
               </div>
             ) : (
-              <div className="small muted">No vendor offers this service yet.{canPickAny ? ' Assign a provider below.' : ''}</div>
+              <div className="small muted">No partner offers this service yet.{canPickAny ? ' Assign a provider below.' : ''}</div>
             )}
 
             {canPickAny && <div className="pt-8" style={{ borderTop: '1px solid var(--line-2)' }}>
@@ -467,9 +467,9 @@ export default function VendorSelection({ c, items = [], canAct = false, onReloa
                   kind="primary"
                   size="sm"
                   disabled={busy || !customProviderId || !customPrice}
-                  onClick={() => handleAssignCustom(vendorModalLine)}
+                  onClick={() => handleAssignCustom(partnerModalLine)}
                 >
-                  Save offer & assign vendor
+                  Save offer & assign partner
                 </Button>
               </div>
             </div>}

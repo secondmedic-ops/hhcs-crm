@@ -65,7 +65,7 @@ export const READ: Record<string, readonly Role[]> = {
   // buying rates and imports: SecondMedic rate managers (and coordinators for the buying card); RLS narrows again.
   // Booking costs and margins are not tables here: only case_margins / margin_report return them.
   provider_rates: COMMERCIAL_RATES, rate_imports: RATE_MANAGERS, rate_unit_mappings: RATE_MANAGERS, service_price_history: ALL,
-  vendor_offers: WITH_PROVIDER, vendor_price_imports: ['dispatcher', 'administrator'],
+  partner_offers: WITH_PROVIDER, partner_price_imports: ['dispatcher', 'administrator'],
   // product details: staff see all; provider logins (Book My Medicare) only their categories (RLS, provider_product_knowledge)
   service_knowledge: WITH_PROVIDER,
   staff_reporting: ['admin', 'supervisor', 'coordinator'], v_staff_hierarchy: ['admin', 'supervisor', 'coordinator'],
@@ -94,7 +94,7 @@ export const WRITE: Record<string, Partial<Record<'insert' | 'update' | 'upsert'
   zones: { insert: ['admin', 'supervisor'], update: ['admin', 'supervisor'], delete: ['admin', 'supervisor'] },
   callbacks: { insert: OPS },
   rate_unit_mappings: { insert: RATE_MANAGERS, update: RATE_MANAGERS, upsert: RATE_MANAGERS, delete: RATE_MANAGERS },
-  vendor_offers: { insert: ['coordinator', 'supervisor', 'admin', 'dispatcher'], update: ['coordinator', 'supervisor', 'admin', 'dispatcher'], delete: ['coordinator', 'supervisor', 'admin', 'dispatcher'] },
+  partner_offers: { insert: ['coordinator', 'supervisor', 'admin', 'dispatcher'], update: ['coordinator', 'supervisor', 'admin', 'dispatcher'], delete: ['coordinator', 'supervisor', 'admin', 'dispatcher'] },
 };
 
 /** Business actions and who may call them (each function checks again inside the database). */
@@ -125,7 +125,7 @@ export const RPC: Record<string, readonly Role[]> = {
   request_rate_change: ['admin', 'supervisor'],
   submit_template: ['admin', 'supervisor'],
   update_referral: ['provider', 'field_staff', 'dispatcher', 'supervisor', 'client_manager', 'coordinator'],
-  refer_case: ['agent', 'dispatcher'], // agent or dispatcher submits a case to a vendor (administrator passes)
+  refer_case: ['agent', 'dispatcher'], // agent or dispatcher submits a case to a partner (administrator passes)
   import_cases: ['supervisor', 'client_manager'],
   set_intake: OPS, set_item_scope: OPS, set_item_period: OPS, set_item_schedule: OPS, record_signoff: OPS, set_case_requirements: OPS, wrap_up_call: OPS, my_pending_wrapup: OPS, assign_coordinator: ['coordinator', 'supervisor'],
   schedule_validation: ['coordinator', 'supervisor', 'medical_desk'],
@@ -157,15 +157,15 @@ export const RPC: Record<string, readonly Role[]> = {
   email_intake_decide: [...OPS, 'admin'],
   email_intake_settings_get: ['admin', 'supervisor', 'client_manager'],
   email_intake_settings_set: ['admin', 'client_manager'],
-  set_vendor_offer: ['coordinator', 'supervisor', 'admin', 'dispatcher'],
-  vendor_offers_for: WITH_PROVIDER,
-  choose_item_vendor: ['agent', 'dispatcher', 'coordinator', 'supervisor'], // agent / coordinator / supervisor choose in Enquiry-Pricing; supervisor amends after booking (administrator passes)
-  clear_item_vendor: ['agent', 'dispatcher', 'coordinator', 'supervisor'],
-  choose_item_rate_vendor: ['agent', 'dispatcher', 'coordinator', 'supervisor'], // vendor with a buying rate, quoted at the rate-card price
-  choose_custom_vendor: ['agent', 'dispatcher', 'supervisor'],
-  // a service with no vendor offer for the area: the case goes to the Dispatcher, who finds one (no fixed vendor)
-  ask_dispatcher_for_vendor: ['agent', 'telecaller', 'coordinator', 'supervisor', 'medical_desk'],
-  case_vendor_matrix: OPS,
+  set_partner_offer: ['coordinator', 'supervisor', 'admin', 'dispatcher'],
+  partner_offers_for: WITH_PROVIDER,
+  choose_item_partner: ['agent', 'dispatcher', 'coordinator', 'supervisor'], // agent / coordinator / supervisor choose in Enquiry-Pricing; supervisor amends after booking (administrator passes)
+  clear_item_partner: ['agent', 'dispatcher', 'coordinator', 'supervisor'],
+  choose_item_rate_partner: ['agent', 'dispatcher', 'coordinator', 'supervisor'], // partner with a buying rate, quoted at the rate-card price
+  choose_custom_partner: ['agent', 'dispatcher', 'supervisor'],
+  // a service with no partner offer for the area: the case goes to the Dispatcher, who finds one (no fixed partner)
+  ask_dispatcher_for_partner: ['agent', 'telecaller', 'coordinator', 'supervisor', 'medical_desk'],
+  case_partner_matrix: OPS,
   assign_case_coordinator: ['coordinator', 'supervisor', 'admin'],
   claim_case_coordinator: ['coordinator'],
   coordinator_complete_review: ['coordinator'],
@@ -191,18 +191,18 @@ export const RPC: Record<string, readonly Role[]> = {
   // permanent delete of a case + its patient (when no other case) + their log entries; the SQL allows administrators only
   purge_case: ['administrator'],
   upload_terms_document: ['admin', 'administrator'],
-  admin_add_vendor: ['administrator', 'dispatcher'],
-  archive_vendor: ['administrator', 'dispatcher'],
-  restore_vendor: ['administrator', 'dispatcher'],
-  vendor_price_import_check: ['dispatcher', 'administrator'],
-  submit_vendor_price_import: ['dispatcher', 'administrator'],
+  admin_add_partner: ['administrator', 'dispatcher'],
+  archive_partner: ['administrator', 'dispatcher'],
+  restore_partner: ['administrator', 'dispatcher'],
+  partner_price_import_check: ['dispatcher', 'administrator'],
+  submit_partner_price_import: ['dispatcher', 'administrator'],
   // the Android app's Firebase token: added after sign-in, removed on sign-out (services/push.ts sends to it)
   register_push_device: [...WITH_PROVIDER, 'ward_doctor'],
   unregister_push_device: [...WITH_PROVIDER, 'ward_doctor'],
 };
 /** Read-only actions that may ride in a batch. */
 export const READ_RPC = new Set(['my_live_calls', 'customer_feedback_summary', 'provider_portal','case_gates', 'render_template', 'dashboard_kpis', 'mis_report', 'autodial_settings', 'transition_metrics', 'care_plan_sheet',
-  'rate_import_check', 'vendor_price_import_check', 'case_margins', 'margin_report', 'my_pending_wrapup', 'case_amount_due', 'my_team', 'doctor_form_options', 'my_ward_requests', 'email_intake_settings_get', 'activated_cases_dashboard', 'vendor_offers_for', 'case_vendor_matrix', 'coordinator_directory', 'business_dashboard']);
+  'rate_import_check', 'partner_price_import_check', 'case_margins', 'margin_report', 'my_pending_wrapup', 'case_amount_due', 'my_team', 'doctor_form_options', 'my_ward_requests', 'email_intake_settings_get', 'activated_cases_dashboard', 'partner_offers_for', 'case_partner_matrix', 'coordinator_directory', 'business_dashboard']);
 
 const allowed = (roles: readonly Role[] | undefined, role: Role | null) => allows(roles, role);
 const deny = (what: string) => new ApiError(403, `Your role does not allow ${what}. Ask a supervisor.`);

@@ -197,7 +197,7 @@ const DEMO_TYPES = [
   ['complaint', /complain|rude|unhappy|misbehav/], ['report_query', /\breport\b/], ['cancellation', /\bcancel|stop the/],
   ['reschedule', /reschedule|move .* to|change the (time|date)/], ['billing', /refund|charged|invoice|\bbill\b|payment/],
   ['equipment_issue', /not working|stopped working|broken machine/], ['booking_status', /nobody has come|not come|where is the/],
-  ['not_a_patient_call', /\bjob\b|vendor/], ['general_info', /insurance|cashless/], ['not_offered', /medicines? (at home|delivery)|deliver medicines/],
+  ['not_a_patient_call', /\bjob\b|partner/], ['general_info', /insurance|cashless/], ['not_offered', /medicines? (at home|delivery)|deliver medicines/],
   ['discharge_care', /discharg|surgery|operation|coming home/],
 ];
 const BY_CATEGORY = { lab: 'diagnostics', xray: 'diagnostics', ecg: 'diagnostics', nursing: 'nursing', physio: 'physiotherapy', beds: 'equipment', equipment: 'equipment',

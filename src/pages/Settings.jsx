@@ -35,7 +35,7 @@ const TABS = [
   ['sla', 'SLA policies', ALL],
   ['escalation', 'Escalation matrix', ALL],
   ['zones', 'Zones', ['supervisor', 'admin']],
-  ['providers', 'Vendors', ['admin', 'supervisor', 'coordinator', 'administrator', 'dispatcher']],
+  ['providers', 'Partners', ['admin', 'supervisor', 'coordinator', 'administrator', 'dispatcher']],
   ['users', 'Staff & Logins', ['admin', 'supervisor']],
   ['panels', 'Side panels', ['admin']],
   ['departments', 'Departments & staff', ['admin', 'supervisor']],
@@ -209,7 +209,7 @@ function WorkspaceTab() {
     brand_name: workspace?.brand_name || '', support_number: workspace?.support_number || '', support_email: workspace?.support_email || '',
     discount_band_pct: workspace?.discount_band_pct ?? 10, allow_cash: !!s.allow_cash, collection_model: s.collection_model || 'A',
     idle_logout_minutes: s.idle_logout_minutes ?? 30,
-    quote_show_vendor: !!s.quote_show_vendor,
+    quote_show_partner: !!s.quote_show_partner,
     feedback_expiry_hours: s.feedback_expiry_hours ?? 168, feedback_auto_email: s.feedback_auto_email !== false,
     patient_followup_days: s.patient_followup_days ?? 3, patient_followup_auto_message: s.patient_followup_auto_message !== false,
     renewal_whatsapp_days_before: s.renewal_whatsapp_days_before ?? 2,
@@ -248,7 +248,7 @@ function WorkspaceTab() {
     );
     const patch = {
       brand_name: f.brand_name.trim(), support_number: f.support_number.trim() || null, support_email: f.support_email.trim() || null,
-      settings: { ...s, allow_cash: f.allow_cash, collection_model: f.collection_model, idle_logout_minutes: Math.max(0, Number(f.idle_logout_minutes) || 0), quote_show_vendor: f.quote_show_vendor, feedback_expiry_hours: Math.max(1, Math.min(720, Math.trunc(Number(f.feedback_expiry_hours) || 168))), feedback_auto_email: f.feedback_auto_email, feedback_reply_to: f.feedback_reply_to.trim() || null,
+      settings: { ...s, allow_cash: f.allow_cash, collection_model: f.collection_model, idle_logout_minutes: Math.max(0, Number(f.idle_logout_minutes) || 0), quote_show_partner: f.quote_show_partner, feedback_expiry_hours: Math.max(1, Math.min(720, Math.trunc(Number(f.feedback_expiry_hours) || 168))), feedback_auto_email: f.feedback_auto_email, feedback_reply_to: f.feedback_reply_to.trim() || null,
         security_mail_to: securityTo.length ? [...new Set(securityTo)].join(', ') : null,
         patient_followup_days: Math.max(1, Math.min(30, Math.trunc(Number(f.patient_followup_days) || 3))), patient_followup_auto_message: f.patient_followup_auto_message,
         renewal_whatsapp_days_before: Number.isFinite(Number(f.renewal_whatsapp_days_before)) && f.renewal_whatsapp_days_before !== '' ? Math.max(0, Math.min(30, Math.trunc(Number(f.renewal_whatsapp_days_before)))) : 2,
@@ -292,7 +292,7 @@ function WorkspaceTab() {
             <Input type="number" min="0" max="480" className="mono" value={f.idle_logout_minutes} onChange={set('idle_logout_minutes')} />
           </Field>
           <div className="span2"><Check label="Allow cash collection by field staff" checked={f.allow_cash} onChange={set('allow_cash')} /></div>
-          <div className="span2"><Check label="Show vendor names on patient quotation PDF" checked={f.quote_show_vendor} onChange={set('quote_show_vendor')} /></div>
+          <div className="span2"><Check label="Show partner names on patient quotation PDF" checked={f.quote_show_partner} onChange={set('quote_show_partner')} /></div>
           <Field label="Feedback link expiry (hours)" hint="1–720 hours · applies to new requests and replacement links"><Input type="number" min="1" max="720" step="1" value={f.feedback_expiry_hours} onChange={set('feedback_expiry_hours')} /></Field>
           <Field label="Feedback reply email" hint="Mailbox routed to CareDesk through Cloudflare Email Routing. Incoming replies cannot update CareDesk until that routing is connected."><Input type="email" value={f.feedback_reply_to} onChange={set('feedback_reply_to')} /></Field>
           <Field label="Security desk e-mail" hint="Choosing field staff for a case e-mails these addresses (from the CareDesk mailbox) with the staff name and case details for security clearance · several addresses: separate with commas · a hospital location's own security e-mail is used first" className="span2">
@@ -953,7 +953,7 @@ function ZonesTab() {
   );
 }
 
-// ------------------------------------------------------------------ vendors & service zones (administrator admin)
+// ------------------------------------------------------------------ partners & service zones (administrator admin)
 function ProvidersTab() {
   const { profile, can } = useAuth();
   const isAdministrator = profile?.role === 'administrator' || profile?.role === 'dispatcher';
@@ -981,15 +981,15 @@ function ProvidersTab() {
 
   return (
     <div className="grid g-main-side">
-      <Panel tight title="Vendors & Service Zones"
+      <Panel tight title="Partners & Service Zones"
         actions={<div className="row gap-8 items-center">
           {isAdministrator && <Check label="Show archived" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />}
-          {isAdministrator && <Button size="sm" kind="primary" icon="plus" onClick={() => setAddModal(true)}>Add vendor</Button>}
+          {isAdministrator && <Button size="sm" kind="primary" icon="plus" onClick={() => setAddModal(true)}>Add partner</Button>}
         </div>}>
         <ErrorNote error={prov.error || pz.error} />
         {prov.loading || pz.loading ? <TableSkeleton rows={4} cols={5} /> : rows.length ? (
           <div className="table-wrap"><table className="t">
-            <thead><tr><th>Vendor</th><th>Categories</th><th>Service zones</th><th>Status</th><th className="right">Actions</th></tr></thead>
+            <thead><tr><th>Partner</th><th>Categories</th><th>Service zones</th><th>Status</th><th className="right">Actions</th></tr></thead>
             <tbody>{rows.map((p) => {
               const ids = zonesByProv[p.id] || [];
               return (
@@ -1014,14 +1014,14 @@ function ProvidersTab() {
               );
             })}</tbody>
           </table></div>
-        ) : <Empty title={showArchived ? "No archived vendors" : "No active vendors"} />}
+        ) : <Empty title={showArchived ? "No archived partners" : "No active partners"} />}
       </Panel>
-      <Panel title="Vendor administration notes">
-        <div className="small">Only the <strong>administrator</strong> role may add, archive, or restore vendors. Archiving a vendor requires backing up their price sheets, checking open cases, and providing a reason; staff logins linked to the vendor are automatically deactivated.</div>
+      <Panel title="Partner administration notes">
+        <div className="small">Only the <strong>administrator</strong> role may add, archive, or restore partners. Archiving a partner requires backing up their price sheets, checking open cases, and providing a reason; staff logins linked to the partner are automatically deactivated.</div>
       </Panel>
-      {addModal && <AddVendorModal allZones={zones.data || []} onClose={() => setAddModal(false)} onSaved={() => { setAddModal(false); prov.reload(); }} />}
-      {archiveModal && <ArchiveVendorModal provider={archiveModal} zones={zones.data || []} onClose={() => setArchiveModal(null)} onSaved={() => { setArchiveModal(null); prov.reload(); }} />}
-      {restoreModal && <RestoreVendorModal provider={restoreModal} onClose={() => setRestoreModal(null)} onSaved={() => { setRestoreModal(null); prov.reload(); }} />}
+      {addModal && <AddPartnerModal allZones={zones.data || []} onClose={() => setAddModal(false)} onSaved={() => { setAddModal(false); prov.reload(); }} />}
+      {archiveModal && <ArchivePartnerModal provider={archiveModal} zones={zones.data || []} onClose={() => setArchiveModal(null)} onSaved={() => { setArchiveModal(null); prov.reload(); }} />}
+      {restoreModal && <RestorePartnerModal provider={restoreModal} onClose={() => setRestoreModal(null)} onSaved={() => { setRestoreModal(null); prov.reload(); }} />}
       {editing && (
         <ProviderZoneModal
           provider={editing.provider}
@@ -1031,12 +1031,12 @@ function ProvidersTab() {
           onSaved={() => { setEditing(null); pz.reload(); }}
         />
       )}
-      {editModal && <EditVendorModal provider={editModal} onClose={() => setEditModal(null)} onSaved={() => { setEditModal(null); prov.reload(); }} />}
+      {editModal && <EditPartnerModal provider={editModal} onClose={() => setEditModal(null)} onSaved={() => { setEditModal(null); prov.reload(); }} />}
     </div>
   );
 }
 
-function AddVendorModal({ allZones, onClose, onSaved }) {
+function AddPartnerModal({ allZones, onClose, onSaved }) {
   const [f, setF] = useState({ code: '', name: '', contact_phone: '', categories: 'nursing, physio' });
   const [selectedZones, setSelectedZones] = useState(() => new Set());
   const [step, setStep] = useState(1); // 1 = form, 2 = confirmation summary
@@ -1056,7 +1056,7 @@ function AddVendorModal({ allZones, onClose, onSaved }) {
       return;
     }
     if (!f.name.trim()) {
-      toast.error('Vendor name is required');
+      toast.error('Partner name is required');
       return;
     }
     setStep(2);
@@ -1064,7 +1064,7 @@ function AddVendorModal({ allZones, onClose, onSaved }) {
 
   const save = () => run(async () => {
     const cats = f.categories.split(',').map((x) => x.trim()).filter(Boolean);
-    await rpc('admin_add_vendor', {
+    await rpc('admin_add_partner', {
       p: {
         code: String(f.code || '').trim().toUpperCase(),
         name: f.name.trim(),
@@ -1074,10 +1074,10 @@ function AddVendorModal({ allZones, onClose, onSaved }) {
       }
     });
     onSaved();
-  }, 'Vendor added successfully');
+  }, 'Partner added successfully');
 
   return (
-    <Modal title={step === 1 ? 'Add vendor' : 'Confirm new vendor summary'} onClose={onClose}
+    <Modal title={step === 1 ? 'Add partner' : 'Confirm new partner summary'} onClose={onClose}
       footer={step === 1 ? (
         <>
           <Button onClick={onClose}>Cancel</Button>
@@ -1086,16 +1086,16 @@ function AddVendorModal({ allZones, onClose, onSaved }) {
       ) : (
         <>
           <Button onClick={() => setStep(1)}>Back</Button>
-          <Button kind="primary" disabled={busy} onClick={save}>Save vendor</Button>
+          <Button kind="primary" disabled={busy} onClick={save}>Save partner</Button>
         </>
       )}>
       {step === 1 ? (
         <div className="form-grid">
-          <Field label="Vendor code" hint="e.g. BMM, uppercase, no spaces" required>
+          <Field label="Partner code" hint="e.g. BMM, uppercase, no spaces" required>
             <Input className="mono" value={f.code} onChange={(e) => setF({ ...f, code: e.target.value.toUpperCase() })} placeholder="ABC" autoFocus />
           </Field>
-          <Field label="Vendor name" required>
-            <Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Vendor company name" />
+          <Field label="Partner name" required>
+            <Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Partner company name" />
           </Field>
           <Field label="Contact phone">
             <PhoneInput className="mono" value={f.contact_phone} onChange={(e) => setF({ ...f, contact_phone: e.target.value })} placeholder="+91..." />
@@ -1121,14 +1121,14 @@ function AddVendorModal({ allZones, onClose, onSaved }) {
             <div><strong>Categories:</strong> {f.categories || '–'}</div>
             <div><strong>Zones covered:</strong> {selectedZones.size ? [...selectedZones].map((id) => allZones.find((z) => z.id === id)?.name).filter(Boolean).join(', ') : 'All areas'}</div>
           </div>
-          <div className="muted">Click Save vendor to add this vendor to the system.</div>
+          <div className="muted">Click Save partner to add this partner to the system.</div>
         </div>
       )}
     </Modal>
   );
 }
 
-function EditVendorModal({ provider, onClose, onSaved }) {
+function EditPartnerModal({ provider, onClose, onSaved }) {
   const [f, setF] = useState({ name: '', contact_phone: '', categories: '' });
   const [run, busy] = useAction();
   const toast = useToast();
@@ -1145,11 +1145,11 @@ function EditVendorModal({ provider, onClose, onSaved }) {
 
   const save = () => run(async () => {
     if (!f.name.trim()) {
-      toast.error('Vendor name is required');
+      toast.error('Partner name is required');
       return;
     }
     const cats = f.categories.split(',').map((x) => x.trim()).filter(Boolean);
-    await rpc('admin_update_vendor', {
+    await rpc('admin_update_partner', {
       p: {
         id: provider.id,
         name: f.name.trim(),
@@ -1158,20 +1158,20 @@ function EditVendorModal({ provider, onClose, onSaved }) {
       }
     });
     onSaved();
-  }, 'Vendor updated successfully');
+  }, 'Partner updated successfully');
 
   return (
-    <Modal title={`Edit vendor · ${provider.code}`} onClose={onClose}
+    <Modal title={`Edit partner · ${provider.code}`} onClose={onClose}
       footer={<>
         <Button onClick={onClose}>Cancel</Button>
         <Button kind="primary" disabled={busy} onClick={save}>Save changes</Button>
       </>}>
       <div className="form-grid">
-        <Field label="Vendor code" hint="Cannot be changed">
+        <Field label="Partner code" hint="Cannot be changed">
           <Input className="mono" value={provider.code} readOnly />
         </Field>
-        <Field label="Vendor name" required>
-          <Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Vendor company name" autoFocus />
+        <Field label="Partner name" required>
+          <Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Partner company name" autoFocus />
         </Field>
         <Field label="Contact phone">
           <PhoneInput className="mono" value={f.contact_phone} onChange={(e) => setF({ ...f, contact_phone: e.target.value })} placeholder="+91..." />
@@ -1184,7 +1184,7 @@ function EditVendorModal({ provider, onClose, onSaved }) {
   );
 }
 
-function ArchiveVendorModal({ provider, zones, onClose, onSaved }) {
+function ArchivePartnerModal({ provider, zones, onClose, onSaved }) {
   const [reason, setReason] = useState('');
   const [confirmCode, setConfirmCode] = useState('');
   const [loadingImpact, setLoadingImpact] = useState(true);
@@ -1196,10 +1196,10 @@ function ArchiveVendorModal({ provider, zones, onClose, onSaved }) {
     async function checkImpact() {
       try {
         const [offersRes, ratesRes, staffRes, casesRes, refRes] = await Promise.all([
-          q(db.from('vendor_offers').select('*').eq('provider_id', provider.id)),
+          q(db.from('partner_offers').select('*').eq('provider_id', provider.id)),
           q(db.from('provider_rates').select('*').eq('provider_id', provider.id)).catch(() => ({ data: [] })),
           q(db.from('profiles').select('id,full_name,role,active').eq('provider_id', provider.id)),
-          q(db.from('case_items').select('case_id,cases(case_no,stage)').eq('vendor_id', provider.id)),
+          q(db.from('case_items').select('case_id,cases(case_no,stage)').eq('partner_id', provider.id)),
           q(db.from('case_referrals').select('case_id,cases(case_no,stage)').eq('provider_id', provider.id)),
         ]);
         const openCasesSet = new Set();
@@ -1233,7 +1233,7 @@ function ArchiveVendorModal({ provider, zones, onClose, onSaved }) {
 
   const handleArchive = () => run(async () => {
     if (confirmCode.trim().toUpperCase() !== provider.code) {
-      throw new Error(`Type vendor code "${provider.code}" to confirm archiving`);
+      throw new Error(`Type partner code "${provider.code}" to confirm archiving`);
     }
     if (!reason.trim()) {
       throw new Error('Provide a reason for archiving');
@@ -1242,15 +1242,15 @@ function ArchiveVendorModal({ provider, zones, onClose, onSaved }) {
       throw new Error(`Cannot archive: open cases found (${impact.openCases.join(', ')}). Reassign these first.`);
     }
 
-    // 1. Generate Backup Excel: Vendor-backup-<CODE>-<YYYY-MM-DD>.xlsx
+    // 1. Generate Backup Excel: Partner-backup-<CODE>-<YYYY-MM-DD>.xlsx
     const wb = XLSX.utils.book_new();
     const dt = new Date().toISOString().slice(0, 10);
 
-    const vendorSheet = XLSX.utils.json_to_sheet([provider]);
-    XLSX.utils.book_append_sheet(wb, vendorSheet, 'Vendor');
+    const partnerSheet = XLSX.utils.json_to_sheet([provider]);
+    XLSX.utils.book_append_sheet(wb, partnerSheet, 'Partner');
 
     const offersSheet = XLSX.utils.json_to_sheet(impact.offersList.length ? impact.offersList : [{ note: 'No offers' }]);
-    XLSX.utils.book_append_sheet(wb, offersSheet, 'Vendor prices');
+    XLSX.utils.book_append_sheet(wb, offersSheet, 'Partner prices');
 
     const ratesSheet = XLSX.utils.json_to_sheet(impact.ratesList.length ? impact.ratesList : [{ note: 'No buying rates' }]);
     XLSX.utils.book_append_sheet(wb, ratesSheet, 'Buying rates');
@@ -1258,73 +1258,73 @@ function ArchiveVendorModal({ provider, zones, onClose, onSaved }) {
     const staffSheet = XLSX.utils.json_to_sheet(impact.staffList.length ? impact.staffList.map(s => ({ id: s.id, full_name: s.full_name, role: s.role, active: s.active })) : [{ note: 'No linked staff' }]);
     XLSX.utils.book_append_sheet(wb, staffSheet, 'Linked staff');
 
-    XLSX.writeFile(wb, `Vendor-backup-${provider.code}-${dt}.xlsx`);
+    XLSX.writeFile(wb, `Partner-backup-${provider.code}-${dt}.xlsx`);
 
     // Log export in access_log
-    await rpc('log_access', { p_action: 'export', p_entity: 'vendor_backup', p_entity_id: provider.id, p_meta: { code: provider.code, format: 'xlsx' } });
+    await rpc('log_access', { p_action: 'export', p_entity: 'partner_backup', p_entity_id: provider.id, p_meta: { code: provider.code, format: 'xlsx' } });
 
     // 2. Call archive RPC
-    await rpc('archive_vendor', { p_provider: provider.id, p_reason: reason.trim() });
-    toast.ok(`Vendor ${provider.code} archived successfully. Backup downloaded.`);
+    await rpc('archive_partner', { p_provider: provider.id, p_reason: reason.trim() });
+    toast.ok(`Partner ${provider.code} archived successfully. Backup downloaded.`);
     onSaved();
   });
 
   return (
-    <Modal title={`Archive vendor · ${provider.code} (${provider.name})`} onClose={onClose}
+    <Modal title={`Archive partner · ${provider.code} (${provider.name})`} onClose={onClose}
       footer={<>
         <Button onClick={onClose}>Cancel</Button>
         <Button kind="danger" disabled={busy || loadingImpact || impact.openCases.length > 0 || confirmCode.trim().toUpperCase() !== provider.code || !reason.trim()} onClick={handleArchive}>
-          Download backup & archive vendor
+          Download backup & archive partner
         </Button>
       </>}>
     {loadingImpact ? <Skeleton lines={4} /> : (
       <div className="col gap-12 small">
         {impact.openCases.length > 0 ? (
           <div className="badge danger p-10 mb-8" style={{ whiteSpace: 'normal', height: 'auto' }}>
-            <strong>Refused:</strong> This vendor has open cases ({impact.openCases.join(', ')}). Reassign these case lines or referrals first before archiving.
+            <strong>Refused:</strong> This partner has open cases ({impact.openCases.join(', ')}). Reassign these case lines or referrals first before archiving.
           </div>
         ) : (
           <div className="p-10 bg-subtle radius-4">
             <div><strong>Impact summary:</strong></div>
-            <div>· Active vendor prices in force: {impact.offersCount}</div>
+            <div>· Active partner prices in force: {impact.offersCount}</div>
             <div>· Buying rates in force: {impact.ratesCount}</div>
             <div>· Linked staff logins to deactivate: {impact.staffCount}</div>
             <div>· Open cases: none (safe to archive)</div>
           </div>
         )}
-        <Field label={`Type vendor code "${provider.code}" to confirm`} required>
+        <Field label={`Type partner code "${provider.code}" to confirm`} required>
           <Input className="mono" value={confirmCode} onChange={(e) => setConfirmCode(e.target.value)} placeholder={provider.code} />
         </Field>
         <Field label="Archive reason" required>
-          <Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Vendor terminated contract" />
+          <Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Partner terminated contract" />
         </Field>
-        <div className="tiny muted">An Excel backup file (Vendor-backup-{provider.code}-YYYY-MM-DD.xlsx) will be automatically downloaded to your computer before archiving completes.</div>
+        <div className="tiny muted">An Excel backup file (Partner-backup-{provider.code}-YYYY-MM-DD.xlsx) will be automatically downloaded to your computer before archiving completes.</div>
       </div>
     )}
     </Modal>
   );
 }
 
-function RestoreVendorModal({ provider, onClose, onSaved }) {
+function RestorePartnerModal({ provider, onClose, onSaved }) {
   const [reason, setReason] = useState('');
   const [run, busy] = useAction();
   const toast = useToast();
 
   const handleRestore = () => run(async () => {
     if (!reason.trim()) throw new Error('Provide a reason for restoration');
-    await rpc('restore_vendor', { p_provider: provider.id, p_reason: reason.trim() });
-    toast.ok(`Vendor ${provider.code} restored successfully.`);
+    await rpc('restore_partner', { p_provider: provider.id, p_reason: reason.trim() });
+    toast.ok(`Partner ${provider.code} restored successfully.`);
     onSaved();
   });
 
   return (
-    <Modal title={`Restore vendor · ${provider.code} (${provider.name})`} onClose={onClose}
+    <Modal title={`Restore partner · ${provider.code} (${provider.name})`} onClose={onClose}
       footer={<>
         <Button onClick={onClose}>Cancel</Button>
-        <Button kind="primary" disabled={busy || !reason.trim()} onClick={handleRestore}>Restore vendor</Button>
+        <Button kind="primary" disabled={busy || !reason.trim()} onClick={handleRestore}>Restore partner</Button>
       </>}>
       <div className="col gap-12 small">
-        <div>Restoring this vendor will reactivate their profile and reactivate the staff logins that were deactivated when archived. Prices must be re-uploaded.</div>
+        <div>Restoring this partner will reactivate their profile and reactivate the staff logins that were deactivated when archived. Prices must be re-uploaded.</div>
         <Field label="Restoration reason" required>
           <Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Contract renewed" />
         </Field>
@@ -1660,7 +1660,7 @@ function CallingSetup() {
         <li>Save, then press <strong>Test connection</strong>. This checks settings and the user API; it does not place a call or verify calling entitlement.</li>
         <li>Open a test patient or case and press <strong>Call patient</strong>. Answer the agent's phone, verify the customer connects, then check the call status and recording.</li>
       </ol>
-      <div className="small muted mt-12">No browser extension, vendor pop-up or microphone permission is needed. If calling fails, CareDesk shows the error here in the app. Keep webhooks configured for live status updates.</div>
+      <div className="small muted mt-12">No browser extension, partner pop-up or microphone permission is needed. If calling fails, CareDesk shows the error here in the app. Keep webhooks configured for live status updates.</div>
     </Panel>
   );
 }

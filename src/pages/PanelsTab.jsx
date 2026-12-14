@@ -182,7 +182,7 @@ function BusinessAccess() {
           </div>
         ) : <Empty title="No senior logins match" />}
       </Panel>
-      <Panel title="Hinduja share of margin" sub="Hinduja Hospitals' agreed share of the B2B margin. The rest is SecondMedic's, shown per vendor.">
+      <Panel title="Hinduja share of margin" sub="Hinduja Hospitals' agreed share of the B2B margin. The rest is SecondMedic's, shown per partner.">
         <div className="col gap-12">
           <Field label="Share (%)" hint="Leave empty while the share is not agreed: the whole margin then shows under SecondMedic.">
             <Input type="number" min="0" max="100" step="0.01" value={share} onChange={(e) => setShare(e.target.value)} style={{ maxWidth: 140 }} />

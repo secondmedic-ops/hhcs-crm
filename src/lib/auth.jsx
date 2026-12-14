@@ -13,10 +13,10 @@ export const useAuth = () => useContext(AuthCtx);
 // What each role can open. Mirrors the RLS role matrix (slide 20).
 export const NAV = [
   { to: '/feedback-list', label: 'Customer feedback', icon: 'chat', roles: ['agent', 'telecaller', 'coordinator', 'supervisor', 'medical_desk', 'client_manager', 'client_clinical'] },
-  // The SecondMedic Dispatcher's workspace (vendor leads, jobs, products, field team). Replaced the BMM workspace on
-  // 8 Dec 2026: Book My Medicare is only a vendor now.
+  // The SecondMedic Dispatcher's workspace (partner leads, jobs, products, field team). Replaced the BMM workspace on
+  // 8 Dec 2026: Book My Medicare is only a partner now.
   { to: '/dispatch', label: 'Dispatcher workspace', icon: 'board', roles: ['dispatcher', 'supervisor', 'coordinator', 'client_manager'] },
-  { to: '/vendors', label: 'Vendors', icon: 'store', roles: ['dispatcher', 'administrator', 'supervisor', 'coordinator', 'client_manager'] },
+  { to: '/partners', label: 'Partners', icon: 'store', roles: ['dispatcher', 'administrator', 'supervisor', 'coordinator', 'client_manager'] },
   { to: '/fulfilment', label: 'Provider fulfilment', icon: 'swap', roles: ['provider','field_staff','supervisor','coordinator','dispatcher','agent','client_manager','client_clinical','medical_desk'] },
   { to: '/', label: 'Live dashboard', icon: 'pulse', roles: ['supervisor', 'coordinator', 'client_manager', 'client_clinical', 'medical_desk'] },
   // Seniors only, and only when the admin switched it on for the login (profiles.business_dashboard); administrators always.
@@ -45,7 +45,7 @@ export const NAV = [
 
 // Sidebar groups, in order (Shell, Settings > Side panels).
 export const NAV_GROUPS = [
-  ['Dispatch', ['/dispatch', '/vendors']],
+  ['Dispatch', ['/dispatch', '/partners']],
   ['Operate', ['/', '/business', '/activated-cases', '/fulfilment', '/leads', '/console', '/cases', '/callbacks', '/calls', '/whatsapp', '/email', '/patients', '/field', '/my-visits', '/checklist', '/knowledge']],
   ['Govern', ['/approvals', '/escalations', '/complaints', '/feedback-list', '/mis', '/audit']],
   ['Configure', ['/settings']],

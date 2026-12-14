@@ -1,4 +1,4 @@
-// A case served by provider jobs (a vendor's nurse, bed, equipment) can leave Deployment and Completion
+// A case served by provider jobs (a partner's nurse, bed, equipment) can leave Deployment and Completion
 // (migration 20261212090000_vendor_jobs_clear_stage_gates; HHC-261209-00003 sat at D3_done with "Geo-tagged check-in at
 // address" unmet for good). The gates count the jobs instead of a SecondMedic field check-in, a field assignment made
 // for a case with no visit / sample line no longer holds it, and a job already ended needs no arrival confirmation.

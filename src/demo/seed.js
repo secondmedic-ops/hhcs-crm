@@ -662,9 +662,9 @@ export function buildSeedSql({ ws, services, templates, zones, now = new Date() 
     'Hello Support Team,\n\nCould you please check the delivery status of order #SM-88421? The medicine was supposed to arrive today.\n\nThank you,\nSunita Sharma',
     'held', 'reply_to_unknown_thread', now() - interval '4 hours');`);
   out.push(...Object.entries(counters).map(([d, n]) => `insert into case_counters(workspace_id, day, last_value) values (${q(ws)}, to_date('${d}','YYMMDD'), ${n}) on conflict (workspace_id, day) do update set last_value = excluded.last_value;`));
-  // sample vendor_offers for nursing (BMM Rs 1,400/day, SM Rs 1,500/day), beds (BMM Rs 400/day), ventilator (BMM Rs 2,500/day, SM Rs 2,800/day), blood tests (SM Rs 500), X-ray (SM Rs 1,800)
+  // sample partner_offers for nursing (BMM Rs 1,400/day, SM Rs 1,500/day), beds (BMM Rs 400/day), ventilator (BMM Rs 2,500/day, SM Rs 2,800/day), blood tests (SM Rs 500), X-ray (SM Rs 1,800)
   out.push(`
-    insert into vendor_offers (workspace_id, provider_id, service_id, unit, price, tax_basis, variant, effective_from, status)
+    insert into partner_offers (workspace_id, provider_id, service_id, unit, price, tax_basis, variant, effective_from, status)
     select ${q(ws)}, p.id, s.id, coalesce(s.unit, 'day'), v.price, 'incl_gst', v.variant, (now() at time zone 'Asia/Kolkata')::date - 30, 'active'
     from (values
       ('BMM', 'nursing', 'day', 1400::numeric, 'Day shift'),

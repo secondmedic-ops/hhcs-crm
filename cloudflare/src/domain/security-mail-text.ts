@@ -3,7 +3,7 @@
 export type Kind = 'assignment' | 'deployment';
 export interface SecurityMailClaim {
   kind: Kind; id: string; case_id: string; to: string[]; brand: string;
-  staff_name: string; staff_phone: string | null; staff_role: string | null; task: string | null; backup: boolean; vendor: string | null;
+  staff_name: string; staff_phone: string | null; staff_role: string | null; task: string | null; backup: boolean; partner: string | null;
   from: string | null; until: string | null; start_date: string | null;
   case_no: string; patient_name: string | null; uhid: string | null; age: number | null; gender: string | null;
   branch: string | null; address: string | null; hospital: string | null; ward: string | null; room: string | null; bed: string | null;
@@ -30,7 +30,7 @@ export function securityMailText(k: SecurityMailClaim, now = new Date()): { subj
     line('Mobile', k.staff_phone),
     line('Role', k.staff_role),
     line('Duty', k.task),
-    line('Agency', k.vendor),
+    line('Agency', k.partner),
     line('Visit / duty time', when),
     '',
     'CASE',

@@ -55,7 +55,7 @@ export const routeLoaders = {
   '/knowledge': () => import('./pages/Knowledge.jsx'),
   '/invoice': () => import('./pages/Invoice.jsx'),
   '/dispatch': () => import('./pages/DispatcherWorkspace.jsx'),
-  '/vendors': () => import('./pages/Vendors.jsx'),
+  '/partners': () => import('./pages/Partners.jsx'),
 
   '/activated-cases': () => import('./pages/ActivatedCasesDashboard.jsx'),
   '/business': () => import('./pages/BusinessDashboard.jsx'),
@@ -103,7 +103,7 @@ const Checklist = lazy(page(routeLoaders['/checklist']));
 const Invoice = lazy(page(routeLoaders['/invoice']));
 const Knowledge = lazy(page(routeLoaders['/knowledge']));
 const DispatcherWorkspace = lazy(page(routeLoaders['/dispatch']));
-const Vendors = lazy(page(routeLoaders['/vendors']));
+const Partners = lazy(page(routeLoaders['/partners']));
 const Email = lazy(page(routeLoaders['/email']));
 const Feedback = lazy(page(routeLoaders['/feedback-list']));
 const ActivatedCasesDashboard = lazy(page(routeLoaders['/activated-cases']));
@@ -213,7 +213,8 @@ function Routed() {
           <Route path="console" element={g('/console', <Console />)} />
           <Route path="dispatch" element={g('/dispatch', <DispatcherWorkspace />)} />
           <Route path="bmm" element={<Navigate to="/dispatch" replace />} />
-          <Route path="vendors" element={g('/vendors', <Vendors />)} />
+          <Route path="partners" element={g('/partners', <Partners />)} />
+          <Route path="vendors" element={<Navigate to="/partners" replace />} />
           <Route path="fulfilment" element={g('/fulfilment', <ProviderFulfilment />)} />
           <Route path="leads" element={g('/leads', <Leads />)} />
           <Route path="cases" element={g('/cases', <Cases />)} />

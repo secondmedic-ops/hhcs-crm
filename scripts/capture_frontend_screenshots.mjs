@@ -176,7 +176,7 @@ async function runCapture() {
 
   <div class="screenshot-card">
     <div class="screenshot-title">4. Case Detail & Stage Gateway <span class="badge">Coordinator</span></div>
-    <p>End-to-end case view showing stage gates, timeline history, rate-card items, and vendor selection.</p>
+    <p>End-to-end case view showing stage gates, timeline history, rate-card items, and partner selection.</p>
     <img src="screenshots/case-detail.png" alt="Case Detail Screenshot">
   </div>
 
