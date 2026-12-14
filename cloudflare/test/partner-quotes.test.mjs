@@ -189,6 +189,7 @@ test('multi-partner quotation flow: Phase 3 partner selection & quote gate', { t
     sup: 'd3333333-3333-4333-8333-333333333333',
     admin: 'd6666666-6666-4666-8666-666666666666',
     bmm: 'd8888888-8888-4888-8888-888888888888',
+    disp: 'd7777777-7777-4777-8777-777777777777',
   };
 
   const roles = {
@@ -197,6 +198,7 @@ test('multi-partner quotation flow: Phase 3 partner selection & quote gate', { t
     sup: 'supervisor',
     admin: 'admin',
     bmm: 'field_staff',
+    disp: 'dispatcher',
   };
 
   for (const [k, id] of Object.entries(users)) {
@@ -325,9 +327,10 @@ test('multi-partner quotation flow: Phase 3 partner selection & quote gate', { t
   check(matrix.partner_packages.length === 2, 'matrix lists both BMM and SM packages');
   check(matrix.cheapest_total > 0, 'cheapest_total is computed', matrix.cheapest_total);
 
-  // 3. Choose partner for line 1 (nurse: BMM @ 1400)
+  // 3. Choose partner for line 1 (nurse: BMM @ 1400): the Dispatcher allocates, the agent may not (20261214130000)
   const item1Id = itemsBefore[0].id;
-  await as('agent', `select choose_item_partner($1::uuid, $2::uuid)`, [item1Id, offerBmmNurse]);
+  await expectError('agent', `select choose_item_partner($1::uuid, $2::uuid)`, [item1Id, offerBmmNurse], 'Only the Dispatcher or a supervisor');
+  await as('disp', `select choose_item_partner($1::uuid, $2::uuid)`, [item1Id, offerBmmNurse]);
 
   const item1After = (await as('agent', `select unit_price, partner_price, partner_id, line_total from case_items where id = $1`, [item1Id]))[0];
   check(Number(item1After.partner_price) === 1400, 'item 1 partner_price set to 1400');
@@ -341,7 +344,7 @@ test('multi-partner quotation flow: Phase 3 partner selection & quote gate', { t
 
   // 4. Choose partner for line 2 (bed: SM @ 450)
   const item2Id = itemsBefore[1].id;
-  await as('agent', `select choose_item_partner($1::uuid, $2::uuid)`, [item2Id, offerSmBed]);
+  await as('disp', `select choose_item_partner($1::uuid, $2::uuid)`, [item2Id, offerSmBed]);
 
   const matrixAfter = (await as('agent', `select case_partner_matrix($1::uuid) as r`, [caseId]))[0].r;
   check(matrixAfter.all_chosen === true, 'matrix shows all_chosen true once all lines have partners');
@@ -361,13 +364,13 @@ test('multi-partner quotation flow: Phase 3 partner selection & quote gate', { t
     end $$;
   `);
 
-  await expectError('coord', `
+  await expectError('disp', `
     select choose_item_partner($1::uuid, $2::uuid)
   `, [item1Id, offerSmNurse], 'Prices on this booking are agreed: only a supervisor can amend the partner');
 
   await expectError('agent', `
     select choose_item_partner($1::uuid, $2::uuid)
-  `, [item1Id, offerSmNurse], 'Prices on this booking are agreed: only a supervisor can amend the partner');
+  `, [item1Id, offerSmNurse], 'Only the Dispatcher or a supervisor');
 
   await expectError('sup', `
     select choose_item_partner($1::uuid, $2::uuid, 'bad')
@@ -413,6 +416,7 @@ test('multi-partner quotation flow: Phase 4 raise to chosen partners and provide
     sup: 'd3333333-3333-4333-8333-333333333333',
     bmm: 'd8888888-8888-4888-8888-888888888888',
     sm_prov: 'd9999999-9999-4999-8999-999999999999',
+    disp: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
   };
 
   const roles = {
@@ -421,6 +425,7 @@ test('multi-partner quotation flow: Phase 4 raise to chosen partners and provide
     sup: 'supervisor',
     bmm: 'field_staff',
     sm_prov: 'field_staff',
+    disp: 'dispatcher',
   };
 
   for (const [k, id] of Object.entries(users)) {
@@ -494,8 +499,8 @@ test('multi-partner quotation flow: Phase 4 raise to chosen partners and provide
   const bedItem = items.find((i) => i.service_id === bedSvc.id);
 
   // 2. Choose partners: nurse -> BMM, bed -> SM
-  await as('agent', `select choose_item_partner($1::uuid, $2::uuid)`, [nurseItem.id, offerBmmNurse]);
-  await as('agent', `select choose_item_partner($1::uuid, $2::uuid)`, [bedItem.id, offerSmBed]);
+  await as('disp', `select choose_item_partner($1::uuid, $2::uuid)`, [nurseItem.id, offerBmmNurse]);
+  await as('disp', `select choose_item_partner($1::uuid, $2::uuid)`, [bedItem.id, offerSmBed]);
 
   // 3. Move case to booking -> routes case to each partner
   await owner(`
@@ -579,18 +584,17 @@ test('multi-partner quotation flow: Phase 4 raise to chosen partners and provide
   const smItemsAfter = await as('sm_prov', `select id from case_items where case_id = $1`, [caseId]);
   check(smItemsAfter.length === 2, 'SM sees both items after amendment');
 
-  // 7. Agent & dispatcher can select/clear/custom-assign partners on enquiry without overlap failures
-  const dispId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
-  await db.query(`insert into profiles(id, workspace_id, full_name, role) values ($1, $2, 'Test Dispatcher', 'dispatcher')`, [dispId, ws]);
-  users.disp = dispId;
+  // 7. The dispatcher can select/clear/custom-assign partners on enquiry without overlap failures; the agent cannot
   const case2Res = (await as('agent', `select create_enquiry($1::jsonb) as r`, [JSON.stringify({
     patient: { full_name: 'Agent Select Test', mobile: '9820055444', address: '12 Main St', pincode: '400058' },
     caller_name: 'Agent Caller', consent: true, services_requested: 'Nursing'
   })]))[0].r;
   const itemA = (await as('agent', `insert into case_items(case_id, service_id, qty) values ($1, $2, 1) returning id`, [case2Res.case_id, nurseSvc.id]))[0];
-  await as('agent', `select choose_custom_partner($1::uuid, $2::uuid, 1450, 'Standard')`, [itemA.id, prov.BMM]);
+  const agentPick = await as('agent', `select choose_custom_partner($1::uuid, $2::uuid, 1450, 'Standard')`, [itemA.id, prov.BMM]).then(() => 'allowed', (e) => e.message);
+  check(/Not allowed/.test(agentPick), 'agent cannot put a partner on a service', agentPick);
+  await as('disp', `select choose_custom_partner($1::uuid, $2::uuid, 1450, 'Standard')`, [itemA.id, prov.BMM]);
   // Updating the custom price on the same provider/service/variant/day replaces instead of raising overlap
-  await as('agent', `select choose_custom_partner($1::uuid, $2::uuid, 1550, 'Standard')`, [itemA.id, prov.BMM]);
+  await as('disp', `select choose_custom_partner($1::uuid, $2::uuid, 1550, 'Standard')`, [itemA.id, prov.BMM]);
   await as('disp', `select clear_item_partner($1::uuid, null)`, [itemA.id]);
   await as('disp', `select choose_item_partner($1::uuid, $2::uuid, null)`, [itemA.id, offerSmNurse]);
   const itemAAfter = (await as('agent', `select partner_id, partner_price from case_items where id = $1`, [itemA.id]))[0];

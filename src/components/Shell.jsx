@@ -240,11 +240,11 @@ function Notifications() {
   return (
     <div style={{ position: 'relative' }}>
       {partnerAsk && (
-        <div className="screenpop" role="alertdialog" aria-label="Find a partner" style={{ borderTop: '4px solid var(--warn)' }}>
+        <div className="screenpop" role="alertdialog" aria-label="Allocate partners" style={{ borderTop: '4px solid var(--warn)' }}>
           <div className="screenpop-head"><strong>{partnerAsk.title}</strong><span className="tiny faint" style={{ marginLeft: 'auto' }}>{ago(partnerAsk.created_at)}</span></div>
           <div className="panel-body">
             {partnerAsk.body && <div className="small">{partnerAsk.body}</div>}
-            <div className="tiny muted mt-8">Open the case, then in Partner selection use Select partner to choose or add a partner and its price.</div>
+            <div className="tiny muted mt-8">Open the case, choose one partner for each service in Partner selection (Select partner adds a partner and its price), then press Submit to agent at the bottom.</div>
             <div className="row mt-16">
               {partnerAsk.link && <Button kind="primary" icon="folder" onClick={() => closePartnerAsk(true)}>Open case</Button>}
               <Button onClick={() => closePartnerAsk(false)}>Dismiss</Button>

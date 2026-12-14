@@ -9,8 +9,9 @@ const RELATIONS = ['Self', 'Son', 'Daughter', 'Spouse', 'Father', 'Mother', 'Bro
 const money = (n) => Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const when = (d) => (d ? new Date(d).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }) : '');
 
-// customer pages do not name SecondMedic
-const providerName = (o) => (/second\s*medic/i.test(o.provider_name) ? 'Care@Home team' : o.provider_name);
+// the partner the Dispatcher allocated to the service (SQL case_partner_lines: SecondMedic shows as Care@Home team);
+// the customer does not choose one (20261214130000)
+const partnerOf = (it) => (it.partner_name ? it.partner_name + (it.partner_phone ? ` · ${it.partner_phone}` : '') : '');
 
 export default function PublicQuoteResponse() {
   // e-mails sent before 11 Dec 2026 also had a Reject link (#<token>.reject): it opens the same page
@@ -24,22 +25,12 @@ export default function PublicQuoteResponse() {
   const [relation, setRelation] = useState('');
   const [otherRelation, setOtherRelation] = useState('');
   const [busy, setBusy] = useState(false);
-  const [choices, setChoices] = useState({});
 
   useEffect(() => {
     window.history.replaceState(null, '', '/quote-response');
     let url = '';
     api.quoteTermsOpen(link.token).then((r) => {
       setQuote(r);
-      const init = {};
-      (r.items || []).forEach((it) => {
-        const opts = it.options || [];
-        if (opts.length) {
-          const keep = it.partner_offer_id && opts.some((o) => o.offer_id === it.partner_offer_id);
-          init[it.id] = keep ? it.partner_offer_id : opts[0].offer_id;
-        }
-      });
-      setChoices(init);
       setState(r.state === 'pending' ? 'ready' : r.state);
       api.quoteTermsPdf(link.token).then((res) => res.blob()).then((b) => { url = URL.createObjectURL(b); setPdfUrl(url); }).catch(() => {});
     }).catch((e) => { setError(e.message); setState('unavailable'); });
@@ -47,13 +38,11 @@ export default function PublicQuoteResponse() {
   }, [link.token]);
 
   const relationship = relation === 'Other' ? otherRelation.trim() : relation;
-  const needsChoice = (quote?.items || []).some((it) => (it.options || []).length && !choices[it.id]);
-  const canAccept = agreed && name.trim().length >= 2 && relationship.length >= 2 && !needsChoice;
+  const canAccept = agreed && name.trim().length >= 2 && relationship.length >= 2;
   const submit = async (e) => {
     e.preventDefault(); setBusy(true); setError('');
     try {
-      const choiceList = Object.entries(choices).map(([item_id, offer_id]) => ({ item_id, offer_id }));
-      await api.quoteTermsRespond(link.token, { response: 'accepted', agreed, name: name.trim(), relationship, choices: choiceList });
+      await api.quoteTermsRespond(link.token, { response: 'accepted', agreed, name: name.trim(), relationship });
       setState('done');
     } catch (err) {
       setError(err.message);
@@ -78,14 +67,7 @@ export default function PublicQuoteResponse() {
         <tbody>
           {(quote.items || []).map((it, i) => <tr key={i}>
             <td>{it.name}
-              {(it.options || []).length === 1 && <div className="small muted mt-4">Provider: {providerName(it.options[0])}</div>}
-              {(it.options || []).length > 1 && <div className="mt-8">
-                <Select
-                  value={choices[it.id] || ''}
-                  onChange={(e) => setChoices((c) => ({ ...c, [it.id]: e.target.value }))}
-                  options={(it.options || []).map((o) => [o.offer_id, `${providerName(o)} · Rs. ${money(o.price)}`])}
-                />
-              </div>}
+              {partnerOf(it) && <div className="small muted mt-4">Partner: {partnerOf(it)}</div>}
             </td>
             <td className="num">{it.qty}</td><td className="num">{money(it.amount)}</td>
           </tr>)}
@@ -96,7 +78,6 @@ export default function PublicQuoteResponse() {
           <tr><th colSpan={2}>Total payable</th><th className="num">Rs. {money(quote.total)}</th></tr>
         </tfoot>
       </table>
-      {(quote.items || []).some((it) => (it.options || []).length > 1) && <p className="small muted">You may choose the provider for each service above. The total payable does not change with your choice.</p>}
       <p className="small">
         {pdfUrl
           ? <a href={pdfUrl} target="_blank" rel="noopener noreferrer">Read the {quote.terms_title || 'Terms & Conditions'} (PDF, version {quote.terms_version})</a>

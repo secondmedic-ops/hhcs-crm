@@ -6,7 +6,8 @@ import { inr, CAT_LABEL } from '../lib/fmt.js';
 import { Button, Badge, Skeleton, Modal, Field, Textarea, Input, Select, useToast, useAction } from './ui.jsx';
 import Icon from './icons.jsx';
 
-export default function PartnerSelection({ c, items = [], canAct = false, onReload }) {
+// canAct: may choose partners (Dispatcher, supervisor); canAsk: may send the case to the Dispatcher to find or change one
+export default function PartnerSelection({ c, items = [], canAct = false, canAsk = false, onReload }) {
   const { can } = useAuth();
   // only the Dispatcher (and a supervisor) may put any partner on a service at a typed price; everyone else chooses from
   // the partners' own offers, and a service nobody offers goes to the Dispatcher (no fixed partner)
@@ -80,7 +81,7 @@ export default function PartnerSelection({ c, items = [], canAct = false, onRelo
       await matrix.reload();
       onReload?.();
     });
-    if (res !== undefined) toast.ok('Sent to the Dispatcher to find a partner for ' + missing.join(', '));
+    if (res !== undefined) toast.ok(missing.length ? 'Sent to the Dispatcher to find a partner for ' + missing.join(', ') : 'Sent to the Dispatcher to check the partners');
   };
 
   const handleAssignCustom = async (line) => {
@@ -168,7 +169,7 @@ export default function PartnerSelection({ c, items = [], canAct = false, onRelo
         <div>
           <strong className="upper small">Partner selection & comparison</strong>
           <div className="tiny muted">
-            Every service must have a partner selected before the quote can be sent. Prices shown are partner selling rates.
+            The Dispatcher allocates one partner to each service before the quote; the patient sees it on the quote and consent form. Prices shown are partner selling rates.
           </div>
         </div>
         <div className="row gap-8 items-center">
@@ -176,6 +177,9 @@ export default function PartnerSelection({ c, items = [], canAct = false, onRelo
             <Badge kind="ok">All partners chosen</Badge>
           ) : (
             <Badge kind="warn">Partners needed ({lines.filter((l) => !l.current_partner_id).length} unselected)</Badge>
+          )}
+          {canAsk && !isFrozen && !withDispatcher && missing.length === 0 && (
+            <Button size="xs" kind="ghost" disabled={busy} onClick={() => askDispatcher([])}>Ask Dispatcher to change</Button>
           )}
         </div>
       </div>
@@ -188,7 +192,7 @@ export default function PartnerSelection({ c, items = [], canAct = false, onRelo
           </div>
           {withDispatcher ? (
             <Badge kind="outline">With the Dispatcher</Badge>
-          ) : editable && !can('dispatcher') && (
+          ) : canAsk && !isFrozen && (
             <Button size="xs" kind="primary" disabled={busy} onClick={() => askDispatcher(missing)}>
               Send to Dispatcher
             </Button>

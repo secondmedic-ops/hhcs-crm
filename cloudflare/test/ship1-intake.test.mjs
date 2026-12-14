@@ -24,6 +24,7 @@ test('ship1: intake coordinator workflow, routing priority, review hand-back, an
       admin: 'adadadad-adad-4dad-8dad-adadadadadad',
       prov1: 'b1b1b1b1-b1b1-4b1b-8b1b-b1b1b1b1b1b1',
       prov2: 'b2b2b2b2-b2b2-4b2b-8b2b-b2b2b2b2b2b2',
+      disp: 'd1d1d1d1-d1d1-4d1d-8d1d-d1d1d1d1d1d1',
     };
 
     const smProv = (await db.query(`select id from providers where workspace_id=$1 and code='SM'`, [ws])).rows[0].id;
@@ -35,8 +36,9 @@ test('ship1: intake coordinator workflow, routing priority, review hand-back, an
         ($2,$6,'Agent Two','agent',true),
         ($3,$6,'coordinator One','coordinator',true),
         ($4,$6,'coordinator Two','coordinator',true),
-        ($5,$6,'Admin User','admin',true)`,
-      [users.agent, users.agent2, users.coord, users.coord2, users.admin, ws]
+        ($5,$6,'Admin User','admin',true),
+        ($7,$6,'Dispatcher User','dispatcher',true)`,
+      [users.agent, users.agent2, users.coord, users.coord2, users.admin, ws, users.disp]
     );
     await db.query(
       `insert into profiles(id, workspace_id, full_name, role, active, provider_id) values
@@ -280,10 +282,11 @@ test('ship1: intake coordinator workflow, routing priority, review hand-back, an
       }),
     ]);
     const cidBmm = enqBmmOnly.case_id;
-    // The agent assigns the line to BMM (partners see only lines assigned to them, 20261203020000)
+    // The Dispatcher assigns the line to BMM (partners see only lines assigned to them, 20261203020000; only the
+    // Dispatcher or a supervisor chooses, 20261214130000)
     const [bmmLine] = (await db.query(`select i.id, i.service_id, i.unit, ws_today(c.workspace_id)::text as today from case_items i join cases c on c.id = i.case_id where i.case_id=$1`, [cidBmm])).rows;
     const [{ id: bmmOffer }] = await as('coord', `select set_partner_offer(jsonb_build_object('provider_id', $1::uuid, 'service_id', $2::uuid, 'unit', $3::text, 'price', 1400, 'effective_from', $4::date)) as id`, [bmmProv, bmmLine.service_id, bmmLine.unit, bmmLine.today]);
-    await as('agent', `select choose_item_partner($1::uuid, $2::uuid)`, [bmmLine.id, bmmOffer]);
+    await as('disp', `select choose_item_partner($1::uuid, $2::uuid)`, [bmmLine.id, bmmOffer]);
     // Give prov1 visibility via referral (route_case skips enquiry stage)
     await db.exec('reset role');
     await db.query(`select set_config('request.jwt.claim.role', 'service_role', true), set_config('request.jwt.claim.sub', '', true)`);

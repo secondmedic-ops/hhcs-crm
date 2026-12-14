@@ -212,8 +212,10 @@ export async function sendQuote(c: Ctx, body: J) {
     }
     const [r] = await tx`select send_quote(${caseId}, ${body.template_id}) as r`;
     const [x] = await tx`select quote_terms_issue(${caseId}, ${hash}, ${t.kind}) as r`;
-    const lines = await tx`select service_name as name, line_total::text as amount from case_items
-      where case_id = ${caseId} and not coalesce(excluded, false) and service_name is not null and line_total is not null order by created_at`;
+    // each service with the partner the Dispatcher allocated (20261214130000)
+    const lines = await tx`select l->>'name' as name, l->>'amount' as amount, l->>'partner_name' as partner, l->>'partner_phone' as phone
+      from jsonb_array_elements(case_partner_lines(${caseId}::uuid)) with ordinality t(l, o)
+      where l->>'amount' is not null order by o`;
     return { ...(r.r as J), template_body: t.body ?? null, terms: x.r as J, lines: [...lines] } as J;
   }).catch(wrap);
   c.changed.push(...changed);

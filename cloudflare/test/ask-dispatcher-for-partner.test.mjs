@@ -1,5 +1,5 @@
-// No fixed partner on the case screen: a service no partner offers for the case's area goes to the Dispatcher, who is
-// notified; once every service has an offer the agent chooses from the offers instead.
+// No fixed partner on the case screen: the agent sends the case to the Dispatcher (a service no partner offers, or to
+// change one); only the Dispatcher allocates, and Submit to agent hands the case back (20261214130000).
 import { test, expect } from 'vitest';
 import { createTestDb } from './pglite.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -49,26 +49,40 @@ test('a service without a partner offer sends the case to the Dispatcher', { tim
     expect(notes[0].body).toContain(items[0].service_name);
     expect(notes[0].body).toContain('Patient needs it tomorrow');
 
-    // once a partner offers every service for the area, the agent chooses from the offers instead
+    // once a partner offers every service, the agent still cannot choose one: only the Dispatcher (or a supervisor)
+    // allocates (20261214130000); the agent may ask the Dispatcher to check / change the partners
     const prov = (await db.query(`select id from providers where workspace_id = $1 and active order by code limit 1`, [ws])).rows[0].id;
     for (const i of items) {
       await db.query(`insert into partner_offers(workspace_id, provider_id, service_id, unit, price, effective_from, status)
         values ($1, $2, $3, $4, 500, current_date - 1, 'active')`, [ws, prov, i.service_id, i.unit]);
     }
-    await expect(as('agent', `select ask_dispatcher_for_partner($1, null)`, [cid])).rejects.toThrow(/already has a partner offer/);
+    const lineIds = (await db.query(`select id from case_items where case_id = $1 and not excluded`, [cid])).rows.map((x) => x.id);
+    await expect(as('agent', `select choose_custom_partner($1, $2, 650, 'Standard')`, [lineIds[0], prov])).rejects.toThrow(/Not allowed|Only the Dispatcher/);
+    const [{ ask_dispatcher_for_partner: again }] = await as('agent', `select ask_dispatcher_for_partner($1, 'Family asked for another partner')`, [cid]);
+    expect(again.missing).toContain(items[0].service_name); // an offer is not a chosen partner
 
-    // the Dispatcher chooses a partner for every service: the case goes back to its step holder, the hand-off notice
-    // says the partner was found and the Dispatcher's "find a partner" notice is cleared
-    for (const i of (await db.query(`select id from case_items where case_id = $1 and not excluded`, [cid])).rows) {
-      await as('disp', `select choose_custom_partner($1, $2, 650, 'Standard')`, [i.id, prov]);
-    }
+    // nothing to submit while a service has no partner
+    await expect(as('disp', `select dispatcher_submit_partners($1, null)`, [cid])).rejects.toThrow(/partner for every service/);
+    await expect(as('agent', `select dispatcher_submit_partners($1, null)`, [cid])).rejects.toThrow(/Only the Dispatcher/);
+
+    // the Dispatcher chooses a partner for every service: the case stays with the Dispatcher until Submit to agent
+    for (const id of lineIds) await as('disp', `select choose_custom_partner($1, $2, 650, 'Standard')`, [id, prov]);
+    const [still] = (await db.query(`select pending_with, pending_manual from cases where id = $1`, [cid])).rows;
+    expect(still).toEqual({ pending_with: 'dispatcher', pending_manual: true });
+
+    // Submit to agent: back to the step holder, the agent is told, the Dispatcher's notices are cleared
+    const [{ dispatcher_submit_partners: sub }] = await as('disp', `select dispatcher_submit_partners($1, 'Partner confirmed by phone')`, [cid]);
+    expect(sub.ok).toBe(true);
     const [back] = (await db.query(`select pending_with, pending_manual from cases where id = $1`, [cid])).rows;
     expect(back.pending_with).not.toBe('dispatcher');
     expect(back.pending_manual).toBe(false);
     const open = (await db.query(`select count(*)::int as n from notifications where kind = 'partner_needed' and read_at is null`)).rows[0].n;
     expect(open).toBe(0);
-    const log = (await db.query(`select count(*)::int as n from case_handoffs where case_id = $1 and note like 'Partner found%'`, [cid])).rows[0].n;
-    expect(log).toBe(1);
+    const log = (await db.query(`select note from case_handoffs where case_id = $1 and note like 'Partners allocated%'`, [cid])).rows;
+    expect(log).toHaveLength(1);
+    expect(log[0].note).toContain('Partner confirmed by phone');
+    const told = (await db.query(`select title from notifications where user_id = $1 and title like 'Partners allocated%'`, [agent])).rows;
+    expect(told).toHaveLength(1);
   } finally {
     await db.close();
   }

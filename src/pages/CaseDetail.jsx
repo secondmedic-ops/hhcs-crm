@@ -416,7 +416,11 @@ export default function CaseDetail() {
           <BottomTabs c={c} inter={inter} calls={calls} escs={escs} cmps={cmps} ids={[...(pays.data || []), ...(asg.data || []), ...(samples.data || []), ...(escs.data || []), ...(cmps.data || []), ...(appr.data || [])].map((x) => x.id)} canNote={canAct || can('provider')} templates={tpl} />
           {/* The coordinator reads the whole case first, so the review outcome and its buttons sit at the bottom of the page */}
           {!can('provider') && c.stage === 'enquiry' && reviewFormShown(c, profile, open) && (
-            <CoordinatorReviewFinish c={c} paRef={reviewPaRef} onDone={() => { cs.reload(); gates.reload(); assessments.reload(); }} />
+            <CoordinatorReviewFinish c={c} paRef={reviewPaRef} lineCount={(items.data || []).filter((i) => !i.excluded).length} onDone={() => { cs.reload(); gates.reload(); assessments.reload(); }} />
+          )}
+          {/* 20261214130000: the Dispatcher allocates one partner per service, then submits the case to the agent */}
+          {open && ['enquiry', 'pricing'].includes(c.stage) && c.pending_with === 'dispatcher' && can('dispatcher', 'supervisor') && (
+            <DispatcherSubmitPanel c={c} items={items.data || []} onDone={() => { cs.reload(); gates.reload(); items.reload(); }} />
           )}
         </div>
 
@@ -707,15 +711,18 @@ function CoordinatorReviewPanel({ c, calls, profile, open, fix, onDone, assessme
 }
 
 // Review outcome and the review buttons, at the bottom of the case page (the assessment form stays in the review panel).
-function CoordinatorReviewFinish({ c, paRef, onDone }) {
+function CoordinatorReviewFinish({ c, paRef, lineCount = 0, onDone }) {
   const [outcome, setOutcome] = useState('confirm_service');
   const [run, busy] = useAction();
   const [err, setErr] = useState(null);
   const needsClaim = !c.coordinator_id;
 
+  // the Dispatcher allocates partners to the service lines the coordinator adds here (20261214130000)
+  const noLines = outcome === 'confirm_service' && lineCount === 0;
   const complete = () => run(async () => {
     setErr(null);
     try {
+      if (noLines) throw new Error('Add the services the patient needs (equipment / manpower) under Services & quote before sending the case to the Dispatcher');
       if (needsClaim) {
         await rpc('claim_case_coordinator', { p_case: c.id });
       }
@@ -731,7 +738,7 @@ function CoordinatorReviewFinish({ c, paRef, onDone }) {
       setErr(e.message || String(e));
       throw e;
     }
-  }, 'Review completed · handed back to agent');
+  }, outcome === 'confirm_service' ? 'Review completed · sent to the Dispatcher to allocate partners' : 'Review completed · re-check callback created for the agent');
 
   return (
     <Panel title="Complete coordinator review" sub="Choose what happens next, then complete the review">
@@ -742,11 +749,12 @@ function CoordinatorReviewFinish({ c, paRef, onDone }) {
             onChange={setOutcome}
             options={[
               ['recheck_with_patient', 'Check with patient again · create high-priority callback for agent'],
-              ['confirm_service', 'Confirmed, provide service · send back to agent for pricing'],
+              ['confirm_service', 'Confirmed, provide service · send to the Dispatcher to allocate partners'],
             ]}
           />
         </Field>
 
+        {noLines && <div className="warn-text small">Add the services the patient needs (equipment / manpower) under Services &amp; quote: the Dispatcher allocates a partner to each.</div>}
         {err && <div className="danger-text small mt-8">{err}</div>}
 
         <div className="row mt-12">
@@ -754,8 +762,45 @@ function CoordinatorReviewFinish({ c, paRef, onDone }) {
             Went to the patient's bedside · save assessment
           </Button>
           <Button kind="primary" icon="check" disabled={busy} onClick={complete}>
-            Complete review {outcome === 'recheck_with_patient' ? 'and create re-check callback' : 'and send back to agent'}
+            Complete review {outcome === 'recheck_with_patient' ? 'and create re-check callback' : 'and send to Dispatcher'}
           </Button>
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
+// The Dispatcher's step after the coordinator review (20261214130000): one partner for each service line, then Submit to
+// agent, who sends the quotation and consent form to the patient. At the bottom of the case page, like the review buttons.
+function DispatcherSubmitPanel({ c, items, onDone }) {
+  const [run, busy] = useAction();
+  const [note, setNote] = useState('');
+  const [err, setErr] = useState(null);
+  const lines = items.filter((i) => !i.excluded);
+  const missing = lines.filter((i) => !i.partner_id);
+  const submit = () => run(async () => {
+    setErr(null);
+    try {
+      await rpc('dispatcher_submit_partners', { p_case: c.id, p_note: note.trim() || null });
+      setNote('');
+      onDone?.();
+    } catch (e) {
+      setErr(e.message || String(e));
+      throw e;
+    }
+  }, 'Submitted · the agent sends the quotation and consent form');
+  return (
+    <Panel title="Submit partners to the agent" sub="Choose one partner for each service under Partner selection, then submit">
+      <div className="col gap-8">
+        {lines.length === 0
+          ? <div className="warn-text small">The case has no services yet: the coordinator adds them with the assessment.</div>
+          : missing.length > 0
+            ? <div className="warn-text small">Partner still needed for: {missing.map((i) => i.service_name || 'Service').join(', ')}</div>
+            : <div className="small muted">Every service has its partner. The agent sends the quotation and consent form with these partners to the patient.</div>}
+        <Input className="sm" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="Note for the agent (optional)" aria-label="Note for the agent" />
+        {err && <div className="danger-text small">{err}</div>}
+        <div className="row">
+          <Button kind="primary" icon="check" disabled={busy || lines.length === 0 || missing.length > 0} onClick={submit}>Submit to agent</Button>
         </div>
       </div>
     </Panel>
@@ -1809,14 +1854,14 @@ function ServicesQuote({ c, items, services, templates, approvals, canAct, band,
 
         {/* Multi-partner selection component */}
         {activeItems.length > 0 && (
-          <PartnerSelection c={c} items={rows} canAct={canAct && can('agent', 'dispatcher', 'coordinator', 'supervisor')} onReload={items.reload} />
+          <PartnerSelection c={c} items={rows} canAct={canAct && can('dispatcher', 'supervisor')} canAsk={canAct && !can('dispatcher')} onReload={items.reload} />
         )}
 
         {canAct && c.stage === 'enquiry' && (
           <div className="row between wrap gap-8 items-center">
             <div className="tiny muted">
               Advance the case to Pricing to send the quote via template.
-              {!allPartnersChosen && <span className="warn-text"> Select a partner for every service before generating quotes.</span>}
+              {!allPartnersChosen && <span className="warn-text"> The Dispatcher allocates a partner for every service before the quote.</span>}
             </div>
             <div className="row gap-8">
               <Button size="sm" kind="outline" icon="share" disabled={busy || !allPartnersChosen} onClick={handleShareQuote}>Share quotation</Button>

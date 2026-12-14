@@ -19,6 +19,8 @@ const LABELS = [
   [/^treatingconsultant/, 'doctor'],
   [/^hcscontactnumber$/, 'hcs_phone'],
   [/^hcsemail/, 'hcs_email'],
+  [/^(service)?partnercontact/, 'partner_contact'],
+  [/^datetimeofonboarding/, 'onboarding'],
 ];
 const HEADER = /^(particulars|emergencypreference|contactdetails)details(signature)?$/;
 const letters = (s) => s.toLowerCase().replace(/[^a-z]/g, '');

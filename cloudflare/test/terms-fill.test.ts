@@ -99,6 +99,15 @@ describe('quote e-mail', () => {
     expect(quoteEmail(text, url, 24, []).text).toContain('General Nursing');
   });
 
+  test('each service shows the partner the Dispatcher allocated (name and phone)', () => {
+    const withPartner = items.map((i, n) => ({ ...i, partner: n ? 'Care@Home team' : 'Nishant Care', phone: n ? null : '9820000001' }));
+    const m = quoteEmail(text, url, 24, withPartner);
+    expect(m.html).toContain('>Partner</th>');
+    expect(m.html).toContain('Nishant Care (9820000001)');
+    expect(m.text).toContain('Partner: Nishant Care (9820000001)');
+    expect(quoteEmail(text, url, 24, items).html).not.toContain('>Partner</th>');
+  });
+
   test('WhatsApp: accept only', () => {
     expect(whatsappWithLink('Hi', 'Hi', url, 24).text).not.toMatch(/reject/i);
   });

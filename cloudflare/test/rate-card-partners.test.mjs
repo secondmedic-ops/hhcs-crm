@@ -12,11 +12,11 @@ test('partners with a buying rate are listed at the rate-card price and the coor
   try {
     for (const f of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) await db.exec(readFileSync(join(dir, f), 'utf8'));
     const ws = (await db.query(`select id from workspaces where code = 'HHC'`)).rows[0].id;
-    const agent = 'a7a7a7a7-a7a7-4a7a-8a7a-a7a7a7a7a7a7', coord = 'c7c7c7c7-c7c7-4c7c-8c7c-c7c7c7c7c7c7', tele = 'e7e7e7e7-e7e7-4e7e-8e7e-e7e7e7e7e7e7';
+    const agent = 'a7a7a7a7-a7a7-4a7a-8a7a-a7a7a7a7a7a7', coord = 'c7c7c7c7-c7c7-4c7c-8c7c-c7c7c7c7c7c7', tele = 'e7e7e7e7-e7e7-4e7e-8e7e-e7e7e7e7e7e7', disp = 'd7d7d7d7-d7d7-4d7d-8d7d-d7d7d7d7d7d7';
     await db.query(`update profiles set active = false where workspace_id = $1 and role = 'coordinator'`, [ws]);
     await db.query(`insert into profiles(id, workspace_id, full_name, role, active) values
-      ($1, $4, 'Agent Rate', 'agent', true), ($2, $4, 'Coord Rate', 'coordinator', true), ($3, $4, 'Tele Rate', 'telecaller', true)`, [agent, coord, tele, ws]);
-    const users = { agent, coord, tele };
+      ($1, $4, 'Agent Rate', 'agent', true), ($2, $4, 'Coord Rate', 'coordinator', true), ($3, $4, 'Tele Rate', 'telecaller', true), ($5, $4, 'Disp Rate', 'dispatcher', true)`, [agent, coord, tele, ws, disp]);
+    const users = { agent, coord, tele, disp };
     async function as(user, sql, params = []) {
       await db.exec('reset role');
       await db.query(`select set_config('request.jwt.claim.sub', $1, false), set_config('request.jwt.claim.role', 'authenticated', false)`, [users[user]]);
@@ -49,13 +49,11 @@ test('partners with a buying rate are listed at the rate-card price and the coor
     // random ids can contain those digits: look at everything else
     expect(JSON.stringify(m).replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, '')).not.toMatch(/790|810/);
 
-    // no Dispatcher needed: a partner exists
-    await expect(as('agent', `select ask_dispatcher_for_partner($1, null)`, [cid])).rejects.toThrow(/already has a partner offer/);
-
-    // a telecaller cannot choose; the coordinator can
+    // only the Dispatcher (or a supervisor) chooses (20261214130000): not a telecaller, coordinator or agent
     const item = m.lines[0].item_id;
-    await expect(as('tele', `select choose_item_rate_partner($1, $2)`, [item, nishant])).rejects.toThrow(/Only the agent, coordinator or supervisor/);
-    await as('coord', `select choose_item_rate_partner($1, $2)`, [item, nishant]);
+    await expect(as('tele', `select choose_item_rate_partner($1, $2)`, [item, nishant])).rejects.toThrow(/Only the Dispatcher or a supervisor/);
+    await expect(as('coord', `select choose_item_rate_partner($1, $2)`, [item, nishant])).rejects.toThrow(/Only the Dispatcher or a supervisor/);
+    await as('disp', `select choose_item_rate_partner($1, $2)`, [item, nishant]);
     const [line] = (await db.query(`select partner_id, unit_price, partner_offer_id from case_items where id = $1`, [item])).rows;
     expect(line.partner_id).toBe(nishant);
     expect(Number(line.unit_price)).toBe(Number(svc.price));
@@ -69,7 +67,7 @@ test('partners with a buying rate are listed at the rate-card price and the coor
     // the matrix now shows Nishant as a chosen offer, Sagar still at the rate-card price; switching again works
     const [{ case_partner_matrix: m2 }] = await as('coord', `select case_partner_matrix($1)`, [cid]);
     expect(m2.lines[0].offers.find((o) => o.provider_code === 'NISHANT')).toMatchObject({ is_chosen: true, rate_card: false });
-    await as('agent', `select choose_item_rate_partner($1, $2)`, [item, sagar]);
+    await as('disp', `select choose_item_rate_partner($1, $2)`, [item, sagar]);
     expect((await db.query(`select partner_id from case_items where id = $1`, [item])).rows[0].partner_id).toBe(sagar);
   } finally {
     await db.close();

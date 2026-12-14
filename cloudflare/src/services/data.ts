@@ -159,10 +159,11 @@ export const RPC: Record<string, readonly Role[]> = {
   email_intake_settings_set: ['admin', 'client_manager'],
   set_partner_offer: ['coordinator', 'supervisor', 'admin', 'dispatcher'],
   partner_offers_for: WITH_PROVIDER,
-  choose_item_partner: ['agent', 'dispatcher', 'coordinator', 'supervisor'], // agent / coordinator / supervisor choose in Enquiry-Pricing; supervisor amends after booking (administrator passes)
-  clear_item_partner: ['agent', 'dispatcher', 'coordinator', 'supervisor'],
-  choose_item_rate_partner: ['agent', 'dispatcher', 'coordinator', 'supervisor'], // partner with a buying rate, quoted at the rate-card price
-  choose_custom_partner: ['agent', 'dispatcher', 'supervisor'],
+  choose_item_partner: ['dispatcher', 'supervisor'], // the Dispatcher allocates in Enquiry-Pricing (20261214130000); supervisor amends after booking (administrator passes)
+  clear_item_partner: ['dispatcher', 'supervisor'],
+  choose_item_rate_partner: ['dispatcher', 'supervisor'], // partner with a buying rate, quoted at the rate-card price
+  choose_custom_partner: ['dispatcher', 'supervisor'],
+  dispatcher_submit_partners: ['dispatcher', 'supervisor'], // Submit to agent: every service has its partner
   // a service with no partner offer for the area: the case goes to the Dispatcher, who finds one (no fixed partner)
   ask_dispatcher_for_partner: ['agent', 'telecaller', 'coordinator', 'supervisor', 'medical_desk'],
   case_partner_matrix: OPS,

@@ -28,9 +28,13 @@ export const hoursLeft = (expiresAt: string | Date) => Math.max(1, Math.round((n
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]!));
 
-export interface QuoteLine { name: string; amount: string }
+/** A quoted service and the partner the Dispatcher allocated to it (name and phone; SecondMedic shows as Care@Home team). */
+export interface QuoteLine { name: string; amount: string; partner?: string | null; phone?: string | null }
 
-/** The quote e-mail: the rendered template with its services as a table, then the Accept button and the direct link. */
+const partnerOf = (i: QuoteLine) => (i.partner ? i.partner + (i.phone ? ` (${i.phone})` : '') : '');
+
+/** The quote e-mail: the rendered template with its services as a table (with each service's allocated partner), then
+ *  the Accept button and the direct link. */
 export function quoteEmail(text: string, accept: string, hours: number, items: QuoteLine[]) {
   // the same text {{services}} becomes in SQL render_template(); lines added together may come in another order there
   const parts = items.map((i) => `${i.name} ₹${i.amount}`);
@@ -39,14 +43,15 @@ export function quoteEmail(text: string, accept: string, hours: number, items: Q
   const at = items.length && first >= 0 && parts.every((p) => text.slice(first, first + inline.length).includes(p)) ? first : -1;
   const before = at < 0 ? text : text.slice(0, at).trimEnd();
   const after = at < 0 ? '' : text.slice(at + inline.length).trimStart();
-  const lines = items.map((i) => `- ${i.name}: ₹${i.amount}`).join('\n');
+  const lines = items.map((i) => `- ${i.name}: ₹${i.amount}${partnerOf(i) ? ` · Partner: ${partnerOf(i)}` : ''}`).join('\n');
   const plain = (at < 0 ? text : `${before}\n${lines}\n\n${after}`)
     + `\n\nAccept the quotation and Terms & Conditions: ${accept}\nThe link works once, for ${hours} hours.`;
   const para = (s: string) => s.split(/\n{2,}/).map((p) => `<p style="margin:0 0 14px">${esc(p).replace(/\n/g, '<br>')}</p>`).join('');
   const cell = 'border:1px solid #c9d3d6;padding:8px 10px';
+  const withPartner = items.some((i) => partnerOf(i));
   const table = `<table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%;max-width:560px;margin:0 0 14px;font-family:Arial,sans-serif;font-size:14px">`
-    + `<tr style="background:#e9f1f0"><th align="left" style="${cell}">Service</th><th align="right" style="${cell}">Amount</th></tr>`
-    + items.map((i) => `<tr><td style="${cell}">${esc(i.name)}</td><td align="right" style="${cell};white-space:nowrap">₹${esc(i.amount)}</td></tr>`).join('') + `</table>`;
+    + `<tr style="background:#e9f1f0"><th align="left" style="${cell}">Service</th>${withPartner ? `<th align="left" style="${cell}">Partner</th>` : ''}<th align="right" style="${cell}">Amount</th></tr>`
+    + items.map((i) => `<tr><td style="${cell}">${esc(i.name)}</td>${withPartner ? `<td style="${cell}">${esc(partnerOf(i))}</td>` : ''}<td align="right" style="${cell};white-space:nowrap">₹${esc(i.amount)}</td></tr>`).join('') + `</table>`;
   const html = `<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.5;color:#1f2a2e">`
     + (at < 0 ? para(text) : para(before) + table + para(after))
     + `<p style="margin:20px 0 10px"><a href="${esc(accept)}" style="display:inline-block;padding:12px 24px;background:#1d6b5c;color:#ffffff;text-decoration:none;font-weight:bold;font-size:15px">Accept quotation</a></p>`
@@ -166,7 +171,7 @@ export async function publicQuoteTerms(req: Request, env: Env, exec: ExecutionCo
     const { result, changed } = await asSystem(sql, async (tx) => {
       const [r] = action === 'open'
         ? await tx`select quote_terms_open(${hash}) as r`
-        : await tx`select quote_terms_respond(${hash}, ${body.response}, ${body.name ?? null}, ${body.relationship ?? null}, null, null, ${tx.json(Array.isArray(body.choices) ? body.choices : [])}) as r`;
+        : await tx`select quote_terms_respond(${hash}, ${body.response}, ${body.name ?? null}, ${body.relationship ?? null}, null, null, ${tx.json([])}) as r`; // no partner choice: the Dispatcher allocates (20261214130000)
       return r.r as Record<string, any>;
     });
     if (result.error) {

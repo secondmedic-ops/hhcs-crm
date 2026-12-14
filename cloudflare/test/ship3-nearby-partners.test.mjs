@@ -30,6 +30,7 @@ test('ship3: provider_zones, pincode zone_id mapping, nearby-first partner matri
     admin: uid(3),
     provBmm: uid(4),
     sup: uid(5),
+    disp: uid(6),
   };
 
   await db.query(
@@ -38,8 +39,9 @@ test('ship3: provider_zones, pincode zone_id mapping, nearby-first partner matri
       ($2, $5, 'coordinator', 'Coord One', 'c1@example.com', null, true),
       ($3, $5, 'admin', 'Admin One', 'adm@example.com', null, true),
       ($4, $5, 'provider', 'BMM Desk', 'bmm@example.com', $6, true),
-      ($7, $5, 'supervisor', 'Sup One', 'sup@example.com', null, true)`,
-    [users.agent, users.coord, users.admin, users.provBmm, ws, prov.BMM, users.sup]
+      ($7, $5, 'supervisor', 'Sup One', 'sup@example.com', null, true),
+      ($8, $5, 'dispatcher', 'Disp One', 'disp@example.com', null, true)`,
+    [users.agent, users.coord, users.admin, users.provBmm, ws, prov.BMM, users.sup, users.disp]
   );
 
   async function as(who, sql, params = []) {
@@ -109,12 +111,13 @@ test('ship3: provider_zones, pincode zone_id mapping, nearby-first partner matri
   expect(offers[1].provider_id).toBe(prov.BMM);
   expect(offers[1].serves_area).toBe(false);
 
-  // 5. choose_item_partner refuses outside-zone BMM for agent, allows SM for agent; the coordinator and the supervisor
-  //    also choose in Enquiry / Pricing (9 Dec 2026), and are refused the outside-zone partner too
+  // 5. choose_item_partner: only the Dispatcher or a supervisor chooses (20261214130000); the outside-zone BMM is refused
+  //    to both, SM is allowed
   const itemId = matrix.lines[0].item_id;
-  await expectErr('agent', `select choose_item_partner($1, $2, null)`, [itemId, offBmm], /does not service this case zone/i);
-  await as('agent', `select choose_item_partner($1, $2, null)`, [itemId, offSm]);
-  await expectErr('coord', `select choose_item_partner($1, $2, 'coordinator override')`, [itemId, offBmm], /does not service this case zone/i);
+  await expectErr('agent', `select choose_item_partner($1, $2, null)`, [itemId, offSm], /Only the Dispatcher or a supervisor/);
+  await expectErr('coord', `select choose_item_partner($1, $2, 'coordinator override')`, [itemId, offSm], /Only the Dispatcher or a supervisor/);
+  await expectErr('disp', `select choose_item_partner($1, $2, null)`, [itemId, offBmm], /does not service this case zone/i);
+  await as('disp', `select choose_item_partner($1, $2, null)`, [itemId, offSm]);
   await expectErr('sup', `select choose_item_partner($1, $2, 'supervisor override')`, [itemId, offBmm], /does not service this case zone/i);
 
   // 6. Updating pincode to pinB flips zone_id to zoneB cleanly
