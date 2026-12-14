@@ -87,7 +87,10 @@ test('provider field fulfilment is scoped, versioned and completes every unit be
   await move('field',equipment.id,'completed',{confirmed_by:'Synthetic family',handover_confirmed:true});
   expect((await db.query('select stage from cases where id=$1',[cid])).rows[0].stage).not.toBe('closed');
   await move('field',equipment.id,'returned',{confirmed_by:'Synthetic store',handover_confirmed:true});
-  expect((await db.query('select stage from cases where id=$1',[cid])).rows[0].stage).toBe('closed');
+  // every unit done: the service is recorded as completed, but the case is not closed by itself (20261214140000)
+  const [done]=(await db.query('select stage, service_completed_at from cases where id=$1',[cid])).rows;
+  expect(done.stage).not.toBe('closed');
+  expect(done.service_completed_at).toBeTruthy();
   const snapshot=await fn('field','select provider_portal($1) v',[ref]);
   expect(snapshot.leads[0].completed).toBe(3);
   expect(snapshot.events.length).toBeGreaterThan(10);
@@ -120,7 +123,9 @@ test('provider field fulfilment is scoped, versioned and completes every unit be
   const physical=(await db.query('select installed_at,status from partner_deployments where id=$1',[productJob.id])).rows[0];
   expect(physical.installed_at).toBe(null);
   expect(physical.status).toBe('completed');
-  expect((await db.query('select stage from cases where id=$1',[product.case_id])).rows[0].stage).toBe('closed');
+  // a product delivered and completed: service recorded as completed, the case waits for payment and closure (20261214140000)
+  expect((await db.query('select stage from cases where id=$1',[product.case_id])).rows[0].stage).not.toBe('closed');
+  expect((await db.query('select service_completed_at from cases where id=$1',[product.case_id])).rows[0].service_completed_at).toBeTruthy();
 
   // Withdrawal of post-discharge sign-off blocks dispatch but still permits cancellation.
   const held=await fn('agent','select create_enquiry($1::jsonb) v',[JSON.stringify({patient:{full_name:'Synthetic held',mobile:'9899003377',address:'Synthetic destination',pincode:'400058'},consent:true,service_ids:[nurse.id]})]);

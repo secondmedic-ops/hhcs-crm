@@ -514,10 +514,14 @@ test('Audit requirements 3-7: intake, call wrap-up, hospital validation, commerc
   const [refFinal] = (await db.query('select status from case_referrals where id = $1', [bmmLead])).rows;
   expect(refFinal.status).toBe('completed');
 
-  // Verify BMM-only case automatically transitioned stage to closed
-  const [bmmCaseFinal] = (await db.query('select stage, journey_state from cases where id = $1', [bmmCaseId])).rows;
-  expect(bmmCaseFinal.stage).toBe('closed');
-  expect(bmmCaseFinal.journey_state).toBe('closed');
+  // The partner-only case is NOT closed by itself (20261214140000): the service is recorded as completed and the agent
+  // takes the case through Payment and Closure
+  const [bmmCaseFinal] = (await db.query('select stage, service_completed_at from cases where id = $1', [bmmCaseId])).rows;
+  expect(bmmCaseFinal.stage).not.toBe('closed');
+  expect(bmmCaseFinal.service_completed_at).toBeTruthy();
+  const notes = (await db.query(`select summary from interactions where case_id = $1 and summary like 'All partner services completed%'`, [bmmCaseId])).rows;
+  expect(notes).toHaveLength(1);
+  expect((await db.query(`select count(*)::int n from case_stage_history where case_id = $1 and to_stage = 'closed'`, [bmmCaseId])).rows[0].n).toBe(0);
 
   // Verify mixed case remains open while SM diagnostic services are not completed
   const [mixedCaseState] = (await db.query('select stage from cases where id = $1', [mixedCaseId])).rows;

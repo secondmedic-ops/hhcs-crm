@@ -362,10 +362,11 @@ await as('bmm', `select update_referral($1, 'scheduled', null, now() + interval 
 await as('bmm', `insert into interactions(workspace_id, case_id, channel, actor_id, summary, body) values ($1, $2, 'note', $3, 'Progress note', 'Day 1: vitals stable')`, [ws, bm.case_id, users.bmm]);
 await as('bmm', `select update_referral($1, 'completed', 'Course of 5 visits done')`, [bmRefId]);
 const [closed] = await as('agent', `select stage from v_cases where id = $1`, [bm.case_id]);
-closed.stage === 'closed' ? ok('Book My Medicare completes -> case closes by itself') : fail('stage ' + closed.stage);
+// 20261214140000: finished partner work no longer closes the case; the agent takes it through payment and closure
+closed.stage !== 'closed' ? ok('Book My Medicare completes -> case stays open for payment and closure') : fail('stage ' + closed.stage);
 const notes = (await as('agent', `select summary from interactions where case_id = $1 order by occurred_at`, [bm.case_id])).map((r) => r.summary);
 notes.some((s) => s.startsWith('Lead transferred to Book My Medicare')) && notes.some((s) => s.includes('visit scheduled')) && notes.includes('Progress note')
-  && notes.some((s) => s.startsWith('Case closed')) ? ok('timeline: transfer, schedule, progress note, closure (' + notes.length + ')') : fail(JSON.stringify(notes));
+  && notes.some((s) => s.startsWith('All partner services completed')) && !notes.some((s) => s.startsWith('Case closed')) ? ok('timeline: transfer, schedule, progress note, services completed (' + notes.length + ')') : fail(JSON.stringify(notes));
 await expectError('agent', `select import_cases('[]'::jsonb)`, [], 'Only a supervisor');
 const rows = [
   { ref: 'OLD-1001', patient_name: 'Old Patient One', mobile: '9822200001', address: 'Khar', pincode: '400052', branch: 'khar', services: 'Nursing care 12 hrs', status: 'Completed', date: '2026-08-01', notes: 'Served by BMM' },

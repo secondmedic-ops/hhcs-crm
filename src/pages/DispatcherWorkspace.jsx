@@ -72,7 +72,7 @@ function PartnerNeeded({ asks }) {
   for (const n of (notes.data || [])) if (n.link && !askFor[n.link]) askFor[n.link] = n.body;
   const rows = asks.data || [];
   return (
-    <Panel tight title="Partner needed" sub="No partner offers these services in the patient's area. Open the case, then in Partner selection use Select partner to choose or add a partner and its price. When every service has a partner the case goes back to the agent for the quote.">
+    <Panel tight title="Partner needed" sub="Cases waiting for you to allocate partners. Open the case, choose one partner for each service in Partner selection (Select partner adds a partner and its price), then press Submit to agent at the bottom of the case: the agent then sends the quotation and consent form.">
       {asks.error && <ErrorNote error={asks.error} />}
       {asks.loading ? <TableSkeleton rows={3} cols={5} /> : !rows.length ? (
         <Empty title="No case is waiting for a partner">Cases sent to you with Send to Dispatcher show here.</Empty>

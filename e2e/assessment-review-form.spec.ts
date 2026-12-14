@@ -153,11 +153,11 @@ test('coordinator review form: AI diagnosis boxes, no notes, history above Save,
   await test.step('Complete review with "Confirmed" works without any notes', async () => {
     const [before] = await select<{ review_note: string | null; assessment_diagnosis: string | null }>(
       request, coordinator, 'cases', { id: caseId }, 'review_note,assessment_diagnosis');
-    const complete = page.getByRole('button', { name: /Complete review and send back to agent/ });
+    const complete = page.getByRole('button', { name: /Complete review and send to Dispatcher/ });
     await expect(complete).toBeEnabled();
     await complete.click();
-    await expect(page.getByText('Review completed · handed back to agent').first()).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByText('Requirements reviewed and handed back to agent for pricing')).toBeVisible();
+    await expect(page.getByText('Review completed · sent to the Dispatcher to allocate partners').first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText('Requirements reviewed and sent to the Dispatcher to allocate partners')).toBeVisible();
     const [after] = await select<{ review_note: string | null; assessment_diagnosis: string | null; review_outcome: string }>(
       request, coordinator, 'cases', { id: caseId }, 'review_note,assessment_diagnosis,review_outcome');
     expect(after.review_outcome).toBe('confirm_service');

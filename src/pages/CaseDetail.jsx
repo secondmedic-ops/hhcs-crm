@@ -659,7 +659,7 @@ function CoordinatorReviewPanel({ c, calls, profile, open, fix, onDone, assessme
     <div ref={box} className="cd-anchor">
       <Panel
         title="coordinator review"
-        sub={c.requirements_reviewed_at ? 'Requirements reviewed and handed back to agent for pricing' : 'coordinator calls or visits the patient, updates requirements, then completes the review with an outcome'}
+        sub={c.requirements_reviewed_at ? (c.review_outcome === 'confirm_service' ? 'Requirements reviewed and sent to the Dispatcher to allocate partners' : 'Requirements reviewed and handed back to agent') : 'coordinator calls or visits the patient, updates requirements, then completes the review with an outcome'}
         actions={c.requirements_reviewed_at ? <Badge kind="ok">Reviewed</Badge> : <Badge kind="warn">Awaiting review</Badge>}
       >
         {c.requirements_reviewed_at ? (
